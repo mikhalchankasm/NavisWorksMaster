@@ -34,9 +34,9 @@ public sealed class ClashToolDescriptionBudgetTests
 
     // SHA-256 of every clash_* input schema with all "description" members removed,
     // tools ordered by name. A rewrite of descriptions must leave it unchanged; a
-    // deliberate parameter change updates it. Last updated for #553: includeItemPaths on
-    // clash_list_results.
-    private const string SchemaShapeSha256 = "F0E032AC591BFAB86A4092025A4EFB60358C00C00A136CBFF44D0BEC08041FE7";
+    // deliberate parameter change updates it. Last updated for #557: levelMode and
+    // countAllOverlaps on clash_bbox_pair_plan (with #553 includeItemPaths on clash_list_results).
+    private const string SchemaShapeSha256 = "7428EC2BE7CD925994ACA6996CB71FFBE0F2B6CB68A6EC87EFE79C86D4BF281C";
 
     [Fact]
     public async Task RewriteChangesDescriptionsOnly()

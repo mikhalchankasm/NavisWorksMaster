@@ -1885,7 +1885,9 @@ Inputs:
 | `rootNames` | string[] | `[]` | Exact root names/paths/source files to include. |
 | `nameContains` | string | `""` | Contains filter for root name/path/source file. |
 | `excludeNameContains` | string[] | `[]` | Contains filters to exclude roots. |
-| `refineDepth` | int | `1` | `0` root bbox only; `1` children; `2` grandchildren. |
+| `refineDepth` | int | `1` | `0` root bbox only; `1` children; `2` grandchildren; `3..12` uses single-pass extraction + BVH spatial index. |
+| `levelMode` | string | `fixed_depth` | `fixed_depth` (depth `refineDepth`) or `penultimate` (leaf parents / geometry parents via BVH spatial index). |
+| `countAllOverlaps` | bool | `false` | Forces BVH spatial index to count all element pairs within `bboxToleranceMm` (always active when `refineDepth > 2` or `levelMode=penultimate`). |
 | `bboxToleranceMm` | double | `0` | Bbox expansion in millimeters. |
 | `maxRootItems` | int | `500` | Maximum roots evaluated. |
 | `maxCandidatePairs` | int | `50000` | Stop after this many candidate pairs. |
@@ -1899,7 +1901,7 @@ Outputs:
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `rootMode`, `refineDepth`, `bboxToleranceMm` | scalar | Effective planner settings. |
+| `rootMode`, `refineDepth`, `levelMode`, `indexedElementCount`, `bboxToleranceMm` | scalar | Effective planner settings and indexed box count when BVH mode runs. |
 | `totalRootItems`, `returnedRootItems`, `rootPairCount`, `candidatePairCount`, `skippedPairCount` | int | Planner counts. |
 | `rootItemsTruncated`, `candidatePairsTruncated`, `previewTruncated` | bool | Scope/preview truncation flags. |
 | `elapsedMs`, `outputPath`, `calculatedOutputPath` | scalar | Runtime, verified written path, and dry-run-only calculated path. |
@@ -1907,7 +1909,7 @@ Outputs:
 | `requestedRootNames`, `matchedRootNames`, `unmatchedRootNames`, `notEvaluatedRootNames` | string[] | Explicit outcome for every exact `rootNames` input. |
 | `skippedReasonCounts` | object | Counts by rejection reason. |
 | `rootItems[]` | array | `index`, `name`, `path`, `sourceFile`, `childCount`, `boundingBox`. |
-| `candidatePairs[]` | array | `index`, `a`, `b`, `checkedChildPairCount`, `childIntersectingPairCount`, `reason`. |
+| `candidatePairs[]` | array | `index`, `a`, `b`, `checkedChildPairCount`, `childIntersectingPairCount`, `proximityPairCount`, `distinctElementsACount`, `distinctElementsBCount`, `reason`. |
 | `rejectedPairs[]` | array | `index`, `a`, `b`, `reason`, `warning`. |
 | `warnings[]` | string[] | Non-fatal warnings. |
 

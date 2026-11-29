@@ -553,6 +553,7 @@
     <Compile Include="Agent\Services\DocumentCommandService.Clash.Listing.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.Workflow.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.Planning.cs" />
+    <Compile Include="Agent\Services\ClashBboxSpatialPlannerService.cs" />
     <Compile Include="Agent\Services\ClashDocumentStateService.cs" />
     <Compile Include="Agent\Services\ClashClusterConstructionService.cs" />
     <Compile Include="Agent\Services\ClashGroupMutationService.cs" />

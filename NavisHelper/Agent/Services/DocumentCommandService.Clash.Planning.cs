@@ -25,6 +25,11 @@ namespace NavisHelper.Agent.Services
             if (sourceMode != ClashBboxOptionHelper.RootModeTopLevelFiles && sourceMode != "selection")
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "sourceMode must be top_level_files or selection.");
             var refineDepth = NormalizeClashBboxRefineDepth(request.RefineDepth);
+            var levelMode = ClashBboxOptionHelper.NormalizeLevelMode(request.LevelMode);
+            if (levelMode == null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "levelMode must be fixed_depth or penultimate.");
+            var countAllOverlaps = request.CountAllOverlaps == true;
+            var useSpatialIndex = ClashBboxOptionHelper.ShouldUseSpatialIndex(levelMode, refineDepth, countAllOverlaps);
             var toleranceMm = NormalizeNonNegativeDouble(request.BboxToleranceMm.GetValueOrDefault(0), "bboxToleranceMm");
             var toleranceUnits = SectionBoxHelper.MmToDocUnits(toleranceMm);
             var maxRootItems = ClampClashBboxRootItems(request.MaxRootItems);
@@ -53,6 +58,7 @@ namespace NavisHelper.Agent.Services
                 TargetRootName = targetRootName,
                 TargetRootMatchCount = targetRootMatchCount,
                 RefineDepth = refineDepth,
+                LevelMode = levelMode,
                 BboxToleranceMm = toleranceMm,
                 TotalRootItems = roots.TotalCount,
                 ReturnedRootItems = roots.Items.Count,
@@ -65,6 +71,31 @@ namespace NavisHelper.Agent.Services
             fullResponse.RootItems.AddRange(roots.Items.Select(root => root.Info));
             fullResponse.Warnings.AddRange(roots.Warnings);
 
+            if (useSpatialIndex)
+            {
+                var spatialInputs = roots.Items
+                    .Select(root => new ClashBboxSpatialPlannerService.RootInput
+                    {
+                        Item = root == null ? null : root.Item,
+                        RootBox = root == null ? null : root.Box,
+                        Info = root == null ? null : root.Info,
+                    })
+                    .ToList();
+                var spatialExecution = new ClashBboxSpatialPlannerService().EvaluatePairs(
+                    spatialInputs,
+                    targetRootName,
+                    levelMode,
+                    refineDepth,
+                    toleranceUnits,
+                    maxCandidatePairs,
+                    includeRejected,
+                    MatchesClashBboxTargetRoot,
+                    IsAncestorOrDescendant,
+                    fullResponse);
+                fullResponse.IndexedElementCount = spatialExecution.IndexedElementCount;
+            }
+            else
+            {
             var stopByCandidateLimit = false;
             for (var i = 0; i < roots.Items.Count; i++)
             {
@@ -112,6 +143,7 @@ namespace NavisHelper.Agent.Services
                             B = b.Info,
                             CheckedChildPairCount = stats.CheckedPairCount,
                             ChildIntersectingPairCount = stats.IntersectingPairCount,
+                            ProximityPairCount = stats.IntersectingPairCount,
                             Reason = reason,
                         });
 
@@ -145,6 +177,7 @@ namespace NavisHelper.Agent.Services
 
                 if (stopByCandidateLimit)
                     break;
+            }
             }
 
             stopwatch.Stop();

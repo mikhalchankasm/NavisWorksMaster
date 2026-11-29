@@ -45,6 +45,8 @@ namespace NavisHelper.Agent.Contracts
         public List<string> ExcludeNameContains { get; set; } = new List<string>();
         public string TargetRootName { get; set; }
         public int? RefineDepth { get; set; }
+        public string LevelMode { get; set; }
+        public bool? CountAllOverlaps { get; set; }
         public double? BboxToleranceMm { get; set; }
         public int? MaxRootItems { get; set; }
         public int? MaxCandidatePairs { get; set; }
@@ -64,6 +66,8 @@ namespace NavisHelper.Agent.Contracts
         public int TargetRootMatchCount { get; set; }
         public int TargetFilteredPairCount { get; set; }
         public int RefineDepth { get; set; }
+        public string LevelMode { get; set; }
+        public int IndexedElementCount { get; set; }
         public double BboxToleranceMm { get; set; }
         public int TotalRootItems { get; set; }
         public int ReturnedRootItems { get; set; }
@@ -109,6 +113,9 @@ namespace NavisHelper.Agent.Contracts
         public ClashBboxRootItem B { get; set; }
         public int CheckedChildPairCount { get; set; }
         public int ChildIntersectingPairCount { get; set; }
+        public int ProximityPairCount { get; set; }
+        public int DistinctElementsACount { get; set; }
+        public int DistinctElementsBCount { get; set; }
         public string Reason { get; set; }
     }
 
