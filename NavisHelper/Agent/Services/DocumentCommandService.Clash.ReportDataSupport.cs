@@ -264,7 +264,7 @@ namespace NavisHelper.Agent.Services
                 for (var i = 1; i < bottomUpChain.Count; i++)
                 {
                     try { bottomUpChain[i].Dispose(); }
-                    catch { }
+                    catch (Exception ex) { Logger.Warn("Clash side context parent dispose failed: " + ex.Message, "AgentHost"); }
                 }
             }
         }
