@@ -1,3 +1,6 @@
+using System;
+using System.Linq;
+
 namespace NavisHelper.Agent.Contracts
 {
     public static class ClashManageOperationHelper
@@ -62,6 +65,28 @@ namespace NavisHelper.Agent.Contracts
                 default:
                     return null;
             }
+        }
+
+        public static string ValidateDeleteAll(ClashManageTestsRequest request, string normalizedOperation)
+        {
+            if (request == null || request.DeleteAll != true)
+                return null;
+
+            if (!string.Equals(normalizedOperation, Delete, StringComparison.OrdinalIgnoreCase))
+                return "deleteAll=true is only valid when operation is 'delete'.";
+
+            var hasScopeFilter =
+                !string.IsNullOrWhiteSpace(request.TestName) ||
+                (request.TestNames != null && request.TestNames.Any(name => !string.IsNullOrWhiteSpace(name))) ||
+                (request.TestHandles != null && request.TestHandles.Any(handle => !string.IsNullOrWhiteSpace(handle))) ||
+                !string.IsNullOrWhiteSpace(request.NamePrefix) ||
+                request.FirstN.HasValue ||
+                request.OnlyWithTotal.HasValue;
+
+            if (hasScopeFilter)
+                return "deleteAll=true cannot be combined with testName, testNames, testHandles, namePrefix, firstN, or onlyWithTotal.";
+
+            return null;
         }
     }
 }

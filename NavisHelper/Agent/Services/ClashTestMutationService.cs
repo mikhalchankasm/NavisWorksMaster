@@ -79,6 +79,14 @@ namespace NavisHelper.Agent.Services
             testsData.TestsRemoveAt(location.Parent, location.Index);
         }
 
+        public static void ClearAllTests(DocumentClashTests testsData)
+        {
+            if (testsData == null || testsData.Value == null || testsData.Value.TestsRoot == null)
+                throw new AgentCommandException(ErrorCodes.NoActiveDocument, "Clash Detective tests root is not available.");
+
+            testsData.TestsClear();
+        }
+
         public static bool WaitForTestCountAtMost(DocumentClash clash, int expectedMaxCount, out int actualCount)
         {
             actualCount = int.MaxValue;

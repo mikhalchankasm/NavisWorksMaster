@@ -32,6 +32,7 @@ internal sealed class NavisworksClashTestTools : NavisworksToolBase
         [Description("rename_batch: {index}, {name}; {aName}/{bName}/{aCode}/{bCode} from the current test name A vs B. Transforms: zeroPad:N, strip:#regex#, replace:#regex#replacement#, upper, lower.")] string namePattern = "",
         [Description("namePattern initial {index}. Default is 1.")] int renameStartIndex = 1,
         [Description("Number from scope end; keep test order.")] bool renameFromEnd = false,
+        [Description("Delete all tests (operation=delete, no scope filters); dry-run unless apply=true.")] bool deleteAll = false,
         [Description("move: 1-based index in current folder/root; exactly one test.")] int targetIndex = 0,
         [Description("sort: asc/name/natural/desc within each folder/root.")] string sortDirection = "asc",
         [Description("set_settings tolerance, mm; -1=unchanged.")] double toleranceMm = -1,
@@ -61,6 +62,7 @@ internal sealed class NavisworksClashTestTools : NavisworksToolBase
             NamePattern = namePattern,
             RenameStartIndex = renameStartIndex,
             RenameFromEnd = renameFromEnd,
+            DeleteAll = deleteAll,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion)).ConfigureAwait(false);
         ClashTestRowLimit.Apply(response, maxTestRows);
         return response;

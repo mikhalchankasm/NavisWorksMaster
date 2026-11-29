@@ -184,6 +184,7 @@ namespace NavisHelper.Agent.Contracts
         public string NamePattern { get; set; }
         public int? RenameStartIndex { get; set; }
         public bool? RenameFromEnd { get; set; }
+        public bool? DeleteAll { get; set; }
         public List<ClashTestRenameRequest> Renames { get; set; } = new List<ClashTestRenameRequest>();
     }
 
