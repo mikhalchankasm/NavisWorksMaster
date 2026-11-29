@@ -61,6 +61,7 @@ namespace NavisHelper.Agent.Host
         private readonly ClashBatchRunService _clashBatchRunService;
         private readonly SaveDocumentJobService _saveDocumentJobService;
         private readonly FbxLevelExportJobService _fbxLevelExportJobService;
+        private readonly FindItemsJobService _findItemsJobService;
         internal FbxLevelExportJobService FbxLevelExportJobs => _fbxLevelExportJobService;
         private readonly NavisworksApplicationCloseService _applicationCloseService;
         private readonly MatchSessionStore _matchSessionStore = new MatchSessionStore();
@@ -95,6 +96,7 @@ namespace NavisHelper.Agent.Host
             _clashBatchRunService = new ClashBatchRunService(PostToUi);
             _saveDocumentJobService = new SaveDocumentJobService(PostToUi);
             _fbxLevelExportJobService = new FbxLevelExportJobService(PostToUi);
+            _findItemsJobService = new FindItemsJobService(PostToUi, _searchService, _matchSessionStore);
             _commandRouter = CreateCommandRouter();
         }
     }

@@ -15,7 +15,7 @@ namespace NavisHelper.Agent.Services
 {
     internal sealed partial class SearchService
     {
-        private static List<FindItemsSearch> NormalizeSearches(FindItemsRequest request)
+        internal static List<FindItemsSearch> NormalizeSearches(FindItemsRequest request)
         {
             if (request.Searches != null && request.Searches.Count > 0)
                 return request.Searches.Select(NormalizeStructuredSearch).ToList();
@@ -229,7 +229,7 @@ namespace NavisHelper.Agent.Services
             return CanEvaluateConditionManually(condition);
         }
 
-        private static void EnsureSearchIsSafeToExecute(FindItemsSearch search)
+        internal static void EnsureSearchIsSafeToExecute(FindItemsSearch search)
         {
             if (search == null || search.Conditions == null || search.Conditions.Count == 0)
                 return;
@@ -510,7 +510,7 @@ namespace NavisHelper.Agent.Services
             return FindItemsSearchRulesHelper.IsPositiveComparison(comparison);
         }
 
-        private static bool CanEvaluateConditionManually(FindItemsCondition condition)
+        internal static bool CanEvaluateConditionManually(FindItemsCondition condition)
         {
             if (condition == null)
                 return false;
@@ -689,7 +689,7 @@ namespace NavisHelper.Agent.Services
                    internalProperty == "name";
         }
 
-        private static int ClampPreviewLimit(int? previewLimit)
+        internal static int ClampPreviewLimit(int? previewLimit)
         {
             var value = previewLimit.GetValueOrDefault(DefaultPreviewLimit);
             if (value < 1)

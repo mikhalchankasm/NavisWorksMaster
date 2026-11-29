@@ -263,7 +263,7 @@ namespace NavisHelper.Agent.Services
             return MatchesSearchManually(item, PrepareManualSearch(search));
         }
 
-        private static bool MatchesSearchManually(ModelItem item, PreparedManualSearch prepared)
+        internal static bool MatchesSearchManually(ModelItem item, PreparedManualSearch prepared)
         {
             if (prepared == null)
                 return false;
@@ -285,7 +285,7 @@ namespace NavisHelper.Agent.Services
             return prepared != null && prepared.EqualsValues != null;
         }
 
-        private static PreparedManualSearch PrepareManualSearch(FindItemsSearch search)
+        internal static PreparedManualSearch PrepareManualSearch(FindItemsSearch search)
         {
             if (search == null || search.Conditions == null || search.Conditions.Count == 0)
                 return null;
@@ -339,7 +339,7 @@ namespace NavisHelper.Agent.Services
             return values;
         }
 
-        private sealed class PreparedManualSearch
+        internal sealed class PreparedManualSearch
         {
             public PreparedManualSearch(
                 List<List<(FindItemsCondition Condition, ResolvedProperty Resolved, string Comparison)>> groups,
@@ -356,7 +356,7 @@ namespace NavisHelper.Agent.Services
             public FindItemsCondition EqualsReference { get; private set; }
         }
 
-        private static List<ModelItem> ResolveFindItemsScopeRoots(
+        internal static List<ModelItem> ResolveFindItemsScopeRoots(
             Document document,
             FindItemsRequest request,
             string scope,
@@ -454,7 +454,7 @@ namespace NavisHelper.Agent.Services
             }).ToList();
         }
 
-        private static int GetModelItemDepth(ModelItem item)
+        internal static int GetModelItemDepth(ModelItem item)
         {
             var depth = 0;
             var current = item?.Parent;
@@ -466,7 +466,7 @@ namespace NavisHelper.Agent.Services
             return depth;
         }
 
-        private static string NormalizeFindItemsScope(string value)
+        internal static string NormalizeFindItemsScope(string value)
         {
             var normalized = string.IsNullOrWhiteSpace(value) ? FindItemsScopes.WholeModel : value.Trim().ToLowerInvariant();
             if (normalized == FindItemsScopes.WholeModel ||
@@ -477,7 +477,7 @@ namespace NavisHelper.Agent.Services
             throw new AgentCommandException(ErrorCodes.SchemaViolation, "scope must be whole_model, current_selection, under_handle, or under_named_node.");
         }
 
-        private static string NormalizeFindItemsMatchDepth(string value)
+        internal static string NormalizeFindItemsMatchDepth(string value)
         {
             var normalized = string.IsNullOrWhiteSpace(value) ? FindItemsMatchDepths.All : value.Trim().ToLowerInvariant();
             if (normalized == FindItemsMatchDepths.First || normalized == FindItemsMatchDepths.All)
@@ -485,7 +485,7 @@ namespace NavisHelper.Agent.Services
             throw new AgentCommandException(ErrorCodes.SchemaViolation, "matchDepth must be first or all.");
         }
 
-        private static string ReadSearchSampleValue(ModelItem item, FindItemsSearch search)
+        internal static string ReadSearchSampleValue(ModelItem item, FindItemsSearch search)
         {
             var condition = search?.Conditions?.FirstOrDefault();
             if (condition == null)
@@ -496,7 +496,7 @@ namespace NavisHelper.Agent.Services
             return GetPropertyDisplayValue(TryFindProperty(item, resolved));
         }
 
-        private static void AddSearchRiskWarnings(FindItemsSearch search, string scope, ICollection<string> warnings)
+        internal static void AddSearchRiskWarnings(FindItemsSearch search, string scope, ICollection<string> warnings)
         {
             foreach (var warning in BuildSearchTextWarnings(search))
                 warnings.Add(warning);

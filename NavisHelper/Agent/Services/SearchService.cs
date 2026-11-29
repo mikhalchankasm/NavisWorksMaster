@@ -139,7 +139,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private sealed class ResolvedProperty
+        internal sealed class ResolvedProperty
         {
             public bool IsDefaultItemNameTarget { get; set; }
 

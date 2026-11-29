@@ -10,6 +10,9 @@ namespace NavisHelper.Agent.Contracts
             new Dictionary<string, bool>(StringComparer.Ordinal)
             {
                 { HostCommandNames.FindItems, false },
+                { HostCommandNames.StartFindItems, false },
+                { HostCommandNames.FindItemsStatus, false },
+                { HostCommandNames.CancelFindItems, false },
                 { HostCommandNames.FindItemsByBbox, false },
                 { HostCommandNames.FindRootItemsByName, false },
                 { HostCommandNames.SelectBySearch, false },

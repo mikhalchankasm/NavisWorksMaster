@@ -40,6 +40,21 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<FindItemsResponse>(HostCommandNames.FindItems, request, cancellationToken, target);
     }
 
+    public Task<FindItemsJobStatusResponse> StartFindItemsAsync(StartFindItemsJobRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<FindItemsJobStatusResponse>(HostCommandNames.StartFindItems, request, cancellationToken, target);
+    }
+
+    public Task<FindItemsJobStatusResponse> FindItemsStatusAsync(FindItemsJobStatusRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<FindItemsJobStatusResponse>(HostCommandNames.FindItemsStatus, request, cancellationToken, target);
+    }
+
+    public Task<FindItemsJobStatusResponse> CancelFindItemsAsync(CancelFindItemsJobRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<FindItemsJobStatusResponse>(HostCommandNames.CancelFindItems, request, cancellationToken, target);
+    }
+
     public Task<SelectBySearchResponse> SelectBySearchAsync(SelectBySearchRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<SelectBySearchResponse>(HostCommandNames.SelectBySearch, request, cancellationToken, target);
