@@ -26,6 +26,7 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.SelectionPropertyReport, false },
                 { HostCommandNames.SelectionExportProperties, true },
                 { HostCommandNames.SelectionExportBoundingBoxes, true },
+                { HostCommandNames.ExportSubtreeBoundingBoxes, true },
                 { HostCommandNames.SelectionDistinctPropertyValues, false },
                 { HostCommandNames.SelectionColorByProperty, true },
                 { HostCommandNames.ModelColorScheme, true },

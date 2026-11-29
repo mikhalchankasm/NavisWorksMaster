@@ -616,6 +616,7 @@
     <Compile Include="Agent\Services\DocumentCommandService.SelectionSetTree.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.SelectionQueries.cs" />
     <Compile Include="Agent\Services\SelectionBoundingBoxExportService.cs" />
+    <Compile Include="Agent\Services\SubtreeBoundingBoxExportService.cs" />
     <Compile Include="Agent\Services\PathSelectionSetService.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.SelectionSetQueries.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.ViewportCommands.cs" />
