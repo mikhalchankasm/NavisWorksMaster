@@ -141,6 +141,53 @@ public sealed class ClashTransferRootChildRevisionsTests
         Assert.Contains("new Lazy<List<ModelRootCandidate>>(", exporter, StringComparison.Ordinal);
         var resolver = Read("NavisHelper", "Agent", "Services", "SelectionSetReferenceResolver.cs");
         Assert.Contains("ModelRootChildLocator.Locate(", resolver, StringComparison.Ordinal);
+        Assert.Contains("ModelRootChildLocator.HasConflictingModelPathSelectors(", resolver, StringComparison.Ordinal);
+        Assert.Contains("ModelRootChildLocator.BuildChildMatchHint(", resolver, StringComparison.Ordinal);
+        Assert.Contains("ResolveModelPath(", resolver, StringComparison.Ordinal);
+        var testsService = Read("NavisHelper", "Agent", "Services", "ClashTestsFromSetsService.cs");
+        Assert.Contains("reference.ModelPath", testsService, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildChildMatchHint_SuggestsModelPathAndRootPlusChildForFederatedNwdRvm()
+    {
+        var models = new[]
+        {
+            Model("Plant.nwd", @"D:\Models\Plant.nwd", "Pipe.rvm", "Steel.rvm"),
+        };
+
+        var hint = ModelRootChildLocator.BuildChildMatchHint(models, "Pipe.rvm");
+
+        Assert.Contains("modelPath='Plant.nwd / Pipe.rvm'", hint, StringComparison.Ordinal);
+        Assert.Contains("rootName='Plant.nwd' with childName='Pipe.rvm'", hint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildChildMatchHint_HandlesMultipleMatchesAndNonMatches()
+    {
+        var models = new[]
+        {
+            Model("Area1.nwd", @"D:\Area1.nwd", "Common.rvm"),
+            Model("Area2.nwd", @"D:\Area2.nwd", "Common.rvm"),
+        };
+
+        var multiHint = ModelRootChildLocator.BuildChildMatchHint(models, "Common.rvm");
+        Assert.Contains("'Area1.nwd / Common.rvm'", multiHint, StringComparison.Ordinal);
+        Assert.Contains("'Area2.nwd / Common.rvm'", multiHint, StringComparison.Ordinal);
+        Assert.Contains("modelPath", multiHint, StringComparison.Ordinal);
+
+        Assert.Equal(string.Empty, ModelRootChildLocator.BuildChildMatchHint(models, "Area1.nwd"));
+        Assert.Equal(string.Empty, ModelRootChildLocator.BuildChildMatchHint(models, "Missing.rvm"));
+    }
+
+    [Fact]
+    public void HasConflictingModelPathSelectors_RejectsMixedSelectorsOnly()
+    {
+        Assert.False(ModelRootChildLocator.HasConflictingModelPathSelectors(new SelectionSetReference { ModelPath = "Plant.nwd / Pipe.rvm" }));
+        Assert.True(ModelRootChildLocator.HasConflictingModelPathSelectors(new SelectionSetReference { ModelPath = "Plant.nwd / Pipe.rvm", RootName = "Plant.nwd" }));
+        Assert.True(ModelRootChildLocator.HasConflictingModelPathSelectors(new SelectionSetReference { ModelPath = "Plant.nwd / Pipe.rvm", ChildName = "Pipe.rvm" }));
+        Assert.True(ModelRootChildLocator.HasConflictingModelPathSelectors(new SelectionSetReference { ModelPath = "Plant.nwd / Pipe.rvm", Path = "Sets/Pipes" }));
+        Assert.True(ModelRootChildLocator.HasConflictingModelPathSelectors(new SelectionSetReference { ModelPath = "Plant.nwd / Pipe.rvm", Occurrence = 1 }));
     }
 
     private static ModelRootCandidate Model(string rootName, string sourceFile, params string[] children) =>

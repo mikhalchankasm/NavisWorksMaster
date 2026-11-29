@@ -668,7 +668,7 @@ test.
 
 For ordinary new `set × set`, `root × set`, or `root × root` definitions, call
 `clash_tests_from_sets` directly. Model roots accept exact `rootName` and/or
-`sourceFile`; a direct child of a model root adds `childName`, and `clash_tests_export` writes such a side as `model_root_child`; set sides remain live native Selection Sources.
+`sourceFile`; a direct child of a model root adds `childName`, and `clash_tests_export` writes such a side as `model_root_child`; any model-tree node at arbitrary depth (including federated `.rvm` children under an `.nwd` root) can also be referenced directly via `modelPath` using the exact printed `" / "`-delimited path (same syntax as `clash_one_vs_rest`'s `targetPath` and `list_item_children`'s `parentPath`, not combinable with other selectors on the same side); set sides remain live native Selection Sources.
 
 ## `clash_one_vs_rest`
 
