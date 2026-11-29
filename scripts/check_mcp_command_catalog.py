@@ -105,9 +105,9 @@ def check_documented_tool_counts(root: Path, tool_count: int) -> list[str]:
             (r"generated (\d+)-row index", tool_count),
         ],
         "README.ru.md": [
-            (r"В исходниках зарегистрировано \*\*(\d+) разных MCP-инструмент(?:а|ов)\*\*", tool_count),
-            (r"из (\d+) методов `\[McpServerTool\]`", tool_count),
-            (r"индекс из (\d+) строк", tool_count),
+            (r"В исходниках зарегистрировано \*\*(\d+) разн(?:ый|ых) MCP-инструмент(?:а|ов)?\*\*", tool_count),
+            (r"из (\d+) метод(?:а|ов) `\[McpServerTool\]`", tool_count),
+            (r"индекс из (\d+) строк(?:и)?", tool_count),
         ],
         "docs/MCP_CLIENT_GUIDE.md": [
             (r"The full surface is (\d+) tools and", tool_count),
@@ -118,8 +118,8 @@ def check_documented_tool_counts(root: Path, tool_count: int) -> list[str]:
             (r"The current server registers (\d+) tools\.", tool_count),
         ],
         "docs/reference/README_FULL.ru.md": [
-            (r"Не требуется для (\d+) зарегистрированных MCP-инструментов", tool_count),
-            (r"Текущий сервер регистрирует (\d+) инструмент(?:а|ов)\.", tool_count),
+            (r"Не требуется для (\d+) зарегистрированн(?:ого|ых) MCP-инструмент(?:а|ов)", tool_count),
+            (r"Текущий сервер регистрирует (\d+) инструмент(?:а|ов)?\.", tool_count),
         ],
     }
     errors = []

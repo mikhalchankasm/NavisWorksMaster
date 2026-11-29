@@ -235,6 +235,12 @@ namespace NavisHelper.Agent.Host
                 case HostRequestGateBypassKind.CancelFbxLevelExport:
                     payload = AttachInstanceId(_fbxLevelExportJobService.Cancel(DeserializePayload<CancelFbxLevelExportRequest>(payloadToken)));
                     break;
+                case HostRequestGateBypassKind.FindItemsJobStatus:
+                    payload = AttachInstanceId(_findItemsJobService.Status(DeserializePayload<FindItemsJobStatusRequest>(payloadToken)));
+                    break;
+                case HostRequestGateBypassKind.CancelFindItemsJob:
+                    payload = AttachInstanceId(_findItemsJobService.Cancel(DeserializePayload<CancelFindItemsJobRequest>(payloadToken)));
+                    break;
                 default:
                     throw new AgentCommandException(ErrorCodes.SchemaViolation, "Unsupported request gate bypass command: " + command);
             }
@@ -403,6 +409,13 @@ namespace NavisHelper.Agent.Host
         }
 
         private FbxLevelExportStatusResponse AttachInstanceId(FbxLevelExportStatusResponse response)
+        {
+            if (response != null)
+                response.InstanceId = _instanceId ?? string.Empty;
+            return response;
+        }
+
+        private FindItemsJobStatusResponse AttachInstanceId(FindItemsJobStatusResponse response)
         {
             if (response != null)
                 response.InstanceId = _instanceId ?? string.Empty;

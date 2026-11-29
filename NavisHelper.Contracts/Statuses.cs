@@ -19,6 +19,9 @@ namespace NavisHelper.Agent.Contracts
     public static class HostCommandNames
     {
         public const string FindItems = "find_items";
+        public const string StartFindItems = "start_find_items";
+        public const string FindItemsStatus = "find_items_status";
+        public const string CancelFindItems = "cancel_find_items";
         public const string FindItemsByBbox = "find_items_by_bbox";
         public const string FindRootItemsByName = "find_root_items_by_name";
         public const string SelectBySearch = "select_by_search";

@@ -55,16 +55,19 @@ internal static class McpToolProfile
             ["query"] = new[]
             {
                 "active_model_context",
+                "cancel_find_items",
                 "cancel_subtree_names_dump",
                 "dump_subtree_names",
                 "dump_subtree_names_status",
                 "find_items",
                 "find_items_by_bbox",
+                "find_items_status",
                 "find_root_items_by_name",
                 "item_properties_by_handle",
                 "list_item_children",
                 "list_root_items",
                 "match_handle_items",
+                "start_find_items",
                 "start_subtree_names_dump",
             },
 

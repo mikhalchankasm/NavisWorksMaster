@@ -120,6 +120,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `cancel_clash_report` | LocalState | Yes | No | No |
 | `cancel_clash_run` | LocalState | Yes | No | No |
 | `cancel_fbx_export` | LocalState | Yes | No | No |
+| `cancel_find_items` | LocalState | Yes | No | No |
 | `cancel_subtree_names_dump` | Files, LocalState | Yes | No | No |
 | `capture_current_view` | Files | Yes | Yes | Yes |
 | `clash_batchtest_import` | Document | Yes | Yes | Yes |
@@ -169,6 +170,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `find_duplicate_geometry` | None | Yes | Yes | No |
 | `find_items` | None | Yes | Yes | No |
 | `find_items_by_bbox` | None | Yes | Yes | No |
+| `find_items_status` | None | Yes | No | No |
 | `find_root_items_by_name` | None | Yes | Yes | No |
 | `fit_all` | View | Yes | Yes | No |
 | `focus_on_selection` | View | Yes | Yes | No |
@@ -238,6 +240,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `show_all` | View | Yes | Yes | Yes |
 | `start_datasmith_export` | Files, Host | No | No | No |
 | `start_fbx_export` | Document, Files | Yes | Yes | No |
+| `start_find_items` | LocalState | Yes | Yes | No |
 | `start_navisworks` | Host | No | No | No |
 | `start_save_document` | Document, Files | Yes | Yes | No |
 | `start_subtree_names_dump` | Files, LocalState | Yes | Yes | No |
@@ -441,6 +444,10 @@ Scoped traversal starts from the selected/handled/named roots and does not run a
 global native search first. The output adds `matchedItemCount`,
 `scannedItemCount`, `depthHistogram`, `sampleValuesFromModel`, and `warnings`.
 With `countOnly=true`, no match handle is registered.
+
+### Background search (`start_find_items`, `find_items_status`, `cancel_find_items`)
+
+For heavy whole-model or large-OR searches that risk the 55-second synchronous `find_items` timeout, `start_find_items` runs the search as an asynchronous, UI-yielding chunked job on the host and returns immediately with `operationId` and `instanceId`. Each UI timer slice scans up to `chunkMaxItems` (100–50000, default 5000) nodes or `chunkMaxMs` (20–1000 ms, default 150 ms), up to `maxScannedItems` (up to 20000000, default 5000000), supporting both single-pass uniform `Item/Name equals` HashSet matching and general condition matching (including `handlePerCondition=true`, `countOnly=true`, and `matchDepth=first|all`). Poll `find_items_status(operationId, instanceId)` (read-only, bypasses `host_busy`) for progress (`scannedItemCount`, `matchedItemCount`, `chunksProcessed`, `elapsedMs`) and the completed `result` (`FindItemsResponse` with registered `matchHandle` and `conditionMatches`). Call `cancel_find_items(operationId, instanceId)` (bypasses `host_busy`) to cancel before the next UI chunk and release intermediate wrappers cleanly. Runtime chunk timing and cancellation behavior await an agreed L3 window.
 
 ### A condition must name its property's category on the whole-model route
 

@@ -626,6 +626,7 @@
     <Compile Include="Agent\Services\ViewDisplaySettingsService.cs" />
     <Compile Include="Agent\Services\SaveDocumentJobService.cs" />
     <Compile Include="Agent\Services\FbxLevelExportJobService.cs" />
+    <Compile Include="Agent\Services\FindItemsJobService.cs" />
     <Compile Include="Agent\Services\DatasmithPanelExportJob.cs" />
     <Compile Include="Agent\Services\NavisworksFbxExportHost.cs" />
     <Compile Include="Agent\Services\WorldMarkerOverlayService.cs" />

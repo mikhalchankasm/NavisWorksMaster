@@ -34,6 +34,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<FindItemsByBboxRequest>,
             (document, request) => _searchService.FindItemsByBbox(document, request, _matchSessionStore));
 
+        router.Register<StartFindItemsJobRequest>(
+            HostCommandNames.StartFindItems,
+            true,
+            DeserializePayload<StartFindItemsJobRequest>,
+            (document, request) => AttachInstanceId(_findItemsJobService.Start(document, request)));
+
         router.Register<ListRootItemsRequest>(
             HostCommandNames.ListRootItems,
             true,

@@ -14,6 +14,8 @@ namespace NavisHelper.Agent.Contracts
         SaveDocumentStatus = 7,
         FbxLevelExportStatus = 8,
         CancelFbxLevelExport = 9,
+        FindItemsJobStatus = 10,
+        CancelFindItemsJob = 11,
     }
 
     public static class HostRequestPolicy
@@ -38,6 +40,10 @@ namespace NavisHelper.Agent.Contracts
                 return HostRequestGateBypassKind.FbxLevelExportStatus;
             if (string.Equals(command, HostCommandNames.CancelFbxLevelExport, StringComparison.OrdinalIgnoreCase))
                 return HostRequestGateBypassKind.CancelFbxLevelExport;
+            if (string.Equals(command, HostCommandNames.FindItemsStatus, StringComparison.OrdinalIgnoreCase))
+                return HostRequestGateBypassKind.FindItemsJobStatus;
+            if (string.Equals(command, HostCommandNames.CancelFindItems, StringComparison.OrdinalIgnoreCase))
+                return HostRequestGateBypassKind.CancelFindItemsJob;
 
             return HostRequestGateBypassKind.None;
         }
@@ -54,6 +60,7 @@ namespace NavisHelper.Agent.Contracts
                    kind == HostRequestGateBypassKind.ClashRunStatus ||
                    kind == HostRequestGateBypassKind.SaveDocumentStatus ||
                    kind == HostRequestGateBypassKind.FbxLevelExportStatus ||
+                   kind == HostRequestGateBypassKind.FindItemsJobStatus ||
                    kind == HostRequestGateBypassKind.LastOperationStatus;
         }
     }

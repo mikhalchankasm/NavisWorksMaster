@@ -17,6 +17,8 @@ public sealed class HostRequestPolicyTests
         { HostCommandNames.SaveDocumentStatus, HostRequestGateBypassKind.SaveDocumentStatus, true },
         { HostCommandNames.FbxLevelExportStatus, HostRequestGateBypassKind.FbxLevelExportStatus, true },
         { HostCommandNames.CancelFbxLevelExport, HostRequestGateBypassKind.CancelFbxLevelExport, false },
+        { HostCommandNames.FindItemsStatus, HostRequestGateBypassKind.FindItemsJobStatus, true },
+        { HostCommandNames.CancelFindItems, HostRequestGateBypassKind.CancelFindItemsJob, false },
     };
 
     [Theory]
@@ -60,17 +62,19 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(118, commands.Length);
+        Assert.Equal(121, commands.Length);
         Assert.Equal(
             new[]
             {
                 HostCommandNames.CancelClashReport,
                 HostCommandNames.CancelClashRun,
                 HostCommandNames.CancelFbxLevelExport,
+                HostCommandNames.CancelFindItems,
                 HostCommandNames.CancelSubtreeNamesDump,
                 HostCommandNames.ClashReportStatus,
                 HostCommandNames.ClashRunStatus,
                 HostCommandNames.FbxLevelExportStatus,
+                HostCommandNames.FindItemsStatus,
                 HostCommandNames.LastOperationStatus,
                 HostCommandNames.SaveDocumentStatus,
             },
@@ -81,6 +85,7 @@ public sealed class HostRequestPolicyTests
                 HostCommandNames.ClashReportStatus,
                 HostCommandNames.ClashRunStatus,
                 HostCommandNames.FbxLevelExportStatus,
+                HostCommandNames.FindItemsStatus,
                 HostCommandNames.LastOperationStatus,
                 HostCommandNames.SaveDocumentStatus,
             },

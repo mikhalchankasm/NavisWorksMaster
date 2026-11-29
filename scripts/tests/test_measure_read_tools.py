@@ -57,6 +57,7 @@ DEFAULT_ARGUMENTS = {
     "find_duplicate_geometry": {"matchHandles": ["$ROOT_HANDLE"]},
     "find_items": {"query": "$ROOT_NAME", "comparison": "equals"},
     "find_items_by_bbox": {"min": "$ZONE_MIN", "max": "$ZONE_MAX"},
+    "find_items_status": {"operationId": "$NO_SUCH_OPERATION"},
     "find_root_items_by_name": {"names": ["$ROOT_NAME"]},
     "get_item_texture_mapping": {"matchHandles": ["$ROOT_HANDLE"]},
     "get_scenario": {"scenarioId": "$SCENARIO_ID"},

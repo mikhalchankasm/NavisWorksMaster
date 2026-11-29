@@ -106,7 +106,7 @@ namespace NavisHelper.Agent.Services
             return false;
         }
 
-        private static MatchPreviewItem BuildPreviewItem(ModelItem item)
+        internal static MatchPreviewItem BuildPreviewItem(ModelItem item)
         {
             return new MatchPreviewItem
             {

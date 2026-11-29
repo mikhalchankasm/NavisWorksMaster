@@ -154,6 +154,7 @@ SIZE_PLAN = [
         ("find_items", {"query": "$ROOT_NAME", "comparison": "equals"}, "previewLimit"),
         ("find_items_by_bbox", {"min": "$ZONE_MIN", "max": "$ZONE_MAX"},
          "maxScannedItems maxResults previewLimit includeHidden includeContainers"),
+        ("find_items_status", {"operationId": "$NO_SUCH_OPERATION"}, ""),
         ("find_root_items_by_name", {"names": ["$ROOT_NAME"]}, "previewLimit"),
         ("get_current_section_box", {}, ""),
         ("get_item_texture_mapping", {"matchHandles": ["$ROOT_HANDLE"]}, "maxItems"),

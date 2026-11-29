@@ -157,7 +157,7 @@ namespace NavisHelper.Agent.Services
             return response;
         }
 
-        private static void AddConditionHandles(FindItemsResponse response, FindItemsSearch search, MatchSessionStore sessionStore)
+        internal static void AddConditionHandles(FindItemsResponse response, FindItemsSearch search, MatchSessionStore sessionStore)
         {
             var result = response.Results[0];
             IList<ModelItem> items = new List<ModelItem>();
