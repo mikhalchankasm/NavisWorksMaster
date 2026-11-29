@@ -17,8 +17,6 @@ namespace NavisHelper.Agent.Contracts
             if (conditionCount < 2 || conditionCount > MaxConditions)
                 return "handlePerCondition needs 2 to 1000 conditions.";
             if (countOnly) return "handlePerCondition cannot be combined with countOnly.";
-            if (!string.IsNullOrEmpty(scope) && !string.Equals(scope, FindItemsScopes.WholeModel, StringComparison.OrdinalIgnoreCase))
-                return "handlePerCondition works only with scope whole_model.";
             return null;
         }
 

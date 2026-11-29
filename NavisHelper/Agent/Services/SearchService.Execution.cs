@@ -143,13 +143,20 @@ namespace NavisHelper.Agent.Services
             {
                 accumulator = ToMatchSet(FindItemsCombinePlan.Evaluate(
                     search.Conditions,
-                    index => ExecuteConditionSearch(document, search.Conditions[index]),
+                    index =>
+                    {
+                        EnsureConditionDeadlineBudget(search.Query, index, search.Conditions.Count);
+                        return ExecuteConditionSearch(document, search.Conditions[index]);
+                    },
                     EqualityComparer<ModelItem>.Default));
             }
             else
             {
-                foreach (var condition in orderedConditions)
+                for (var conditionIndex = 0; conditionIndex < orderedConditions.Count; conditionIndex++)
                 {
+                    var condition = orderedConditions[conditionIndex];
+                    EnsureConditionDeadlineBudget(search.Query, conditionIndex, orderedConditions.Count);
+
                     if (combineAll && accumulator != null && CanFilterAccumulator(condition))
                     {
                         var beforeCount = accumulator.Count;
@@ -455,6 +462,7 @@ namespace NavisHelper.Agent.Services
             var result = new FindItemsMatchSet<ModelItem>();
             foreach (var property in DisplayNameProperties)
             {
+                EnsureConditionDeadlineBudget(condition.Value, 0, DisplayNameProperties.Length);
                 var resolved = CreateResolvedDisplayProperty(property.Category, property.Name);
                 result.AddRange(ExecuteExplicitConditionSearch(document, new FindItemsCondition
                 {
@@ -469,6 +477,24 @@ namespace NavisHelper.Agent.Services
             }
 
             return result.ToList();
+        }
+
+        private static void EnsureConditionDeadlineBudget(string query, int conditionIndex, int totalConditions)
+        {
+            var deadline = HostRequestDeadline.Current;
+            if (deadline == null || FindItemsOrExecutionPolicy.HasBudgetForNextCondition(deadline.Remaining))
+                return;
+
+            Logger.Info(
+                "find_items condition_deadline_exceeded query=\"" + (query ?? string.Empty) +
+                "\" completed_conditions=" + conditionIndex + "/" + totalConditions +
+                " remaining_ms=" + deadline.Remaining,
+                "AgentHost");
+            throw new AgentCommandException(
+                ErrorCodes.RequestTimeout,
+                "find_items stopped after " + conditionIndex.ToString(CultureInfo.InvariantCulture) + " of " +
+                totalConditions.ToString(CultureInfo.InvariantCulture) +
+                " conditions because the host request deadline was reached. Narrow the scope (under_named_node/under_handle) or split the conditions into smaller batches.");
         }
 
         private static List<ModelItem> ExecuteDefaultItemNameExistenceSearch(Document document, string comparison)

@@ -80,6 +80,11 @@ namespace NavisHelper.Agent.Services
                 if (started.ElapsedMilliseconds > MaxScopedTraversalMilliseconds)
                     throw AbandonScopedTraversal(response.ScannedItemCount, matchedItems, stack,
                         "find_items (scope=" + scope + ") exceeded the 45 second traversal budget. Narrow the scope or use matchDepth=first/countOnly.");
+                var deadline = HostRequestDeadline.Current;
+                if (deadline != null && deadline.Expired)
+                    throw AbandonScopedTraversal(response.ScannedItemCount, matchedItems, stack,
+                        "find_items (scope=" + scope + ") exceeded the host request deadline. Narrow the scope or split into smaller batches.",
+                        ErrorCodes.RequestTimeout);
                 if (response.ScannedItemCount >= MaxScopedScannedItems)
                     throw AbandonScopedTraversal(response.ScannedItemCount, matchedItems, stack,
                         "find_items (scope=" + scope + ") exceeded the 1,000,000 item traversal limit. Narrow the scope.");
@@ -272,6 +277,12 @@ namespace NavisHelper.Agent.Services
 
             return prepared.Groups.Any(group => group.All(entry =>
                 MatchesManualCondition(item, entry.Condition, entry.Resolved, entry.Comparison)));
+        }
+
+        private static bool CanUseSinglePassOrEqualsFastPath(FindItemsSearch search)
+        {
+            var prepared = PrepareManualSearch(search);
+            return prepared != null && prepared.EqualsValues != null;
         }
 
         private static PreparedManualSearch PrepareManualSearch(FindItemsSearch search)
@@ -564,14 +575,15 @@ namespace NavisHelper.Agent.Services
             int abandoned,
             List<ModelItem> matchedItems,
             Stack<ScopedSearchNode> stack,
-            string message)
+            string message,
+            string errorCode = ErrorCodes.CommandFailed)
         {
             if (matchedItems != null)
                 matchedItems.Clear();
             if (stack != null)
                 stack.Clear();
 
-            return ReleaseAbandonedItems("scoped_traversal_abandoned", abandoned, message);
+            return ReleaseAbandonedItems("scoped_traversal_abandoned", abandoned, message, errorCode);
         }
 
         /// <summary>
@@ -590,13 +602,14 @@ namespace NavisHelper.Agent.Services
             if (found != null)
                 found.Clear();
 
-            return ReleaseAbandonedItems("scoped_native_abandoned", abandoned, message);
+            return ReleaseAbandonedItems("scoped_native_abandoned", abandoned, message, ErrorCodes.CommandFailed);
         }
 
         private static AgentCommandException ReleaseAbandonedItems(
             string logEvent,
             int abandonedItems,
-            string message)
+            string message,
+            string errorCode)
         {
             var releaseStarted = Stopwatch.StartNew();
             GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
@@ -608,7 +621,7 @@ namespace NavisHelper.Agent.Services
                 " release_ms=" + releaseStarted.ElapsedMilliseconds,
                 "AgentHost");
 
-            return new AgentCommandException(ErrorCodes.CommandFailed, message);
+            return new AgentCommandException(errorCode, message);
         }
 
         private static bool ShouldTryNativeScopedSearch(

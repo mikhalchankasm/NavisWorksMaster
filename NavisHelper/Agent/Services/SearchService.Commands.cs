@@ -57,16 +57,35 @@ namespace NavisHelper.Agent.Services
             var scope = NormalizeFindItemsScope(request.Scope);
             var matchDepth = NormalizeFindItemsMatchDepth(request.MatchDepth);
             var countOnly = request.CountOnly.GetValueOrDefault(false);
+            var primarySearch = searches.FirstOrDefault();
+            var primaryConditionCount = primarySearch?.Conditions?.Count ?? 0;
+            var primaryOrBranchCount = primarySearch?.Conditions == null || primarySearch.Conditions.Count == 0
+                ? 0
+                : FindItemsConditionGroups.Split(primarySearch.Conditions).Count;
+            var hasUniformDefaultItemNameEquals = CanUseSinglePassOrEqualsFastPath(primarySearch);
+            var wholeModelOrLimitError = FindItemsOrExecutionPolicy.DescribeWholeModelOrLimitError(
+                scope, primarySearch?.CombineOperator, primaryConditionCount, primaryOrBranchCount, hasUniformDefaultItemNameEquals);
+            if (wholeModelOrLimitError != null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, wholeModelOrLimitError);
+            var useSinglePassOrTraversal = FindItemsOrExecutionPolicy.ShouldUseSinglePassWholeModelTraversal(
+                scope, primarySearch?.CombineOperator, primaryConditionCount, primaryOrBranchCount, hasUniformDefaultItemNameEquals);
+            var wholeModelOrWarning = FindItemsOrExecutionPolicy.BuildWholeModelOrWarning(
+                scope, primarySearch?.CombineOperator, primaryConditionCount, primaryOrBranchCount, useSinglePassOrTraversal);
+
             if (scope != FindItemsScopes.WholeModel ||
                 matchDepth != FindItemsMatchDepths.All ||
+                useSinglePassOrTraversal ||
                 searches.Any(RequiresLiteralAnchorTraversal))
             {
                 if (searches.Count != 1)
                     throw new AgentCommandException(ErrorCodes.SchemaViolation, "Scoped/countOnly find_items requires exactly one query/search.");
-                if (handlePerCondition)
+                if (handlePerCondition || !string.IsNullOrEmpty(wholeModelOrWarning))
                 {
                     var scopedResponse = ExecuteScopedFindItems(document, request, searches[0], previewLimit, sessionStore);
-                    AddConditionHandles(scopedResponse, searches[0], sessionStore);
+                    if (!string.IsNullOrEmpty(wholeModelOrWarning))
+                        scopedResponse.Warnings.Add(wholeModelOrWarning);
+                    if (handlePerCondition)
+                        AddConditionHandles(scopedResponse, searches[0], sessionStore);
                     return scopedResponse;
                 }
                 return ExecuteScopedFindItems(document, request, searches[0], previewLimit, sessionStore);
@@ -78,6 +97,8 @@ namespace NavisHelper.Agent.Services
                 MatchDepth = matchDepth,
                 CountOnly = countOnly,
             };
+            if (!string.IsNullOrEmpty(wholeModelOrWarning))
+                response.Warnings.Add(wholeModelOrWarning);
 
             var anyMatchHasChildren = false;
             var countOnlyMatches = new List<ModelItem>();
