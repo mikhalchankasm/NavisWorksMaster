@@ -65,6 +65,7 @@ DEFAULT_ARGUMENTS = {
     "item_properties_by_handle": {"matchHandles": ["$ROOT_HANDLE"]},
     "list_item_children": {"parentPath": "$PATH_2"},
     "match_handle_items": {"matchHandle": "$ROOT_HANDLE"},
+    "measure_min_distance": {"matchHandleA": "$ROOT_HANDLE", "matchHandleB": "$ROOT_HANDLE"},
     "resolve_scenario": {"scenarioId": "$SCENARIO_ID"},
     "save_document_status": {"operationId": "$NO_SUCH_OPERATION"},
 }

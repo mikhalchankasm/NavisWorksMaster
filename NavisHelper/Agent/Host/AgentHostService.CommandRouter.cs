@@ -52,6 +52,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<ListItemChildrenRequest>,
             (document, request) => _searchService.ListItemChildren(document, request, _matchSessionStore));
 
+        router.Register<MeasureMinDistanceRequest>(
+            HostCommandNames.MeasureMinDistance,
+            true,
+            DeserializePayload<MeasureMinDistanceRequest>,
+            (document, request) => _measureMinDistanceService.Execute(document, request));
+
         router.Register<SelectionStatusRequest>(
             HostCommandNames.SelectionStatus,
             true,

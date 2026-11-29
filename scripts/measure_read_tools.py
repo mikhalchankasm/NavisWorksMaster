@@ -172,6 +172,7 @@ SIZE_PLAN = [
         ("list_scenarios", {}, "limit"),
         ("list_selection_sets", {}, "limit includeItemIds"),
         ("match_handle_items", {"matchHandle": "$ROOT_HANDLE"}, "limit includePaths includeSourceFiles"),
+        ("measure_min_distance", {"matchHandleA": "$ROOT_HANDLE", "matchHandleB": "$ROOT_HANDLE"}, ""),
         ("mcp_diagnostics", {}, ""),
         ("mcp_error_contract", {}, ""),
         ("mcp_health_check", {}, "rootItemLimit includeViewpointCheck"),

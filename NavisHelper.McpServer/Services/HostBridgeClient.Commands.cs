@@ -70,6 +70,11 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<FindItemsByBboxResponse>(HostCommandNames.FindItemsByBbox, request, cancellationToken, target);
     }
 
+    public Task<MeasureMinDistanceResponse> MeasureMinDistanceAsync(MeasureMinDistanceRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<MeasureMinDistanceResponse>(HostCommandNames.MeasureMinDistance, request, cancellationToken, target, 180000);
+    }
+
     public Task<ListRootItemsResponse> ListRootItemsAsync(ListRootItemsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<ListRootItemsResponse>(HostCommandNames.ListRootItems, request, cancellationToken, target);

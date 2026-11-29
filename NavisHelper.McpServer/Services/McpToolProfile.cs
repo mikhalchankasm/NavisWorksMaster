@@ -67,6 +67,7 @@ internal static class McpToolProfile
                 "list_item_children",
                 "list_root_items",
                 "match_handle_items",
+                "measure_min_distance",
                 "start_find_items",
                 "start_subtree_names_dump",
             },

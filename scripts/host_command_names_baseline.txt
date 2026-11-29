@@ -5,6 +5,7 @@ start_find_items
 find_items_status
 cancel_find_items
 find_items_by_bbox
+measure_min_distance
 find_root_items_by_name
 select_by_search
 list_root_items
