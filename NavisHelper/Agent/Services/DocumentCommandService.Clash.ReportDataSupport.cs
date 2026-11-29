@@ -70,7 +70,14 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static IEnumerable<ClashResultSummary> EnumerateClashResultSummaries(IEnumerable<SavedItem> children, string testName, string groupPath, bool includeItemNames, bool includeAssignedTo, bool includeComments = false)
+        private static IEnumerable<ClashResultSummary> EnumerateClashResultSummaries(
+            IEnumerable<SavedItem> children,
+            string testName,
+            string groupPath,
+            bool includeItemNames,
+            bool includeAssignedTo,
+            bool includeComments = false,
+            IDictionary<ClashResultSummary, ClashResult> resultBySummary = null)
         {
             if (children == null)
                 yield break;
@@ -106,6 +113,8 @@ namespace NavisHelper.Agent.Services
                         summary.CommentCount = selection.TotalCount;
                         summary.CommentsTruncated = selection.Truncated;
                     }
+                    if (resultBySummary != null)
+                        resultBySummary[summary] = result;
                     yield return summary;
                     continue;
                 }
@@ -117,8 +126,146 @@ namespace NavisHelper.Agent.Services
                 var nextPath = string.IsNullOrEmpty(groupPath)
                     ? group.DisplayName ?? string.Empty
                     : groupPath + " / " + (group.DisplayName ?? string.Empty);
-                foreach (var row in EnumerateClashResultSummaries(group.Children, testName, nextPath, includeItemNames, includeAssignedTo, includeComments))
+                foreach (var row in EnumerateClashResultSummaries(group.Children, testName, nextPath, includeItemNames, includeAssignedTo, includeComments, resultBySummary))
                     yield return row;
+            }
+        }
+
+        private static void PopulateClashResultItemContext(
+            ClashResultSummary row,
+            ClashResult clashResult,
+            bool includeItemPaths,
+            IDictionary<string, string> sourceFileCache)
+        {
+            if (row == null || clashResult == null)
+                return;
+
+            string path1, root1, sourceFile1;
+            PopulateClashSideContext(
+                ResolvePrimaryClashItem(clashResult.CompositeItem1, clashResult.Item1, clashResult.Selection1),
+                sourceFileCache,
+                out path1,
+                out root1,
+                out sourceFile1);
+
+            string path2, root2, sourceFile2;
+            PopulateClashSideContext(
+                ResolvePrimaryClashItem(clashResult.CompositeItem2, clashResult.Item2, clashResult.Selection2),
+                sourceFileCache,
+                out path2,
+                out root2,
+                out sourceFile2);
+
+            if (includeItemPaths)
+            {
+                row.Item1Path = path1;
+                row.Item2Path = path2;
+            }
+            row.Item1Root = root1;
+            row.Item2Root = root2;
+            row.Item1SourceFile = sourceFile1;
+            row.Item2SourceFile = sourceFile2;
+        }
+
+        private static ModelItem ResolvePrimaryClashItem(ModelItem compositeItem, ModelItem item, ModelItemCollection selection)
+        {
+            if (compositeItem != null)
+                return compositeItem;
+            if (item != null)
+                return item;
+            if (selection != null)
+            {
+                foreach (ModelItem candidate in selection)
+                {
+                    if (candidate != null)
+                        return candidate;
+                }
+            }
+            return null;
+        }
+
+        private static void PopulateClashSideContext(
+            ModelItem item,
+            IDictionary<string, string> sourceFileCache,
+            out string path,
+            out string rootName,
+            out string sourceFile)
+        {
+            path = string.Empty;
+            rootName = string.Empty;
+            sourceFile = string.Empty;
+            if (item == null)
+                return;
+
+            var bottomUpChain = new List<ModelItem>();
+            try
+            {
+                var current = item;
+                while (current != null)
+                {
+                    bottomUpChain.Add(current);
+                    current = current.Parent;
+                }
+
+                var count = bottomUpChain.Count;
+                var segments = new List<string>(count);
+                var prefixPaths = new List<string>(count);
+                for (var i = count - 1; i >= 0; i--)
+                {
+                    var node = bottomUpChain[i];
+                    var label = string.IsNullOrWhiteSpace(node.DisplayName)
+                        ? (node.ClassDisplayName ?? string.Empty)
+                        : node.DisplayName;
+                    segments.Add(label);
+                    var prefix = prefixPaths.Count == 0
+                        ? label
+                        : prefixPaths[prefixPaths.Count - 1] + " / " + label;
+                    prefixPaths.Add(prefix);
+                }
+
+                var ancestorSourceFile = string.Empty;
+                for (var depthIndex = count - 1; depthIndex >= 0; depthIndex--)
+                {
+                    var node = bottomUpChain[count - 1 - depthIndex];
+                    var prefixKey = prefixPaths[depthIndex];
+                    string cached;
+                    if (sourceFileCache != null && sourceFileCache.TryGetValue(prefixKey, out cached))
+                    {
+                        if (!string.IsNullOrEmpty(cached))
+                        {
+                            ancestorSourceFile = cached;
+                            break;
+                        }
+                        continue;
+                    }
+
+                    var prop = TryFindSourceFileProperty(node);
+                    var value = prop == null ? string.Empty : (GetPropertyDisplayValue(prop) ?? string.Empty);
+                    if (sourceFileCache != null)
+                        sourceFileCache[prefixKey] = value;
+                    if (!string.IsNullOrEmpty(value))
+                    {
+                        ancestorSourceFile = value;
+                        break;
+                    }
+                }
+
+                var model = item.Model;
+                var modelRootName = model == null ? string.Empty : GetItemDisplayName(model.RootItem);
+                var modelSourceFile = model == null ? string.Empty : model.SourceFileName;
+                var modelFileName = model == null ? string.Empty : model.FileName;
+
+                sourceFile = ClashResultItemContextHelper.ResolveSourceFile(ancestorSourceFile, modelSourceFile, modelFileName);
+                rootName = ClashResultItemContextHelper.ResolveRootName(segments, modelRootName, sourceFile);
+                path = ClashResultItemContextHelper.FormatPath(segments);
+            }
+            finally
+            {
+                for (var i = 1; i < bottomUpChain.Count; i++)
+                {
+                    try { bottomUpChain[i].Dispose(); }
+                    catch { }
+                }
             }
         }
 

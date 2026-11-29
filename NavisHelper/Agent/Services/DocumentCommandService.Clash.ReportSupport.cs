@@ -549,12 +549,17 @@ namespace NavisHelper.Agent.Services
             return ClashHandleHelper.BuildResultHandle(testIndex, resultIndex);
         }
 
-        private static IEnumerable<ClashResultSummary> EnumerateClashResultSummaries(ClashTest test, bool includeItemNames, bool includeAssignedTo, bool includeComments = false)
+        private static IEnumerable<ClashResultSummary> EnumerateClashResultSummaries(
+            ClashTest test,
+            bool includeItemNames,
+            bool includeAssignedTo,
+            bool includeComments = false,
+            IDictionary<ClashResultSummary, ClashResult> resultBySummary = null)
         {
             if (test == null)
                 yield break;
 
-            foreach (var row in EnumerateClashResultSummaries(test.Children, test.DisplayName ?? string.Empty, string.Empty, includeItemNames, includeAssignedTo, includeComments))
+            foreach (var row in EnumerateClashResultSummaries(test.Children, test.DisplayName ?? string.Empty, string.Empty, includeItemNames, includeAssignedTo, includeComments, resultBySummary))
                 yield return row;
         }
 

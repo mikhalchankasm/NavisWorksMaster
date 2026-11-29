@@ -42,6 +42,7 @@ namespace NavisHelper.Agent.Contracts
         public int? Limit { get; set; }
         public int? ResultOffset { get; set; }
         public bool? IncludeItemNames { get; set; }
+        public bool? IncludeItemPaths { get; set; }
         public bool? IncludeAssignedTo { get; set; }
         public bool? IncludeComments { get; set; }
         public bool? Dedupe { get; set; }
@@ -82,6 +83,12 @@ namespace NavisHelper.Agent.Contracts
         public string AssignedTo { get; set; }
         public string Item1Name { get; set; }
         public string Item2Name { get; set; }
+        public string Item1Path { get; set; }
+        public string Item2Path { get; set; }
+        public string Item1Root { get; set; }
+        public string Item2Root { get; set; }
+        public string Item1SourceFile { get; set; }
+        public string Item2SourceFile { get; set; }
         public List<string> Item1Names { get; set; } = new List<string>();
         public List<string> Item2Names { get; set; } = new List<string>();
         public int Item1ItemCount { get; set; }

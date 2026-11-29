@@ -78,6 +78,7 @@ namespace NavisHelper.Agent.Services
             var limit = ClampClashListResultsLimit(request.Limit);
             var resultOffset = ClampNonNegative(request.ResultOffset);
             var includeItemNames = request.IncludeItemNames.GetValueOrDefault(true);
+            var includeItemPaths = request.IncludeItemPaths == true;
             if (request.Dedupe == true && !includeItemNames)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "dedupe requires includeItemNames=true.");
             var includeAssignedTo = request.IncludeAssignedTo.GetValueOrDefault(true);
@@ -98,13 +99,15 @@ namespace NavisHelper.Agent.Services
                 response.Warnings.Add("includeAllStatuses=true overrides the provided statusFilters.");
 
             var matchingRows = new List<ClashResultSummary>();
+            var needItemContext = includeItemNames || includeItemPaths;
+            var resultBySummary = needItemContext ? new Dictionary<ClashResultSummary, ClashResult>() : null;
             foreach (var test in matchedTests)
             {
                 var testIndex = GetClashTestIndex(tests, test);
                 var testHandle = BuildClashTestHandle(testIndex);
                 var groupHandles = BuildClashGroupHandleMap(test, testIndex);
                 var resultIndex = 0;
-                foreach (var row in EnumerateClashResultSummaries(test, includeItemNames, includeAssignedTo, request.IncludeComments == true))
+                foreach (var row in EnumerateClashResultSummaries(test, includeItemNames, includeAssignedTo, request.IncludeComments == true, resultBySummary))
                 {
                     resultIndex++;
                     row.TestIndex = testIndex;
@@ -142,10 +145,14 @@ namespace NavisHelper.Agent.Services
             response.Truncated = response.HasMoreResults;
             response.NextResultOffset = page.NextOffset;
             var index = page.Offset;
+            var sourceFileCache = needItemContext ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) : null;
             foreach (var row in sortedRows.Skip(page.Offset).Take(page.ReturnedCount))
             {
                 index++;
                 row.Index = index;
+                ClashResult sourceResult;
+                if (resultBySummary != null && resultBySummary.TryGetValue(row, out sourceResult))
+                    PopulateClashResultItemContext(row, sourceResult, includeItemPaths, sourceFileCache);
                 response.Results.Add(row);
             }
 
