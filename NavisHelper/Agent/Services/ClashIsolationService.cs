@@ -348,9 +348,11 @@ namespace NavisHelper.Agent.Services
                     response.SelectionHighlightHidden = true;
                 }
 
+                var hideOverlays = request.HideOverlays == true;
                 string warning;
-                if (!TryCaptureImageAtomically(document, outputPath, options, request.Overwrite == true, out warning))
+                if (!TryCaptureImageAtomically(document, outputPath, options, request.Overwrite == true, hideOverlays, out warning))
                     throw new AgentCommandException(ErrorCodes.CommandFailed, "Current view screenshot failed: " + warning);
+                response.OverlaysHidden = hideOverlays;
                 if (!string.IsNullOrWhiteSpace(warning))
                     response.Warnings.Add(warning);
             }
@@ -603,6 +605,17 @@ namespace NavisHelper.Agent.Services
             bool overwrite,
             out string warning)
         {
+            return TryCaptureImageAtomically(document, outputPath, options, overwrite, false, out warning);
+        }
+
+        private static bool TryCaptureImageAtomically(
+            Document document,
+            string outputPath,
+            ClashReportScreenshotOptions options,
+            bool overwrite,
+            bool hideOverlays,
+            out string warning)
+        {
             warning = string.Empty;
             var directory = Path.GetDirectoryName(outputPath);
             var extension = Path.GetExtension(outputPath);
@@ -615,7 +628,10 @@ namespace NavisHelper.Agent.Services
                     Directory.CreateDirectory(directory);
                 try { document?.ActiveView?.RequestDelayedRedraw(ViewRedrawRequests.All); }
                 catch (Exception ex) { Logger.Warn("Could not request screenshot redraw: " + ex.Message, "ClashMcp"); }
-                if (!ClashReportScreenshotCaptureService.TryCaptureCurrentViewImage(temporaryPath, options, out warning))
+                var captured = hideOverlays
+                    ? ClashReportScreenshotCaptureService.TryCaptureCurrentViewSceneOnly(document, temporaryPath, options, out warning)
+                    : ClashReportScreenshotCaptureService.TryCaptureCurrentViewImage(temporaryPath, options, out warning);
+                if (!captured)
                     return false;
 
                 if (File.Exists(outputPath))
