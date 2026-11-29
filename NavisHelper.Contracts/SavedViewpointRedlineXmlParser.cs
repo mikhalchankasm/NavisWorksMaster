@@ -90,6 +90,35 @@ namespace NavisHelper.Agent.Contracts
                     continue;
                 }
 
+                if (IsElement(redline, "rltext"))
+                {
+                    var text = ReadTextContent(redline);
+                    if (string.IsNullOrWhiteSpace(text))
+                    {
+                        result.Warnings.Add("Skipped text redline without text content.");
+                        continue;
+                    }
+
+                    var origin = ReadTextOrigin(redline);
+                    if (origin == null)
+                    {
+                        result.Warnings.Add("Skipped text redline without origin coordinates.");
+                        continue;
+                    }
+
+                    var color = ReadColor(redline, false);
+                    var def = CreateDefinition(
+                        RedlineTypeWhitelistHelper.Text,
+                        ReadIntAttribute(redline, "thickness", 1),
+                        false,
+                        color,
+                        origin,
+                        origin);
+                    def.Text = text;
+                    result.Redlines.Add(def);
+                    continue;
+                }
+
                 result.Warnings.Add("Skipped unsupported redline node: " + redline.Name.LocalName);
             }
 
@@ -151,6 +180,58 @@ namespace NavisHelper.Agent.Contracts
             return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed) ? parsed : fallback;
         }
 
+        private static string ReadTextContent(XElement redline)
+        {
+            if (redline == null)
+                return string.Empty;
+
+            var attr = ReadStringAttribute(redline, "text");
+            if (!string.IsNullOrWhiteSpace(attr))
+                return attr.Trim();
+
+            attr = ReadStringAttribute(redline, "value");
+            if (!string.IsNullOrWhiteSpace(attr))
+                return attr.Trim();
+
+            var textChild = ChildElement(redline, "text");
+            if (textChild != null && !string.IsNullOrWhiteSpace(textChild.Value))
+                return textChild.Value.Trim();
+
+            var directText = string.Concat(redline.Nodes().OfType<XText>().Select(node => node.Value)).Trim();
+            return directText;
+        }
+
+        private static double[] ReadTextOrigin(XElement redline)
+        {
+            var origin = ReadPos2(redline, "origin")
+                ?? ReadPos2(redline, "start")
+                ?? ReadPos2(redline, "position")
+                ?? ReadPos2(redline, "pos");
+            if (origin != null)
+                return origin;
+
+            var directPos = ChildElement(redline, "pos2f");
+            if (directPos != null)
+            {
+                return new[]
+                {
+                    ReadDoubleAttribute(directPos, "x", 0),
+                    ReadDoubleAttribute(directPos, "y", 0),
+                };
+            }
+
+            if (redline.Attribute("x") != null && redline.Attribute("y") != null)
+            {
+                return new[]
+                {
+                    ReadDoubleAttribute(redline, "x", 0),
+                    ReadDoubleAttribute(redline, "y", 0),
+                };
+            }
+
+            return null;
+        }
+
         private static double[] ReadPos2(XElement redline, string containerName)
         {
             var container = ChildElement(redline, containerName);
@@ -206,5 +287,6 @@ namespace NavisHelper.Agent.Contracts
         public double StartY { get; set; }
         public double EndX { get; set; }
         public double EndY { get; set; }
+        public string Text { get; set; }
     }
 }

@@ -8,6 +8,7 @@ public sealed class RedlineTypeWhitelistHelperTests
     [Theory]
     [InlineData("RedlineLine")]
     [InlineData("RedlineEllipse")]
+    [InlineData("RedlineText")]
     public void SupportedTypes_AreAccepted(string type)
     {
         Assert.True(RedlineTypeWhitelistHelper.IsSupportedForSetRedlines(type));

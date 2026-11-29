@@ -44,7 +44,7 @@ namespace NavisHelper.Core
 
                 var label = string.IsNullOrWhiteSpace(type) ? "<missing>" : type;
                 if (warnings != null && warnedTypes.Add(label))
-                    warnings.Add("Skipped unsupported SetRedlines primitive type: " + label + ". Supported types are RedlineLine and RedlineEllipse.");
+                    warnings.Add("Skipped unsupported SetRedlines primitive type: " + label + ". Supported types are RedlineLine, RedlineEllipse, and RedlineText.");
             }
 
             root["Values"] = filteredValues;

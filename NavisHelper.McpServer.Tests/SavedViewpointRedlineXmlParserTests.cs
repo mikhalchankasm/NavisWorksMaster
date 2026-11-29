@@ -81,10 +81,59 @@ public sealed class SavedViewpointRedlineXmlParserTests
     [Fact]
     public void Parse_UnsupportedNode_PreservesNodeNameInWarning()
     {
-        var result = Parse("<view><redlines><rltext value=\"x\"/></redlines></view>");
+        var result = Parse("<view><redlines><rlcloud value=\"x\"/></redlines></view>");
 
         Assert.Empty(result.Redlines);
-        Assert.Equal("Skipped unsupported redline node: rltext", Assert.Single(result.Warnings));
+        Assert.Equal("Skipped unsupported redline node: rlcloud", Assert.Single(result.Warnings));
+    }
+
+    [Fact]
+    public void Parse_TextRedline_SupportsOriginStartPosAndInlineFormsIncludingCyrillic()
+    {
+        var result = Parse(
+            "<view><redlines>" +
+            "<rltext text=\"3,53 м\" thickness=\"2\"><colour red=\"1\" green=\"0.5\" blue=\"0\"/><origin><pos2f x=\"-0.25\" y=\"0.4\"/></origin></rltext>" +
+            "<rltext value=\"5,0 м\"><pos2f x=\"0.1\" y=\"-0.2\"/></rltext>" +
+            "<rltext><start><pos2f x=\"0.5\" y=\"0.6\"/></start><text>Clearance OK</text></rltext>" +
+            "<rltext x=\"1.25\" y=\"-0.75\">Inline Label</rltext>" +
+            "</redlines></view>");
+
+        Assert.Empty(result.Warnings);
+        Assert.Equal(4, result.Redlines.Count);
+
+        var first = result.Redlines[0];
+        Assert.Equal("RedlineText", first.Type);
+        Assert.Equal("3,53 м", first.Text);
+        Assert.Equal(2, first.Thickness);
+        Assert.False(first.IntegerColor);
+        Assert.Equal((1.0, 0.5, 0.0), (first.Red, first.Green, first.Blue));
+        Assert.Equal((-0.25, 0.4), (first.StartX, first.StartY));
+
+        Assert.Equal("5,0 м", result.Redlines[1].Text);
+        Assert.Equal((0.1, -0.2), (result.Redlines[1].StartX, result.Redlines[1].StartY));
+
+        Assert.Equal("Clearance OK", result.Redlines[2].Text);
+        Assert.Equal((0.5, 0.6), (result.Redlines[2].StartX, result.Redlines[2].StartY));
+
+        Assert.Equal("Inline Label", result.Redlines[3].Text);
+        Assert.Equal((1.25, -0.75), (result.Redlines[3].StartX, result.Redlines[3].StartY));
+    }
+
+    [Fact]
+    public void Parse_TextRedline_MissingTextOrCoordinatesWarnsAndSkips()
+    {
+        var result = Parse(
+            "<view><redlines>" +
+            "<rltext><origin><pos2f x=\"1\" y=\"2\"/></origin></rltext>" +
+            "<rltext value=\"NoPos\"/>" +
+            "</redlines></view>");
+
+        Assert.Empty(result.Redlines);
+        Assert.Equal(new[]
+        {
+            "Skipped text redline without text content.",
+            "Skipped text redline without origin coordinates.",
+        }, result.Warnings);
     }
 
     [Fact]
