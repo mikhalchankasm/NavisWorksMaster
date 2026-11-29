@@ -128,6 +128,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `clash_export_points` | Files | Yes | Yes | Yes |
 | `clash_generate_report` | View, Document, Files, LocalState | Yes | Yes | Yes |
 | `clash_group_by_proximity` | Document | Yes | Yes | Yes |
+| `clash_group_by_rules` | Document | Yes | Yes | Yes |
 | `clash_group_custom` | Document | Yes | Yes | Yes |
 | `clash_group_rename` | Document | Yes | Yes | Yes |
 | `clash_group_results` | Document | Yes | Yes | Yes |
@@ -378,7 +379,7 @@ contract cannot skip that description.
 | `CommentsTruncated` | `ClashResultSummary` |
 | `DeadlineTruncated` | `ExportSubtreeBoundingBoxesResponse`, `SelectedItemsTreeResponse`, `SelectionExportBoundingBoxesResponse`, `SubtreeSelectionStats` |
 | `DepthTruncated` | `SelectedItemsTreeResponse` |
-| `GroupsTruncated` | `ClashGroupResultsResponse`, `FindDuplicateGeometryResponse`, `SelectionColorByPropertyResponse` |
+| `GroupsTruncated` | `ClashGroupByRulesResponse`, `ClashGroupResultsResponse`, `FindDuplicateGeometryResponse`, `SelectionColorByPropertyResponse` |
 | `ItemsTruncated` | `ExportSubtreeBoundingBoxesResponse`, `ItemPropertiesHandleResult`, `ModelColorSchemeResponse`, `SelectionColorByPropertyResponse`, `SelectionDistinctPropertyValuesResponse`, `SelectionExportBoundingBoxesResponse`, `SelectionExportPropertiesResponse`, `SelectionPropertyReportResponse`, `SubtreeSelectionStats` |
 | `MissingPathsTruncated` | `CreateSelectionSetFromPathsResponse` |
 | `PairsTruncated` | `ClashRootMatrixResponse` |
@@ -391,7 +392,7 @@ contract cannot skip that description.
 | `PreviousTestsPreviewTruncated` | `ClashCreateMatrixFromSelectionResponse` |
 | `PropertiesTruncated` | `ItemPropertiesHandleResult`, `ModelColorSchemeItemFacts`, `SelectionExportPropertiesResponse`, `SelectionPropertyReportResponse` |
 | `ResponseTruncated` | `LastOperationStatusResponse` |
-| `ResultsTruncated` | `ClashGroupByProximityResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashZoneExportResponse`, `FindItemsByBboxResponse` |
+| `ResultsTruncated` | `ClashGroupByProximityResponse`, `ClashGroupByRulesResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashZoneExportResponse`, `FindItemsByBboxResponse` |
 | `RootItemsTruncated` | `ClashBboxPairPlanResponse` |
 | `RowsTruncated` | `SelectionExportPropertiesResponse`, `SelectionPropertyReportResponse` |
 | `RulesTruncated` | `AppearanceProfileApplyResponse` |
@@ -1670,6 +1671,7 @@ selection-scoped calls after one.
 - `clash_group_rename` renames groups without moving anything; see [its section](#clash_group_rename).
 - `clash_set_status` supports `results`, `group`, and `test` scopes. `scope=results` takes `resultHandles`, `resultNames`, or both; an unresolved name fails the call. Group/test scopes always update individual child results. `excludeResultNames` (any scope) leaves results with those names unchanged; an excluded name that matches nothing in scope fails the call, and `excludedResultCount` reports how many were left out before the large-change count. More than 500 results requires `confirmLargeStatusChange=true` for apply.
 - `clash_group_by_proximity` writes the same spatial/hybrid/object-pair clusters that `clash_list_clusters` previews. More than 1000 analyzed results requires `confirmLargeGrouping=true`.
+- `clash_group_by_rules` groups clashes in a single Navisworks transaction using tiered distance (`alwaysMergeDistanceMm`, default `300`, and `sharedElementMergeDistanceMm`, default `400`), same-pair / compact-element rules (with `stripElementNameSuffixes` defaulting to `[" ИЗОЛ"]`), template naming (`{index:0000}_{testName}`), configurable sorting (`depth_desc` default), and ordered name-mask `statusRules` (`Approved` + comment/assignee). Defaults to dry-run.
 - `clash_ignore_rules` persists its JSON payload inside the Navisworks document under `__NavisHelper_Data`, approves matches with a reason comment, and re-applies after test runs.
 - `clash_export_points` writes `.csv` or `.xlsx`; XLSX includes collision rows, a level summary, and a grid-by-level matrix.
 

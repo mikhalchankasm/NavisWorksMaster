@@ -38,6 +38,7 @@ clash_group_custom
 clash_ungroup
 clash_group_rename
 clash_group_by_proximity
+clash_group_by_rules
 clash_set_status
 clash_ignore_rules
 clash_export_points

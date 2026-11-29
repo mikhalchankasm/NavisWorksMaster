@@ -230,6 +230,11 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<ClashGroupByProximityResponse>(HostCommandNames.ClashGroupByProximity, request, cancellationToken, target, 600000);
     }
 
+    public Task<ClashGroupByRulesResponse> ClashGroupByRulesAsync(ClashGroupByRulesRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<ClashGroupByRulesResponse>(HostCommandNames.ClashGroupByRules, request, cancellationToken, target, 600000);
+    }
+
     public Task<ClashIgnoreRulesResponse> ClashIgnoreRulesAsync(ClashIgnoreRulesRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<ClashIgnoreRulesResponse>(HostCommandNames.ClashIgnoreRules, request, cancellationToken, target, 600000);

@@ -557,6 +557,7 @@
     <Compile Include="Agent\Services\ClashDocumentStateService.cs" />
     <Compile Include="Agent\Services\ClashClusterConstructionService.cs" />
     <Compile Include="Agent\Services\ClashGroupMutationService.cs" />
+    <Compile Include="Agent\Services\ClashRuleGroupingService.cs" />
     <Compile Include="Agent\Services\ClashGroupRenameService.cs" />
     <Compile Include="Agent\Services\ClashZoneExportService.cs" />
     <Compile Include="Agent\Services\ClashZoneMarkerService.cs" />

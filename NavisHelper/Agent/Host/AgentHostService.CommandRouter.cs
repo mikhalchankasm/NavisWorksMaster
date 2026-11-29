@@ -226,6 +226,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<ClashGroupByProximityRequest>,
             (document, request) => _commandService.ClashGroupByProximity(document, request));
 
+        router.Register<ClashGroupByRulesRequest>(
+            HostCommandNames.ClashGroupByRules,
+            true,
+            DeserializePayload<ClashGroupByRulesRequest>,
+            (document, request) => _clashRuleGroupingService.Execute(document, request));
+
         router.Register<ClashIgnoreRulesRequest>(
             HostCommandNames.ClashIgnoreRules,
             true,
