@@ -98,14 +98,21 @@ namespace NavisHelper.Agent.Services
                 document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
             }
 
-            return new ActivateSavedViewpointResponse
+            var response = new ActivateSavedViewpointResponse
             {
                 Apply = apply,
+                Applied = apply,
                 Name = savedViewpoint.DisplayName ?? string.Empty,
                 Path = resolvedItem.Path,
                 Type = savedViewpoint.GetType().Name,
                 Activated = apply ? (bool?)true : null,
+                Message = apply
+                    ? "Activated saved viewpoint '" + resolvedItem.Path + "'."
+                    : "Dry-run only (apply=false): active Navisworks view was NOT changed. Pass apply=true to activate '" + resolvedItem.Path + "'.",
             };
+            if (!apply)
+                response.Warnings.Add("Dry-run only (apply=false): active view was not changed; pass apply=true to activate.");
+            return response;
         }
 
         public CreateViewpointResponse CreateViewpoint(Document document, CreateViewpointRequest request)
@@ -146,16 +153,23 @@ namespace NavisHelper.Agent.Services
                 document.SavedViewpoints.AddCopy(targetFolder, savedViewpoint);
             }
 
-            return new CreateViewpointResponse
+            var response = new CreateViewpointResponse
             {
                 Apply = apply,
+                Applied = apply,
                 Name = sanitizedName,
                 FolderPath = normalizedFolderPath,
                 NameConflict = nameConflict,
                 FolderExists = folderExists,
                 CreatedFolderCount = apply ? (int?)createdFolderCount : null,
                 Created = apply ? (bool?)true : null,
+                Message = apply
+                    ? "Created saved viewpoint '" + sanitizedName + "'."
+                    : "Dry-run only (apply=false): no saved viewpoint was created. Pass apply=true to save '" + sanitizedName + "'.",
             };
+            if (!apply)
+                response.Warnings.Add("Dry-run only (apply=false): no saved viewpoint was created; pass apply=true to save.");
+            return response;
         }
 
         public ZoomToSelectionResponse ZoomToSelection(Document document, ZoomToSelectionRequest request)

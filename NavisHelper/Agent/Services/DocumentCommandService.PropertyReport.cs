@@ -198,13 +198,11 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(document));
 
             request = request ?? new SelectionExportPropertiesRequest();
-            var outputPath = (request.OutputPath ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(outputPath))
-                throw new ArgumentException("output_path is required.", nameof(request));
-
-            var format = string.IsNullOrWhiteSpace(request.Format) ? "csv" : request.Format.Trim().ToLowerInvariant();
-            if (format != "csv" && format != "xlsx")
-                throw new ArgumentException("Only csv and xlsx formats are currently supported.", nameof(request));
+            string format;
+            var validationError = SelectionPropertyExportRules.Validate(request.OutputPath, request.Format, out format);
+            if (validationError != null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, validationError);
+            var outputPath = request.OutputPath.Trim();
 
             var report = BuildSelectionPropertyReport(document, new SelectionPropertyReportRequest
             {

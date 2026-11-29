@@ -59,6 +59,10 @@ internal sealed class NavisworksSelectionReportTools : NavisworksToolBase
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
+        var validationError = SelectionPropertyExportRules.Validate(outputPath, format, out _);
+        if (validationError != null)
+            throw new InvalidOperationException(ErrorCodes.SchemaViolation + ": " + validationError);
+
         return _hostBridgeClient.SelectionExportPropertiesAsync(new SelectionExportPropertiesRequest
         {
             OutputPath = outputPath,
@@ -88,14 +92,19 @@ internal sealed class NavisworksSelectionReportTools : NavisworksToolBase
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
-        return _hostBridgeClient.SelectionExportBoundingBoxesAsync(new SelectionExportBoundingBoxesRequest
+        var request = new SelectionExportBoundingBoxesRequest
         {
             OutputPath = outputPath,
             Apply = apply,
             Overwrite = overwrite,
             MaxItems = maxItems,
             Offset = offset,
-        }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
+        };
+        var validationError = SelectionBoundingBoxExportRules.Describe(request);
+        if (validationError != null)
+            throw new InvalidOperationException(ErrorCodes.SchemaViolation + ": " + validationError);
+
+        return _hostBridgeClient.SelectionExportBoundingBoxesAsync(request, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 
     [McpServerTool]

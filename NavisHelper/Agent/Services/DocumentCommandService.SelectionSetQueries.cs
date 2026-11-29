@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Autodesk.Navisworks.Api;
 using NavisHelper.Agent.Contracts;
@@ -76,6 +77,7 @@ namespace NavisHelper.Agent.Services
                 var folderResponse = new SelectSelectionSetResponse
                 {
                     Apply = false,
+                    Applied = false,
                     Name = resolvedItem.Item.DisplayName ?? string.Empty,
                     Path = resolvedItem.Path,
                     Type = resolvedItem.Item.GetType().Name,
@@ -83,6 +85,7 @@ namespace NavisHelper.Agent.Services
                     SelectedItemCount = 0,
                     FolderExpansionSkipped = true,
                     Selected = null,
+                    Message = "Dry-run only (apply=false): matched folder without changing the selection. Pass apply=true with allowFolderExpansion=true to select all child sets.",
                 };
                 folderResponse.Warnings.Add("Folder matched. Dry-run did not expand it to model items; pass allowFolderExpansion=true only when you intentionally want to count/select all child sets.");
                 return folderResponse;
@@ -94,9 +97,10 @@ namespace NavisHelper.Agent.Services
                 document.CurrentSelection.CopyFrom(selectedItems);
             }
 
-            return new SelectSelectionSetResponse
+            var response = new SelectSelectionSetResponse
             {
                 Apply = apply,
+                Applied = apply,
                 Name = resolvedItem.Item.DisplayName ?? string.Empty,
                 Path = resolvedItem.Path,
                 Type = resolvedItem.Item.GetType().Name,
@@ -104,7 +108,13 @@ namespace NavisHelper.Agent.Services
                 SelectedItemCount = selectedItems.Count,
                 FolderExpansionSkipped = false,
                 Selected = apply ? (bool?)true : null,
+                Message = apply
+                    ? "Selected " + selectedItems.Count.ToString(CultureInfo.InvariantCulture) + " item(s) from '" + resolvedItem.Path + "'."
+                    : "Dry-run only (apply=false): current Navisworks selection was NOT changed. Pass apply=true to select " + selectedItems.Count.ToString(CultureInfo.InvariantCulture) + " item(s).",
             };
+            if (!apply)
+                response.Warnings.Add("Dry-run only (apply=false): current selection was not changed; pass apply=true to apply.");
+            return response;
         }
 
         public CreateSelectionSetResponse CreateSelectionSet(Document document, CreateSelectionSetRequest request, MatchSessionStore sessionStore)

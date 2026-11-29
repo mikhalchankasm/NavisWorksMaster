@@ -51,6 +51,7 @@ namespace NavisHelper.Agent.Contracts
     public sealed class SelectSelectionSetResponse
     {
         public bool Apply { get; set; }
+        public bool Applied { get; set; }
         public string Name { get; set; }
         public string Path { get; set; }
         public string Type { get; set; }
@@ -58,6 +59,7 @@ namespace NavisHelper.Agent.Contracts
         public int SelectedItemCount { get; set; }
         public bool FolderExpansionSkipped { get; set; }
         public bool? Selected { get; set; }
+        public string Message { get; set; }
         public List<string> Warnings { get; set; } = new List<string>();
     }
 

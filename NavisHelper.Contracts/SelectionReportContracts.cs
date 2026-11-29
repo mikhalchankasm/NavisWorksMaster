@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace NavisHelper.Agent.Contracts
 {
@@ -70,6 +71,29 @@ namespace NavisHelper.Agent.Contracts
         public bool RowsTruncated { get; set; }
         public long FileSizeBytes { get; set; }
         public string Message { get; set; }
+    }
+
+    public static class SelectionPropertyExportRules
+    {
+        public static string Validate(string outputPath, string format, out string normalizedFormat)
+        {
+            normalizedFormat = string.IsNullOrWhiteSpace(format)
+                ? "csv"
+                : format.Trim().ToLowerInvariant();
+
+            if (string.IsNullOrWhiteSpace(outputPath))
+                return "outputPath is required.";
+
+            if (normalizedFormat != "csv" && normalizedFormat != "xlsx")
+                return "Only csv and xlsx formats are supported.";
+
+            var expectedExtension = "." + normalizedFormat;
+            var actualExtension = Path.GetExtension(outputPath.Trim()) ?? string.Empty;
+            if (!string.Equals(actualExtension, expectedExtension, StringComparison.OrdinalIgnoreCase))
+                return "outputPath must end in " + expectedExtension + " when format is " + normalizedFormat + ".";
+
+            return null;
+        }
     }
 
     public sealed class SelectionDistinctPropertyValuesRequest
