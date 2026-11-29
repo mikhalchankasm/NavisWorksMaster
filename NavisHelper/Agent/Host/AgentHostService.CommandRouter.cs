@@ -94,6 +94,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<SelectionExportBoundingBoxesRequest>,
             (document, request) => _selectionBoundingBoxExportService.Execute(document, request));
 
+        router.Register<ExportSubtreeBoundingBoxesRequest>(
+            HostCommandNames.ExportSubtreeBoundingBoxes,
+            true,
+            DeserializePayload<ExportSubtreeBoundingBoxesRequest>,
+            (document, request) => _subtreeBoundingBoxExportService.Execute(document, request, _matchSessionStore));
+
         router.Register<SelectionDistinctPropertyValuesRequest>(
             HostCommandNames.SelectionDistinctPropertyValues,
             true,

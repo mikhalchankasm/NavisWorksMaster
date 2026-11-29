@@ -65,6 +65,7 @@ builder.Services
     .WithTools<NavisworksDatasmithExportTools>()
     .WithTools<NavisworksBackgroundJobTools>()
     .WithTools<NavisworksSelectionReportTools>()
+    .WithTools<NavisworksSubtreeBoundingBoxTools>()
     .WithTools<NavisworksModelColorSchemeTools>()
     .WithTools<NavisworksAppearanceProfileTools>()
     .WithTools<NavisworksTextureMappingTools>()

@@ -120,6 +120,11 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<SelectionExportBoundingBoxesResponse>(HostCommandNames.SelectionExportBoundingBoxes, request, cancellationToken, target);
     }
 
+    public Task<ExportSubtreeBoundingBoxesResponse> ExportSubtreeBoundingBoxesAsync(ExportSubtreeBoundingBoxesRequest request, CancellationToken cancellationToken, HostTargetOptions target = null, int timeoutMs = DefaultTimeoutMs)
+    {
+        return CallHostAsync<ExportSubtreeBoundingBoxesResponse>(HostCommandNames.ExportSubtreeBoundingBoxes, request, cancellationToken, target, timeoutMs);
+    }
+
     public Task<SelectionDistinctPropertyValuesResponse> SelectionDistinctPropertyValuesAsync(SelectionDistinctPropertyValuesRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<SelectionDistinctPropertyValuesResponse>(HostCommandNames.SelectionDistinctPropertyValues, request, cancellationToken, target);

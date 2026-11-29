@@ -163,6 +163,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `delete_scenario` | Files, LocalState | No | No | Yes |
 | `dump_subtree_names` | Files | Yes | Yes | No |
 | `dump_subtree_names_status` | Files, LocalState | Yes | Yes | No |
+| `export_subtree_bounding_boxes` | Files | Yes | Yes | Yes |
 | `fbx_export_status` | None | Yes | No | No |
 | `find_duplicate_geometry` | None | Yes | Yes | No |
 | `find_items` | None | Yes | Yes | No |
@@ -375,10 +376,10 @@ contract cannot skip that description.
 | `CandidatePairsTruncated` | `ClashBboxPairPlanResponse` |
 | `ClassificationTruncated` | `ModelColorSchemeResponse` |
 | `CommentsTruncated` | `ClashResultSummary` |
-| `DeadlineTruncated` | `SelectedItemsTreeResponse`, `SelectionExportBoundingBoxesResponse` |
+| `DeadlineTruncated` | `ExportSubtreeBoundingBoxesResponse`, `SelectedItemsTreeResponse`, `SelectionExportBoundingBoxesResponse`, `SubtreeSelectionStats` |
 | `DepthTruncated` | `SelectedItemsTreeResponse` |
 | `GroupsTruncated` | `ClashGroupResultsResponse`, `FindDuplicateGeometryResponse`, `SelectionColorByPropertyResponse` |
-| `ItemsTruncated` | `ItemPropertiesHandleResult`, `ModelColorSchemeResponse`, `SelectionColorByPropertyResponse`, `SelectionDistinctPropertyValuesResponse`, `SelectionExportBoundingBoxesResponse`, `SelectionExportPropertiesResponse`, `SelectionPropertyReportResponse` |
+| `ItemsTruncated` | `ExportSubtreeBoundingBoxesResponse`, `ItemPropertiesHandleResult`, `ModelColorSchemeResponse`, `SelectionColorByPropertyResponse`, `SelectionDistinctPropertyValuesResponse`, `SelectionExportBoundingBoxesResponse`, `SelectionExportPropertiesResponse`, `SelectionPropertyReportResponse`, `SubtreeSelectionStats` |
 | `MissingPathsTruncated` | `CreateSelectionSetFromPathsResponse` |
 | `PairsTruncated` | `ClashRootMatrixResponse` |
 | `PlannedTestsTruncated` | `ClashCreateMatrixFromSelectionResponse` |
