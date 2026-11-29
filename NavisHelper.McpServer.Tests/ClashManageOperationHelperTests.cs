@@ -52,4 +52,47 @@ public sealed class ClashManageOperationHelperTests
     {
         Assert.Null(ClashManageOperationHelper.NormalizeOperation(value));
     }
+
+    [Fact]
+    public void ValidateDeleteAll_AllowsDeleteWithoutScopeFilters()
+    {
+        Assert.Null(ClashManageOperationHelper.ValidateDeleteAll(new ClashManageTestsRequest { DeleteAll = true }, ClashManageOperationHelper.Delete));
+        Assert.Null(ClashManageOperationHelper.ValidateDeleteAll(new ClashManageTestsRequest { DeleteAll = false, TestName = "A" }, ClashManageOperationHelper.Delete));
+        Assert.Null(ClashManageOperationHelper.ValidateDeleteAll(new ClashManageTestsRequest { DeleteAll = null, NamePrefix = "P" }, ClashManageOperationHelper.Run));
+    }
+
+    [Theory]
+    [InlineData("run")]
+    [InlineData("reset")]
+    [InlineData("compact")]
+    [InlineData("rename")]
+    [InlineData("sort")]
+    [InlineData("set_settings")]
+    public void ValidateDeleteAll_RejectsNonDeleteOperations(string operation)
+    {
+        var error = ClashManageOperationHelper.ValidateDeleteAll(new ClashManageTestsRequest { DeleteAll = true }, operation);
+        Assert.NotNull(error);
+        Assert.Contains("delete", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ValidateDeleteAll_RejectsCombiningWithAnyScopeFilter()
+    {
+        var cases = new[]
+        {
+            new ClashManageTestsRequest { DeleteAll = true, TestName = "A" },
+            new ClashManageTestsRequest { DeleteAll = true, TestNames = { "A" } },
+            new ClashManageTestsRequest { DeleteAll = true, TestHandles = { "clash-test:1" } },
+            new ClashManageTestsRequest { DeleteAll = true, NamePrefix = "NH-" },
+            new ClashManageTestsRequest { DeleteAll = true, FirstN = 5 },
+            new ClashManageTestsRequest { DeleteAll = true, OnlyWithTotal = 0 },
+        };
+
+        foreach (var request in cases)
+        {
+            var error = ClashManageOperationHelper.ValidateDeleteAll(request, ClashManageOperationHelper.Delete);
+            Assert.NotNull(error);
+            Assert.Contains("cannot be combined", error, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 }

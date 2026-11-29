@@ -396,6 +396,10 @@ namespace NavisHelper.Agent.Services
 
             request = request ?? new ClashManageTestsRequest();
             var operation = NormalizeClashTestOperation(request.Operation);
+            var deleteAllError = ClashManageOperationHelper.ValidateDeleteAll(request, operation);
+            if (deleteAllError != null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, deleteAllError);
+            var deleteAll = request.DeleteAll == true;
             var apply = request.Apply == true;
             var newTestType = string.Equals(operation, "set_settings", StringComparison.OrdinalIgnoreCase)
                 ? NormalizeClashTestType(request.TestType)
@@ -405,7 +409,9 @@ namespace NavisHelper.Agent.Services
                 : (double?)null;
             var clash = document.GetClash();
             var tests = ClashApiCompat.GetClashTests(clash).ToList();
-            var matchedTests = ResolveClashTests(tests, request.TestName, request.TestNames, request.TestHandles, request.NamePrefix, request.FirstN, true).ToList();
+            var matchedTests = deleteAll
+                ? tests.ToList()
+                : ResolveClashTests(tests, request.TestName, request.TestNames, request.TestHandles, request.NamePrefix, request.FirstN, true).ToList();
             var notRunExcludedCount = 0;
             if (request.OnlyWithTotal.HasValue)
             {
@@ -446,7 +452,9 @@ namespace NavisHelper.Agent.Services
             {
                 Applied = apply,
                 Operation = operation,
-                RequestedTestName = FormatRequestedTestNames(request.TestName, request.TestNames, request.TestHandles, request.NamePrefix, request.FirstN),
+                RequestedTestName = deleteAll
+                    ? "deleteAll"
+                    : FormatRequestedTestNames(request.TestName, request.TestNames, request.TestHandles, request.NamePrefix, request.FirstN),
                 MatchedTestCount = matchedTests.Count,
             };
             if (notRunExcludedCount > 0)
@@ -481,7 +489,11 @@ namespace NavisHelper.Agent.Services
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, operation + " with apply=true requires testName, testNames, testHandles, or namePrefix in addition to firstN.");
 
             if (string.Equals(operation, "delete", StringComparison.OrdinalIgnoreCase) && !apply)
-                response.Warnings.Add("Dry-run only. delete is destructive; pass apply=true only after reviewing matched tests.");
+            {
+                response.Warnings.Add(deleteAll
+                    ? "Dry-run only. deleteAll=true will permanently delete ALL " + matchedTests.Count.ToString(CultureInfo.InvariantCulture) + " Clash Detective test(s); pass apply=true with deleteAll=true only after reviewing."
+                    : "Dry-run only. delete is destructive; pass apply=true only after reviewing matched tests.");
+            }
             if (string.Equals(operation, "reset", StringComparison.OrdinalIgnoreCase) && !apply)
                 response.Warnings.Add("Dry-run only. reset clears Clash Detective results/status state; pass apply=true only after reviewing matched tests.");
             if (string.Equals(operation, "set_settings", StringComparison.OrdinalIgnoreCase))
@@ -518,6 +530,8 @@ namespace NavisHelper.Agent.Services
                     continue;
                 if (string.Equals(operation, "run", StringComparison.OrdinalIgnoreCase))
                     continue;
+                if (deleteAll)
+                    continue;
 
                 try
                 {
@@ -530,6 +544,50 @@ namespace NavisHelper.Agent.Services
                     item.Status = "failed";
                     item.ErrorMessage = ex.Message;
                     response.Warnings.Add((test.DisplayName ?? BuildClashTestHandle(testIndex)) + ": " + ex.Message);
+                }
+            }
+
+            if (apply && deleteAll)
+            {
+                var clearedBulk = false;
+                try
+                {
+                    ClashTestMutationService.ClearAllTests(clash.TestsData);
+                    clearedBulk = true;
+                    foreach (var item in response.Tests)
+                        item.Status = "applied";
+                    response.AffectedTestCount = matchedTests.Count;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn("ClashTestMutationService.ClearAllTests failed; falling back to reverse per-test delete: " + ex.Message);
+                    response.Warnings.Add("Bulk TestsClear failed (" + ex.Message + "); fell back to per-test delete.");
+                }
+
+                if (!clearedBulk)
+                {
+                    for (var idx = matchedTests.Count - 1; idx >= 0; idx--)
+                    {
+                        var test = matchedTests[idx];
+                        ClashTestOperationResult item;
+                        resultsByTest.TryGetValue(test, out item);
+                        try
+                        {
+                            ClashTestMutationService.RemoveTest(clash.TestsData, test);
+                            if (item != null)
+                                item.Status = "applied";
+                            response.AffectedTestCount++;
+                        }
+                        catch (Exception ex)
+                        {
+                            if (item != null)
+                            {
+                                item.Status = "failed";
+                                item.ErrorMessage = ex.Message;
+                            }
+                            response.Warnings.Add(((test == null ? null : test.DisplayName) ?? BuildClashTestHandle(idx + 1)) + ": " + ex.Message);
+                        }
+                    }
                 }
             }
 

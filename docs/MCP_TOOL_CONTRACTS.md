@@ -2003,6 +2003,7 @@ Inputs:
 | `testHandles` | string[] | `[]` | Handles from `clash_list_tests`, for example `clash-test:1`. |
 | `namePrefix` | string | `""` | Prefix scope, useful for generated tests such as `NH-BBOX`. |
 | `firstN` | int | `0` | Optional first N tests from matched scope; bare `firstN` cannot delete/reset with `apply=true`. |
+| `deleteAll` | bool | `false` | Explicit confirmation to delete ALL Clash Detective tests when `operation="delete"`. Cannot be combined with scope filters (`testName`, `testNames`, `testHandles`, `namePrefix`, `firstN`, `onlyWithTotal`); dry-run previews all tests unless `apply=true`. |
 | `newName` | string | `""` | Required for `rename`; exactly one matched test. |
 | `targetIndex` | int | `0` | Required for `move`; 1-based index inside current folder/root. |
 | `sortDirection` | string | `asc` | `asc`, `name`, `natural`, or `desc`. |
