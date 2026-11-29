@@ -202,6 +202,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `mcp_recent_calls` | None | No | No | No |
 | `mcp_task_timer_finish` | LocalState | No | No | No |
 | `mcp_task_timer_start` | LocalState | No | No | No |
+| `measure_min_distance` | None | Yes | Yes | No |
 | `model_color_scheme` | Document, LocalState | Yes | Yes | Yes |
 | `open_latest_navisworks_file` | Host | No | No | No |
 | `reset_appearance` | Document | Yes | Yes | Yes |
@@ -782,6 +783,14 @@ Navisworks exposes a synchronous per-test calculation API. Consequently,
 that test returns, and cancellation takes effect before the next test. The
 current native test is never force-aborted because that is unsafe for the
 document.
+
+## `measure_min_distance`
+
+Measures the exact minimum 3D clearance between two model item sets (side A and side B) using Navisworks's native `DocumentClash.TryCalculateMinimumClearance(ModelItemCollection, ModelItemCollection, bool, out MinimumClearanceResult)` API. Read-only (`ToolEffects.None`); never creates temporary clash tests or mutates selection.
+
+- Each side (`A` and `B`) must specify **exactly one** selector: `matchHandleA`/`B` (runtime handle from `find_items`/`find_root_items_by_name`), `pathA`/`B` (exact printed `" / "`-delimited model-tree path), or `selectionSetA`/`B` (Selection Set or Search Set name/path). Missing or combined selectors return `SchemaViolation`.
+- Optional `useCenterlines=false`: when `true`, measures to/from centerlines when available.
+- Output: `found`, `distanceDocUnits`, `distanceMm`, `deltaXDocUnits`/`Y`/`Z`, `deltaXMm`/`Y`/`Z`, `horizontalDistanceMm` (XY), `verticalDistanceMm` (|dZ|), `bboxMinDistanceDocUnits`, `bboxMinDistanceMm` (AABB comparison), `documentUnits`, `useCenterlines`, `pointOnA`, `pointOnB`, `pointAOnCenterline`, `pointBOnCenterline`, `sideALabel`, `sideBLabel`, `sideACount`, `sideBCount`, `message`, `warnings`. Live Navisworks runtime behavior awaits an agreed L3 window.
 
 ## `find_items_by_bbox`
 

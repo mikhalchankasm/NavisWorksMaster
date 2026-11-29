@@ -36,7 +36,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 141 tools and 216 KB of JSON in `tools/list`, roughly 64,000
+The full surface is 142 tools and 216 KB of JSON in `tools/list`, roughly 64,000
 tokens by the estimate below. How much of this reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
@@ -55,9 +55,9 @@ JSON-RPC response bytes, decimal KB = 1000 bytes; token counts use the approxima
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 141 | 215.6 KB | ~63,900 |
-| `core,clash` | 85 | 120.8 KB | ~35,800 |
-| `core` | 51 | 55.3 KB | **~16,400** |
+| unset, or `all` | 142 | 215.6 KB | ~63,900 |
+| `core,clash` | 86 | 120.8 KB | ~35,800 |
+| `core` | 52 | 55.3 KB | **~16,400** |
 
 Sets: `meta`, `query`, `selection`, `view`, `sets`, `viewpoints`, `markup`,
 `sections`, `reports`, `clash`, `scenarios`, `lifecycle`. The alias `core`

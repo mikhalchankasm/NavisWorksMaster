@@ -14,6 +14,7 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.FindItemsStatus, false },
                 { HostCommandNames.CancelFindItems, false },
                 { HostCommandNames.FindItemsByBbox, false },
+                { HostCommandNames.MeasureMinDistance, false },
                 { HostCommandNames.FindRootItemsByName, false },
                 { HostCommandNames.SelectBySearch, false },
                 { HostCommandNames.ListRootItems, false },

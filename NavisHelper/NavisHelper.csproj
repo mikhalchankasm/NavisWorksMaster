@@ -597,6 +597,7 @@
     <Compile Include="Agent\Services\ItemAppearanceService.cs" />
     <Compile Include="Agent\Services\SetAppearanceService.cs" />
     <Compile Include="Agent\Services\DuplicateGeometryService.cs" />
+    <Compile Include="Agent\Services\MeasureMinDistanceService.cs" />
     <Compile Include="Agent\Services\ModelColorSchemeService.Analysis.cs" />
     <Compile Include="Agent\Services\ModelColorSchemeService.Apply.cs" />
     <Compile Include="Agent\Services\ModelColorSchemeService.Items.cs" />

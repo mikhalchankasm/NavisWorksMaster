@@ -23,6 +23,7 @@ namespace NavisHelper.Agent.Contracts
         public const string FindItemsStatus = "find_items_status";
         public const string CancelFindItems = "cancel_find_items";
         public const string FindItemsByBbox = "find_items_by_bbox";
+        public const string MeasureMinDistance = "measure_min_distance";
         public const string FindRootItemsByName = "find_root_items_by_name";
         public const string SelectBySearch = "select_by_search";
         public const string ListRootItems = "list_root_items";
