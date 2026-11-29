@@ -19,6 +19,9 @@ public sealed class FindItemsConditionHandlesTests
         Assert.Null(FindItemsConditionHandles.Describe(true, 1, "any", 2, false, Whole));
         Assert.Null(FindItemsConditionHandles.Describe(true, 1, "ANY", 1000, false, ""));
         Assert.Null(FindItemsConditionHandles.Describe(true, 1, "any", 300, false, null));
+        Assert.Null(FindItemsConditionHandles.Describe(true, 1, "any", 20, false, FindItemsScopes.CurrentSelection));
+        Assert.Null(FindItemsConditionHandles.Describe(true, 1, "any", 20, false, FindItemsScopes.UnderHandle));
+        Assert.Null(FindItemsConditionHandles.Describe(true, 1, "any", 20, false, FindItemsScopes.UnderNamedNode));
         Assert.Null(FindItemsConditionHandles.Describe(false, 0, "all", 0, true, FindItemsScopes.UnderHandle));
         Assert.Equal(1000, FindItemsConditionHandles.MaxConditions);
     }
@@ -31,7 +34,6 @@ public sealed class FindItemsConditionHandlesTests
     [InlineData(1, "any", 1, false, Whole, "handlePerCondition needs 2 to 1000 conditions.")]
     [InlineData(1, "any", 1001, false, Whole, "handlePerCondition needs 2 to 1000 conditions.")]
     [InlineData(1, "any", 3, true, Whole, "handlePerCondition cannot be combined with countOnly.")]
-    [InlineData(1, "any", 3, false, FindItemsScopes.CurrentSelection, "handlePerCondition works only with scope whole_model.")]
     public void AnUnsupportedRequestIsRefusedWithAReason(int searches, string combine, int conditions, bool countOnly, string scope, string message)
     {
         Assert.Equal(message, FindItemsConditionHandles.Describe(true, searches, combine, conditions, countOnly, scope));
