@@ -164,4 +164,64 @@ public sealed class SelectionBoundingBoxExportTests
         Assert.Contains("HostRequestDeadline.Current", service, StringComparison.Ordinal);
         Assert.Contains("SelectedItemsTreePaging.NextOffset(", service, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("", "csv", "outputPath is required.")]
+    [InlineData(@"C:\out\props.txt", "csv", "outputPath must end in .csv when format is csv.")]
+    [InlineData(@"C:\out\props.xlsx", "csv", "outputPath must end in .csv when format is csv.")]
+    [InlineData(@"C:\out\props.csv", "xlsx", "outputPath must end in .xlsx when format is xlsx.")]
+    [InlineData(@"C:\out\props.json", "json", "Only csv and xlsx formats are supported.")]
+    [InlineData(@"C:\out\props.csv", "", null)]
+    [InlineData(@"C:\out\props.CSV", "csv", null)]
+    [InlineData(@"C:\out\props.xlsx", "xlsx", null)]
+    public void SelectionPropertyExportRules_ValidatesExtensionAgainstFormat(string outputPath, string format, string expectedError)
+    {
+        var error = SelectionPropertyExportRules.Validate(outputPath, format, out _);
+        Assert.Equal(expectedError, error);
+    }
+
+    [Fact]
+    public void DryRunResponsesExposeExplicitAppliedMessageAndWarnings()
+    {
+        var selectSet = new SelectSelectionSetResponse { Apply = false, Applied = false, Message = "dry-run" };
+        selectSet.Warnings.Add("warn");
+        Assert.False(selectSet.Applied);
+        Assert.Equal("dry-run", selectSet.Message);
+        Assert.Single(selectSet.Warnings);
+
+        var activate = new ActivateSavedViewpointResponse { Apply = false, Applied = false, Message = "dry-run" };
+        activate.Warnings.Add("warn");
+        Assert.False(activate.Applied);
+        Assert.Equal("dry-run", activate.Message);
+        Assert.Single(activate.Warnings);
+
+        var createVp = new CreateViewpointResponse { Apply = false, Applied = false, Message = "dry-run" };
+        createVp.Warnings.Add("warn");
+        Assert.False(createVp.Applied);
+        Assert.Equal("dry-run", createVp.Message);
+        Assert.Single(createVp.Warnings);
+    }
+
+    [Fact]
+    public async Task SelectionReportToolsFailFastOnInvalidExtensionsBeforeHostCall()
+    {
+        var tools = new NavisHelper.McpServer.Tools.NavisworksSelectionReportTools(
+            new NavisHelper.McpServer.Tools.NavisworksToolContext(
+                new NavisHelper.McpServer.Services.HostBridgeClient(
+                    new NavisHelper.McpServer.Services.McpCallLogger()),
+                null,
+                null,
+                null,
+                null));
+
+        var bboxError = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            tools.SelectionExportBoundingBoxes(@"C:\out\boxes.txt", apply: true, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains(ErrorCodes.SchemaViolation, bboxError.Message, StringComparison.Ordinal);
+        Assert.Contains(".csv", bboxError.Message, StringComparison.Ordinal);
+
+        var propError = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            tools.SelectionExportProperties(@"C:\out\props.txt", format: "csv", apply: true, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains(ErrorCodes.SchemaViolation, propError.Message, StringComparison.Ordinal);
+        Assert.Contains(".csv", propError.Message, StringComparison.Ordinal);
+    }
 }

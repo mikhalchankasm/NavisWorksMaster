@@ -197,10 +197,13 @@ namespace NavisHelper.Agent.Contracts
     public sealed class ActivateSavedViewpointResponse
     {
         public bool Apply { get; set; }
+        public bool Applied { get; set; }
         public string Name { get; set; }
         public string Path { get; set; }
         public string Type { get; set; }
         public bool? Activated { get; set; }
+        public string Message { get; set; }
+        public List<string> Warnings { get; set; } = new List<string>();
     }
 
     public sealed class BoundingBoxInfo
@@ -228,11 +231,14 @@ namespace NavisHelper.Agent.Contracts
     public sealed class CreateViewpointResponse
     {
         public bool Apply { get; set; }
+        public bool Applied { get; set; }
         public string Name { get; set; }
         public string FolderPath { get; set; }
         public bool NameConflict { get; set; }
         public bool FolderExists { get; set; }
         public int? CreatedFolderCount { get; set; }
         public bool? Created { get; set; }
+        public string Message { get; set; }
+        public List<string> Warnings { get; set; } = new List<string>();
     }
 }
