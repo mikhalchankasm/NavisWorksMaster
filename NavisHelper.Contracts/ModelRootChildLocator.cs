@@ -124,6 +124,59 @@ namespace NavisHelper.Agent.Contracts
             return string.IsNullOrWhiteSpace(path) ? string.Empty : Path.GetFileName(path.Trim());
         }
 
+        public static bool HasConflictingModelPathSelectors(SelectionSetReference reference)
+        {
+            if (reference == null || string.IsNullOrWhiteSpace(reference.ModelPath))
+                return false;
+            return !string.IsNullOrWhiteSpace(reference.ItemId) ||
+                   !string.IsNullOrWhiteSpace(reference.Path) ||
+                   !string.IsNullOrWhiteSpace(reference.Name) ||
+                   !string.IsNullOrWhiteSpace(reference.RootName) ||
+                   !string.IsNullOrWhiteSpace(reference.SourceFile) ||
+                   !string.IsNullOrWhiteSpace(reference.ChildName) ||
+                   reference.Occurrence.HasValue;
+        }
+
+        public static string BuildChildMatchHint(IList<ModelRootCandidate> models, string requestedRootName)
+        {
+            if (models == null || string.IsNullOrWhiteSpace(requestedRootName))
+                return string.Empty;
+            var requested = requestedRootName.Trim();
+            if (models.Any(model => model != null && SameName(model.RootName, requested)))
+                return string.Empty;
+
+            var hits = new List<Tuple<string, string>>();
+            foreach (var model in models)
+            {
+                if (model == null || string.IsNullOrWhiteSpace(model.RootName))
+                    continue;
+                var children = model.Children();
+                if (children == null)
+                    continue;
+                for (var i = 0; i < children.Count; i++)
+                {
+                    if (!SameName(children[i], requested))
+                        continue;
+                    hits.Add(Tuple.Create(model.RootName.Trim(), children[i].Trim()));
+                    break;
+                }
+            }
+
+            if (hits.Count == 0)
+                return string.Empty;
+            if (hits.Count == 1)
+            {
+                var root = hits[0].Item1;
+                var child = hits[0].Item2;
+                return " '" + requested + "' is a child under model root '" + root + "': pass modelPath='" +
+                       root + " / " + child + "' (or rootName='" + root + "' with childName='" + child + "').";
+            }
+
+            var examples = string.Join(", ", hits.Take(3).Select(hit => "'" + hit.Item1 + " / " + hit.Item2 + "'"));
+            return " '" + requested + "' appears as a child under multiple model roots (" + examples +
+                   "): pass an exact modelPath (or rootName with childName).";
+        }
+
         private static bool SameName(string left, string right)
         {
             return !string.IsNullOrWhiteSpace(left) && !string.IsNullOrWhiteSpace(right) &&

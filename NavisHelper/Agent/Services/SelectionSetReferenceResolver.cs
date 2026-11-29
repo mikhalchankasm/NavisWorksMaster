@@ -27,6 +27,13 @@ namespace NavisHelper.Agent.Services
             if (reference == null)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "Selection set reference is required.");
 
+            if (!string.IsNullOrWhiteSpace(reference.ModelPath))
+            {
+                if (ModelRootChildLocator.HasConflictingModelPathSelectors(reference))
+                    throw new AgentCommandException(ErrorCodes.SchemaViolation, "modelPath cannot be combined with itemId, path, name, occurrence, rootName, sourceFile, or childName.");
+                return ResolveModelPath(document, reference.ModelPath);
+            }
+
             if (!string.IsNullOrWhiteSpace(reference.RootName) || !string.IsNullOrWhiteSpace(reference.SourceFile) ||
                 !string.IsNullOrWhiteSpace(reference.ChildName))
                 return ResolveModelRoot(document, reference);
@@ -50,7 +57,7 @@ namespace NavisHelper.Agent.Services
             }
             else
             {
-                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Selection set reference requires itemId, path, or name.");
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Selection set reference requires itemId, path, name, modelPath, rootName, sourceFile, or childName.");
             }
 
             if (reference.Occurrence.HasValue)
@@ -112,6 +119,22 @@ namespace NavisHelper.Agent.Services
                 LoadChildNames = () => candidate == null || candidate.RootItem == null ? new List<string>() : candidate.RootItem.Children.Cast<ModelItem>()
                     .Select(item => item.DisplayName).ToList(),
             }).ToList();
+        }
+
+        private static ResolvedSelectionSetReference ResolveModelPath(Document document, string modelPath)
+        {
+            var resolved = new SearchService().ResolveSingleItem(document, string.Empty, modelPath.Trim(), null);
+            var printedPath = SearchService.PrintItemPath(resolved);
+            var items = new ModelItemCollection();
+            items.Add(resolved);
+            return new ResolvedSelectionSetReference
+            {
+                ExplicitItems = items,
+                ItemId = "model-path:" + printedPath,
+                Name = resolved.DisplayName ?? string.Empty,
+                Path = printedPath,
+                Type = resolved.Parent == null ? "ModelRoot" : "ModelNode",
+            };
         }
 
         private static ResolvedSelectionSetReference ResolveModelRoot(Document document, SelectionSetReference reference)
@@ -234,7 +257,10 @@ namespace NavisHelper.Agent.Services
             var rootNameIsKnown = rootNameGiven &&
                 rootNames.Any(name => string.Equals(name, reference.RootName.Trim(), StringComparison.OrdinalIgnoreCase));
             if (rootNameGiven && !rootNameIsKnown)
+            {
                 message += " rootName must name a model root, not a tree root item below one.";
+                message += ModelRootChildLocator.BuildChildMatchHint(ModelRootCandidates(models), reference.RootName);
+            }
             else if (rootNameIsKnown)
                 message += " rootName '" + reference.RootName.Trim() +
                     "' does name a model root, so it is the rest of the reference that did not match" +
@@ -248,7 +274,7 @@ namespace NavisHelper.Agent.Services
                     " loaded model(s) have no root item and cannot be referenced this way at all.";
             if (rootNames.Count == 0 && sourceOnly.Count == 0)
                 return message + " Reference the items you want by selection set name or path instead.";
-            return message + " Reference anything below a model root by selection set name or path.";
+            return message + " Reference any node below a model root with modelPath (e.g. 'Root / Child'), rootName + childName, or a selection set name/path.";
         }
 
         private static string FormatNameList(IList<string> names)

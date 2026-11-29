@@ -12,6 +12,7 @@ namespace NavisHelper.Agent.Contracts
         public string RootName { get; set; }
         public string SourceFile { get; set; }
         public string ChildName { get; set; }
+        public string ModelPath { get; set; }
     }
 
     public sealed class ClashSetPair

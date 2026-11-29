@@ -9,11 +9,11 @@ internal sealed class NavisworksClashSetTools : NavisworksToolBase
     public NavisworksClashSetTools(NavisworksToolContext context) : base(context) { }
 
     [McpServerTool]
-    [Description("Creates tests per Selection/Search Set or root pair; dry-run. Search Sets stay live sources. Inline: itemId/exact path/unique name/rootName/sourceFile(+childName). planPath: navishelper.clash-test-transfer v1 (full set path portable, itemId diagnostic).")]
+    [Description("Creates tests per Selection/Search Set or model node pair; dry-run. Search Sets stay live sources. Inline: itemId/path/name/modelPath/rootName/sourceFile(+childName). planPath: navishelper.clash-test-transfer v1.")]
     [ToolCapabilities(ToolEffects.Document | ToolEffects.LocalState, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashTestsFromSetsResponse> ClashTestsFromSets(
         [Description("False previews names/set paths/counts/conflicts/warnings; true creates/replaces tests.")] bool apply = false,
-        [Description("a/b: Set itemId/path/name or rootName/sourceFile; pair name overrides template. Use pairs or planPath.")] List<ClashSetPair> pairs = null,
+        [Description("a/b: Set itemId/path/name or modelPath/rootName/sourceFile(+childName); pair name overrides template. Use pairs or planPath.")] List<ClashSetPair> pairs = null,
         [Description("Local JSON: pair array, {\"pairs\":[...]}, navishelper.clash-test-transfer v1. Instead of pairs for large plans/round-trip.")] string planPath = "",
         [Description("Clash type: hard, hard_conservative, clearance, or duplicate. Default hard.")] string testType = "hard",
         [Description("Tolerance in millimeters. A negative value leaves the Navisworks default unchanged.")] double toleranceMm = -1,
