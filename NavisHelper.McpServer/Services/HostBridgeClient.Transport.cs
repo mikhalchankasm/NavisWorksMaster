@@ -25,7 +25,26 @@ internal sealed partial class HostBridgeClient
 
             try
             {
-                record = ResolveTargetHost(target);
+                var allowAutoRebind =
+                    HostTargetResolver.IsSafeReadOnlyRebindCommand(command) &&
+                    !HostTargetResolver.PayloadCarriesRuntimeHandle(payload);
+                var resolution = ResolveTargetHostWithRecovery(target, allowAutoRebind);
+                record = resolution.Record;
+                if (!string.IsNullOrWhiteSpace(resolution.AutoRebindWarning))
+                {
+                    _callLogger.Log(new
+                    {
+                        event_name = "instance_auto_rebind",
+                        timestamp_utc = DateTime.UtcNow,
+                        command = command,
+                        request_id = requestId,
+                        requested_instance_id = resolution.AutoReboundFromInstanceId,
+                        rebound_instance_id = record.InstanceId,
+                        document_title = record.DocumentTitle,
+                        pid = record.Pid,
+                        navisworks_version = record.NavisworksVersion,
+                    });
+                }
                 var remainingTimeoutMs = effectiveTimeoutMs - (int)stopwatch.ElapsedMilliseconds;
                 if (remainingTimeoutMs <= HostTimeoutMarginMs)
                     throw new HostCallException(ErrorCodes.RequestTimeout, "Navisworks host did not become available within " + effectiveTimeoutMs + " ms.");
@@ -132,6 +151,7 @@ internal sealed partial class HostBridgeClient
                 if (!root.TryGetProperty("payload", out var payloadElement) || payloadElement.ValueKind == JsonValueKind.Null)
                 {
                     var emptyResponse = Activator.CreateInstance<TResponse>();
+                    HostTargetResolver.TryAppendWarning(emptyResponse, resolution.AutoRebindWarning);
                     stopwatch.Stop();
                     _callLogger.LogHostCall(command, requestId, record, stopwatch.ElapsedMilliseconds, "ok", null, null, ResponseSummaryFormatter.Build(emptyResponse));
                     return emptyResponse;
@@ -141,6 +161,7 @@ internal sealed partial class HostBridgeClient
                 if (response == null)
                     throw new HostCallException(ErrorCodes.SchemaViolation, "Empty payload.");
 
+                HostTargetResolver.TryAppendWarning(response, resolution.AutoRebindWarning);
                 stopwatch.Stop();
                 _callLogger.LogHostCall(command, requestId, record, stopwatch.ElapsedMilliseconds, "ok", null, null, ResponseSummaryFormatter.Build(response));
                 return response;

@@ -10,15 +10,42 @@ namespace NavisHelper.McpServer.Services;
 
 internal sealed partial class HostBridgeClient
 {
-    private static InstanceDiscoveryRecord ResolveTargetHost(HostTargetOptions target = null)
+    private HostResolutionResult ResolveTargetHostWithRecovery(HostTargetOptions target, bool allowAutoRebind)
     {
         var directory = GetInstancesDirectory();
         Directory.CreateDirectory(directory);
 
         var records = InstanceDiscoveryStore.LoadAliveRecords(directory, JsonOptions);
+        RememberHostDocuments(records);
+
+        var rememberedDocumentTitle = string.Empty;
+        if (target != null && !string.IsNullOrWhiteSpace(target.InstanceId))
+            _knownInstanceDocuments.TryGetValue(target.InstanceId.Trim(), out rememberedDocumentTitle);
 
         var configuredInstanceId = Environment.GetEnvironmentVariable("NAVISHELPER_INSTANCE_ID");
-        return HostTargetResolver.Resolve(records, target, configuredInstanceId, JsonOptions);
+        return HostTargetResolver.ResolveWithRecovery(
+            records,
+            target,
+            configuredInstanceId,
+            JsonOptions,
+            allowAutoRebind,
+            rememberedDocumentTitle);
+    }
+
+    private void RememberHostDocuments(IEnumerable<InstanceDiscoveryRecord> records)
+    {
+        if (records == null)
+            return;
+
+        foreach (var record in records)
+        {
+            if (record != null &&
+                !string.IsNullOrWhiteSpace(record.InstanceId) &&
+                !string.IsNullOrWhiteSpace(record.DocumentTitle))
+            {
+                _knownInstanceDocuments[record.InstanceId.Trim()] = record.DocumentTitle.Trim();
+            }
+        }
     }
 
     private static string GetInstancesDirectory()

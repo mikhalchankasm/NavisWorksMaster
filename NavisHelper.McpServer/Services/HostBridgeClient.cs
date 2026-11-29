@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
@@ -23,6 +24,7 @@ internal sealed partial class HostBridgeClient
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
 
     private readonly McpCallLogger _callLogger;
+    private readonly ConcurrentDictionary<string, string> _knownInstanceDocuments = new(StringComparer.OrdinalIgnoreCase);
 
     public HostBridgeClient(McpCallLogger callLogger)
     {
