@@ -170,6 +170,7 @@ internal static class McpToolProfile
                 "clash_export_points",
                 "clash_generate_report",
                 "clash_group_by_proximity",
+                "clash_group_by_rules",
                 "clash_group_custom",
                 "clash_group_rename",
                 "clash_group_results",

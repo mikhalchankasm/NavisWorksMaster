@@ -14,8 +14,9 @@ namespace NavisHelper.McpServer.Tests;
 [Collection("MCP stdio")]
 public sealed class ClashToolDescriptionBudgetTests
 {
-    // Served (compacted) bytes of every clash_* tool before the rewrite: 74979.
-    private const int BudgetBytes = 63700;
+    // Served (compacted) bytes of every clash_* tool before the rewrite: 74979 (31 tools).
+    // Updated to 67200 when clash_group_by_rules (#558) became the 32nd clash_* tool.
+    private const int BudgetBytes = 67200;
 
     [Fact]
     public async Task ClashFamilyFitsItsDescriptionBudget()
@@ -26,7 +27,7 @@ public sealed class ClashToolDescriptionBudgetTests
             .Where(tool => tool.Name.StartsWith("clash_", StringComparison.Ordinal))
             .ToList();
 
-        Assert.Equal(31, tools.Count);
+        Assert.Equal(32, tools.Count);
         var bytes = tools.Sum(tool => Encoding.UTF8.GetByteCount(
             JsonSerializer.Serialize(tool.ProtocolTool, McpJsonUtilities.DefaultOptions)));
         Assert.True(bytes <= BudgetBytes, $"clash_* tools take {bytes} bytes; the budget is {BudgetBytes}.");
@@ -34,9 +35,9 @@ public sealed class ClashToolDescriptionBudgetTests
 
     // SHA-256 of every clash_* input schema with all "description" members removed,
     // tools ordered by name. A rewrite of descriptions must leave it unchanged; a
-    // deliberate parameter change updates it. Last updated for #557: levelMode and
-    // countAllOverlaps on clash_bbox_pair_plan (with #553 includeItemPaths on clash_list_results).
-    private const string SchemaShapeSha256 = "7428EC2BE7CD925994ACA6996CB71FFBE0F2B6CB68A6EC87EFE79C86D4BF281C";
+    // deliberate parameter change updates it. Last updated for #558: added clash_group_by_rules
+    // (32nd clash_* tool).
+    private const string SchemaShapeSha256 = "BD5D88A347E1C96FDC32D8C28E24D478D2C0C53A9EFB52ECDAE67D3278BD776C";
 
     [Fact]
     public async Task RewriteChangesDescriptionsOnly()

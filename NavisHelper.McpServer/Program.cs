@@ -75,6 +75,7 @@ builder.Services
     .WithTools<NavisworksScenarioWorkflowTools>()
     .WithTools<NavisworksClashListingTools>()
     .WithTools<NavisworksClashResultTools>()
+    .WithTools<NavisworksClashRuleGroupingTools>()
     .WithTools<NavisworksClashGroupRenameTools>()
     .WithTools<NavisworksClashZoneTools>()
     .WithTools<NavisworksClashTestTools>()

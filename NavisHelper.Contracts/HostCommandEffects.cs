@@ -47,6 +47,7 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.ClashZonesExport, true },
                 { HostCommandNames.ClashZonesMarkers, true },
                 { HostCommandNames.ClashGroupByProximity, true },
+                { HostCommandNames.ClashGroupByRules, true },
                 { HostCommandNames.ClashSetStatus, true },
                 { HostCommandNames.ClashIgnoreRules, true },
                 { HostCommandNames.ClashExportPoints, true },

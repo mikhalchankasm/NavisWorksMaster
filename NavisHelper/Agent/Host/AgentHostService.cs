@@ -57,6 +57,7 @@ namespace NavisHelper.Agent.Host
         private readonly SectionBoxCaptureService _sectionBoxCaptureService = new SectionBoxCaptureService();
         private readonly BoxIsolationService _boxIsolationService = new BoxIsolationService();
         private readonly ClashTestsFromSetsService _clashTestsFromSetsService = new ClashTestsFromSetsService();
+        private readonly ClashRuleGroupingService _clashRuleGroupingService = new ClashRuleGroupingService();
         private readonly ClashBatchRunService _clashBatchRunService;
         private readonly SaveDocumentJobService _saveDocumentJobService;
         private readonly FbxLevelExportJobService _fbxLevelExportJobService;
