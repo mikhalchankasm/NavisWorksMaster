@@ -263,8 +263,10 @@ namespace NavisHelper.WPF
             };
             _clashGrid.RowStyle = BuildClashGridRowStyle();
             _clashGrid.CellStyle = BuildClashGridCellStyle();
-            var statusColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Status"), Width = new DataGridLength(35), IsReadOnly = true };
-            var resultNameColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star), IsReadOnly = true };
+            ScrollViewer.SetHorizontalScrollBarVisibility(_clashGrid, ScrollBarVisibility.Auto);
+            ScrollViewer.SetVerticalScrollBarVisibility(_clashGrid, ScrollBarVisibility.Auto);
+            var statusColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Status"), Width = new DataGridLength(35), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("Status") };
+            var resultNameColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("Name") };
             var groupNameColumn = new DataGridTextColumn
             {
                 Binding = new System.Windows.Data.Binding("GroupName")
@@ -273,9 +275,10 @@ namespace NavisHelper.WPF
                     UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.LostFocus
                 },
                 Width = new DataGridLength(125),
-                IsReadOnly = false
+                IsReadOnly = false,
+                ElementStyle = BuildClashCellTextStyle("GroupName")
             };
-            var distanceColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Distance"), Width = new DataGridLength(72), IsReadOnly = true };
+            var distanceColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Distance"), Width = new DataGridLength(72), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("Distance") };
             _panelLocalizationBindings.BindColumnHeader(statusColumn, "Panel_St");
             _panelLocalizationBindings.BindColumnHeader(resultNameColumn, "Panel_Clash_Column_Name");
             _panelLocalizationBindings.BindColumnHeader(groupNameColumn, "Panel_GroupName");
@@ -285,8 +288,8 @@ namespace NavisHelper.WPF
             _clashGrid.Columns.Add(resultNameColumn);
             _clashGrid.Columns.Add(groupNameColumn);
             _clashGrid.Columns.Add(distanceColumn);
-            _clashGrid.Columns.Add(new DataGridTextColumn { Header = "A", Binding = new System.Windows.Data.Binding("ItemA"), Width = new DataGridLength(80), IsReadOnly = true });
-            _clashGrid.Columns.Add(new DataGridTextColumn { Header = "B", Binding = new System.Windows.Data.Binding("ItemB"), Width = new DataGridLength(80), IsReadOnly = true });
+            _clashGrid.Columns.Add(new DataGridTextColumn { Header = "A", Binding = new System.Windows.Data.Binding("ItemA"), Width = new DataGridLength(80), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("ItemA") });
+            _clashGrid.Columns.Add(new DataGridTextColumn { Header = "B", Binding = new System.Windows.Data.Binding("ItemB"), Width = new DataGridLength(80), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("ItemB") });
             _clashGrid.SelectionChanged += (s, e) =>
             {
                 if (!_suppressClashResultSelectionChanged)
@@ -295,6 +298,7 @@ namespace NavisHelper.WPF
             _clashGrid.BeginningEdit += OnClashGridBeginningEdit;
             _clashGrid.CellEditEnding += OnClashGridCellEditEnding;
             _clashGrid.MouseDoubleClick += (s, e) => PreviewSelectedClash();
+            _clashGrid.PreviewKeyDown += OnClashGridPreviewKeyDown;
             _clashGrid.PreviewMouseRightButtonDown += OnClashResultGridRightClick;
             _clashGrid.ContextMenuOpening += OnClashResultContextMenuOpening;
             _clashGrid.ContextMenu = BuildClashResultContextMenu();

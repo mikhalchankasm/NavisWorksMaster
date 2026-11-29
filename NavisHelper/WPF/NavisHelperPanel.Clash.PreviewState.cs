@@ -391,6 +391,58 @@ namespace NavisHelper.WPF
             }
         }
 
+        private void PreviewSelectedClashRows()
+        {
+            try
+            {
+                if (_clashGrid == null)
+                    return;
+
+                var selectedRowCount = _clashGrid.SelectedItems == null ? 0 : _clashGrid.SelectedItems.Count;
+                if (selectedRowCount <= 1)
+                {
+                    PreviewSelectedClash();
+                    return;
+                }
+
+                var results = GetSelectedClashResults();
+                if (results.Count == 0)
+                {
+                    SetGlobalStatusResource("Panel_Clash_SelectResult", Brushes.Orange);
+                    return;
+                }
+
+                ApplyCurrentClashPreviewSettings();
+                var label = UiLocalizationService.Current.Format("Panel_Clash_Preview_SelectedLabel_Format", results.Count);
+                _clashMgr.ShowClashResults(results, label);
+
+                UiStatusResourceDescriptor previewStatus =
+                    PreviewManagerUiStatusMapper.ForClashPreview(_clashMgr.LastUiOutcome);
+                if (_clashMgr.LastSuccess && _clashMgr.UsePairIsolation)
+                {
+                    UiStatusResourceDescriptor isolationStatus =
+                        PreviewManagerUiStatusMapper.ForPairIsolation(
+                            _clashMgr.LastPairIsolationUiOutcome);
+                    previewStatus = new UiStatusResourceDescriptor(
+                        "Panel_Clash_Preview_OnlyPair_Format",
+                        previewStatus.AsLocalizedArgument(),
+                        isolationStatus.AsLocalizedArgument(),
+                        _clashMgr.LastPairIsolationElapsedMilliseconds);
+                }
+
+                SetGlobalStatusResource(
+                    previewStatus,
+                    _clashMgr.LastSuccess ? Brushes.DarkGreen : Brushes.Red);
+
+                SaveClashSettings();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("Failed to preview selected Clash rows: " + ex, "ClashUI");
+                SetGlobalStatusResource("Panel_Common_Error_Format", Brushes.Red, ex.Message);
+            }
+        }
+
         private void PreviewSelectedClash()
         {
             try

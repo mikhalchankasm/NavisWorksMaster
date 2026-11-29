@@ -51,6 +51,10 @@ namespace NavisHelper.WPF
 
         private DataGridColumn _clashGroupNameColumn;
 
+        private System.Windows.Controls.Primitives.ToggleButton _clashAutoFitButton;
+
+        private bool _clashAutoFitColumns;
+
         private bool _suppressClashTestSelectionChanged;
 
         private bool _suppressClashResultSelectionChanged;
