@@ -16,6 +16,80 @@ namespace NavisHelper.Agent.Services
 {
     internal static class ClashReportScreenshotCaptureService
     {
+        public static bool TryCaptureCurrentViewSceneOnly(
+            Autodesk.Navisworks.Api.Document document,
+            string outputPath,
+            ClashReportScreenshotOptions exportOptions,
+            out string warning)
+        {
+            warning = string.Empty;
+            exportOptions = exportOptions ?? CreateDefaultScreenshotOptions();
+            try
+            {
+                var view = (document != null ? document.ActiveView : null) ?? Autodesk.Navisworks.Api.Application.ActiveDocument?.ActiveView;
+                if (view == null)
+                {
+                    warning = "There is no active Navisworks view.";
+                    return false;
+                }
+
+                int renderWidth;
+                int renderHeight;
+                ClashReportOptionHelper.ResolveRenderSize(exportOptions, view.Width, view.Height, out renderWidth, out renderHeight);
+                if (renderWidth <= 0)
+                    renderWidth = Math.Max(16, view.Width);
+                if (renderHeight <= 0)
+                    renderHeight = Math.Max(16, view.Height);
+
+                using (var bitmap = view.GenerateImage(Autodesk.Navisworks.Api.ImageGenerationStyle.Scene, renderWidth, renderHeight, true))
+                {
+                    if (bitmap == null)
+                    {
+                        warning = "View.GenerateImage(Scene) returned null.";
+                        return false;
+                    }
+
+                    int targetWidth;
+                    int targetHeight;
+                    ClashReportOptionHelper.CalculateImageTargetSize(bitmap.Width, bitmap.Height, exportOptions.MaxWidth, exportOptions.MaxHeight, out targetWidth, out targetHeight);
+                    if (targetWidth == bitmap.Width && targetHeight == bitmap.Height)
+                    {
+                        SaveImage(bitmap, outputPath, exportOptions);
+                    }
+                    else
+                    {
+                        using (var resized = new System.Drawing.Bitmap(targetWidth, targetHeight, PixelFormat.Format24bppRgb))
+                        {
+                            resized.SetResolution(bitmap.HorizontalResolution, bitmap.VerticalResolution);
+                            using (var graphics = System.Drawing.Graphics.FromImage(resized))
+                            {
+                                graphics.CompositingQuality = CompositingQuality.HighQuality;
+                                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                                graphics.SmoothingMode = SmoothingMode.HighQuality;
+                                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                                graphics.DrawImage(bitmap, 0, 0, targetWidth, targetHeight);
+                            }
+
+                            SaveImage(resized, outputPath, exportOptions);
+                        }
+                    }
+                }
+
+                if (!File.Exists(outputPath))
+                {
+                    warning = "Scene image capture completed but did not create a file.";
+                    return false;
+                }
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                warning = ex.Message;
+                return false;
+            }
+        }
+
         public static bool TryCaptureCurrentViewImage(string outputPath, ClashReportScreenshotOptions exportOptions, out string warning)
         {
             warning = string.Empty;

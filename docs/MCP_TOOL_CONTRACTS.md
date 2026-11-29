@@ -2160,6 +2160,8 @@ Rendering uses the profile's exact size, including `extra_high` / `ultra` / `4k`
 
 `hideSelectionHighlight=true` clears the selection for the capture, so its highlight does not cover model colours, and restores it afterwards (`selectionHighlightHidden` in the response). A dry run does not touch the selection (#357).
 
+`hideOverlays=true` renders via `View.GenerateImage(ImageGenerationStyle.Scene, ...)` instead of `lcodpimage`, excluding 2D view overlays (active user measurements, redlines, and plugin world markers) non-destructively while keeping sectioning active (`overlaysHidden` in the response). Live confirmation of user measurement exclusion awaits an agreed L3 window (#575).
+
 ## `clash_report_status`
 
 Inputs:

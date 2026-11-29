@@ -100,6 +100,7 @@ internal sealed class NavisworksClashIsolationTools : NavisworksToolBase
         [Description("Allow replacing an existing output file. Default is false.")] bool overwrite = false,
         [Description("False validates and previews the output; true writes the screenshot. Default is false.")] bool apply = false,
         [Description("True clears the selection highlight for the capture and restores the selection afterwards. Default is false.")] bool hideSelectionHighlight = false,
+        [Description("True renders the 3D scene without 2D view overlays (user measurements, redlines, world markers) non-destructively. Default is false.")] bool hideOverlays = false,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -108,6 +109,7 @@ internal sealed class NavisworksClashIsolationTools : NavisworksToolBase
         {
             OutputPath = outputPath,
             HideSelectionHighlight = hideSelectionHighlight,
+            HideOverlays = hideOverlays,
             ScreenshotProfile = screenshotProfile,
             ScreenshotFormat = screenshotFormat,
             ScreenshotMaxWidth = screenshotMaxWidth,

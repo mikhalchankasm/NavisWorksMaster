@@ -40,11 +40,14 @@ public sealed class SelectionErgonomicsTests
         Assert.True(new SelectItemsResponse { Cleared = true }.Cleared);
         Assert.True(new CaptureCurrentViewRequest { HideSelectionHighlight = true }.HideSelectionHighlight);
         Assert.True(new CaptureCurrentViewResponse { SelectionHighlightHidden = true }.SelectionHighlightHidden);
+        Assert.True(new CaptureCurrentViewRequest { HideOverlays = true }.HideOverlays);
+        Assert.True(new CaptureCurrentViewResponse { OverlaysHidden = true }.OverlaysHidden);
     }
 
     [Theory]
     [InlineData("SelectItems", "clear")]
     [InlineData("CaptureCurrentView", "hideSelectionHighlight")]
+    [InlineData("CaptureCurrentView", "hideOverlays")]
     public void TheToolsExposeAnOptInFlag(string methodName, string parameter)
     {
         var schema = ToolSchema(methodName, out _);
