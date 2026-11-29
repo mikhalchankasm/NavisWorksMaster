@@ -1,0 +1,122 @@
+using System.Reflection;
+using NavisHelper.Agent.Contracts;
+using NavisHelper.McpServer.Tools;
+using Xunit;
+
+namespace NavisHelper.McpServer.Tests;
+
+public sealed class PathSelectionSetTests
+{
+    private sealed class FakeNode
+    {
+        public string Name { get; set; } = string.Empty;
+        public List<FakeNode> Children { get; } = new List<FakeNode>();
+        public bool Disposed { get; set; }
+    }
+
+    [Fact]
+    public void ValidateRejectsEmptyOverLimitConflictingScopesAndApplyWithoutName()
+    {
+        Assert.NotNull(PathSelectionSetRules.Validate(new CreateSelectionSetFromPathsRequest()));
+        Assert.NotNull(PathSelectionSetRules.Validate(new CreateSelectionSetFromPathsRequest
+        {
+            Paths = new List<string> { "   " },
+        }));
+        Assert.NotNull(PathSelectionSetRules.Validate(new CreateSelectionSetFromPathsRequest
+        {
+            Paths = Enumerable.Range(0, PathSelectionSetRules.MaxPaths + 1).Select(i => "A / B" + i).ToList(),
+        }));
+        Assert.NotNull(PathSelectionSetRules.Validate(new CreateSelectionSetFromPathsRequest
+        {
+            Paths = new List<string> { "A / B" },
+            ScopeHandle = "mh_000001",
+            ScopeNodePath = "Root / A",
+        }));
+        Assert.NotNull(PathSelectionSetRules.Validate(new CreateSelectionSetFromPathsRequest
+        {
+            Paths = new List<string> { "A / B" },
+            Apply = true,
+            Name = "",
+        }));
+
+        // Dry-run without name is valid (resolves paths into matchHandle).
+        Assert.Null(PathSelectionSetRules.Validate(new CreateSelectionSetFromPathsRequest
+        {
+            Paths = new List<string> { "A / B" },
+            Apply = false,
+            Name = "",
+        }));
+        Assert.Null(PathSelectionSetRules.Validate(new CreateSelectionSetFromPathsRequest
+        {
+            Paths = new List<string> { "A / B" },
+            Apply = true,
+            Name = "Batch 1",
+        }));
+    }
+
+    [Fact]
+    public void SplitSegmentsHandlesBothPrintedAndSlashPaths()
+    {
+        Assert.Equal(
+            new[] { "6501.5.nwd", "100000-TK-01.rvm", "DN50/PN16" },
+            PathSelectionSetRules.SplitSegments("6501.5.nwd / 100000-TK-01.rvm / DN50/PN16"));
+        Assert.Equal(
+            new[] { "Root", "Zone", "Pipe-1" },
+            PathSelectionSetRules.SplitSegments("/Root/Zone/Pipe-1"));
+    }
+
+    [Fact]
+    public void PrefixTrieMatchesUniqueAmbiguousMissingAndDisposesNonMatchingSubtrees()
+    {
+        var unvisitedDeep = new FakeNode { Name = "DeepLeaf" };
+        var skippedBranch = new FakeNode { Name = "Unrelated" };
+        skippedBranch.Children.Add(unvisitedDeep);
+
+        var pipe1 = new FakeNode { Name = "PIPE-1" };
+        var dupA = new FakeNode { Name = "DUP" };
+        var dupB = new FakeNode { Name = "DUP" };
+        var zone = new FakeNode { Name = "ZONE" };
+        zone.Children.AddRange(new[] { pipe1, dupA, dupB, skippedBranch });
+
+        var root = new FakeNode { Name = "MODEL.rvm" };
+        root.Children.Add(zone);
+
+        var trie = new PathSelectionTrie(ignoreCase: true);
+        trie.AddPath("MODEL.rvm / ZONE / pipe-1", PathSelectionSetRules.SplitSegments("MODEL.rvm / ZONE / pipe-1"));
+        trie.AddPath("MODEL.rvm / ZONE / DUP", PathSelectionSetRules.SplitSegments("MODEL.rvm / ZONE / DUP"));
+        trie.AddPath("MODEL.rvm / ZONE / MISSING", PathSelectionSetRules.SplitSegments("MODEL.rvm / ZONE / MISSING"));
+
+        var resolution = trie.Resolve(
+            new[] { root },
+            n => n.Name,
+            n => n.Children,
+            n => n.Disposed = true);
+
+        Assert.False(resolution.StoppedByBudget);
+        Assert.Equal(2, resolution.MatchedPathCount);
+        Assert.Equal(3, resolution.UniqueMatches.Count);
+        Assert.Contains(pipe1, resolution.UniqueMatches);
+        Assert.Contains(dupA, resolution.UniqueMatches);
+        Assert.Contains(dupB, resolution.UniqueMatches);
+        Assert.Equal(new[] { "MODEL.rvm / ZONE / MISSING" }, resolution.MissingPaths);
+        Assert.Equal(new[] { "MODEL.rvm / ZONE / DUP" }, resolution.AmbiguousPaths);
+
+        // Unrelated branch was discarded immediately without ever scanning DeepLeaf.
+        Assert.True(skippedBranch.Disposed);
+        Assert.False(unvisitedDeep.Disposed);
+        Assert.False(pipe1.Disposed);
+        Assert.False(root.Disposed);
+    }
+
+    [Fact]
+    public void ToolAndContractAreWiredWithDryRunDefault()
+    {
+        var method = typeof(NavisworksPathSelectionTools).GetMethod("CreateSelectionSetFromPaths", BindingFlags.Public | BindingFlags.Instance);
+        Assert.NotNull(method);
+        var applyParam = method!.GetParameters().SingleOrDefault(p => p.Name == "apply");
+        Assert.NotNull(applyParam);
+        Assert.Equal(false, applyParam!.DefaultValue);
+        Assert.Equal("create_selection_set_from_paths", HostCommandNames.CreateSelectionSetFromPaths);
+        Assert.True(HostCommandEffects.RequiresApproval(HostCommandNames.CreateSelectionSetFromPaths));
+    }
+}

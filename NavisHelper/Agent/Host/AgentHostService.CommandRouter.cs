@@ -493,6 +493,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<CreateSelectionSetRequest>,
             (document, request) => _commandService.CreateSelectionSet(document, request, _matchSessionStore));
 
+        router.Register<CreateSelectionSetFromPathsRequest>(
+            HostCommandNames.CreateSelectionSetFromPaths,
+            true,
+            DeserializePayload<CreateSelectionSetFromPathsRequest>,
+            (document, request) => _pathSelectionSetService.Execute(document, request, _matchSessionStore));
+
         router.Register<CreateViewpointRequest>(
             HostCommandNames.CreateViewpoint,
             true,

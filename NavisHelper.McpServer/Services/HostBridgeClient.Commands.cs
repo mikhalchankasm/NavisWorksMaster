@@ -466,6 +466,11 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<CreateSelectionSetResponse>(HostCommandNames.CreateSelectionSet, request, cancellationToken, target);
     }
 
+    public Task<CreateSelectionSetFromPathsResponse> CreateSelectionSetFromPathsAsync(CreateSelectionSetFromPathsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<CreateSelectionSetFromPathsResponse>(HostCommandNames.CreateSelectionSetFromPaths, request, cancellationToken, target);
+    }
+
     public Task<CreateViewpointResponse> CreateViewpointAsync(CreateViewpointRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<CreateViewpointResponse>(HostCommandNames.CreateViewpoint, request, cancellationToken, target);

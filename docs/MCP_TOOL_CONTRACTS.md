@@ -156,6 +156,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `close_navisworks` | Document, Files, Host | Yes | No | Yes |
 | `create_search_set` | Document | Yes | Yes | Yes |
 | `create_selection_set` | Document | Yes | Yes | Yes |
+| `create_selection_set_from_paths` | Document | Yes | Yes | Yes |
 | `create_viewpoint` | Document | Yes | Yes | Yes |
 | `current_viewpoint_info` | None | Yes | Yes | No |
 | `datasmith_export_status` | None | No | No | No |
@@ -347,6 +348,7 @@ the human-readable sample beside them:
 | `previewItemNamesTruncated` | selection-viewpoint cluster info |
 | `previewRowsTruncated` | clash cluster summaries |
 | `previousTestsPreviewTruncated` | `clash_create_matrix_from_selection` |
+| `missingPathsTruncated`, `ambiguousPathsTruncated` | `create_selection_set_from_paths` (`CreateSelectionSetFromPathsResponse`): preview lists capped at `maxIssuesPreview` while `missingPathCount` and `ambiguousPathCount` stay complete |
 
 A truncated preview is not a truncated result: trust the counts, not the sample.
 
@@ -367,6 +369,7 @@ contract cannot skip that description.
 | --- | --- |
 | `AffectedItemsPreviewTruncated` | `HideSelectedResponse`, `HideUnselectedResponse`, `IsolateByBoxResponse`, `IsolateSelectedResponse`, `RevealSelectedResponse`, `ShowAllResponse`, `UnhideSelectedResponse` |
 | `AffectedRootSummariesTruncated` | `HideSelectedResponse`, `HideUnselectedResponse`, `IsolateSelectedResponse`, `RevealSelectedResponse`, `ShowAllResponse`, `UnhideSelectedResponse` |
+| `AmbiguousPathsTruncated` | `CreateSelectionSetFromPathsResponse` |
 | `AnalysisTruncated` | `ModelColorSchemeResponse` |
 | `BudgetTruncated` | `ResponsePage`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionPropertyReportResponse` |
 | `CandidatePairsTruncated` | `ClashBboxPairPlanResponse` |
@@ -376,6 +379,7 @@ contract cannot skip that description.
 | `DepthTruncated` | `SelectedItemsTreeResponse` |
 | `GroupsTruncated` | `ClashGroupResultsResponse`, `FindDuplicateGeometryResponse`, `SelectionColorByPropertyResponse` |
 | `ItemsTruncated` | `ItemPropertiesHandleResult`, `ModelColorSchemeResponse`, `SelectionColorByPropertyResponse`, `SelectionDistinctPropertyValuesResponse`, `SelectionExportBoundingBoxesResponse`, `SelectionExportPropertiesResponse`, `SelectionPropertyReportResponse` |
+| `MissingPathsTruncated` | `CreateSelectionSetFromPathsResponse` |
 | `PairsTruncated` | `ClashRootMatrixResponse` |
 | `PlannedTestsTruncated` | `ClashCreateMatrixFromSelectionResponse` |
 | `PreservedEmptyPreviewTruncated` | `IsolateByBoxResponse` |
