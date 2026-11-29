@@ -30,7 +30,7 @@ namespace NavisHelper.Agent.Services
         {
             int value;
             if (!ClashBboxOptionHelper.TryNormalizeRefineDepth(refineDepth, out value))
-                throw new AgentCommandException(ErrorCodes.SchemaViolation, "refineDepth must be 0, 1, or 2.");
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "refineDepth must be between 0 and " + ClashBboxOptionHelper.MaxRefineDepth + ".");
             return value;
         }
 
