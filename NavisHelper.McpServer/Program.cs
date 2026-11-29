@@ -46,6 +46,7 @@ builder.Services
     .WithTools<NavisworksMatchHandleTools>()
     .WithTools<NavisworksModelTools>()
     .WithTools<NavisworksSelectionSetTools>()
+    .WithTools<NavisworksPathSelectionTools>()
     .WithTools<NavisworksSelectionTools>()
     .WithTools<NavisworksSubtreeDumpTools>()
     .WithTools<NavisworksViewNavigationTools>()

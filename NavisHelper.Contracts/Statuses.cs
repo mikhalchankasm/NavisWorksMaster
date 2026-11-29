@@ -107,6 +107,7 @@ namespace NavisHelper.Agent.Contracts
         public const string IsolateByBox = "isolate_by_box";
         public const string ShowAll = "show_all";
         public const string CreateSelectionSet = "create_selection_set";
+        public const string CreateSelectionSetFromPaths = "create_selection_set_from_paths";
         public const string CreateViewpoint = "create_viewpoint";
         public const string ViewpointSetCamera = "viewpoint_set_camera";
         public const string GetViewDisplaySettings = "get_view_display_settings";

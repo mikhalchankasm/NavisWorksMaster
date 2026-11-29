@@ -98,6 +98,7 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.IsolateByBox, false },
                 { HostCommandNames.ShowAll, false },
                 { HostCommandNames.CreateSelectionSet, true },
+                { HostCommandNames.CreateSelectionSetFromPaths, true },
                 { HostCommandNames.CreateViewpoint, true },
                 { HostCommandNames.ViewpointSetCamera, true },
                 { HostCommandNames.GetViewDisplaySettings, false },
