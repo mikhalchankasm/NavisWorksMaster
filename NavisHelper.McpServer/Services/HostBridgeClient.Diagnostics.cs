@@ -15,9 +15,12 @@ internal sealed partial class HostBridgeClient
         var directory = GetInstancesDirectory();
         Directory.CreateDirectory(directory);
 
+        var aliveRecords = InstanceDiscoveryStore.LoadAliveRecords(directory, JsonOptions);
+        RememberHostDocuments(aliveRecords);
+
         var response = new ListNavisworksHostsResponse
         {
-            Hosts = InstanceDiscoveryStore.LoadAliveRecords(directory, JsonOptions)
+            Hosts = aliveRecords
                 .Select(record => new NavisworksHostInfo
                 {
                     ProtocolVersion = record.ProtocolVersion,

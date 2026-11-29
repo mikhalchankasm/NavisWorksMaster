@@ -1,5 +1,8 @@
+using System.Collections;
+using System.Reflection;
 using System.Text.Json;
 using NavisHelper.Agent.Contracts;
+using NavisHelper.McpServer.Tools;
 
 namespace NavisHelper.McpServer.Services;
 
@@ -13,42 +16,175 @@ internal sealed class HostTargetOptions
         !string.IsNullOrWhiteSpace(NavisworksVersion);
 }
 
+internal sealed class HostResolutionResult
+{
+    public InstanceDiscoveryRecord Record { get; set; }
+    public string AutoReboundFromInstanceId { get; set; } = string.Empty;
+    public string AutoRebindWarning { get; set; } = string.Empty;
+}
+
 internal static class HostTargetResolver
 {
+    private static readonly Lazy<HashSet<string>> EffectFreeToolNames = new(() =>
+        McpReadOnlyMode.RegisteredToolMethods()
+            .Where(method => method.GetCustomAttribute<ToolCapabilitiesAttribute>(inherit: false)?.Effects == ToolEffects.None)
+            .Select(McpReadOnlyMode.ToolName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase));
+
     internal static InstanceDiscoveryRecord Resolve(
         IReadOnlyList<InstanceDiscoveryRecord> records,
         HostTargetOptions target,
         string configuredInstanceId,
         JsonSerializerOptions jsonOptions)
     {
+        return ResolveWithRecovery(records, target, configuredInstanceId, jsonOptions, false, string.Empty).Record;
+    }
+
+    internal static HostResolutionResult ResolveWithRecovery(
+        IReadOnlyList<InstanceDiscoveryRecord> records,
+        HostTargetOptions target,
+        string configuredInstanceId,
+        JsonSerializerOptions jsonOptions,
+        bool allowAutoRebind,
+        string rememberedDocumentTitle)
+    {
         var availableRecords = records ?? Array.Empty<InstanceDiscoveryRecord>();
 
         if (target != null && !string.IsNullOrWhiteSpace(target.InstanceId))
-            return ResolveByInstanceId(availableRecords, target.InstanceId);
+        {
+            var strictEnvPin = !string.IsNullOrWhiteSpace(configuredInstanceId);
+            return ResolveByInstanceId(
+                availableRecords,
+                target.InstanceId,
+                jsonOptions,
+                allowAutoRebind && !strictEnvPin,
+                rememberedDocumentTitle);
+        }
 
         if (target != null && !string.IsNullOrWhiteSpace(target.NavisworksVersion))
-            return ResolveByVersion(availableRecords, target.NavisworksVersion, jsonOptions);
+            return new HostResolutionResult { Record = ResolveByVersion(availableRecords, target.NavisworksVersion, jsonOptions) };
 
         if (!string.IsNullOrWhiteSpace(configuredInstanceId))
-            return ResolveByInstanceId(availableRecords, configuredInstanceId);
+            return ResolveByInstanceId(availableRecords, configuredInstanceId, jsonOptions, false, string.Empty);
 
         if (availableRecords.Count == 0)
             throw new HostCallException(ErrorCodes.InstanceNotFound, "No Navisworks MCP host is running.");
 
         if (availableRecords.Count == 1)
-            return availableRecords[0];
+            return new HostResolutionResult { Record = availableRecords[0] };
 
         throw new HostCallException(ErrorCodes.MultipleHostsDetected, SerializeHostDetails(availableRecords, jsonOptions));
     }
 
-    private static InstanceDiscoveryRecord ResolveByInstanceId(IReadOnlyList<InstanceDiscoveryRecord> records, string instanceId)
+    internal static bool IsSafeReadOnlyRebindCommand(string command)
+    {
+        if (string.IsNullOrWhiteSpace(command))
+            return false;
+        if (HostRequestPolicy.IsOperationStatusPollCommand(command))
+            return false;
+        return EffectFreeToolNames.Value.Contains(command.Trim());
+    }
+
+    internal static bool PayloadCarriesRuntimeHandle(object payload)
+    {
+        if (payload == null)
+            return false;
+
+        foreach (var property in payload.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (!property.CanRead || property.GetIndexParameters().Length > 0)
+                continue;
+
+            var name = property.Name;
+            var isHandleProperty =
+                name.IndexOf("Handle", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                string.Equals(name, "OperationId", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "RequestId", StringComparison.OrdinalIgnoreCase);
+            if (!isHandleProperty)
+                continue;
+
+            var value = property.GetValue(payload);
+            if (value == null)
+                continue;
+
+            if (value is string text)
+            {
+                if (!string.IsNullOrWhiteSpace(text))
+                    return true;
+                continue;
+            }
+
+            if (value is IEnumerable enumerable)
+            {
+                foreach (var item in enumerable)
+                {
+                    if (item is string itemText)
+                    {
+                        if (!string.IsNullOrWhiteSpace(itemText))
+                            return true;
+                    }
+                    else if (item != null)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    internal static void TryAppendWarning(object response, string warning)
+    {
+        if (response == null || string.IsNullOrWhiteSpace(warning))
+            return;
+
+        var property = response.GetType().GetProperty("Warnings", BindingFlags.Public | BindingFlags.Instance);
+        if (property == null || !property.CanRead)
+            return;
+
+        var list = property.GetValue(response) as IList<string>;
+        if (list == null && property.CanWrite && property.PropertyType == typeof(List<string>))
+        {
+            var created = new List<string>();
+            property.SetValue(response, created);
+            list = created;
+        }
+
+        if (list != null && !list.Contains(warning))
+            list.Add(warning);
+    }
+
+    private static HostResolutionResult ResolveByInstanceId(
+        IReadOnlyList<InstanceDiscoveryRecord> records,
+        string instanceId,
+        JsonSerializerOptions jsonOptions,
+        bool allowAutoRebind,
+        string rememberedDocumentTitle)
     {
         var configured = records.FirstOrDefault(record =>
             string.Equals(record.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase));
         if (configured != null)
-            return configured;
+            return new HostResolutionResult { Record = configured };
 
-        throw new HostCallException(ErrorCodes.InstanceNotFound, "Navisworks host instance was not found: " + instanceId);
+        if (allowAutoRebind &&
+            records.Count == 1 &&
+            !string.IsNullOrWhiteSpace(rememberedDocumentTitle) &&
+            !string.IsNullOrWhiteSpace(records[0].DocumentTitle) &&
+            string.Equals(records[0].DocumentTitle.Trim(), rememberedDocumentTitle.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            var rebound = records[0];
+            return new HostResolutionResult
+            {
+                Record = rebound,
+                AutoReboundFromInstanceId = instanceId,
+                AutoRebindWarning =
+                    "Stale instanceId '" + instanceId + "' was auto-rebound to running host '" + rebound.InstanceId +
+                    "' (same document '" + rebound.DocumentTitle.Trim() + "'). Update instanceId for mutating or handle-based calls.",
+            };
+        }
+
+        throw new HostCallException(ErrorCodes.InstanceNotFound, FormatInstanceNotFoundMessage(instanceId, records, jsonOptions));
     }
 
     private static InstanceDiscoveryRecord ResolveByVersion(IReadOnlyList<InstanceDiscoveryRecord> records, string navisworksVersion, JsonSerializerOptions jsonOptions)
@@ -62,7 +198,32 @@ internal static class HostTargetResolver
         if (matchingRecords.Count > 1)
             throw new HostCallException(ErrorCodes.MultipleHostsDetected, SerializeHostDetails(matchingRecords, jsonOptions));
 
-        throw new HostCallException(ErrorCodes.InstanceNotFound, "No Navisworks MCP host is running for version " + navisworksVersion + ".");
+        var message = "No Navisworks MCP host is running for version " + navisworksVersion + ".";
+        if (records.Count > 0)
+            message += " Running host(s): " + SerializeAliveHostHints(records, jsonOptions);
+        throw new HostCallException(ErrorCodes.InstanceNotFound, message);
+    }
+
+    private static string FormatInstanceNotFoundMessage(string instanceId, IReadOnlyList<InstanceDiscoveryRecord> records, JsonSerializerOptions jsonOptions)
+    {
+        var message = "Navisworks host instance was not found: " + instanceId;
+        if (records == null || records.Count == 0)
+            return message + ". No running Navisworks MCP hosts were detected.";
+
+        return message + ". Running host(s): " + SerializeAliveHostHints(records, jsonOptions);
+    }
+
+    private static string SerializeAliveHostHints(IEnumerable<InstanceDiscoveryRecord> records, JsonSerializerOptions jsonOptions)
+    {
+        var hints = records.Select(record => new
+        {
+            instance_id = record.InstanceId,
+            pid = record.Pid,
+            navisworks_version = record.NavisworksVersion,
+            document_title = record.DocumentTitle,
+        });
+
+        return JsonSerializer.Serialize(hints, jsonOptions);
     }
 
     private static string SerializeHostDetails(IEnumerable<InstanceDiscoveryRecord> records, JsonSerializerOptions jsonOptions)
