@@ -107,6 +107,7 @@ internal static class McpToolProfile
             {
                 "create_search_set",
                 "create_selection_set",
+                "create_selection_set_from_paths",
                 "list_selection_sets",
                 "select_selection_set",
                 "selection_sets_build_viewpoints",

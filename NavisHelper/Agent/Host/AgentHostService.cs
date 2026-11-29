@@ -64,6 +64,7 @@ namespace NavisHelper.Agent.Host
         private readonly NavisworksApplicationCloseService _applicationCloseService;
         private readonly MatchSessionStore _matchSessionStore = new MatchSessionStore();
         private readonly MatchHandleItemsService _matchHandleItemsService;
+        private readonly PathSelectionSetService _pathSelectionSetService;
         private readonly CommandRouter _commandRouter;
         private readonly object _operationHistorySync = new object();
         private readonly Dictionary<string, OperationRecord> _operationHistory = new Dictionary<string, OperationRecord>(StringComparer.OrdinalIgnoreCase);
@@ -86,6 +87,7 @@ namespace NavisHelper.Agent.Host
         {
             _viewpointCameraService = new ViewpointCameraCommandService(_commandService);
             _matchHandleItemsService = new MatchHandleItemsService(_matchSessionStore);
+            _pathSelectionSetService = new PathSelectionSetService(_searchService);
             _applicationCloseService = new NavisworksApplicationCloseService(_commandService);
             _clashBatchRunService = new ClashBatchRunService(PostToUi);
             _saveDocumentJobService = new SaveDocumentJobService(PostToUi);

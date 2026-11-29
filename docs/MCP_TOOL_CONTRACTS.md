@@ -156,6 +156,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `close_navisworks` | Document, Files, Host | Yes | No | Yes |
 | `create_search_set` | Document | Yes | Yes | Yes |
 | `create_selection_set` | Document | Yes | Yes | Yes |
+| `create_selection_set_from_paths` | Document | Yes | Yes | Yes |
 | `create_viewpoint` | Document | Yes | Yes | Yes |
 | `current_viewpoint_info` | None | Yes | Yes | No |
 | `datasmith_export_status` | None | No | No | No |
@@ -347,6 +348,7 @@ the human-readable sample beside them:
 | `previewItemNamesTruncated` | selection-viewpoint cluster info |
 | `previewRowsTruncated` | clash cluster summaries |
 | `previousTestsPreviewTruncated` | `clash_create_matrix_from_selection` |
+| `missingPathsTruncated`, `ambiguousPathsTruncated` | `create_selection_set_from_paths` (`CreateSelectionSetFromPathsResponse`): preview lists capped at `maxIssuesPreview` while `missingPathCount` and `ambiguousPathCount` stay complete |
 
 A truncated preview is not a truncated result: trust the counts, not the sample.
 
@@ -367,6 +369,7 @@ contract cannot skip that description.
 | --- | --- |
 | `AffectedItemsPreviewTruncated` | `HideSelectedResponse`, `HideUnselectedResponse`, `IsolateByBoxResponse`, `IsolateSelectedResponse`, `RevealSelectedResponse`, `ShowAllResponse`, `UnhideSelectedResponse` |
 | `AffectedRootSummariesTruncated` | `HideSelectedResponse`, `HideUnselectedResponse`, `IsolateSelectedResponse`, `RevealSelectedResponse`, `ShowAllResponse`, `UnhideSelectedResponse` |
+| `AmbiguousPathsTruncated` | `CreateSelectionSetFromPathsResponse` |
 | `AnalysisTruncated` | `ModelColorSchemeResponse` |
 | `BudgetTruncated` | `ResponsePage`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionPropertyReportResponse` |
 | `CandidatePairsTruncated` | `ClashBboxPairPlanResponse` |
@@ -376,6 +379,7 @@ contract cannot skip that description.
 | `DepthTruncated` | `SelectedItemsTreeResponse` |
 | `GroupsTruncated` | `ClashGroupResultsResponse`, `FindDuplicateGeometryResponse`, `SelectionColorByPropertyResponse` |
 | `ItemsTruncated` | `ItemPropertiesHandleResult`, `ModelColorSchemeResponse`, `SelectionColorByPropertyResponse`, `SelectionDistinctPropertyValuesResponse`, `SelectionExportBoundingBoxesResponse`, `SelectionExportPropertiesResponse`, `SelectionPropertyReportResponse` |
+| `MissingPathsTruncated` | `CreateSelectionSetFromPathsResponse` |
 | `PairsTruncated` | `ClashRootMatrixResponse` |
 | `PlannedTestsTruncated` | `ClashCreateMatrixFromSelectionResponse` |
 | `PreservedEmptyPreviewTruncated` | `IsolateByBoxResponse` |
@@ -1228,7 +1232,8 @@ Inputs:
 | `statusFilters` | string[] | `[]` | Optional statuses such as `New`, `Active`. Empty means no status filter. |
 | `includeAllStatuses` | bool | `false` | Explicitly include all statuses and ignore `statusFilters`; empty `statusFilters` also returns all statuses for backward compatibility. |
 | `resultOffset` | int | `0` | Zero-based offset for paging through sorted filtered results. |
-| `includeItemNames` | bool | `true` | Include side A/B display names. |
+| `includeItemNames` | bool | `true` | Include side A/B display names (and paged `item1Root`/`item2Root`, `item1SourceFile`/`item2SourceFile`). |
+| `includeItemPaths` | bool | `false` | Include full `item1Path`/`item2Path` (plus root/sourceFile) for returned page rows. |
 | `includeAssignedTo` | bool | `true` | Include assignee. |
 | `includeComments` | bool | `false` | Include up to 20 newest comments per result, excluding NavisHelper ignore markers. |
 | `dedupe` | bool | `false` | Fold repeated rows before sorting and paging; requires `includeItemNames=true`, otherwise `SchemaViolation`. Keeps the first row per test name, ordered side A/B name lists, clash point rounded to 6 decimals, and distance rounded to 3 decimals. |
@@ -1248,7 +1253,7 @@ Outputs:
 | `resultOffset`, `nextResultOffset`, `hasMoreResults` | scalar | Paging state. |
 | `truncated` | bool | `true` when more result rows remain after this page. |
 | `warnings[]` | string[] | Non-fatal contract/offset warnings. |
-| `results[]` | array | Includes `resultHandle`, `groupHandle`, `clashPoint`, `distanceMm`, `groupPath`, `status`, `assignedTo`, short item names, and `ignored`. |
+| `results[]` | array | Includes `resultHandle`, `groupHandle`, `clashPoint`, `distanceMm`, `groupPath`, `status`, `assignedTo`, short item names, `item1Root`/`item2Root`, `item1SourceFile`/`item2SourceFile`, optional `item1Path`/`item2Path` (when `includeItemPaths=true`), and `ignored`. |
 | `results[].comments[]` | array | `body`, `author`, `status`, `createdUtc` (ISO 8601 UTC); last 20 nonblank, non-marker comments in stored order. Bodies over 1000 characters become their first 999 characters plus `:`. Empty when comments are not requested. |
 | `results[].commentCount` | int | Total nonblank, non-marker comments before truncation; zero when comments are not requested. |
 | `results[].commentsTruncated` | bool | A count or body limit cut the returned comments; false when comments are not requested. |
