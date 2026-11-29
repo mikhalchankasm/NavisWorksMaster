@@ -35,7 +35,7 @@ internal sealed class NavisworksClashListingTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Read-only results: statuses, assignees, item names; after clash_list_tests. Grouping invalidates resultHandle/groupHandle; result names stay valid for clash_group_custom/clash_set_status/clash_isolate_result.")]
+    [Description("Read-only results: statuses, assignees, item names/roots/paths; after clash_list_tests. Grouping invalidates handles; result names stay valid.")]
     [ToolCapabilities(ToolEffects.None, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashListResultsResponse> ClashListResults(
         [Description("Test name: exact, else contains; empty=all.")] string testName = "",
@@ -43,11 +43,12 @@ internal sealed class NavisworksClashListingTools : NavisworksToolBase
         [Description("Case-insensitive exact statuses: New, Active, Reviewed, Approved, Resolved.")] List<string> statusFilters = null,
         [Description("All statuses, ignoring statusFilters; empty statusFilters also means all.")] bool includeAllStatuses = false,
         [Description("Sorted filtered result offset, zero-based; page: nextResultOffset/hasMoreResults.")] int resultOffset = 0,
-        [Description("Include Item1/Item2 display names. Default is true.")] bool includeItemNames = true,
-        [Description("Include AssignedTo. Default is true.")] bool includeAssignedTo = true,
-        [Description("Include up to 20 newest comments per result (NavisHelper markers left out).")] bool includeComments = false,
+        [Description("Include item names and roots.")] bool includeItemNames = true,
+        [Description("Include full item paths.")] bool includeItemPaths = false,
+        [Description("Include assignee.")] bool includeAssignedTo = true,
+        [Description("Include up to 20 newest comments.")] bool includeComments = false,
         [Description("Fold repeated rows (same items, point, depth).")] bool dedupe = false,
-        [Description("Include results marked by NavisHelper ignore rules. Default is false.")] bool includeIgnored = false,
+        [Description("Include ignored results.")] bool includeIgnored = false,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -60,6 +61,7 @@ internal sealed class NavisworksClashListingTools : NavisworksToolBase
             IncludeAllStatuses = includeAllStatuses,
             ResultOffset = resultOffset,
             IncludeItemNames = includeItemNames,
+            IncludeItemPaths = includeItemPaths,
             IncludeAssignedTo = includeAssignedTo,
             IncludeComments = includeComments,
             Dedupe = dedupe,
