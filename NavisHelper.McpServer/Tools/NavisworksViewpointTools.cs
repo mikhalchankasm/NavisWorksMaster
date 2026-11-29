@@ -62,7 +62,7 @@ internal sealed class NavisworksViewpointTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Imports standard Navisworks Saved Viewpoints XML by parsing view/viewfolder nodes and creating folders/viewpoints in the active document. Defaults to dry-run. Supports camera/folder import and simple rlellipse/rlline redlines; unsupported XML details such as other redline types, clip planes, hide/material overrides are reported as warnings.")]
+    [Description("Imports standard Navisworks Saved Viewpoints XML by parsing view/viewfolder nodes and creating folders/viewpoints in the active document. Defaults to dry-run. Supports camera/folder import and rlellipse/rlline/rlarrow/rltext redlines; unsupported XML details such as other redline types, clip planes, hide/material overrides are reported as warnings.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<SavedViewpointsImportResponse> SavedViewpointsImport(
         [Description("Path to a Navisworks Saved Viewpoints XML file exported from the Saved Viewpoints palette.")] string inputPath,

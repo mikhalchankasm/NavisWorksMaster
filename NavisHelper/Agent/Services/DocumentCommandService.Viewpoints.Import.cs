@@ -357,6 +357,20 @@ namespace NavisHelper.Agent.Services
                     continue;
                 }
 
+                if (string.Equals(redline.Type, RedlineTypeWhitelistHelper.Text, StringComparison.Ordinal))
+                {
+                    values.Add(new JObject
+                    {
+                        ["Type"] = "RedlineText",
+                        ["Version"] = 1,
+                        ["Thickness"] = redline.Thickness,
+                        ["Color"] = color,
+                        ["Origin"] = new JArray(redline.StartX, redline.StartY),
+                        ["Text"] = redline.Text ?? string.Empty,
+                    });
+                    continue;
+                }
+
                 values.Add(new JObject
                 {
                     ["Type"] = "RedlineLine",
@@ -392,6 +406,15 @@ namespace NavisHelper.Agent.Services
                 originalRedlines = document.ActiveView.GetRedlines();
                 document.CurrentViewpoint.CopyFrom(viewpoint);
                 RedlineJsonSanitizer.SetSupportedRedlines(document.ActiveView, redlinesJson, warnings);
+                if (redlinesJson.IndexOf("\"RedlineText\"", StringComparison.Ordinal) >= 0)
+                {
+                    var roundTrip = document.ActiveView.GetRedlines();
+                    if (string.IsNullOrWhiteSpace(roundTrip) ||
+                        roundTrip.IndexOf("\"RedlineText\"", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        AddUniqueWarning(warnings, "RedlineText was sent to SetRedlines, but Navisworks did not retain RedlineText in GetRedlines() readback.");
+                    }
+                }
                 document.SavedViewpoints.ReplaceFromCurrentView(savedViewpoint);
             }
             catch (Exception ex)
