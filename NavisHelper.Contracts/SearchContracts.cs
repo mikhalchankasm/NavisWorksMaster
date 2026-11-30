@@ -265,6 +265,8 @@ namespace NavisHelper.Agent.Contracts
         public string SourceFile { get; set; }
         public string FileName { get; set; }
         public string Path { get; set; }
+        public int ChildCount { get; set; }
+        public bool IsEmpty { get; set; }
         public List<string> Aliases { get; set; } = new List<string>();
     }
 

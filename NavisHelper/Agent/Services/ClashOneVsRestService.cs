@@ -42,6 +42,7 @@ namespace NavisHelper.Agent.Services
             request = request ?? new ClashOneVsRestRequest();
             var apply = request.Apply == true;
             var overwrite = request.OverwriteExisting == true;
+            var createSelectionSets = request.CreateSelectionSets.GetValueOrDefault(true);
             var limit = Math.Max(1, Math.Min(MaximumLimit, request.Limit.GetValueOrDefault(DefaultLimit)));
             if (string.IsNullOrWhiteSpace(request.TargetMatchHandle) && string.IsNullOrWhiteSpace(request.TargetPath))
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "targetMatchHandle or targetPath is required.");
@@ -83,6 +84,10 @@ namespace NavisHelper.Agent.Services
                     "The plan has " + plan.Pairs.Count.ToString(CultureInfo.InvariantCulture) + " tests, more than limit=" +
                     limit.ToString(CultureInfo.InvariantCulture) + ". Narrow it with includeNameMasks/excludeNameMasks or raise limit (maximum 500).");
 
+            if (!createSelectionSets && string.Equals(plan.Mode, ClashOneVsRestPlanner.ModeSingle, StringComparison.OrdinalIgnoreCase))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation,
+                    "createSelectionSets=false is supported for mode=pairs; mode=single combines multiple siblings and requires Selection Sets.");
+
             var response = new ClashOneVsRestResponse
             {
                 Applied = apply,
@@ -90,7 +95,7 @@ namespace NavisHelper.Agent.Services
                 TargetName = target.DisplayName ?? string.Empty,
                 TargetPath = SearchService.PrintItemPath(target),
                 ParentPath = target.Parent == null ? string.Empty : SearchService.PrintItemPath(target.Parent),
-                SetFolder = plan.SetFolder,
+                SetFolder = createSelectionSets ? plan.SetFolder : string.Empty,
                 RestCandidateCount = rest.Count,
                 ExcludedByMaskCount = plan.ExcludedByMaskCount,
                 BboxSkippedCount = plan.BboxSkippedNames.Count,
@@ -108,21 +113,43 @@ namespace NavisHelper.Agent.Services
                 return response;
             }
 
-            var usableSets = PrepareSets(document, plan, target, rest, apply, overwrite, response);
-            MarkPairsWithUnusableSets(plan, usableSets, response);
+            Dictionary<string, string> directModelPathsBySetPath = null;
+            if (createSelectionSets)
+            {
+                var usableSets = PrepareSets(document, plan, target, rest, apply, overwrite, response);
+                MarkPairsWithUnusableSets(plan, usableSets, response);
+            }
+            else
+            {
+                directModelPathsBySetPath = BuildDirectModelPaths(plan, target, rest);
+                foreach (var pair in plan.Pairs)
+                {
+                    string modelPathA;
+                    string modelPathB;
+                    if (directModelPathsBySetPath.TryGetValue(pair.SetAPath, out modelPathA))
+                        pair.SetAPath = modelPathA;
+                    if (directModelPathsBySetPath.TryGetValue(pair.SetBPath, out modelPathB))
+                        pair.SetBPath = modelPathB;
+                }
+            }
+
             if (!apply)
                 MarkExistingTests(clash, plan, overwrite, response);
             else
-                CreateTests(document, plan, overwrite, response);
+                CreateTests(document, plan, overwrite, createSelectionSets, response);
 
             response.PlannedTestCount = plan.Pairs.Count(pair => pair.Status == ClashOneVsRestStatuses.Planned);
             response.CreatedTestCount = plan.Pairs.Count(pair => pair.Status == ClashOneVsRestStatuses.Created || pair.Status == ClashOneVsRestStatuses.Replaced);
             response.SkippedTestCount = plan.Pairs.Count - response.PlannedTestCount - response.CreatedTestCount;
             response.CreatedSetCount = response.Sets.Count(set => set.Status == ClashOneVsRestStatuses.Created || set.Status == ClashOneVsRestStatuses.Replaced);
             response.Message = apply
-                ? "Created or replaced " + response.CreatedTestCount.ToString(CultureInfo.InvariantCulture) + " test(s) and " +
-                  response.CreatedSetCount.ToString(CultureInfo.InvariantCulture) + " Selection Set(s). Tests were not run."
-                : "Dry-run only. Pass apply=true to create the Selection Sets and tests; tests are never run by this tool.";
+                ? (createSelectionSets
+                    ? "Created or replaced " + response.CreatedTestCount.ToString(CultureInfo.InvariantCulture) + " test(s) and " +
+                      response.CreatedSetCount.ToString(CultureInfo.InvariantCulture) + " Selection Set(s). Tests were not run."
+                    : "Created or replaced " + response.CreatedTestCount.ToString(CultureInfo.InvariantCulture) + " direct model-bound test(s) without Selection Sets. Tests were not run.")
+                : (createSelectionSets
+                    ? "Dry-run only. Pass apply=true to create the Selection Sets and tests; tests are never run by this tool."
+                    : "Dry-run only. Pass apply=true to create the direct model-bound tests without Selection Sets; tests are never run by this tool.");
             return response;
         }
 
@@ -256,7 +283,21 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private void CreateTests(Document document, ClashOneVsRestPlan plan, bool overwrite, ClashOneVsRestResponse response)
+        private static Dictionary<string, string> BuildDirectModelPaths(ClashOneVsRestPlan plan, ModelItem target, IList<ModelItem> rest)
+        {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var targetPath = SearchService.PrintItemPath(target);
+            foreach (var setPlan in plan.Sets)
+            {
+                if (setPlan.IsTarget)
+                    map[setPlan.Path] = targetPath;
+                else if (setPlan.RestIndexes != null && setPlan.RestIndexes.Count == 1)
+                    map[setPlan.Path] = SearchService.PrintItemPath(rest[setPlan.RestIndexes[0]]);
+            }
+            return map;
+        }
+
+        private void CreateTests(Document document, ClashOneVsRestPlan plan, bool overwrite, bool createSelectionSets, ClashOneVsRestResponse response)
         {
             var pending = plan.Pairs.Where(pair => pair.Status == ClashOneVsRestStatuses.Planned).ToList();
             if (pending.Count == 0)
@@ -266,8 +307,12 @@ namespace NavisHelper.Agent.Services
                 Apply = true,
                 Pairs = pending.Select(pair => new ClashSetPair
                 {
-                    A = new SelectionSetReference { Path = pair.SetAPath },
-                    B = new SelectionSetReference { Path = pair.SetBPath },
+                    A = createSelectionSets
+                        ? new SelectionSetReference { Path = pair.SetAPath }
+                        : new SelectionSetReference { ModelPath = pair.SetAPath },
+                    B = createSelectionSets
+                        ? new SelectionSetReference { Path = pair.SetBPath }
+                        : new SelectionSetReference { ModelPath = pair.SetBPath },
                     Name = pair.TestName,
                     TestType = pair.TestType,
                     ToleranceMm = pair.ToleranceMm,
