@@ -214,12 +214,14 @@ namespace NavisHelper.WPF
                 CanUserReorderColumns = false,
                 IsReadOnly = true,
                 HeadersVisibility = DataGridHeadersVisibility.Column,
+                GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
                 SelectionMode = DataGridSelectionMode.Extended,
                 SelectionUnit = DataGridSelectionUnit.FullRow,
                 MaxHeight = 190,
                 MinHeight = 82,
                 ItemsSource = _selectionSectionHistory
             };
+            UiTheme.ApplyTableSelectionStyle(_selectionSectionHistoryGrid, verticalGridLines: false);
             _panelLocalizationBindings.BindToolTip(
                 _selectionSectionHistoryGrid,
                 "Panel_Section_History_Description");
@@ -252,6 +254,25 @@ namespace NavisHelper.WPF
                 Child = sectionPanel
             });
 
+            TextBlock historyCountFooter;
+            var historyFooterBar = UiTheme.CreateTableFooterBar(out historyCountFooter);
+            Action updateHistoryFooter = () =>
+            {
+                var count = _selectionSectionHistoryGrid?.Items?.Count ?? 0;
+                var selected = _selectionSectionHistoryGrid?.SelectedItems?.Count ?? 0;
+                historyCountFooter.Text = UiLocalizationService.Current.Format(
+                    "Panel_Table_RecordCount_Format",
+                    count,
+                    selected);
+            };
+            _selectionSectionHistoryGrid.SelectionChanged += (s, e) => updateHistoryFooter();
+            ((System.Collections.Specialized.INotifyCollectionChanged)_selectionSectionHistoryGrid.Items).CollectionChanged += (s, e) => updateHistoryFooter();
+            _panelLocalizationBindings.BindAction(
+                historyCountFooter,
+                "Selection.HistoryCountFooter",
+                updateHistoryFooter);
+            updateHistoryFooter();
+
             var historyPanel = new DockPanel { LastChildFill = true };
             var historyTitle = new TextBlock
             {
@@ -265,6 +286,8 @@ namespace NavisHelper.WPF
                 "Panel_Clash_Grid_SelectionHint");
             DockPanel.SetDock(historyTitle, Dock.Top);
             historyPanel.Children.Add(historyTitle);
+            DockPanel.SetDock(historyFooterBar, Dock.Bottom);
+            historyPanel.Children.Add(historyFooterBar);
             historyPanel.Children.Add(_selectionSectionHistoryGrid);
 
             var historyBorder = new Border

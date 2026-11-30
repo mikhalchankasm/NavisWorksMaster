@@ -1474,7 +1474,7 @@
     <value>Включить/выключить Section Box</value>
   </data>
   <data name="Panel_Clash_Action_ResetView_ToolTip" xml:space="preserve">
-    <value>Сбросить вид</value>
+    <value>Сбросить подсветку, section box, изоляцию и маркеры (камера остаётся на месте)</value>
   </data>
   <data name="Panel_Clash_Action_Marker" xml:space="preserve">
     <value>Маркер</value>
@@ -1492,7 +1492,7 @@
     <value>Метки</value>
   </data>
   <data name="Panel_Clash_Action_Marks_ToolTip" xml:space="preserve">
-    <value>Нарисовать redline-кружки в центрах выбранной коллизии или группы</value>
+    <value>Нарисовать redline-кружки в центрах выделенных коллизий или групп</value>
   </data>
   <data name="Panel_Clash_Action_SaveViewpoint" xml:space="preserve">
     <value>Сохр. VP</value>
@@ -2470,6 +2470,10 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_ActionGroup_View" xml:space="preserve"><value>Вид и изоляция</value></data>
   <data name="Panel_Clash_ActionGroup_Markers" xml:space="preserve"><value>Маркеры</value></data>
   <data name="Panel_Clash_ActionGroup_Export" xml:space="preserve"><value>Сохранение и экспорт</value></data>
+  <data name="Panel_Clash_Top_Refresh" xml:space="preserve"><value>↻ Обновить</value></data>
+  <data name="Panel_Clash_Top_Refresh_ToolTip" xml:space="preserve"><value>Перечитать тесты и коллизии текущего теста из Navisworks</value></data>
+  <data name="Panel_Clash_ManualRefreshCompleted_Format" xml:space="preserve"><value>Обновлено в {0}: тестов {1}, коллизий в тесте {2}</value></data>
+  <data name="Panel_Table_RecordCount_Format" xml:space="preserve"><value>Записей: {0} (выделено: {1})</value></data>
   <data name="Panel_Clash_Menu_SelectA" xml:space="preserve"><value>Перейти к объекту A</value></data>
   <data name="Panel_Clash_Menu_SelectB" xml:space="preserve"><value>Перейти к объекту B</value></data>
   <data name="Panel_Clash_Menu_SelectBoth" xml:space="preserve"><value>Выбрать оба объекта</value></data>

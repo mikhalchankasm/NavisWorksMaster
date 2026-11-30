@@ -152,7 +152,15 @@ namespace NavisHelper.WPF
             return selections;
         }
 
-        private void RefreshClashDataFromDocumentPreservingState(string reason)
+        private void RefreshClashDataFromDocumentManually()
+        {
+            if (RejectClashInteractiveBusy("Manual Clash UI refresh"))
+                return;
+
+            RefreshClashDataFromDocumentPreservingState("manual refresh", showTimestamp: true);
+        }
+
+        private void RefreshClashDataFromDocumentPreservingState(string reason, bool showTimestamp = false)
         {
             if (_testGrid == null || _clashGrid == null)
                 return;
@@ -163,13 +171,36 @@ namespace NavisHelper.WPF
             {
                 LoadClashTestsCore(quiet: true);
                 RestoreClashTestSelectionByIdentity(selectedTests);
-                OnClashTestSelected();
-                RestoreClashResultSelection(selectedClash);
+                if (_testGrid.SelectedItem != null)
+                {
+                    OnClashTestSelected();
+                    RestoreClashResultSelection(selectedClash);
+                }
+                else
+                {
+                    _activeClashTest = null;
+                    InvalidateClashTreeMatchCache();
+                    _loadedResults.Clear();
+                    _clashVirtualGroupState.ClearActiveGroups();
+                    RefreshClashGridRows();
+                }
 
-                SetGlobalStatusResource(
-                    "Panel_Clash_RefreshCompleted_Format",
-                    Brushes.DarkGreen,
-                    _loadedTests.Count);
+                if (showTimestamp)
+                {
+                    SetGlobalStatusResource(
+                        "Panel_Clash_ManualRefreshCompleted_Format",
+                        Brushes.DarkGreen,
+                        DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture),
+                        _loadedTests.Count,
+                        _loadedResults.Count);
+                }
+                else
+                {
+                    SetGlobalStatusResource(
+                        "Panel_Clash_RefreshCompleted_Format",
+                        Brushes.DarkGreen,
+                        _loadedTests.Count);
+                }
             }
             catch (Exception ex)
             {
@@ -622,7 +653,7 @@ namespace NavisHelper.WPF
                     return;
                 }
 
-                var results = GetClashResultsFromRow(_clashGrid?.SelectedItem);
+                var results = GetSelectedClashResults();
                 if (results.Count == 0)
                 {
                     SetGlobalStatusResource("Panel_Clash_SelectResultOrGroup", Brushes.Orange);

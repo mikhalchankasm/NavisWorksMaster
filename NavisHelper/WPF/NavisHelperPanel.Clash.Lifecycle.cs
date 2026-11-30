@@ -170,6 +170,9 @@ namespace NavisHelper.WPF
                 _clashGroupContentsStatus.Text = PanelUi("Panel_Clash_SelectResultOrGroup");
             if (_clashGroupingStatus != null)
                 _clashGroupingStatus.Text = PanelUi("Panel_Clash_GroupingNone");
+            UpdateClashTestCountFooter();
+            UpdateClashResultCountFooter();
+            UpdateClashGroupContentsCountFooter();
             try { SetClashGroupPanelVisible(false, save: false); } catch (Exception ex) { Logger.Warn("Failed to hide Clash group panel during document switch: " + ex, "ClashUI"); }
             try { if (_clashSettingsToggle != null) _clashSettingsToggle.IsChecked = false; } catch (Exception ex) { Logger.Warn("Failed to reset Clash settings toggle during document switch: " + ex, "ClashUI"); }
             try { SetGlobalStatusResource("Panel_Clash_DocumentChanged", Brushes.Gray); } catch (Exception ex) { Logger.Warn("Failed to refresh document change status: " + ex, "ClashUI"); }
@@ -287,7 +290,7 @@ namespace NavisHelper.WPF
                 if (testsData == null)
                     throw new InvalidOperationException(PanelUi("Panel_Clash_EngineUnavailable"));
                 ClashWorkflowService.ApplyMetadata(testsData, clashes, nextValue, string.Empty);
-                LoadClashTests();
+                RefreshClashDataFromDocumentPreservingState("assigned-to update");
                 SetGlobalStatusResource("Panel_Clash_AssignedTo_Saved_Format", Brushes.DarkGreen, nextValue, clashes.Count);
             }
             catch (Exception ex)
@@ -337,7 +340,7 @@ namespace NavisHelper.WPF
                 return;
 
             ClashWorkflowService.ApplyResultUpdates(testsData, results, status, string.Empty, string.Empty);
-            LoadClashTests();
+            RefreshClashDataFromDocumentPreservingState("status update");
             SetGlobalStatusResource("Panel_Clash_StatusUpdated_Format", Brushes.DarkGreen, status, results.Count);
         }
 

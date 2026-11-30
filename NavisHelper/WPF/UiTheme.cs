@@ -77,6 +77,13 @@ namespace NavisHelper.WPF
         public static readonly Brush BtnDisabledText = Rgb(0xA0, 0xA0, 0xA0);
         public static readonly Brush BtnDisabledBorder = Rgb(0xE0, 0xE0, 0xE0);
 
+        // ---- Таблицы: выделение строк и нижняя полоса счётчика ----
+        public static readonly Brush TableSelectionBg = Freeze(new SolidColorBrush(WpfColor.FromArgb(0x88, 0xFF, 0xD4, 0x00)));
+        public static readonly Brush TableSelectionHoverBg = Freeze(new SolidColorBrush(WpfColor.FromArgb(0x36, 0xFF, 0xD4, 0x00)));
+        public static readonly Brush TableSelectionBorder = Rgb(0xD4, 0xA8, 0x1E);
+        public static readonly Brush TableFooterBg = Rgb(0xF2, 0xF5, 0xF9);
+        public static readonly Brush TableFooterText = Rgb(0x33, 0x41, 0x55);
+
         // ---- Размеры ----
 
         public const double FontCaption = 10;
@@ -111,6 +118,9 @@ namespace NavisHelper.WPF
         private static Style _comboBoxStyle;
         private static Style _sliderStyle;
         private static Style _segmentedRadioStyle;
+        private static Style _tableRowStyle;
+        private static Style _tableCellHorizontalStyle;
+        private static Style _tableCellAllLinesStyle;
 
         /// <summary>Готовый плоский стиль кнопки по семантике. Стили кэшируются и переиспользуются.</summary>
         public static Style ButtonStyle(ButtonKind kind)
@@ -695,6 +705,93 @@ namespace NavisHelper.WPF
             };
 
             return root;
+        }
+
+        /// <summary>
+        /// Applies high-contrast translucent yellow row selection to a DataGrid,
+        /// keeping selection legible even when focus moves to the 3D viewport.
+        /// </summary>
+        public static void ApplyTableSelectionStyle(DataGrid grid, bool verticalGridLines = false)
+        {
+            if (grid == null)
+                return;
+
+            grid.Background = CardBg;
+            grid.AlternationCount = 2;
+            grid.AlternatingRowBackground = RowAlt;
+            grid.Resources[SystemColors.HighlightBrushKey] = Brushes.Transparent;
+            grid.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = Brushes.Transparent;
+            grid.Resources[SystemColors.HighlightTextBrushKey] = Brushes.Black;
+            grid.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey] = Brushes.Black;
+            grid.RowStyle = _tableRowStyle ?? (_tableRowStyle = BuildTableRowStyle());
+            grid.CellStyle = verticalGridLines
+                ? (_tableCellAllLinesStyle ?? (_tableCellAllLinesStyle = BuildTableCellStyle(true)))
+                : (_tableCellHorizontalStyle ?? (_tableCellHorizontalStyle = BuildTableCellStyle(false)));
+        }
+
+        private static Style BuildTableRowStyle()
+        {
+            var style = new Style(typeof(DataGridRow));
+            style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
+            style.Setters.Add(new Setter(Control.SnapsToDevicePixelsProperty, true));
+
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Control.BackgroundProperty, TableSelectionHoverBg));
+            style.Triggers.Add(hover);
+
+            var selected = new Trigger { Property = DataGridRow.IsSelectedProperty, Value = true };
+            selected.Setters.Add(new Setter(Control.BackgroundProperty, TableSelectionBg));
+            selected.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.Black));
+            style.Triggers.Add(selected);
+
+            style.Seal();
+            return style;
+        }
+
+        private static Style BuildTableCellStyle(bool verticalGridLines)
+        {
+            var style = new Style(typeof(DataGridCell));
+            style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4, 0, 4, 0)));
+            style.Setters.Add(new Setter(Control.BorderThicknessProperty,
+                verticalGridLines ? new Thickness(0, 0, 1, 1) : new Thickness(0, 0, 0, 1)));
+            style.Setters.Add(new Setter(Control.BorderBrushProperty, GridLine));
+            style.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center));
+            style.Setters.Add(new Setter(Control.SnapsToDevicePixelsProperty, true));
+
+            var selected = new Trigger { Property = DataGridCell.IsSelectedProperty, Value = true };
+            selected.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
+            selected.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.Black));
+            selected.Setters.Add(new Setter(Control.BorderBrushProperty, TableSelectionBorder));
+            style.Triggers.Add(selected);
+
+            style.Seal();
+            return style;
+        }
+
+        /// <summary>
+        /// Compact status strip anchored directly beneath a table to display record and selection counts.
+        /// </summary>
+        public static WpfBorder CreateTableFooterBar(out TextBlock label)
+        {
+            label = new TextBlock
+            {
+                FontSize = FontSmall,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = TableFooterText,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+
+            return new WpfBorder
+            {
+                Background = TableFooterBg,
+                BorderBrush = BorderStrong,
+                BorderThickness = new Thickness(1, 0, 1, 1),
+                CornerRadius = new CornerRadius(0, 0, 3, 3),
+                Padding = new Thickness(6, 3, 6, 3),
+                MinHeight = 22,
+                Child = label
+            };
         }
     }
 }

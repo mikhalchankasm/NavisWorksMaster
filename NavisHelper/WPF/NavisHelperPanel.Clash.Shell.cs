@@ -85,6 +85,11 @@ namespace NavisHelper.WPF
                 RunAllClashTests,
                 ButtonKind.Primary);
             RegisterClashInteractiveButton(runAllTestsBtn);
+            var refreshBtn = ClashTopBarButton(
+                "Panel_Clash_Top_Refresh",
+                "Panel_Clash_Top_Refresh_ToolTip",
+                RefreshClashDataFromDocumentManually);
+            RegisterClashInteractiveButton(refreshBtn);
             var deleteZeroTestsBtn = ClashTopBarButton(
                 "Panel_Clash_Top_DeleteZero",
                 "Panel_Clash_Top_DeleteZero_ToolTip",
@@ -117,7 +122,7 @@ namespace NavisHelper.WPF
                 }
             };
             topBar.Children.Add(BuildClashToolbarGroup(loadTestsBtn, runSelectedTestsBtn, runAllTestsBtn));
-            topBar.Children.Add(BuildClashToolbarGroup(deleteZeroTestsBtn, checkAllTestsBtn));
+            topBar.Children.Add(BuildClashToolbarGroup(refreshBtn, deleteZeroTestsBtn, checkAllTestsBtn));
 
             _clashTreePanelToggle = new System.Windows.Controls.Primitives.ToggleButton
             {
@@ -211,6 +216,7 @@ namespace NavisHelper.WPF
                 GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
                 FontSize = 11, RowHeight = 22
             };
+            UiTheme.ApplyTableSelectionStyle(_testGrid, verticalGridLines: false);
             var testNameColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) };
             var totalColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Total"), Width = new DataGridLength(45) };
             _panelLocalizationBindings.BindColumnHeader(testNameColumn, "Panel_Test");
@@ -232,7 +238,7 @@ namespace NavisHelper.WPF
             _testGrid.PreviewMouseRightButtonDown += OnClashTestGridRightClick;
             _testGrid.ContextMenu = BuildClashTestContextMenu();
 
-            _clashTestCountFooter = BuildTableCounterFooter();
+            var testCountFooterBar = UiTheme.CreateTableFooterBar(out _clashTestCountFooter);
             _panelLocalizationBindings.BindAction(
                 _clashTestCountFooter,
                 "Clash.TestCountFooter",
@@ -244,8 +250,8 @@ namespace NavisHelper.WPF
             testTableHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Grid.SetRow(_testGrid, 0);
             testTableHost.Children.Add(_testGrid);
-            Grid.SetRow(_clashTestCountFooter, 1);
-            testTableHost.Children.Add(_clashTestCountFooter);
+            Grid.SetRow(testCountFooterBar, 1);
+            testTableHost.Children.Add(testCountFooterBar);
             Grid.SetRow(testTableHost, 2);
             root.Children.Add(testTableHost);
 
@@ -275,17 +281,13 @@ namespace NavisHelper.WPF
                 SelectionMode = DataGridSelectionMode.Extended,
                 HeadersVisibility = DataGridHeadersVisibility.Column,
                 GridLinesVisibility = DataGridGridLinesVisibility.All,
-                HorizontalGridLinesBrush = new SolidColorBrush(WpfColor.FromRgb(0xD7, 0xDE, 0xE8)),
-                VerticalGridLinesBrush = new SolidColorBrush(WpfColor.FromRgb(0xD7, 0xDE, 0xE8)),
-                AlternationCount = 2,
-                AlternatingRowBackground = new SolidColorBrush(WpfColor.FromRgb(0xF8, 0xFA, 0xFC)),
-                Background = Brushes.White,
+                HorizontalGridLinesBrush = UiTheme.GridLine,
+                VerticalGridLinesBrush = UiTheme.GridLine,
                 CanUserAddRows = false,
                 CanUserDeleteRows = false,
                 FontSize = 11, RowHeight = 22
             };
-            _clashGrid.RowStyle = BuildClashGridRowStyle();
-            _clashGrid.CellStyle = BuildClashGridCellStyle();
+            UiTheme.ApplyTableSelectionStyle(_clashGrid, verticalGridLines: true);
             ScrollViewer.SetHorizontalScrollBarVisibility(_clashGrid, ScrollBarVisibility.Auto);
             ScrollViewer.SetVerticalScrollBarVisibility(_clashGrid, ScrollBarVisibility.Auto);
             var statusColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Status"), Width = new DataGridLength(35), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("Status") };
@@ -333,7 +335,7 @@ namespace NavisHelper.WPF
                 RefreshClashGridLocalization);
             clashListLayout.Children.Add(_clashGrid);
 
-            _clashResultCountFooter = BuildTableCounterFooter();
+            var resultCountFooterBar = UiTheme.CreateTableFooterBar(out _clashResultCountFooter);
             _panelLocalizationBindings.BindAction(
                 _clashResultCountFooter,
                 "Clash.ResultCountFooter",
@@ -343,7 +345,7 @@ namespace NavisHelper.WPF
             var clashArea = new Grid();
             clashArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             clashArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            clashArea.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 100 });
+            clashArea.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 60 });
             clashArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var clashCaption = ClashCaption("Panel_Clash_Caption_Clashes");
             clashCaption.Margin = new Thickness(0, 0, 0, 2);
@@ -354,8 +356,8 @@ namespace NavisHelper.WPF
             clashArea.Children.Add(clashFilters);
             Grid.SetRow(clashListLayout, 2);
             clashArea.Children.Add(clashListLayout);
-            Grid.SetRow(_clashResultCountFooter, 3);
-            clashArea.Children.Add(_clashResultCountFooter);
+            Grid.SetRow(resultCountFooterBar, 3);
+            clashArea.Children.Add(resultCountFooterBar);
 
             // Тонкая рамка вместо GroupBox — экономит место по вертикали и горизонтали
             var clashListGroup = new Border
@@ -865,17 +867,6 @@ namespace NavisHelper.WPF
                 targetBox.Focus();
             };
             return clearBtn;
-        }
-
-        private static TextBlock BuildTableCounterFooter()
-        {
-            return new TextBlock
-            {
-                FontSize = 10,
-                Foreground = UiTheme.TextSecondary,
-                Margin = new Thickness(2, 2, 2, 0),
-                HorizontalAlignment = HorizontalAlignment.Left
-            };
         }
 
         private Border BuildClashActionGroupCard(

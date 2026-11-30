@@ -491,14 +491,14 @@ namespace NavisHelper
             }
         }
 
-        /// <summary>Полный сброс: overrides + selection + section.</summary>
-        public void ResetView()
+        /// <summary>Полный сброс: overrides + selection + section (камера сбрасывается опционально).</summary>
+        public void ResetView(bool restoreCamera = true)
         {
             var doc = Application.ActiveDocument;
             ClearPairIsolation();
             ResetOverrides();
             ClearMarkers();
-            if (_originalViewpoint != null && doc != null && doc.CurrentViewpoint != null)
+            if (restoreCamera && _originalViewpoint != null && doc != null && doc.CurrentViewpoint != null)
             {
                 try { doc.CurrentViewpoint.CopyFrom(_originalViewpoint); } catch (Exception ex) { Logger.Error("Failed to restore original Clash viewpoint: " + ex.Message, "ClashPreview"); }
             }
