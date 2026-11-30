@@ -211,7 +211,7 @@ namespace NavisHelper.Agent.Contracts
                 return origin;
 
             var directPos = ChildElement(redline, "pos2f");
-            if (directPos != null)
+            if (directPos != null && directPos.Attribute("x") != null && directPos.Attribute("y") != null)
             {
                 return new[]
                 {
@@ -236,7 +236,7 @@ namespace NavisHelper.Agent.Contracts
         {
             var container = ChildElement(redline, containerName);
             var pos = container == null ? null : container.Descendants().FirstOrDefault(element => IsElement(element, "pos2f"));
-            if (pos == null)
+            if (pos == null || pos.Attribute("x") == null || pos.Attribute("y") == null)
                 return null;
 
             return new[]

@@ -85,6 +85,9 @@ namespace NavisHelper.Agent.Contracts
                     var rule = request.StatusRules[i];
                     if (rule == null || string.IsNullOrWhiteSpace(rule.NamePattern))
                         return "statusRules[" + i.ToString(CultureInfo.InvariantCulture) + "].namePattern is required.";
+                    var regexErr = ValidateRegexPattern(rule.NamePattern, "statusRules[" + i.ToString(CultureInfo.InvariantCulture) + "].namePattern");
+                    if (regexErr != null)
+                        return regexErr;
                     if (!string.IsNullOrWhiteSpace(rule.Status) && !ValidStatuses.Contains(rule.Status.Trim()))
                         return "statusRules[" + i.ToString(CultureInfo.InvariantCulture) + "].status must be New, Active, Reviewed, Approved, or Resolved.";
                     var target = string.IsNullOrWhiteSpace(rule.MatchTarget) ? "any" : rule.MatchTarget.Trim().ToLowerInvariant();
@@ -93,7 +96,51 @@ namespace NavisHelper.Agent.Contracts
                 }
             }
 
+            var compactErr = ValidateRegexPatternList(request.CompactElementPatterns, "compactElementPatterns");
+            if (compactErr != null)
+                return compactErr;
+            var excludeCompactErr = ValidateRegexPatternList(request.ExcludeCompactElementPatterns, "excludeCompactElementPatterns");
+            if (excludeCompactErr != null)
+                return excludeCompactErr;
+            var excludeNameErr = ValidateRegexPatternList(request.ExcludeNameContains, "excludeNameContains");
+            if (excludeNameErr != null)
+                return excludeNameErr;
+
             return null;
+        }
+
+        private static string ValidateRegexPatternList(IList<string> patterns, string fieldName)
+        {
+            if (patterns == null)
+                return null;
+            for (var i = 0; i < patterns.Count; i++)
+            {
+                var err = ValidateRegexPattern(patterns[i], fieldName + "[" + i.ToString(CultureInfo.InvariantCulture) + "]");
+                if (err != null)
+                    return err;
+            }
+            return null;
+        }
+
+        private static string ValidateRegexPattern(string pattern, string fieldName)
+        {
+            if (string.IsNullOrWhiteSpace(pattern))
+                return null;
+            var trimmed = pattern.Trim();
+            if (!trimmed.StartsWith("regex:", StringComparison.OrdinalIgnoreCase))
+                return null;
+            var expr = trimmed.Substring(6);
+            if (expr.Length == 0)
+                return null;
+            try
+            {
+                var _ = new Regex(expr, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+                return null;
+            }
+            catch (ArgumentException ex)
+            {
+                return fieldName + " has an invalid regular expression: " + ex.Message;
+            }
         }
 
         public static string NormalizeElementName(string rawName, IList<string> stripSuffixes)
@@ -221,6 +268,8 @@ namespace NavisHelper.Agent.Contracts
             var n = rows.Count;
             var key1 = new string[n];
             var key2 = new string[n];
+            var dedupKey1 = new string[n];
+            var dedupKey2 = new string[n];
             var isSuffixed = new bool[n];
             var excludedFromGrouping = new bool[n];
             var hasStatusHit = new bool[n];
@@ -245,6 +294,8 @@ namespace NavisHelper.Agent.Contracts
                 var raw2 = (row.Item2Name ?? string.Empty).Trim();
                 key1[i] = NormalizeElementName(raw1, stripSuffixes);
                 key2[i] = NormalizeElementName(raw2, stripSuffixes);
+                dedupKey1[i] = NormalizeElementIdentity(raw1, row.Item1Path, stripSuffixes);
+                dedupKey2[i] = NormalizeElementIdentity(raw2, row.Item2Path, stripSuffixes);
                 isSuffixed[i] = !string.Equals(key1[i], raw1, StringComparison.OrdinalIgnoreCase)
                              || !string.Equals(key2[i], raw2, StringComparison.OrdinalIgnoreCase);
 
@@ -255,8 +306,8 @@ namespace NavisHelper.Agent.Contracts
                     continue;
                 }
 
-                if (nonSuffixedPairs != null && !isSuffixed[i] && key1[i].Length > 0 && key2[i].Length > 0)
-                    nonSuffixedPairs.Add(BuildCanonicalPairKey(key1[i], key2[i]));
+                if (nonSuffixedPairs != null && !isSuffixed[i] && dedupKey1[i].Length > 0 && dedupKey2[i].Length > 0)
+                    nonSuffixedPairs.Add(BuildCanonicalPairKey(dedupKey1[i], dedupKey2[i]));
             }
 
             for (var i = 0; i < n; i++)
@@ -283,9 +334,9 @@ namespace NavisHelper.Agent.Contracts
 
                 if (nonSuffixedPairs != null &&
                     isSuffixed[i] &&
-                    key1[i].Length > 0 &&
-                    key2[i].Length > 0 &&
-                    nonSuffixedPairs.Contains(BuildCanonicalPairKey(key1[i], key2[i])))
+                    dedupKey1[i].Length > 0 &&
+                    dedupKey2[i].Length > 0 &&
+                    nonSuffixedPairs.Contains(BuildCanonicalPairKey(dedupKey1[i], dedupKey2[i])))
                 {
                     plan.DeduplicatedCount++;
                     excludedFromGrouping[i] = true;
@@ -375,41 +426,63 @@ namespace NavisHelper.Agent.Contracts
                 }
             }
 
-            // Tier 2: Shared canonical element within sharedElementMergeDistanceMm.
-            var byElement = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
-            for (var a = 0; a < activeIndices.Count; a++)
-            {
-                var idx = activeIndices[a];
-                AddElementPosting(byElement, key1[idx], idx);
-                if (!string.Equals(key2[idx], key1[idx], StringComparison.OrdinalIgnoreCase))
-                    AddElementPosting(byElement, key2[idx], idx);
-            }
-
+            // Tier 2: Shared canonical element within sharedElementMergeDistanceMm (3D spatial hash).
             if (sharedMm > alwaysMm)
             {
+                var sharedCellSize = Math.Max(1.0, sharedMm);
                 var sharedSq = sharedMm * sharedMm;
-                foreach (var kv in byElement)
+                var sharedGrid = new Dictionary<GridCell, List<int>>();
+                for (var a = 0; a < activeIndices.Count; a++)
                 {
-                    var posting = kv.Value;
-                    if (posting.Count < 2)
+                    var idx = activeIndices[a];
+                    var row = rows[idx];
+                    if (!row.XMm.HasValue || !row.YMm.HasValue || !row.ZMm.HasValue)
                         continue;
-                    // For each element's posting list, connect pairs within sharedMm.
-                    for (var ia = 0; ia < posting.Count; ia++)
+                    if (key1[idx].Length == 0 && key2[idx].Length == 0)
+                        continue;
+                    var cell = new GridCell(
+                        (long)Math.Floor(row.XMm.Value / sharedCellSize),
+                        (long)Math.Floor(row.YMm.Value / sharedCellSize),
+                        (long)Math.Floor(row.ZMm.Value / sharedCellSize));
+                    List<int> bucket;
+                    if (!sharedGrid.TryGetValue(cell, out bucket))
                     {
-                        var i = posting[ia];
-                        var ri = rows[i];
-                        if (!ri.XMm.HasValue || !ri.YMm.HasValue || !ri.ZMm.HasValue)
+                        bucket = new List<int>();
+                        sharedGrid[cell] = bucket;
+                    }
+                    bucket.Add(idx);
+                }
+
+                foreach (var kv in sharedGrid)
+                {
+                    var cell = kv.Key;
+                    var list = kv.Value;
+                    for (var dx = -1; dx <= 1; dx++)
+                    for (var dy = -1; dy <= 1; dy++)
+                    for (var dz = -1; dz <= 1; dz++)
+                    {
+                        var neighborCell = new GridCell(cell.X + dx, cell.Y + dy, cell.Z + dz);
+                        List<int> neighborList;
+                        if (!sharedGrid.TryGetValue(neighborCell, out neighborList))
                             continue;
-                        for (var ib = ia + 1; ib < posting.Count; ib++)
+
+                        for (var ia = 0; ia < list.Count; ia++)
                         {
-                            var j = posting[ib];
-                            if (Find(parent, i) == Find(parent, j))
-                                continue;
-                            var rj = rows[j];
-                            if (!rj.XMm.HasValue || !rj.YMm.HasValue || !rj.ZMm.HasValue)
-                                continue;
-                            if (DistanceSquaredMm(ri, rj) <= sharedSq)
-                                Union(parent, rank, i, j);
+                            var i = list[ia];
+                            var ri = rows[i];
+                            for (var ib = 0; ib < neighborList.Count; ib++)
+                            {
+                                var j = neighborList[ib];
+                                if (j <= i)
+                                    continue;
+                                if (Find(parent, i) == Find(parent, j))
+                                    continue;
+                                if (!SharesCanonicalElement(key1[i], key2[i], key1[j], key2[j]))
+                                    continue;
+                                var rj = rows[j];
+                                if (DistanceSquaredMm(ri, rj) <= sharedSq)
+                                    Union(parent, rank, i, j);
+                            }
                         }
                     }
                 }
@@ -497,8 +570,8 @@ namespace NavisHelper.Agent.Contracts
                     }
                     if (row.DistanceMm.HasValue)
                     {
-                        // Navisworks hard clash penetration distances are negative; depth magnitude is |distance|.
-                        var depth = Math.Abs(row.DistanceMm.Value);
+                        // Navisworks hard clash penetration distances are negative; clearances (> 0) have 0 penetration depth.
+                        var depth = row.DistanceMm.Value < 0 ? Math.Round(-row.DistanceMm.Value, 3) : 0.0;
                         if (!maxDepth.HasValue || depth > maxDepth.Value)
                             maxDepth = depth;
                     }
@@ -652,6 +725,29 @@ namespace NavisHelper.Agent.Contracts
             }
 
             return null;
+        }
+
+        private static string NormalizeElementIdentity(string rawName, string rawPath, IList<string> stripSuffixes)
+        {
+            var normalizedName = NormalizeElementName(rawName, stripSuffixes);
+            if (string.IsNullOrWhiteSpace(rawPath))
+                return normalizedName;
+
+            var segments = rawPath.Split(new[] { " / " }, StringSplitOptions.None);
+            if (segments.Length == 0)
+                return normalizedName;
+            var lastIdx = segments.Length - 1;
+            segments[lastIdx] = NormalizeElementName(segments[lastIdx], stripSuffixes);
+            return string.Join(" / ", segments);
+        }
+
+        private static bool SharesCanonicalElement(string a1, string a2, string b1, string b2)
+        {
+            if (a1.Length > 0 && (string.Equals(a1, b1, StringComparison.OrdinalIgnoreCase) || string.Equals(a1, b2, StringComparison.OrdinalIgnoreCase)))
+                return true;
+            if (a2.Length > 0 && (string.Equals(a2, b1, StringComparison.OrdinalIgnoreCase) || string.Equals(a2, b2, StringComparison.OrdinalIgnoreCase)))
+                return true;
+            return false;
         }
 
         private static bool MatchesAnyNameMask(ClashRuleInputRow row, IList<string> patterns)

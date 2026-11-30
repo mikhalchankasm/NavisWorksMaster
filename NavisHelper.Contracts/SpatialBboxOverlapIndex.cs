@@ -191,10 +191,10 @@ namespace NavisHelper.Agent.Contracts
             var stack = new Stack<NodePair>(64);
             stack.Push(new NodePair(0, 0));
 
-            var proximityCount = 0;
+            long proximityCount = 0;
             var distinctA = 0;
             var distinctB = 0;
-            var checkedPairs = 0;
+            long checkedPairs = 0;
             var iterations = 0;
 
             while (stack.Count > 0)
@@ -256,10 +256,10 @@ namespace NavisHelper.Agent.Contracts
                 }
             }
 
-            result.ProximityPairCount = proximityCount;
+            result.ProximityPairCount = proximityCount > int.MaxValue ? int.MaxValue : (int)proximityCount;
             result.DistinctElementsACount = distinctA;
             result.DistinctElementsBCount = distinctB;
-            result.CheckedPairCount = checkedPairs;
+            result.CheckedPairCount = checkedPairs > int.MaxValue ? int.MaxValue : (int)checkedPairs;
             return result;
         }
 
