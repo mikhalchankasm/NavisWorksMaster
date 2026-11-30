@@ -708,17 +708,20 @@ namespace NavisHelper.WPF
         }
 
         /// <summary>
-        /// Applies high-contrast translucent yellow row selection to a DataGrid,
-        /// keeping selection legible even when focus moves to the 3D viewport.
+        /// Applies uniform high-contrast translucent yellow row selection to a DataGrid,
+        /// keeping selection legible on every row even when focus moves to the 3D viewport.
         /// </summary>
         public static void ApplyTableSelectionStyle(DataGrid grid, bool verticalGridLines = false)
         {
             if (grid == null)
                 return;
 
+            // Keep RowBackground and AlternatingRowBackground unset: WPF DataGrid coerces them
+            // over DataGridRow.Background style triggers, which would hide selection on odd rows.
             grid.Background = CardBg;
-            grid.AlternationCount = 2;
-            grid.AlternatingRowBackground = RowAlt;
+            grid.RowBackground = null;
+            grid.AlternationCount = 0;
+            grid.AlternatingRowBackground = null;
             grid.Resources[SystemColors.HighlightBrushKey] = Brushes.Transparent;
             grid.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = Brushes.Transparent;
             grid.Resources[SystemColors.HighlightTextBrushKey] = Brushes.Black;
@@ -732,6 +735,7 @@ namespace NavisHelper.WPF
         private static Style BuildTableRowStyle()
         {
             var style = new Style(typeof(DataGridRow));
+            style.Setters.Add(new Setter(Control.BackgroundProperty, CardBg));
             style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
             style.Setters.Add(new Setter(Control.SnapsToDevicePixelsProperty, true));
 
@@ -751,6 +755,7 @@ namespace NavisHelper.WPF
         private static Style BuildTableCellStyle(bool verticalGridLines)
         {
             var style = new Style(typeof(DataGridCell));
+            style.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
             style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4, 0, 4, 0)));
             style.Setters.Add(new Setter(Control.BorderThicknessProperty,
                 verticalGridLines ? new Thickness(0, 0, 1, 1) : new Thickness(0, 0, 0, 1)));
