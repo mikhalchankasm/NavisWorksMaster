@@ -42,6 +42,7 @@ namespace NavisHelper.WPF
             new Dictionary<string, List<ClashResult>>(StringComparer.OrdinalIgnoreCase);
         private object _clashGroupContentsRowObject;
         private IList<ClashResult> _clashGroupContentsResults;
+        private TextBlock _clashGroupContentsCountFooter;
 
         private GroupBox BuildClashGroupingTreePanel()
         {
@@ -140,6 +141,7 @@ namespace NavisHelper.WPF
             var layout = new Grid();
             layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             _clashGroupContentsStatus = new TextBlock
             {
@@ -163,17 +165,15 @@ namespace NavisHelper.WPF
                 IsReadOnly = true,
                 HeadersVisibility = DataGridHeadersVisibility.Column,
                 GridLinesVisibility = DataGridGridLinesVisibility.All,
-                HorizontalGridLinesBrush = new SolidColorBrush(WpfColor.FromRgb(0xD7, 0xDE, 0xE8)),
-                VerticalGridLinesBrush = new SolidColorBrush(WpfColor.FromRgb(0xD7, 0xDE, 0xE8)),
-                AlternationCount = 2,
-                AlternatingRowBackground = new SolidColorBrush(WpfColor.FromRgb(0xF8, 0xFA, 0xFC)),
-                Background = Brushes.White,
+                HorizontalGridLinesBrush = UiTheme.GridLine,
+                VerticalGridLinesBrush = UiTheme.GridLine,
                 FontSize = 10.5,
                 RowHeight = 21,
                 SelectionMode = DataGridSelectionMode.Single,
                 CanUserAddRows = false,
                 CanUserDeleteRows = false
             };
+            UiTheme.ApplyTableSelectionStyle(_clashGroupContentsGrid, verticalGridLines: true);
             var indexColumn = new DataGridTextColumn { Header = "#", Binding = new System.Windows.Data.Binding("Index"), Width = new DataGridLength(34) };
             var clashColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) };
             var itemAColumn = new DataGridTextColumn { Header = "A", Binding = new System.Windows.Data.Binding("ItemA"), Width = new DataGridLength(110) };
@@ -187,9 +187,19 @@ namespace NavisHelper.WPF
             _clashGroupContentsGrid.Columns.Add(itemBColumn);
             ScrollViewer.SetHorizontalScrollBarVisibility(_clashGroupContentsGrid, ScrollBarVisibility.Auto);
             ScrollViewer.SetVerticalScrollBarVisibility(_clashGroupContentsGrid, ScrollBarVisibility.Auto);
+            _clashGroupContentsGrid.SelectionChanged += (s, e) => UpdateClashGroupContentsCountFooter();
+
+            var groupContentsFooterBar = UiTheme.CreateTableFooterBar(out _clashGroupContentsCountFooter);
+            _panelLocalizationBindings.BindAction(
+                _clashGroupContentsCountFooter,
+                "Clash.GroupContentsCountFooter",
+                UpdateClashGroupContentsCountFooter);
+            UpdateClashGroupContentsCountFooter();
 
             Grid.SetRow(_clashGroupContentsGrid, 1);
             layout.Children.Add(_clashGroupContentsGrid);
+            Grid.SetRow(groupContentsFooterBar, 2);
+            layout.Children.Add(groupContentsFooterBar);
             return layout;
         }
 
@@ -338,43 +348,24 @@ namespace NavisHelper.WPF
                 selected);
         }
 
+        private void UpdateClashGroupContentsCountFooter()
+        {
+            if (_clashGroupContentsCountFooter == null)
+                return;
+
+            var count = _clashGroupContentsGrid?.Items?.Count ?? 0;
+            var selected = _clashGroupContentsGrid?.SelectedItems?.Count ?? 0;
+            _clashGroupContentsCountFooter.Text = UiLocalizationService.Current.Format(
+                "Panel_Table_RecordCount_Format",
+                count,
+                selected);
+        }
+
         private static Style BuildClashCellTextStyle(string propertyPath)
         {
             var style = new Style(typeof(TextBlock));
             style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
             style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(propertyPath)));
-            return style;
-        }
-
-        private static Style BuildClashGridRowStyle()
-        {
-            var style = new Style(typeof(DataGridRow));
-            style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
-            style.Setters.Add(new Setter(Control.SnapsToDevicePixelsProperty, true));
-
-            var selected = new Trigger { Property = DataGridRow.IsSelectedProperty, Value = true };
-            selected.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(WpfColor.FromRgb(0xFF, 0xF7, 0xC2))));
-            selected.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.Black));
-            style.Triggers.Add(selected);
-
-            return style;
-        }
-
-        private static Style BuildClashGridCellStyle()
-        {
-            var style = new Style(typeof(DataGridCell));
-            style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4, 0, 4, 0)));
-            style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 1, 1)));
-            style.Setters.Add(new Setter(Control.BorderBrushProperty, new SolidColorBrush(WpfColor.FromRgb(0xD7, 0xDE, 0xE8))));
-            style.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center));
-            style.Setters.Add(new Setter(Control.SnapsToDevicePixelsProperty, true));
-
-            var selected = new Trigger { Property = DataGridCell.IsSelectedProperty, Value = true };
-            selected.Setters.Add(new Setter(Control.BackgroundProperty, new SolidColorBrush(WpfColor.FromRgb(0xFF, 0xF7, 0xC2))));
-            selected.Setters.Add(new Setter(Control.ForegroundProperty, Brushes.Black));
-            selected.Setters.Add(new Setter(Control.BorderBrushProperty, new SolidColorBrush(WpfColor.FromRgb(0xD6, 0xB8, 0x45))));
-            style.Triggers.Add(selected);
-
             return style;
         }
 
@@ -566,7 +557,7 @@ namespace NavisHelper.WPF
             var doc = NwApplication.ActiveDocument;
             SetClashOnlyPairToggle(false);
             _clashMgr.UsePairIsolation = false;
-            _clashMgr.ResetView();
+            _clashMgr.ResetView(restoreCamera: false);
             ClearActiveViewRedlines(doc);
             try { doc?.CurrentSelection?.Clear(); } catch (Exception ex) { Logger.Warn("Failed to clear selection while resetting Clash view: " + ex, "ClashUI"); }
             try { doc?.ActiveView?.RequestDelayedRedraw(ViewRedrawRequests.All); } catch (Exception ex) { Logger.Warn("Failed to redraw reset Clash view: " + ex, "ClashUI"); }
@@ -589,7 +580,7 @@ namespace NavisHelper.WPF
                 return;
             }
 
-            PreviewSelectedClash();
+            PreviewSelectedClashRows();
         }
 
         private void DisableSelectedClashPairIsolation()
@@ -1225,6 +1216,7 @@ namespace NavisHelper.WPF
 
             var rows = BuildClashGroupContentRows(results);
             _clashGroupContentsGrid.ItemsSource = rows;
+            UpdateClashGroupContentsCountFooter();
 
             if (_clashGroupContentsStatus == null)
                 return;

@@ -1474,7 +1474,7 @@ File: {1}</value>
     <value>Toggle Section Box</value>
   </data>
   <data name="Panel_Clash_Action_ResetView_ToolTip" xml:space="preserve">
-    <value>Reset view</value>
+    <value>Reset highlight, section box, isolation, and markers (keep camera)</value>
   </data>
   <data name="Panel_Clash_Action_Marker" xml:space="preserve">
     <value>Marker</value>
@@ -1492,7 +1492,7 @@ File: {1}</value>
     <value>Marks</value>
   </data>
   <data name="Panel_Clash_Action_Marks_ToolTip" xml:space="preserve">
-    <value>Draw redline circles at centers of the selected clash or group</value>
+    <value>Draw redline circles at centers of selected clashes or groups</value>
   </data>
   <data name="Panel_Clash_Action_SaveViewpoint" xml:space="preserve">
     <value>Save VP</value>
@@ -2470,6 +2470,10 @@ Waiting for a response…
   <data name="Panel_Clash_ActionGroup_View" xml:space="preserve"><value>View &amp; isolation</value></data>
   <data name="Panel_Clash_ActionGroup_Markers" xml:space="preserve"><value>Markers</value></data>
   <data name="Panel_Clash_ActionGroup_Export" xml:space="preserve"><value>Save &amp; export</value></data>
+  <data name="Panel_Clash_Top_Refresh" xml:space="preserve"><value>↻ Refresh</value></data>
+  <data name="Panel_Clash_Top_Refresh_ToolTip" xml:space="preserve"><value>Reload clash tests and current test results from Navisworks</value></data>
+  <data name="Panel_Clash_ManualRefreshCompleted_Format" xml:space="preserve"><value>Refreshed at {0}: {1} tests, {2} clashes in selected test</value></data>
+  <data name="Panel_Table_RecordCount_Format" xml:space="preserve"><value>Records: {0} (selected: {1})</value></data>
   <data name="Panel_Clash_Menu_SelectA" xml:space="preserve"><value>Go to item A</value></data>
   <data name="Panel_Clash_Menu_SelectB" xml:space="preserve"><value>Go to item B</value></data>
   <data name="Panel_Clash_Menu_SelectBoth" xml:space="preserve"><value>Select both items</value></data>

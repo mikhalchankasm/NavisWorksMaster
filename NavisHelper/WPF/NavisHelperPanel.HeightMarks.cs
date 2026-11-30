@@ -24,6 +24,7 @@ namespace NavisHelper.WPF
             new ObservableCollection<HeightMarkSessionGroup>();
 
         private DataGrid _heightObjectsGrid;
+        private TextBlock _heightObjectsCountFooter;
         private TextBox _heightTargetZText;
         private TextBox _heightViewpointName;
         private bool _heightMarksBusy;
@@ -78,10 +79,13 @@ namespace NavisHelper.WPF
                 IsReadOnly = true,
                 CanUserAddRows = false,
                 CanUserDeleteRows = false,
+                HeadersVisibility = DataGridHeadersVisibility.Column,
+                GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
                 SelectionMode = DataGridSelectionMode.Extended,
                 SelectionUnit = DataGridSelectionUnit.FullRow,
-                MinHeight = 190,
+                MinHeight = 160,
             };
+            UiTheme.ApplyTableSelectionStyle(_heightObjectsGrid, verticalGridLines: false);
             _panelLocalizationBindings.BindToolTip(
                 _heightObjectsGrid,
                 "Panel_HeightMarks_Grid_ToolTip");
@@ -110,10 +114,27 @@ namespace NavisHelper.WPF
             };
             _panelLocalizationBindings.BindColumnHeader(contentsColumn, "Panel_Contents");
             _heightObjectsGrid.Columns.Add(contentsColumn);
+            _heightObjectsGrid.SelectionChanged += (s, e) => UpdateHeightObjectsCountFooter();
             _heightObjectsGrid.SelectionChanged += OnHeightGroupSelectionChanged;
             _heightObjectsGrid.PreviewMouseLeftButtonDown += OnHeightGroupPreviewMouseLeftButtonDown;
-            root.Children.Add(_heightObjectsGrid);
-            Grid.SetRow(_heightObjectsGrid, 2);
+            _heightMarkGroups.CollectionChanged += (s, e) => UpdateHeightObjectsCountFooter();
+
+            var heightTableFooterBar = UiTheme.CreateTableFooterBar(out _heightObjectsCountFooter);
+            _panelLocalizationBindings.BindAction(
+                _heightObjectsCountFooter,
+                "HeightMarks.TableCountFooter",
+                UpdateHeightObjectsCountFooter);
+            UpdateHeightObjectsCountFooter();
+
+            var heightTableHost = new Grid();
+            heightTableHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            heightTableHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(_heightObjectsGrid, 0);
+            heightTableHost.Children.Add(_heightObjectsGrid);
+            Grid.SetRow(heightTableFooterBar, 1);
+            heightTableHost.Children.Add(heightTableFooterBar);
+            root.Children.Add(heightTableHost);
+            Grid.SetRow(heightTableHost, 2);
 
             var footer = new Grid { Margin = new Thickness(0, 8, 0, 0) };
             footer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -733,6 +754,19 @@ namespace NavisHelper.WPF
                    !string.Equals(parent, name, StringComparison.OrdinalIgnoreCase)
                 ? parent + " / " + name
                 : name;
+        }
+
+        private void UpdateHeightObjectsCountFooter()
+        {
+            if (_heightObjectsCountFooter == null)
+                return;
+
+            var count = _heightMarkGroups.Count;
+            var selected = _heightObjectsGrid?.SelectedItems?.Count ?? 0;
+            _heightObjectsCountFooter.Text = UiLocalizationService.Current.Format(
+                "Panel_Table_RecordCount_Format",
+                count,
+                selected);
         }
 
         private void RefreshHeightGroupLocalizedContents()
