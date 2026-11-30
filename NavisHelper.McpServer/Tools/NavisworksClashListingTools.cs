@@ -12,16 +12,17 @@ internal sealed class NavisworksClashListingTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Lists tests and per-test clash counts. Read-only.")]
+    [Description("Lists tests and per-test clash counts/metrics. Read-only.")]
     [ToolCapabilities(ToolEffects.None, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashListTestsResponse> ClashListTests(
         [Description("Tests per page; max 10000.")] int limit = 200,
-        [Description("Zero-based offset into the filtered test list. Default is 0.")] int offset = 0,
-        [Description("Optional case-insensitive test-name prefix filter.")] string namePrefix = "",
-        [Description("Optional case-insensitive test-name contains filter.")] string nameContains = "",
-        [Description("Include per-status counts.")] bool includeStatusCounts = true,
-        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
-        [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
+        [Description("Zero-based offset. Default 0.")] int offset = 0,
+        [Description("Test-name prefix filter.")] string namePrefix = "",
+        [Description("Test-name contains filter.")] string nameContains = "",
+        [Description("Include per-status counts; false = fast totals only.")] bool includeStatusCounts = true,
+        [Description("Include groupCount, ungroupedCount, maxDepthMm.")] bool includeSummaryMetrics = false,
+        [Description("Host instance_id.")] string instanceId = "",
+        [Description("Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.ClashListTestsAsync(new ClashListTestsRequest
@@ -31,6 +32,7 @@ internal sealed class NavisworksClashListingTools : NavisworksToolBase
             NamePrefix = namePrefix,
             NameContains = nameContains,
             IncludeStatusCounts = includeStatusCounts,
+            IncludeSummaryMetrics = includeSummaryMetrics,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 
@@ -40,17 +42,17 @@ internal sealed class NavisworksClashListingTools : NavisworksToolBase
     public Task<ClashListResultsResponse> ClashListResults(
         [Description("Test name: exact, else contains; empty=all.")] string testName = "",
         [Description("Result rows per page; max 50000.")] int limit = 500,
-        [Description("Case-insensitive exact statuses: New, Active, Reviewed, Approved, Resolved.")] List<string> statusFilters = null,
-        [Description("All statuses, ignoring statusFilters; empty statusFilters also means all.")] bool includeAllStatuses = false,
-        [Description("Sorted filtered result offset, zero-based; page: nextResultOffset/hasMoreResults.")] int resultOffset = 0,
+        [Description("Statuses: New, Active, Reviewed, Approved, Resolved.")] List<string> statusFilters = null,
+        [Description("Include all statuses.")] bool includeAllStatuses = false,
+        [Description("Zero-based result offset.")] int resultOffset = 0,
         [Description("Include item names and roots.")] bool includeItemNames = true,
         [Description("Include full item paths.")] bool includeItemPaths = false,
         [Description("Include assignee.")] bool includeAssignedTo = true,
         [Description("Include up to 20 newest comments.")] bool includeComments = false,
-        [Description("Fold repeated rows (same items, point, depth).")] bool dedupe = false,
+        [Description("Fold repeated rows.")] bool dedupe = false,
         [Description("Include ignored results.")] bool includeIgnored = false,
-        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
-        [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
+        [Description("Host instance_id.")] string instanceId = "",
+        [Description("Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.ClashListResultsAsync(new ClashListResultsRequest
