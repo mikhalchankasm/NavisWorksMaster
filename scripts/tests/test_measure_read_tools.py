@@ -77,7 +77,7 @@ MAX_KNOBS = {
     "active_model_context": ["rootItemLimit", "includeRootAliases", "includeSavedItemsSummary"],
     "clash_list_clusters": ["limit", "previewRowsPerCluster", "maxResults", "includeAllStatuses", "includeIgnored"],
     "clash_list_results": ["limit", "includeAllStatuses", "includeItemNames", "includeItemPaths", "includeAssignedTo", "includeComments", "includeIgnored"],
-    "clash_list_tests": ["limit", "includeStatusCounts"],
+    "clash_list_tests": ["limit", "includeStatusCounts", "includeSummaryMetrics"],
     "clash_root_matrix": ["limit", "includeAllStatuses"],
     "find_duplicate_geometry": ["maxGroups", "previewPerGroup"],
     "find_items": ["previewLimit"],

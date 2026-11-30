@@ -29,6 +29,8 @@ namespace NavisHelper.Agent.Services
             var limit = ClampClashListTestsLimit(request.Limit);
             var offset = ClampNonNegative(request.Offset);
             var includeStatusCounts = request.IncludeStatusCounts.GetValueOrDefault(true);
+            var includeSummaryMetrics = request.IncludeSummaryMetrics == true;
+            var docToMm = includeSummaryMetrics ? UnitConversion.ScaleFactor(document.Units, Units.Millimeters) : 0.0;
             var tests = ClashApiCompat.GetClashTests(document.GetClash()).ToList();
             var filtered = tests
                 .Select((test, index) => new { Test = test, TestIndex = index + 1 })
@@ -62,7 +64,10 @@ namespace NavisHelper.Agent.Services
                     Name = test.DisplayName ?? string.Empty,
                 };
 
-                AccumulateClashResults(test.Children, summary, includeStatusCounts);
+                if (includeSummaryMetrics)
+                    ClashTestSummaryMetricsHelper.InitializeSummaryMetrics(summary);
+
+                AccumulateClashResults(test.Children, summary, includeStatusCounts, includeSummaryMetrics, docToMm, false);
                 response.Tests.Add(summary);
             }
 

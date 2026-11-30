@@ -79,7 +79,13 @@ namespace NavisHelper.Agent.Services
             return ClashReportAccumulationHelper.BuildFileResponse(fileResponse, current, previous);
         }
 
-        private static void AccumulateClashResults(IEnumerable<SavedItem> children, ClashTestSummary summary, bool includeStatusCounts)
+        private static void AccumulateClashResults(
+            IEnumerable<SavedItem> children,
+            ClashTestSummary summary,
+            bool includeStatusCounts,
+            bool includeSummaryMetrics = false,
+            double docToMm = 0.0,
+            bool inGroup = false)
         {
             if (children == null)
                 return;
@@ -90,17 +96,25 @@ namespace NavisHelper.Agent.Services
                 if (result != null)
                 {
                     summary.Total++;
-                    if (result.Status == ClashResultStatus.New)
-                        summary.New++;
-                    if (result.Status == ClashResultStatus.Active)
-                        summary.Active++;
-
                     if (includeStatusCounts)
                     {
-                        var status = result.Status.ToString();
+                        var statusValue = result.Status;
+                        if (statusValue == ClashResultStatus.New)
+                            summary.New++;
+                        else if (statusValue == ClashResultStatus.Active)
+                            summary.Active++;
+
+                        var status = statusValue.ToString();
                         int count;
                         summary.StatusCounts.TryGetValue(status, out count);
                         summary.StatusCounts[status] = count + 1;
+                    }
+
+                    if (includeSummaryMetrics)
+                    {
+                        if (!inGroup)
+                            summary.UngroupedCount = (summary.UngroupedCount ?? 0) + 1;
+                        ClashTestSummaryMetricsHelper.RecordDistanceMm(summary, result.Distance * docToMm);
                     }
 
                     continue;
@@ -108,7 +122,11 @@ namespace NavisHelper.Agent.Services
 
                 var group = child as GroupItem;
                 if (group != null)
-                    AccumulateClashResults(group.Children, summary, includeStatusCounts);
+                {
+                    if (includeSummaryMetrics && group is ClashResultGroup)
+                        summary.GroupCount = (summary.GroupCount ?? 0) + 1;
+                    AccumulateClashResults(group.Children, summary, includeStatusCounts, includeSummaryMetrics, docToMm, true);
+                }
             }
         }
 

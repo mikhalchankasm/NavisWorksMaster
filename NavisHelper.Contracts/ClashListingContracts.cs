@@ -10,6 +10,7 @@ namespace NavisHelper.Agent.Contracts
         public string NamePrefix { get; set; }
         public string NameContains { get; set; }
         public bool? IncludeStatusCounts { get; set; }
+        public bool? IncludeSummaryMetrics { get; set; }
     }
 
     public sealed class ClashListTestsResponse
@@ -33,7 +34,31 @@ namespace NavisHelper.Agent.Contracts
         public int Total { get; set; }
         public int New { get; set; }
         public int Active { get; set; }
+        public int? GroupCount { get; set; }
+        public int? UngroupedCount { get; set; }
+        public double? MaxDepthMm { get; set; }
         public Dictionary<string, int> StatusCounts { get; set; } = new Dictionary<string, int>();
+    }
+
+    public static class ClashTestSummaryMetricsHelper
+    {
+        public static void InitializeSummaryMetrics(ClashTestSummary summary)
+        {
+            if (summary == null)
+                return;
+            summary.GroupCount = 0;
+            summary.UngroupedCount = 0;
+            summary.MaxDepthMm = 0;
+        }
+
+        public static void RecordDistanceMm(ClashTestSummary summary, double distanceMm)
+        {
+            if (summary == null || double.IsNaN(distanceMm) || double.IsInfinity(distanceMm))
+                return;
+            var penetrationMm = distanceMm < 0 ? Math.Round(-distanceMm, 3) : 0.0;
+            if (!summary.MaxDepthMm.HasValue || penetrationMm > summary.MaxDepthMm.Value)
+                summary.MaxDepthMm = penetrationMm;
+        }
     }
 
     public sealed class ClashListResultsRequest

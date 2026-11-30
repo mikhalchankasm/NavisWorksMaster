@@ -143,7 +143,7 @@ SIZE_PLAN = [
         ("background_job_status", {"operationId": "$NO_SUCH_OPERATION"}, ""),
         ("clash_list_clusters", {}, "limit previewRowsPerCluster maxResults includeAllStatuses includeIgnored"),
         ("clash_list_results", {}, "limit includeAllStatuses includeItemNames includeItemPaths includeAssignedTo includeComments includeIgnored"),
-        ("clash_list_tests", {}, "limit includeStatusCounts"),
+        ("clash_list_tests", {}, "limit includeStatusCounts includeSummaryMetrics"),
         ("clash_report_status", {}, ""),
         ("clash_root_matrix", {}, "limit includeAllStatuses"),
         ("clash_run_status", {"operationId": "$NO_SUCH_OPERATION"}, ""),
