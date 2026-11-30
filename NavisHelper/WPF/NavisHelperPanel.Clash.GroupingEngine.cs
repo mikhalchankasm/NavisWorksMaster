@@ -331,6 +331,7 @@ namespace NavisHelper.WPF
             _clashTestCountFooter.Text = total > 0 && visible < total
                 ? UiLocalizationService.Current.Format("Panel_Clash_TestCountFiltered_Format", visible, total, selected)
                 : UiLocalizationService.Current.Format("Panel_Clash_TestCount_Format", visible, selected);
+            UpdateClashTestStatusBadges();
         }
 
         private void UpdateClashResultCountFooter()
