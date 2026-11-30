@@ -82,6 +82,31 @@ namespace NavisHelper.Agent.Services
                 return BuildStatusResponse(ResolveLocked(operationId), false, false);
         }
 
+        public ActiveHostJobInfo TryGetActiveJob()
+        {
+            lock (_sync)
+            {
+                var op = _activeOperation;
+                if (op == null || !IsRunningState(op.State))
+                    return null;
+                var now = _utcNow();
+                var elapsedMs = op.StartedAtUtc.HasValue
+                    ? Math.Max(0L, (long)(now - op.StartedAtUtc.Value).TotalMilliseconds)
+                    : 0L;
+                return new ActiveHostJobInfo
+                {
+                    Kind = "clash_generate_report",
+                    OperationId = op.OperationId,
+                    State = op.State,
+                    CompletedCount = op.ProcessedResultCount,
+                    TotalCount = op.TotalBatchCount,
+                    RemainingCount = Math.Max(0, op.TotalBatchCount - op.ProcessedResultCount),
+                    ElapsedMs = elapsedMs,
+                    CurrentItem = op.CurrentTestName,
+                };
+            }
+        }
+
         public ClashReportStatusResponse Cancel(string operationId)
         {
             lock (_sync)
