@@ -2462,6 +2462,14 @@ Waiting for a response…
   <data name="Panel_Clash_CopyFailed_Format" xml:space="preserve"><value>Failed to copy rows: {0}</value></data>
   <data name="Panel_Clash_AutoFitApplied" xml:space="preserve"><value>Column widths fitted to content (use bottom scrollbar to view full text)</value></data>
   <data name="Panel_Clash_AutoFitReset" xml:space="preserve"><value>Compact column widths restored</value></data>
+  <data name="Panel_Colors_Segment_Ai" xml:space="preserve"><value>AI Agent</value></data>
+  <data name="Panel_ClearFilter_ToolTip" xml:space="preserve"><value>Clear filter</value></data>
+  <data name="Panel_Clash_TestCount_Format" xml:space="preserve"><value>Tests: {0} (selected: {1})</value></data>
+  <data name="Panel_Clash_TestCountFiltered_Format" xml:space="preserve"><value>Tests: {0} of {1} (selected: {2})</value></data>
+  <data name="Panel_Clash_ResultCount_Format" xml:space="preserve"><value>Rows: {0} (clashes: {1}, selected: {2})</value></data>
+  <data name="Panel_Clash_ActionGroup_View" xml:space="preserve"><value>View &amp; isolation</value></data>
+  <data name="Panel_Clash_ActionGroup_Markers" xml:space="preserve"><value>Markers</value></data>
+  <data name="Panel_Clash_ActionGroup_Export" xml:space="preserve"><value>Save &amp; export</value></data>
   <data name="Panel_Clash_Menu_SelectA" xml:space="preserve"><value>Go to item A</value></data>
   <data name="Panel_Clash_Menu_SelectB" xml:space="preserve"><value>Go to item B</value></data>
   <data name="Panel_Clash_Menu_SelectBoth" xml:space="preserve"><value>Select both items</value></data>

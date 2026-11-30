@@ -383,7 +383,7 @@ namespace NavisHelper.WPF
 
             RadioButton[] segmentButtons;
             var content = UiTheme.Segmented(
-                new[] { PanelUi("Panel_Colors_Segment_Manual"), "AI" },
+                new[] { PanelUi("Panel_Colors_Segment_Manual"), PanelUi("Panel_Colors_Segment_Ai") },
                 new UIElement[] { manual, ai },
                 _panelUiSettings.ColorsSegment,
                 idx => { _panelUiSettings.ColorsSegment = idx; _panelUiSettings.Save(); },
@@ -392,6 +392,9 @@ namespace NavisHelper.WPF
             _panelLocalizationBindings.BindContent(
                 segmentButtons[0],
                 "Panel_Colors_Segment_Manual");
+            _panelLocalizationBindings.BindContent(
+                segmentButtons[1],
+                "Panel_Colors_Segment_Ai");
 
             _colorsTab = new TabItem
             {

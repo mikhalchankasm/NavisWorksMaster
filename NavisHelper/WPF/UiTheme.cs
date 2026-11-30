@@ -385,6 +385,47 @@ namespace NavisHelper.WPF
             return style;
         }
 
+        private static Style BuildSegmentedTrackRadioStyle()
+        {
+            var template = new ControlTemplate(typeof(RadioButton));
+            var border = new FrameworkElementFactory(typeof(WpfBorder), "Bd");
+            border.SetValue(WpfBorder.BackgroundProperty, Brushes.Transparent);
+            border.SetValue(WpfBorder.BorderBrushProperty, Brushes.Transparent);
+            border.SetValue(WpfBorder.BorderThicknessProperty, new Thickness(0));
+            border.SetValue(WpfBorder.CornerRadiusProperty, new CornerRadius(4));
+
+            var content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            content.SetValue(ContentPresenter.MarginProperty,
+                new TemplateBindingExtension(Control.PaddingProperty));
+            content.SetValue(ContentPresenter.RecognizesAccessKeyProperty, true);
+            border.AppendChild(content);
+            template.VisualTree = border;
+
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(WpfBorder.BackgroundProperty, new SolidColorBrush(Color.FromRgb(0xD8, 0xE1, 0xEC)), "Bd"));
+            template.Triggers.Add(hover);
+
+            var selected = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
+            selected.Setters.Add(new Setter(WpfBorder.BackgroundProperty, Accent, "Bd"));
+            selected.Setters.Add(new Setter(Control.ForegroundProperty, AccentText));
+            selected.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
+            template.Triggers.Add(selected);
+
+            var disabled = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            disabled.Setters.Add(new Setter(Control.ForegroundProperty, BtnDisabledText));
+            template.Triggers.Add(disabled);
+
+            var style = new Style(typeof(RadioButton));
+            style.Setters.Add(new Setter(Control.ForegroundProperty, new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55))));
+            style.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Normal));
+            style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Center));
+            style.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center));
+            style.Setters.Add(new Setter(Control.TemplateProperty, template));
+            return style;
+        }
+
         private static Style BuildSegmentedRadioStyle()
         {
             var template = new ControlTemplate(typeof(RadioButton));
@@ -577,18 +618,30 @@ namespace NavisHelper.WPF
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-            var switcher = new StackPanel
+            var trackPanel = new System.Windows.Controls.Primitives.UniformGrid
             {
-                Orientation = Orientation.Horizontal,
-                Margin = new Thickness(0, 0, 0, Gap)
+                Rows = 1,
+                Columns = headers.Length
             };
-            Grid.SetRow(switcher, 0);
-            root.Children.Add(switcher);
+            var switcherTrack = new WpfBorder
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0xE6, 0xEB, 0xF2)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xCB, 0xD4, 0xE1)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(2),
+                Margin = new Thickness(0, 0, 0, Gap + 2),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Child = trackPanel
+            };
+            Grid.SetRow(switcherTrack, 0);
+            root.Children.Add(switcherTrack);
 
             var groupName = Guid.NewGuid().ToString("N");
             var radios = new RadioButton[headers.Length];
             segmentButtons = radios;
             var suppress = false;
+            var trackRadioStyle = BuildSegmentedTrackRadioStyle();
 
             for (int i = 0; i < headers.Length; i++)
             {
@@ -602,13 +655,15 @@ namespace NavisHelper.WPF
                 {
                     Content = headers[i],
                     GroupName = groupName,
-                    FontSize = FontSmall,
-                    Padding = new Thickness(10, 3, 10, 3),
-                    Margin = new Thickness(0, 0, Gap, 0),
+                    FontSize = FontBody,
+                    MinWidth = 104,
+                    MinHeight = 26,
+                    Padding = new Thickness(14, 4, 14, 4),
+                    Margin = new Thickness(1, 0, 1, 0),
                     Cursor = Cursors.Hand,
-                    IsChecked = i == initialIndex
+                    IsChecked = i == initialIndex,
+                    Style = trackRadioStyle
                 };
-                radio.Style = SegmentedRadioStyle();
 
                 radio.Checked += (s, e) =>
                 {
@@ -618,7 +673,7 @@ namespace NavisHelper.WPF
                     onChanged?.Invoke(index);
                 };
                 radios[i] = radio;
-                switcher.Children.Add(radio);
+                trackPanel.Children.Add(radio);
             }
 
             selectSegment = index =>

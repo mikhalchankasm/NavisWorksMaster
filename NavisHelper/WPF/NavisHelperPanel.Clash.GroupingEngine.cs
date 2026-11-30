@@ -245,14 +245,11 @@ namespace NavisHelper.WPF
             columnFilters.Children.Add(BindPanelText(
                 new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 2), FontSize = 10 },
                 "Panel_Clash_Filter_Name_Label"));
-            _clashFilterBox = CreateClashColumnFilterBox("Panel_Clash_Filter_Name_Hint", 120);
-            columnFilters.Children.Add(_clashFilterBox);
+            columnFilters.Children.Add(CreateClashColumnFilterContainer("Panel_Clash_Filter_Name_Hint", 124, out _clashFilterBox));
             columnFilters.Children.Add(new TextBlock { Text = "A:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 2), FontSize = 10 });
-            _clashItemAFilterBox = CreateClashColumnFilterBox("Panel_ObjectA", 105);
-            columnFilters.Children.Add(_clashItemAFilterBox);
+            columnFilters.Children.Add(CreateClashColumnFilterContainer("Panel_ObjectA", 110, out _clashItemAFilterBox));
             columnFilters.Children.Add(new TextBlock { Text = "B:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 2), FontSize = 10 });
-            _clashItemBFilterBox = CreateClashColumnFilterBox("Panel_ObjectB", 105);
-            columnFilters.Children.Add(_clashItemBFilterBox);
+            columnFilters.Children.Add(CreateClashColumnFilterContainer("Panel_ObjectB", 110, out _clashItemBFilterBox));
 
             _clashAutoFitButton = new System.Windows.Controls.Primitives.ToggleButton
             {
@@ -282,23 +279,63 @@ namespace NavisHelper.WPF
             return filterRow;
         }
 
-        private TextBox CreateClashColumnFilterBox(string hintResourceKey, double width)
+        private Grid CreateClashColumnFilterContainer(string hintResourceKey, double width, out TextBox box)
         {
-            var box = new TextBox
+            box = new TextBox
             {
                 Height = 22,
                 Width = width,
+                Padding = new Thickness(2, 0, 18, 0),
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 0, 2),
                 FontSize = 11
             };
+            var clearBtn = BuildInlineFilterClearButton(box);
+            var localBox = box;
             _panelLocalizationBindings.BindAction(
-                box,
+                localBox,
                 "Clash.FilterToolTip:" + hintResourceKey,
-                () => box.ToolTip = UiLocalizationService.Current.Format(
+                () => localBox.ToolTip = UiLocalizationService.Current.Format(
                     "Panel_Filter0",
                     PanelUi(hintResourceKey)));
-            box.TextChanged += (s, e) => RefreshClashGridRows();
-            return box;
+            localBox.TextChanged += (s, e) =>
+            {
+                clearBtn.Visibility = string.IsNullOrEmpty(localBox.Text) ? Visibility.Collapsed : Visibility.Visible;
+                RefreshClashGridRows();
+            };
+
+            var container = new Grid { Width = width };
+            container.Children.Add(localBox);
+            container.Children.Add(clearBtn);
+            return container;
+        }
+
+        private void UpdateClashTestCountFooter()
+        {
+            if (_clashTestCountFooter == null)
+                return;
+
+            var total = _allTestRows?.Length ?? 0;
+            var visible = _testGrid?.Items?.Count ?? 0;
+            var selected = _testGrid?.SelectedItems?.Count ?? 0;
+            _clashTestCountFooter.Text = total > 0 && visible < total
+                ? UiLocalizationService.Current.Format("Panel_Clash_TestCountFiltered_Format", visible, total, selected)
+                : UiLocalizationService.Current.Format("Panel_Clash_TestCount_Format", visible, selected);
+        }
+
+        private void UpdateClashResultCountFooter()
+        {
+            if (_clashResultCountFooter == null)
+                return;
+
+            var rows = _clashGrid?.Items?.Count ?? 0;
+            var clashes = _loadedResults?.Count ?? 0;
+            var selected = _clashGrid?.SelectedItems?.Count ?? 0;
+            _clashResultCountFooter.Text = UiLocalizationService.Current.Format(
+                "Panel_Clash_ResultCount_Format",
+                rows,
+                clashes,
+                selected);
         }
 
         private static Style BuildClashCellTextStyle(string propertyPath)

@@ -2462,6 +2462,14 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_CopyFailed_Format" xml:space="preserve"><value>Не удалось скопировать строки: {0}</value></data>
   <data name="Panel_Clash_AutoFitApplied" xml:space="preserve"><value>Ширина столбцов подогнана под текст (используйте нижний скролл)</value></data>
   <data name="Panel_Clash_AutoFitReset" xml:space="preserve"><value>Возвращена компактная ширина столбцов</value></data>
+  <data name="Panel_Colors_Segment_Ai" xml:space="preserve"><value>ИИ-агент</value></data>
+  <data name="Panel_ClearFilter_ToolTip" xml:space="preserve"><value>Очистить фильтр</value></data>
+  <data name="Panel_Clash_TestCount_Format" xml:space="preserve"><value>Тестов: {0} (выделено: {1})</value></data>
+  <data name="Panel_Clash_TestCountFiltered_Format" xml:space="preserve"><value>Тестов: {0} из {1} (выделено: {2})</value></data>
+  <data name="Panel_Clash_ResultCount_Format" xml:space="preserve"><value>Строк: {0} (коллизий: {1}, выделено: {2})</value></data>
+  <data name="Panel_Clash_ActionGroup_View" xml:space="preserve"><value>Вид и изоляция</value></data>
+  <data name="Panel_Clash_ActionGroup_Markers" xml:space="preserve"><value>Маркеры</value></data>
+  <data name="Panel_Clash_ActionGroup_Export" xml:space="preserve"><value>Сохранение и экспорт</value></data>
   <data name="Panel_Clash_Menu_SelectA" xml:space="preserve"><value>Перейти к объекту A</value></data>
   <data name="Panel_Clash_Menu_SelectB" xml:space="preserve"><value>Перейти к объекту B</value></data>
   <data name="Panel_Clash_Menu_SelectBoth" xml:space="preserve"><value>Выбрать оба объекта</value></data>

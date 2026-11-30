@@ -55,6 +55,10 @@ namespace NavisHelper.WPF
 
         private bool _clashAutoFitColumns;
 
+        private TextBlock _clashTestCountFooter;
+
+        private TextBlock _clashResultCountFooter;
+
         private bool _suppressClashTestSelectionChanged;
 
         private bool _suppressClashResultSelectionChanged;

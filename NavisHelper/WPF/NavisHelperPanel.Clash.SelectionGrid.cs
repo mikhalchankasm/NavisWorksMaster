@@ -404,6 +404,7 @@ namespace NavisHelper.WPF
                     rows.Count,
                     _loadedResults.Count);
             UpdateClashGroupingStatusText();
+            UpdateClashResultCountFooter();
             if (_clashAutoFitColumns)
                 ApplyClashGridColumnWidths(false);
         }
