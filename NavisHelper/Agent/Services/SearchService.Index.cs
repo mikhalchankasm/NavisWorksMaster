@@ -575,12 +575,30 @@ namespace NavisHelper.Agent.Services
 
         private static RootItemInfo ToRootItemInfo(RootSearchCandidate candidate, bool includeAliases)
         {
+            var childCount = 0;
+            var hasGeometry = false;
+            if (candidate != null && candidate.Item != null)
+            {
+                try
+                {
+                    if (candidate.Item.Children != null)
+                        childCount = candidate.Item.Children.Count();
+                    hasGeometry = candidate.Item.HasGeometry;
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn("RootItemInfo child/geometry probe failed: " + ex.Message, "SearchService");
+                }
+            }
+
             return new RootItemInfo
             {
                 DisplayName = candidate == null ? string.Empty : candidate.DisplayName,
                 SourceFile = candidate == null ? string.Empty : candidate.SourceFile,
                 FileName = candidate == null ? string.Empty : candidate.FileName,
                 Path = candidate == null ? string.Empty : candidate.Path,
+                ChildCount = childCount,
+                IsEmpty = childCount == 0 && !hasGeometry,
                 Aliases = includeAliases && candidate != null
                     ? candidate.Aliases.ToList()
                     : new List<string>(),

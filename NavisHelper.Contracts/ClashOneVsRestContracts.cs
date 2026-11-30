@@ -17,6 +17,7 @@ namespace NavisHelper.Agent.Contracts
         public double? ToleranceMm { get; set; }
         public List<ClashOneVsRestOverride> PairOverrides { get; set; } = new List<ClashOneVsRestOverride>();
         public bool? BboxPrefilter { get; set; }
+        public bool? CreateSelectionSets { get; set; }
         public bool? OverwriteExisting { get; set; }
         public int? Limit { get; set; }
     }

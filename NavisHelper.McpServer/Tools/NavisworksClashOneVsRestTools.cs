@@ -9,26 +9,27 @@ internal sealed class NavisworksClashOneVsRestTools : NavisworksToolBase
     public NavisworksClashOneVsRestTools(NavisworksToolContext context) : base(context) { }
 
     [McpServerTool]
-    [Description("One node vs its siblings (pairs) or all siblings (single), any tree level; reads direct siblings only. Explicit Selection Sets in one folder, names without /. Dry-run; apply=true creates sets/tests, never runs. Skips give reasons.")]
+    [Description("One node vs its siblings (pairs) or all siblings (single). Creates Selection Sets or binds directly (createSelectionSets=false in pairs mode). Dry-run; never runs tests.")]
     [ToolCapabilities(ToolEffects.Document | ToolEffects.LocalState, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashOneVsRestResponse> ClashOneVsRest(
-        [Description("find_items/list_item_children handle for exactly one node; preferred for deep nodes.")] string targetMatchHandle = "",
-        [Description("Exact list_item_children path, traversed by segment; used if targetMatchHandle empty.")] string targetPath = "",
-        [Description("pairs: test per sibling; single: one test vs set of all included siblings.")] string mode = ClashOneVsRestPlanner.ModePairs,
-        [Description("False previews sets, tests, conflicts and skipped pairs. True creates them. Default false.")] bool apply = false,
-        [Description("Sibling-name masks (*, ?, case-insensitive); empty=all siblings.")] List<string> includeNameMasks = null,
-        [Description("Optional wildcard masks on sibling names to leave out; an exclude always wins.")] List<string> excludeNameMasks = null,
+        [Description("Handle for target node; preferred for deep nodes.")] string targetMatchHandle = "",
+        [Description("Exact node path if targetMatchHandle empty.")] string targetPath = "",
+        [Description("pairs: test/sibling; single: one test vs all siblings.")] string mode = ClashOneVsRestPlanner.ModePairs,
+        [Description("False previews; true creates sets/tests.")] bool apply = false,
+        [Description("Sibling-name include masks (*, ?).")] List<string> includeNameMasks = null,
+        [Description("Sibling-name exclude masks (*, ?).")] List<string> excludeNameMasks = null,
         [Description("Include hidden siblings. Default true.")] bool includeHidden = true,
-        [Description("Selection Sets folder path, '/'-separated. Default: 'Clash one vs rest/<target>'.")] string setFolder = "",
-        [Description("{a}, {b}, {index}; display names without /.")] string pairNameTemplate = ClashOneVsRestPlanner.DefaultPairNameTemplate,
-        [Description("Clash type: hard, hard_conservative, clearance, or duplicate. Default hard.")] string testType = "hard",
-        [Description("Tolerance in millimeters. Default 1.")] double toleranceMm = ClashOneVsRestPlanner.DefaultToleranceMm,
-        [Description("[{nameMask,testType,toleranceMm}]; first mask matching B name wins.")] List<ClashOneVsRestOverride> pairOverrides = null,
-        [Description("Skip/report siblings whose BBox misses target within tolerance.")] bool bboxPrefilter = false,
-        [Description("Replace same-name sets/tests; false reports conflicts.")] bool overwriteExisting = false,
-        [Description("Maximum planned test count. Default 200, maximum 500.")] int limit = 200,
-        [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
-        [Description("Optional Navisworks version.")] string navisworksVersion = "",
+        [Description("Selection Sets folder, '/'-separated.")] string setFolder = "",
+        [Description("{a}, {b}, {index} test name template.")] string pairNameTemplate = ClashOneVsRestPlanner.DefaultPairNameTemplate,
+        [Description("hard, hard_conservative, clearance, duplicate.")] string testType = "hard",
+        [Description("Tolerance, mm. Default 1.")] double toleranceMm = ClashOneVsRestPlanner.DefaultToleranceMm,
+        [Description("[{nameMask,testType,toleranceMm}] overrides.")] List<ClashOneVsRestOverride> pairOverrides = null,
+        [Description("Skip siblings whose BBox misses target.")] bool bboxPrefilter = false,
+        [Description("True creates Selection Sets; false binds via modelPath (pairs mode).")] bool createSelectionSets = true,
+        [Description("Replace same-name sets/tests.")] bool overwriteExisting = false,
+        [Description("Max planned tests (max 500). Default 200.")] int limit = 200,
+        [Description("Host instance_id.")] string instanceId = "",
+        [Description("Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.ClashOneVsRestAsync(new ClashOneVsRestRequest
@@ -46,6 +47,7 @@ internal sealed class NavisworksClashOneVsRestTools : NavisworksToolBase
             ToleranceMm = toleranceMm,
             PairOverrides = pairOverrides ?? new List<ClashOneVsRestOverride>(),
             BboxPrefilter = bboxPrefilter,
+            CreateSelectionSets = createSelectionSets,
             OverwriteExisting = overwriteExisting,
             Limit = limit,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));

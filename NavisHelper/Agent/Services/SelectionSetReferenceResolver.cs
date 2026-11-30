@@ -164,7 +164,27 @@ namespace NavisHelper.Agent.Services
                  string.Equals(System.IO.Path.GetFileName(candidate.SourceFileName), System.IO.Path.GetFileName(reference.SourceFile.Trim()), StringComparison.OrdinalIgnoreCase)))
                 .ToList();
             if (matches.Count == 0)
+            {
+                if (!string.IsNullOrWhiteSpace(reference.RootName))
+                {
+                    var allModels = document.Models.Cast<Model>().ToList();
+                    var childMatch = ModelRootChildLocator.Locate(
+                        ModelRootCandidates(allModels),
+                        string.Empty,
+                        reference.SourceFile,
+                        reference.RootName);
+                    if (childMatch.Kind == ModelRootChildMatchKind.Child)
+                    {
+                        var parentModel = allModels[childMatch.ModelIndex];
+                        var childItem = parentModel.RootItem.Children.Cast<ModelItem>().ElementAt(childMatch.ChildIndex);
+                        return DescribeModelSelection(parentModel, childItem);
+                    }
+                    if (childMatch.Kind == ModelRootChildMatchKind.Ambiguous)
+                        throw new AgentCommandException(ErrorCodes.SavedItemAmbiguous,
+                            "Model root child '" + reference.RootName.Trim() + "' matches more than one federated child; pass modelPath or rootName+childName.");
+                }
                 throw new AgentCommandException(ErrorCodes.SelectionSetNotFound, BuildModelRootNotFoundMessage(document, reference));
+            }
             if (reference.Occurrence.HasValue)
             {
                 var index = reference.Occurrence.Value - 1;

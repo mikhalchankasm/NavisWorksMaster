@@ -409,9 +409,13 @@ namespace NavisHelper.Agent.Services
                 : (double?)null;
             var clash = document.GetClash();
             var tests = ClashApiCompat.GetClashTests(clash).ToList();
+            var isExplicitRenameBatch = string.Equals(operation, "rename_batch", StringComparison.OrdinalIgnoreCase) &&
+                request.Renames != null && request.Renames.Count > 0;
             var matchedTests = deleteAll
                 ? tests.ToList()
-                : ResolveClashTests(tests, request.TestName, request.TestNames, request.TestHandles, request.NamePrefix, request.FirstN, true).ToList();
+                : isExplicitRenameBatch
+                    ? new List<ClashTest>()
+                    : ResolveClashTests(tests, request.TestName, request.TestNames, request.TestHandles, request.NamePrefix, request.FirstN, true).ToList();
             var notRunExcludedCount = 0;
             if (request.OnlyWithTotal.HasValue)
             {
