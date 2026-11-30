@@ -478,39 +478,126 @@ namespace NavisHelper.Agent.Services
             var clash = document.GetClash();
             var tests = ClashApiCompat.GetClashTests(clash).ToList();
             var matchedTests = ResolveClashTests(tests, string.Empty, request.TestNames, request.TestHandles, null, null, true, "testNames or testHandles", "clash_export_points").ToList();
+            var includeIgnored = request.IncludeIgnored == true;
+            var includeItemPaths = request.IncludeItemPaths == true;
+            var response = new ClashExportPointsResponse
+            {
+                OutputPath = outputPath,
+                Format = extension.Substring(1),
+                MatchedTestCount = matchedTests.Count,
+            };
+
+            if (request.Apply != true)
+            {
+                var dryRunCount = 0;
+                foreach (var test in matchedTests)
+                {
+                    foreach (var workItem in EnumerateClashReportWorkItems(test, test.DisplayName ?? string.Empty, string.Empty))
+                    {
+                        if (workItem.Result == null || workItem.Result.Center == null)
+                            continue;
+                        if (!includeIgnored && ClashWorkflowService.IsIgnoredResult(workItem.Result))
+                            continue;
+                        dryRunCount++;
+                    }
+                }
+                response.ExportedResultCount = dryRunCount;
+                response.Message = "Dry-run only. Pass apply=true to write the coordinate report.";
+                return response;
+            }
+
             var origin = request.Origin ?? new Point3Info();
             var angle = request.RotationDeg.GetValueOrDefault(0) * Math.PI / 180.0;
             var cos = Math.Cos(angle);
             var sin = Math.Sin(angle);
-            var rows = new List<ClashPointExportRow>();
+            var directory = Path.GetDirectoryName(outputPath);
+            if (!string.IsNullOrWhiteSpace(directory))
+                Directory.CreateDirectory(directory);
+
+            var exportedCount = 0;
+            if (extension == ".csv")
+            {
+                exportedCount = ClashPointExportWriter.WriteCsv(
+                    outputPath,
+                    EnumerateExportPointRows(tests, matchedTests, origin, cos, sin, gridSizeM, request.Levels, includeIgnored, includeItemPaths),
+                    includeItemPaths);
+            }
+            else
+            {
+                var rows = EnumerateExportPointRows(tests, matchedTests, origin, cos, sin, gridSizeM, request.Levels, includeIgnored, includeItemPaths).ToList();
+                ClashPointExportWriter.WriteXlsx(outputPath, rows, includeItemPaths);
+                exportedCount = rows.Count;
+            }
+
+            response.ExportedResultCount = exportedCount;
+            response.Applied = true;
+            response.FileSizeBytes = new FileInfo(outputPath).Length;
+            response.Message = "Exported " + exportedCount.ToString(CultureInfo.InvariantCulture) + " clash point(s).";
+            return response;
+        }
+
+        private IEnumerable<ClashPointExportRow> EnumerateExportPointRows(
+            IList<ClashTest> allTests,
+            IList<ClashTest> matchedTests,
+            Point3Info origin,
+            double cos,
+            double sin,
+            double gridSizeM,
+            IList<ClashExportLevel> levels,
+            bool includeIgnored,
+            bool includeItemPaths)
+        {
+            var sourceFileCache = includeItemPaths ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) : null;
+            var levelList = levels ?? new List<ClashExportLevel>();
             foreach (var test in matchedTests)
             {
-                var testIndex = GetClashTestIndex(tests, test);
+                var testIndex = GetClashTestIndex(allTests, test);
                 var resultIndex = 0;
                 foreach (var workItem in EnumerateClashReportWorkItems(test, test.DisplayName ?? string.Empty, string.Empty))
                 {
                     resultIndex++;
                     if (workItem.Result == null || workItem.Result.Center == null)
                         continue;
-                    if (request.IncludeIgnored != true && ClashWorkflowService.IsIgnoredResult(workItem.Result))
+                    if (!includeIgnored && ClashWorkflowService.IsIgnoredResult(workItem.Result))
                         continue;
+
                     var point = workItem.Result.Center;
                     var dxM = DocUnitsToMm(point.X - origin.X) / 1000.0;
                     var dyM = DocUnitsToMm(point.Y - origin.Y) / 1000.0;
                     var localX = cos * dxM + sin * dyM;
                     var localY = -sin * dxM + cos * dyM;
                     var elevation = DocUnitsToMm(point.Z - origin.Z) / 1000.0;
-                    var levelName = (request.Levels ?? new List<ClashExportLevel>())
-                        .Where(level => level != null && elevation >= level.ZFrom && elevation < level.ZTo)
-                        .Select(level => level.Name ?? string.Empty)
-                        .FirstOrDefault() ?? string.Empty;
-                    rows.Add(new ClashPointExportRow
+                    var levelName = string.Empty;
+                    for (var i = 0; i < levelList.Count; i++)
+                    {
+                        var level = levelList[i];
+                        if (level != null && elevation >= level.ZFrom && elevation < level.ZTo)
+                        {
+                            levelName = level.Name ?? string.Empty;
+                            break;
+                        }
+                    }
+
+                    string itemAPath = null, itemBPath = null, itemARoot = null, itemBRoot = null;
+                    if (includeItemPaths)
+                    {
+                        if (sourceFileCache.Count > 50000)
+                            sourceFileCache.Clear();
+                        var primaryA = ResolvePrimaryClashItem(workItem.Result.CompositeItem1, workItem.Result.Item1, workItem.Result.Selection1);
+                        var primaryB = ResolvePrimaryClashItem(workItem.Result.CompositeItem2, workItem.Result.Item2, workItem.Result.Selection2);
+                        string sfA, sfB;
+                        PopulateClashSideContext(primaryA, sourceFileCache, out itemAPath, out itemARoot, out sfA);
+                        PopulateClashSideContext(primaryB, sourceFileCache, out itemBPath, out itemBRoot, out sfB);
+                    }
+
+                    yield return new ClashPointExportRow
                     {
                         TestName = workItem.TestName ?? string.Empty,
                         GroupPath = workItem.GroupPath ?? string.Empty,
                         Status = workItem.Status ?? string.Empty,
                         DisciplinePair = workItem.TestName ?? string.Empty,
                         ResultHandle = BuildClashResultHandle(testIndex, resultIndex),
+                        DistanceMm = Math.Round(DocUnitsToMm(workItem.Result.Distance), 3),
                         GlobalX = point.X,
                         GlobalY = point.Y,
                         GlobalZ = point.Z,
@@ -521,34 +608,13 @@ namespace NavisHelper.Agent.Services
                         GridCell = BuildGridCell(localX, localY, gridSizeM),
                         ItemA = FirstOrEmpty(GetClashItemNames(workItem.Result.Selection1, workItem.Result.Item1, 1)),
                         ItemB = FirstOrEmpty(GetClashItemNames(workItem.Result.Selection2, workItem.Result.Item2, 1)),
-                    });
+                        ItemAPath = itemAPath,
+                        ItemBPath = itemBPath,
+                        ItemARoot = itemARoot,
+                        ItemBRoot = itemBRoot,
+                    };
                 }
             }
-
-            var response = new ClashExportPointsResponse
-            {
-                OutputPath = outputPath,
-                Format = extension.Substring(1),
-                MatchedTestCount = matchedTests.Count,
-                ExportedResultCount = rows.Count,
-            };
-            if (request.Apply != true)
-            {
-                response.Message = "Dry-run only. Pass apply=true to write the coordinate report.";
-                return response;
-            }
-
-            var directory = Path.GetDirectoryName(outputPath);
-            if (!string.IsNullOrWhiteSpace(directory))
-                Directory.CreateDirectory(directory);
-            if (extension == ".csv")
-                ClashPointExportWriter.WriteCsv(outputPath, rows);
-            else
-                ClashPointExportWriter.WriteXlsx(outputPath, rows);
-            response.Applied = true;
-            response.FileSizeBytes = new FileInfo(outputPath).Length;
-            response.Message = "Exported " + rows.Count.ToString(CultureInfo.InvariantCulture) + " clash point(s).";
-            return response;
         }
 
         private static ClashManageTestsResponse ClashManageRenameBatch(

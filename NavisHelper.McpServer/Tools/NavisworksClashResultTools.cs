@@ -1,14 +1,19 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
 using NavisHelper.Agent.Contracts;
+using NavisHelper.McpServer.Services;
 
 namespace NavisHelper.McpServer.Tools;
 
 internal sealed class NavisworksClashResultTools : NavisworksToolBase
 {
-    public NavisworksClashResultTools(NavisworksToolContext context)
+    private const int BackgroundHostTimeoutMs = 1800000;
+    private readonly HostBackgroundJobStore _jobs;
+
+    public NavisworksClashResultTools(NavisworksToolContext context, HostBackgroundJobStore jobs)
         : base(context)
     {
+        _jobs = jobs;
     }
 
     [McpServerTool]
@@ -222,23 +227,25 @@ internal sealed class NavisworksClashResultTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Exports CSV/XLSX clash points: global/local coordinates, levels, grid cells, XLSX summaries. Dry-run.")]
+    [Description("Streams CSV/XLSX clash points with distanceMm and optional item paths/roots. Dry-run.")]
     [ToolCapabilities(ToolEffects.Files, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashExportPointsResponse> ClashExportPoints(
-        [Description("Output .csv or .xlsx path.")] string outputPath,
-        [Description("Optional test names.")] List<string> testNames = null,
-        [Description("Optional test handles.")] List<string> testHandles = null,
-        [Description("Building origin in current Navisworks document coordinates.")] Point3Info origin = null,
-        [Description("Local coordinate-system rotation relative to global, degrees. Default is 0.")] double rotationDeg = 0,
-        [Description("Optional levels with zFrom/zTo in meters relative to origin Z.")] List<ClashExportLevel> levels = null,
-        [Description("Plan grid size in meters. Default is 6.")] double gridSizeM = 6,
-        [Description("Include ignored clash results. Default is false.")] bool includeIgnored = false,
-        [Description("False previews counts/path, true writes the file. Default is false.")] bool apply = false,
-        [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
-        [Description("Optional Navisworks version.")] string navisworksVersion = "",
+        [Description("Output .csv/.xlsx path.")] string outputPath,
+        [Description("Test names.")] List<string> testNames = null,
+        [Description("Test handles.")] List<string> testHandles = null,
+        [Description("Origin in document coords.")] Point3Info origin = null,
+        [Description("Rotation, deg. Default 0.")] double rotationDeg = 0,
+        [Description("Levels zFrom/zTo (m).")] List<ClashExportLevel> levels = null,
+        [Description("Grid size (m). Default 6.")] double gridSizeM = 6,
+        [Description("Include ignored. Default false.")] bool includeIgnored = false,
+        [Description("Include item paths/roots.")] bool includeItemPaths = false,
+        [Description("Background run.")] bool background = false,
+        [Description("False previews; true writes.")] bool apply = false,
+        [Description("Host instance_id.")] string instanceId = "",
+        [Description("Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
-        return _hostBridgeClient.ClashExportPointsAsync(new ClashExportPointsRequest
+        var request = new ClashExportPointsRequest
         {
             OutputPath = outputPath,
             TestNames = testNames ?? new List<string>(),
@@ -248,34 +255,50 @@ internal sealed class NavisworksClashResultTools : NavisworksToolBase
             Levels = levels ?? new List<ClashExportLevel>(),
             GridSizeM = gridSizeM,
             IncludeIgnored = includeIgnored,
+            IncludeItemPaths = includeItemPaths,
             Apply = apply,
-        }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
+        };
+        var target = CreateTarget(instanceId, navisworksVersion);
+        if (background)
+        {
+            var started = _jobs.Start("clash_export_points", async token =>
+                (object)await _hostBridgeClient.ClashExportPointsAsync(request, token, target, BackgroundHostTimeoutMs));
+            return Task.FromResult(new ClashExportPointsResponse
+            {
+                BackgroundOperationId = started.OperationId,
+                OutputPath = outputPath,
+                Applied = false,
+                Message = BackgroundStartReply.Message(started.OperationId),
+                Warnings = { BackgroundStartReply.Message(started.OperationId) },
+            });
+        }
+        return _hostBridgeClient.ClashExportPointsAsync(request, cancellationToken, target);
     }
 
     [McpServerTool]
-    [Description("Renumbers selected test groups/results; dry-run. top_level numbers visible groups/ungrouped results. Review plan before apply=true + confirmRename=true.")]
+    [Description("Renumbers test groups/results; dry-run. Review plan before apply=true + confirmRename=true.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashRenumberResultsResponse> ClashRenumberResults(
-        [Description("False previews; true renames groups/results.")] bool apply = false,
-        [Description("Test name: exact, else contains; required unless testNames/testHandles supplied.")] string testName = "",
-        [Description("Optional list of test names.")] List<string> testNames = null,
-        [Description("Test handles from clash_list_tests.")] List<string> testHandles = null,
-        [Description("top_level: direct groups/ungrouped results; recursive: includes nested groups/results.")] string scope = "top_level",
-        [Description("current: tree order; name: natural name order.")] string orderBy = "current",
-        [Description("First number. Default is 1.")] int startNumber = 1,
-        [Description("Minimum zero-padded width; expands for larger numbers.")] int numberWidth = 4,
-        [Description("Between number and preserved old name.")] string separator = " - ",
-        [Description("Optional text before the number, for example 'C-'.")] string prefix = "",
-        [Description("Optional text after the number, before the old name.")] string suffix = "",
-        [Description("Keep old clean name after number.")] bool preserveExistingName = true,
-        [Description("Strip old leading number before adding new one.")] bool stripExistingNumber = true,
-        [Description("Include ClashResultGroup folders. Default is true.")] bool includeGroups = true,
-        [Description("Include individual ClashResult rows. Default is true.")] bool includeResults = true,
-        [Description("Include empty groups. Default is false.")] bool includeEmptyGroups = false,
-        [Description("Required with apply=true to confirm document renames.")] bool confirmRename = false,
-        [Description("Maximum items to plan/rename. Default is 5000, maximum is 50000.")] int limit = 5000,
-        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
-        [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
+        [Description("False previews; true renames.")] bool apply = false,
+        [Description("Test name (exact, else contains).")] string testName = "",
+        [Description("Test names.")] List<string> testNames = null,
+        [Description("Test handles.")] List<string> testHandles = null,
+        [Description("top_level or recursive.")] string scope = "top_level",
+        [Description("current or name order.")] string orderBy = "current",
+        [Description("First number. Default 1.")] int startNumber = 1,
+        [Description("Min zero-pad width.")] int numberWidth = 4,
+        [Description("Separator after number.")] string separator = " - ",
+        [Description("Prefix before number.")] string prefix = "",
+        [Description("Suffix after number.")] string suffix = "",
+        [Description("Keep existing name.")] bool preserveExistingName = true,
+        [Description("Strip old leading number.")] bool stripExistingNumber = true,
+        [Description("Include groups. Default true.")] bool includeGroups = true,
+        [Description("Include results. Default true.")] bool includeResults = true,
+        [Description("Include empty groups. Default false.")] bool includeEmptyGroups = false,
+        [Description("Confirm document renames.")] bool confirmRename = false,
+        [Description("Max items (max 50000). Default 5000.")] int limit = 5000,
+        [Description("Host instance_id.")] string instanceId = "",
+        [Description("Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.ClashRenumberResultsAsync(new ClashRenumberResultsRequest

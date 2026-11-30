@@ -6,28 +6,21 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security;
 using System.Text;
+using NavisHelper.Agent.Contracts;
 
 namespace NavisHelper.Agent.Services
 {
     internal static class ClashPointExportWriter
     {
-        private static readonly string[] Headers =
+        public static int WriteCsv(string path, IEnumerable<ClashPointExportRow> rows, bool includeItemPaths = false)
         {
-            "Test", "Group", "Status", "DisciplinePair", "ResultHandle",
-            "GlobalX", "GlobalY", "GlobalZ", "LocalX_m", "LocalY_m", "Elevation_m",
-            "Level", "GridCell", "ItemA", "ItemB"
-        };
-
-        public static void WriteCsv(string path, IList<ClashPointExportRow> rows)
-        {
-            var lines = new List<string> { string.Join(";", Headers.Select(EscapeCsv)) };
-            lines.AddRange((rows ?? new List<ClashPointExportRow>()).Select(row => string.Join(";", ToValues(row).Select(EscapeCsv))));
-            File.WriteAllLines(path, lines, new UTF8Encoding(true));
+            return ClashPointExportFormatter.StreamCsv(path, rows, includeItemPaths);
         }
 
-        public static void WriteXlsx(string path, IList<ClashPointExportRow> rows)
+        public static void WriteXlsx(string path, IList<ClashPointExportRow> rows, bool includeItemPaths = false)
         {
             var source = rows ?? new List<ClashPointExportRow>();
+            var headers = ClashPointExportFormatter.GetHeaders(includeItemPaths);
             var byLevel = source.GroupBy(row => row.Level ?? string.Empty)
                 .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(group => new[] { string.IsNullOrWhiteSpace(group.Key) ? "(без этажа)" : group.Key, group.Count().ToString(CultureInfo.InvariantCulture) })
@@ -51,20 +44,10 @@ namespace NavisHelper.Agent.Services
                 WriteEntry(archive, "xl/workbook.xml", WorkbookXml());
                 WriteEntry(archive, "xl/_rels/workbook.xml.rels", WorkbookRelationshipsXml());
                 WriteEntry(archive, "xl/styles.xml", StylesXml());
-                WriteEntry(archive, "xl/worksheets/sheet1.xml", WorksheetXml(new[] { Headers }.Concat(source.Select(ToValues))));
+                WriteEntry(archive, "xl/worksheets/sheet1.xml", WorksheetXml(new[] { headers }.Concat(source.Select(row => ClashPointExportFormatter.ToValues(row, includeItemPaths)))));
                 WriteEntry(archive, "xl/worksheets/sheet2.xml", WorksheetXml(new[] { new[] { "Level", "ClashCount" } }.Concat(byLevel)));
                 WriteEntry(archive, "xl/worksheets/sheet3.xml", WorksheetXml(matrix));
             }
-        }
-
-        private static string[] ToValues(ClashPointExportRow row)
-        {
-            return new[]
-            {
-                row.TestName, row.GroupPath, row.Status, row.DisciplinePair, row.ResultHandle,
-                F(row.GlobalX), F(row.GlobalY), F(row.GlobalZ), F(row.LocalXM), F(row.LocalYM), F(row.ElevationM),
-                row.Level, row.GridCell, row.ItemA, row.ItemB,
-            };
         }
 
         private static string WorksheetXml(IEnumerable<string[]> rows)
@@ -108,37 +91,10 @@ namespace NavisHelper.Agent.Services
                 writer.Write(content);
         }
 
-        private static string EscapeCsv(string value)
-        {
-            var text = value ?? string.Empty;
-            return text.IndexOfAny(new[] { ';', '"', '\r', '\n' }) < 0 ? text : "\"" + text.Replace("\"", "\"\"") + "\"";
-        }
-
-        private static string F(double value) { return value.ToString("0.######", CultureInfo.InvariantCulture); }
-
         private static string ContentTypesXml() { return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet3.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>"; }
         private static string RootRelationshipsXml() { return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"; }
         private static string WorkbookXml() { return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Коллизии\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"По этажам\" sheetId=\"2\" r:id=\"rId2\"/><sheet name=\"Сетка x этаж\" sheetId=\"3\" r:id=\"rId3\"/></sheets></workbook>"; }
         private static string WorkbookRelationshipsXml() { return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet3.xml\"/><Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>"; }
         private static string StylesXml() { return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>"; }
-    }
-
-    internal sealed class ClashPointExportRow
-    {
-        public string TestName;
-        public string GroupPath;
-        public string Status;
-        public string DisciplinePair;
-        public string ResultHandle;
-        public double GlobalX;
-        public double GlobalY;
-        public double GlobalZ;
-        public double LocalXM;
-        public double LocalYM;
-        public double ElevationM;
-        public string Level;
-        public string GridCell;
-        public string ItemA;
-        public string ItemB;
     }
 }
