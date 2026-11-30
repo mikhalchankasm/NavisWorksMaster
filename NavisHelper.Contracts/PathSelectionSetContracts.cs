@@ -243,15 +243,36 @@ namespace NavisHelper.Agent.Contracts
                     if (children != null)
                     {
                         var childList = new List<TNode>();
+                        var inspectedChildren = 0;
                         foreach (var child in children)
                         {
                             if (child == null)
                                 continue;
+                            inspectedChildren++;
+                            resolution.ScannedNodeCount++;
+                            if (shouldStop != null && (inspectedChildren & 63) == 0 && shouldStop())
+                            {
+                                resolution.StoppedByBudget = true;
+                                if (releaseNode != null && !keptSet.Contains(child) && !startSet.Contains(child))
+                                    releaseNode(child);
+                                break;
+                            }
                             var childName = (getName(child) ?? string.Empty).Trim();
                             if (childName.Length > 0 && matchedChild.Children.ContainsKey(childName))
                                 childList.Add(child);
                             else if (releaseNode != null && !keptSet.Contains(child) && !startSet.Contains(child))
                                 releaseNode(child);
+                        }
+                        if (resolution.StoppedByBudget)
+                        {
+                            for (var i = 0; i < childList.Count; i++)
+                            {
+                                if (releaseNode != null && !keptSet.Contains(childList[i]) && !startSet.Contains(childList[i]))
+                                    releaseNode(childList[i]);
+                            }
+                            if (!matchedAnyPath && !frame.IsStartNode && releaseNode != null && !keptSet.Contains(node) && !startSet.Contains(node))
+                                releaseNode(node);
+                            break;
                         }
                         for (var i = childList.Count - 1; i >= 0; i--)
                             stack.Push(new WalkFrame<TNode>(childList[i], matchedChild, isStartNode: false));
