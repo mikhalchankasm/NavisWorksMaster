@@ -2452,6 +2452,16 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_Menu_AllStatuses" xml:space="preserve"><value>Статус всех коллизий</value></data>
   <data name="Panel_Clash_Menu_Rename" xml:space="preserve"><value>Переименовать</value></data>
   <data name="Panel_Clash_Menu_Delete" xml:space="preserve"><value>Удалить</value></data>
+  <data name="Panel_Clash_Menu_ShowSelected" xml:space="preserve"><value>Показать выделенные</value></data>
+  <data name="Panel_Clash_Menu_CopyRows" xml:space="preserve"><value>Копировать строки</value></data>
+  <data name="Panel_Clash_Menu_AutoFitColumns" xml:space="preserve"><value>Подогнать ширину столбцов</value></data>
+  <data name="Panel_Clash_AutoFitColumns_Button" xml:space="preserve"><value>Автоширина</value></data>
+  <data name="Panel_Clash_AutoFitColumns_ToolTip" xml:space="preserve"><value>Подогнать ширину столбцов под полный текст с горизонтальным скроллом (повторное нажатие вернёт компактный вид)</value></data>
+  <data name="Panel_Clash_Preview_SelectedLabel_Format" xml:space="preserve"><value>Выделенные ({0})</value></data>
+  <data name="Panel_Clash_RowsCopied_Format" xml:space="preserve"><value>Скопировано строк в буфер обмена: {0}</value></data>
+  <data name="Panel_Clash_CopyFailed_Format" xml:space="preserve"><value>Не удалось скопировать строки: {0}</value></data>
+  <data name="Panel_Clash_AutoFitApplied" xml:space="preserve"><value>Ширина столбцов подогнана под текст (используйте нижний скролл)</value></data>
+  <data name="Panel_Clash_AutoFitReset" xml:space="preserve"><value>Возвращена компактная ширина столбцов</value></data>
   <data name="Panel_Clash_Menu_SelectA" xml:space="preserve"><value>Перейти к объекту A</value></data>
   <data name="Panel_Clash_Menu_SelectB" xml:space="preserve"><value>Перейти к объекту B</value></data>
   <data name="Panel_Clash_Menu_SelectBoth" xml:space="preserve"><value>Выбрать оба объекта</value></data>

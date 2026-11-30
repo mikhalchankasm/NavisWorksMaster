@@ -2452,6 +2452,16 @@ Waiting for a response…
   <data name="Panel_Clash_Menu_AllStatuses" xml:space="preserve"><value>Status of all clashes</value></data>
   <data name="Panel_Clash_Menu_Rename" xml:space="preserve"><value>Rename</value></data>
   <data name="Panel_Clash_Menu_Delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="Panel_Clash_Menu_ShowSelected" xml:space="preserve"><value>Show selected</value></data>
+  <data name="Panel_Clash_Menu_CopyRows" xml:space="preserve"><value>Copy rows</value></data>
+  <data name="Panel_Clash_Menu_AutoFitColumns" xml:space="preserve"><value>Auto-fit column widths</value></data>
+  <data name="Panel_Clash_AutoFitColumns_Button" xml:space="preserve"><value>Auto-fit</value></data>
+  <data name="Panel_Clash_AutoFitColumns_ToolTip" xml:space="preserve"><value>Fit column widths to full text and enable horizontal scrolling (click again to restore compact widths)</value></data>
+  <data name="Panel_Clash_Preview_SelectedLabel_Format" xml:space="preserve"><value>Selected ({0})</value></data>
+  <data name="Panel_Clash_RowsCopied_Format" xml:space="preserve"><value>Copied {0} row(s) to clipboard</value></data>
+  <data name="Panel_Clash_CopyFailed_Format" xml:space="preserve"><value>Failed to copy rows: {0}</value></data>
+  <data name="Panel_Clash_AutoFitApplied" xml:space="preserve"><value>Column widths fitted to content (use bottom scrollbar to view full text)</value></data>
+  <data name="Panel_Clash_AutoFitReset" xml:space="preserve"><value>Compact column widths restored</value></data>
   <data name="Panel_Clash_Menu_SelectA" xml:space="preserve"><value>Go to item A</value></data>
   <data name="Panel_Clash_Menu_SelectB" xml:space="preserve"><value>Go to item B</value></data>
   <data name="Panel_Clash_Menu_SelectBoth" xml:space="preserve"><value>Select both items</value></data>

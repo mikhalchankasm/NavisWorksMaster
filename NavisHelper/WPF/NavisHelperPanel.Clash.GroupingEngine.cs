@@ -253,6 +253,30 @@ namespace NavisHelper.WPF
             columnFilters.Children.Add(new TextBlock { Text = "B:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 2), FontSize = 10 });
             _clashItemBFilterBox = CreateClashColumnFilterBox("Panel_ObjectB", 105);
             columnFilters.Children.Add(_clashItemBFilterBox);
+
+            _clashAutoFitButton = new System.Windows.Controls.Primitives.ToggleButton
+            {
+                Height = 22,
+                Padding = new Thickness(8, 0, 8, 0),
+                Margin = new Thickness(8, 0, 0, 2),
+                FontSize = 11,
+                VerticalAlignment = VerticalAlignment.Center,
+                Cursor = Cursors.Hand
+            };
+            _panelLocalizationBindings.BindContent(_clashAutoFitButton, "Panel_Clash_AutoFitColumns_Button");
+            _panelLocalizationBindings.BindToolTip(_clashAutoFitButton, "Panel_Clash_AutoFitColumns_ToolTip");
+            _clashAutoFitButton.Checked += (s, e) =>
+            {
+                _clashAutoFitColumns = true;
+                ApplyClashGridColumnWidths(true);
+            };
+            _clashAutoFitButton.Unchecked += (s, e) =>
+            {
+                _clashAutoFitColumns = false;
+                ApplyClashGridColumnWidths(true);
+            };
+            columnFilters.Children.Add(_clashAutoFitButton);
+
             filterRow.Children.Add(columnFilters);
 
             return filterRow;
@@ -275,6 +299,14 @@ namespace NavisHelper.WPF
                     PanelUi(hintResourceKey)));
             box.TextChanged += (s, e) => RefreshClashGridRows();
             return box;
+        }
+
+        private static Style BuildClashCellTextStyle(string propertyPath)
+        {
+            var style = new Style(typeof(TextBlock));
+            style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+            style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(propertyPath)));
+            return style;
         }
 
         private static Style BuildClashGridRowStyle()
@@ -692,6 +724,12 @@ namespace NavisHelper.WPF
         private ContextMenu BuildClashResultContextMenu()
         {
             var menu = new ContextMenu();
+            menu.Items.Add(ClashResultMenuItem("Panel_Clash_Menu_ShowSelected", PreviewSelectedClashRows));
+            var copyItem = ClashResultMenuItem("Panel_Clash_Menu_CopyRows", CopySelectedClashRowsToClipboard);
+            copyItem.InputGestureText = "Ctrl+C";
+            menu.Items.Add(copyItem);
+            menu.Items.Add(ClashResultMenuItem("Panel_Clash_Menu_AutoFitColumns", ToggleClashGridAutoFitColumns));
+            menu.Items.Add(new Separator());
             menu.Items.Add(ClashResultMenuItem("Panel_Clash_Menu_SelectA", () => SelectClashResultItems(ClashResultSelectionMode.ItemA)));
             menu.Items.Add(ClashResultMenuItem("Panel_Clash_Menu_SelectB", () => SelectClashResultItems(ClashResultSelectionMode.ItemB)));
             menu.Items.Add(ClashResultMenuItem("Panel_Clash_Menu_SelectBoth", () => SelectClashResultItems(ClashResultSelectionMode.Both)));
@@ -709,6 +747,184 @@ namespace NavisHelper.WPF
             menu.Items.Add(new Separator());
             menu.Items.Add(ClashResultMenuItem("Panel_Clash_Menu_CreateSelectedViewpoints", CreateViewpointsForSelectedClashResults));
             return menu;
+        }
+
+        private void OnClashGridPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                if (Keyboard.FocusedElement is TextBox)
+                    return;
+                CopySelectedClashRowsToClipboard();
+                e.Handled = true;
+            }
+        }
+
+        private void CopySelectedClashRowsToClipboard()
+        {
+            if (_clashGrid == null)
+                return;
+
+            var selectedRows = _clashGrid.SelectedItems
+                .OfType<ClashResultGridRow>()
+                .ToList();
+            if (selectedRows.Count == 0 && (_clashContextMenuItem ?? _clashGrid.SelectedItem) is ClashResultGridRow fallbackRow)
+                selectedRows.Add(fallbackRow);
+
+            if (selectedRows.Count == 0)
+            {
+                SetGlobalStatusResource("Panel_Clash_SelectResult", Brushes.Orange);
+                return;
+            }
+
+            // Preserve visual order as currently displayed/sorted in the grid.
+            var selectedSet = new HashSet<ClashResultGridRow>(selectedRows);
+            var orderedRows = _clashGrid.Items
+                .OfType<ClashResultGridRow>()
+                .Where(row => selectedSet.Contains(row))
+                .ToList();
+            if (orderedRows.Count == 0)
+                orderedRows = selectedRows;
+
+            var orderedColumns = _clashGrid.Columns
+                .OrderBy(col => col.DisplayIndex)
+                .ToList();
+            var headers = orderedColumns
+                .Select(col => col.Header == null ? string.Empty : col.Header.ToString())
+                .ToList();
+
+            var tableRows = new List<IList<string>>(orderedRows.Count);
+            foreach (var row in orderedRows)
+            {
+                var cells = new List<string>(orderedColumns.Count);
+                foreach (var col in orderedColumns)
+                    cells.Add(ReadClashGridRowCellValue(row, col));
+                tableRows.Add(cells);
+            }
+
+            var tsv = ClashGridTableHelper.FormatRowsAsTsv(headers, tableRows);
+            Exception lastError = null;
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    Clipboard.SetDataObject(tsv, true);
+                    SetGlobalStatusResource("Panel_Clash_RowsCopied_Format", Brushes.DarkGreen, orderedRows.Count);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                    Thread.Sleep(20);
+                }
+            }
+
+            Logger.Warn("Failed to copy Clash rows to clipboard: " + lastError, "ClashUI");
+            SetGlobalStatusResource("Panel_Clash_CopyFailed_Format", Brushes.Red, lastError == null ? string.Empty : lastError.Message);
+        }
+
+        private static string ReadClashGridRowCellValue(ClashResultGridRow row, DataGridColumn column)
+        {
+            if (row == null)
+                return string.Empty;
+
+            var textCol = column as DataGridTextColumn;
+            var binding = textCol == null ? null : textCol.Binding as System.Windows.Data.Binding;
+            var path = binding == null || binding.Path == null ? string.Empty : binding.Path.Path;
+            switch (path)
+            {
+                case "Status": return row.Status ?? string.Empty;
+                case "Name": return row.Name ?? string.Empty;
+                case "GroupName": return row.GroupName ?? string.Empty;
+                case "Distance": return row.Distance ?? string.Empty;
+                case "ItemA": return row.ItemA ?? string.Empty;
+                case "ItemB": return row.ItemB ?? string.Empty;
+                default: return string.Empty;
+            }
+        }
+
+        private void ToggleClashGridAutoFitColumns()
+        {
+            _clashAutoFitColumns = !_clashAutoFitColumns;
+            if (_clashAutoFitButton != null && _clashAutoFitButton.IsChecked != _clashAutoFitColumns)
+            {
+                _clashAutoFitButton.IsChecked = _clashAutoFitColumns;
+                return;
+            }
+
+            ApplyClashGridColumnWidths(true);
+        }
+
+        private void ApplyClashGridColumnWidths(bool updateStatus)
+        {
+            if (_clashGrid == null || _clashGrid.Columns.Count < 6)
+                return;
+
+            if (!_clashAutoFitColumns)
+            {
+                _clashGrid.Columns[0].Width = new DataGridLength(35);
+                _clashGrid.Columns[1].Width = new DataGridLength(1, DataGridLengthUnitType.Star);
+                _clashGrid.Columns[2].Width = new DataGridLength(125);
+                _clashGrid.Columns[3].Width = new DataGridLength(72);
+                _clashGrid.Columns[4].Width = new DataGridLength(80);
+                _clashGrid.Columns[5].Width = new DataGridLength(80);
+                if (updateStatus)
+                    SetGlobalStatusResource("Panel_Clash_AutoFitReset", Brushes.Gray);
+                return;
+            }
+
+            var rows = _clashGrid.Items.OfType<ClashResultGridRow>().ToList();
+            var typeface = new Typeface(_clashGrid.FontFamily, _clashGrid.FontStyle, _clashGrid.FontWeight, _clashGrid.FontStretch);
+            var pixelsPerDip = VisualTreeHelper.GetDpi(_clashGrid).PixelsPerDip;
+            var fontSize = _clashGrid.FontSize > 0 ? _clashGrid.FontSize : 11.0;
+
+            var minWidths = new[] { 35.0, 120.0, 90.0, 60.0, 120.0, 120.0 };
+            var maxWidths = new[] { 120.0, 600.0, 450.0, 160.0, 1400.0, 1400.0 };
+            var extractors = new Func<ClashResultGridRow, string>[]
+            {
+                row => row.Status,
+                row => row.Name,
+                row => row.GroupName,
+                row => row.Distance,
+                row => row.ItemA,
+                row => row.ItemB,
+            };
+
+            for (var i = 0; i < 6; i++)
+            {
+                var column = _clashGrid.Columns[i];
+                var headerText = column.Header == null ? string.Empty : column.Header.ToString();
+                var maxMeasured = MeasureTextWidth(headerText, typeface, fontSize, pixelsPerDip) + 22.0;
+
+                var samples = ClashGridTableHelper.PickLongestSamples(rows.Select(extractors[i]), 5);
+                foreach (var sample in samples)
+                {
+                    var width = MeasureTextWidth(sample, typeface, fontSize, pixelsPerDip) + 18.0;
+                    if (width > maxMeasured)
+                        maxMeasured = width;
+                }
+
+                column.Width = new DataGridLength(ClashGridTableHelper.ClampColumnWidth(maxMeasured, minWidths[i], maxWidths[i]));
+            }
+
+            if (updateStatus)
+                SetGlobalStatusResource("Panel_Clash_AutoFitApplied", Brushes.DarkGreen);
+        }
+
+        private static double MeasureTextWidth(string text, Typeface typeface, double fontSize, double pixelsPerDip)
+        {
+            if (string.IsNullOrEmpty(text))
+                return 0.0;
+
+            var formatted = new FormattedText(
+                text,
+                CultureInfo.CurrentUICulture,
+                FlowDirection.LeftToRight,
+                typeface,
+                fontSize,
+                Brushes.Black,
+                pixelsPerDip);
+            return formatted.WidthIncludingTrailingWhitespace;
         }
 
         private MenuItem BuildClashStatusMenu(string headerResourceKey, bool testScope)
