@@ -196,8 +196,11 @@ namespace NavisHelper.WPF
                 UpdateClashGroupContentsCountFooter);
             UpdateClashGroupContentsCountFooter();
 
-            Grid.SetRow(_clashGroupContentsGrid, 1);
-            layout.Children.Add(_clashGroupContentsGrid);
+            var groupContentsWithOverlay = UiTheme.WrapTableWithScrollToSelectedOverlay(_clashGroupContentsGrid, out var groupScrollBtn);
+            _panelLocalizationBindings.BindContent(groupScrollBtn, "Panel_Table_ScrollToSelected");
+            _panelLocalizationBindings.BindToolTip(groupScrollBtn, "Panel_Table_ScrollToSelected_ToolTip");
+            Grid.SetRow(groupContentsWithOverlay, 1);
+            layout.Children.Add(groupContentsWithOverlay);
             Grid.SetRow(groupContentsFooterBar, 2);
             layout.Children.Add(groupContentsFooterBar);
             return layout;
