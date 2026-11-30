@@ -40,6 +40,11 @@ namespace NavisHelper.Agent.Contracts
             "New", "Active", "Reviewed", "Approved", "Resolved",
         };
 
+        private static readonly HashSet<string> ValidDuplicateActions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "none", "approve_duplicates", "skip_duplicates",
+        };
+
         public static string ValidateRequest(ClashGroupByRulesRequest request)
         {
             if (request == null)
@@ -55,6 +60,15 @@ namespace NavisHelper.Agent.Contracts
             var sortBy = string.IsNullOrWhiteSpace(request.SortBy) ? DefaultSortBy : request.SortBy.Trim().ToLowerInvariant();
             if (!ValidSortModes.Contains(sortBy))
                 return "sortBy must be depth_desc, depth_asc, count_desc, z_desc, z_asc, or name_asc.";
+
+            var dupAction = string.IsNullOrWhiteSpace(request.InsulationDuplicateAction)
+                ? "none"
+                : request.InsulationDuplicateAction.Trim().ToLowerInvariant();
+            if (!ValidDuplicateActions.Contains(dupAction))
+                return "insulationDuplicateAction must be none, approve_duplicates, or skip_duplicates.";
+
+            if (!string.IsNullOrWhiteSpace(request.DuplicateStatus) && !ValidStatuses.Contains(request.DuplicateStatus.Trim()))
+                return "duplicateStatus must be New, Active, Reviewed, Approved, or Resolved.";
 
             var startIndex = request.StartIndex.GetValueOrDefault(1);
             if (startIndex < 0)
@@ -207,15 +221,50 @@ namespace NavisHelper.Agent.Contracts
             var n = rows.Count;
             var key1 = new string[n];
             var key2 = new string[n];
+            var isSuffixed = new bool[n];
             var excludedFromGrouping = new bool[n];
             var hasStatusHit = new bool[n];
+
+            var dupAction = string.IsNullOrWhiteSpace(request.InsulationDuplicateAction)
+                ? "none"
+                : request.InsulationDuplicateAction.Trim().ToLowerInvariant();
+            var dupStatus = string.IsNullOrWhiteSpace(request.DuplicateStatus) ? "Approved" : request.DuplicateStatus.Trim();
+            var dupComment = request.DuplicateComment == null ? "Duplicate insulation clash" : request.DuplicateComment.Trim();
+            var excludeNameContains = (request.ExcludeNameContains ?? new List<string>())
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .ToList();
+
+            var nonSuffixedPairs = dupAction == "none"
+                ? null
+                : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             for (var i = 0; i < n; i++)
             {
                 var row = rows[i];
-                key1[i] = NormalizeElementName(row.Item1Name, stripSuffixes);
-                key2[i] = NormalizeElementName(row.Item2Name, stripSuffixes);
+                var raw1 = (row.Item1Name ?? string.Empty).Trim();
+                var raw2 = (row.Item2Name ?? string.Empty).Trim();
+                key1[i] = NormalizeElementName(raw1, stripSuffixes);
+                key2[i] = NormalizeElementName(raw2, stripSuffixes);
+                isSuffixed[i] = !string.Equals(key1[i], raw1, StringComparison.OrdinalIgnoreCase)
+                             || !string.Equals(key2[i], raw2, StringComparison.OrdinalIgnoreCase);
 
+                if (excludeNameContains.Count > 0 && MatchesAnyNameMask(row, excludeNameContains))
+                {
+                    excludedFromGrouping[i] = true;
+                    plan.ExcludedByNameCount++;
+                    continue;
+                }
+
+                if (nonSuffixedPairs != null && !isSuffixed[i] && key1[i].Length > 0 && key2[i].Length > 0)
+                    nonSuffixedPairs.Add(BuildCanonicalPairKey(key1[i], key2[i]));
+            }
+
+            for (var i = 0; i < n; i++)
+            {
+                if (excludedFromGrouping[i])
+                    continue;
+
+                var row = rows[i];
                 var matchedRule = MatchFirstStatusRule(row, request.StatusRules);
                 if (matchedRule != null)
                 {
@@ -230,6 +279,28 @@ namespace NavisHelper.Agent.Contracts
                         AssignedTo = (matchedRule.AssignedTo ?? string.Empty).Trim(),
                         ExcludeFromGrouping = exclude,
                     });
+                }
+
+                if (nonSuffixedPairs != null &&
+                    isSuffixed[i] &&
+                    key1[i].Length > 0 &&
+                    key2[i].Length > 0 &&
+                    nonSuffixedPairs.Contains(BuildCanonicalPairKey(key1[i], key2[i])))
+                {
+                    plan.DeduplicatedCount++;
+                    excludedFromGrouping[i] = true;
+                    if (dupAction == "approve_duplicates" && !hasStatusHit[i])
+                    {
+                        hasStatusHit[i] = true;
+                        plan.StatusAssignments.Add(new ClashRuleStatusAssignment
+                        {
+                            RowIndex = row.Index,
+                            Status = dupStatus,
+                            Comment = dupComment,
+                            AssignedTo = string.Empty,
+                            ExcludeFromGrouping = true,
+                        });
+                    }
                 }
             }
 
@@ -581,6 +652,22 @@ namespace NavisHelper.Agent.Contracts
             }
 
             return null;
+        }
+
+        private static bool MatchesAnyNameMask(ClashRuleInputRow row, IList<string> patterns)
+        {
+            if (row == null || patterns == null || patterns.Count == 0)
+                return false;
+            for (var i = 0; i < patterns.Count; i++)
+            {
+                var pattern = patterns[i];
+                if (MatchesPattern(row.Item1Name, pattern) ||
+                    MatchesPattern(row.Item2Name, pattern) ||
+                    MatchesPattern(row.Item1Path, pattern) ||
+                    MatchesPattern(row.Item2Path, pattern))
+                    return true;
+            }
+            return false;
         }
 
         private static void AddElementPosting(IDictionary<string, List<int>> map, string key, int idx)

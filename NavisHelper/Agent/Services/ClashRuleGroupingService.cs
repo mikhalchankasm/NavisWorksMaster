@@ -91,6 +91,8 @@ namespace NavisHelper.Agent.Services
                     var testPlan = ClashRuleGroupingEngine.PlanForTest(testName, rows, request);
                     response.SingletonsSkippedCount += testPlan.SingletonsSkippedCount;
                     response.StatusRuleHitCount += testPlan.StatusAssignments.Count;
+                    response.DeduplicatedCount += testPlan.DeduplicatedCount;
+                    response.ExcludedByNameCount += testPlan.ExcludedByNameCount;
                     totalPlannedGroups += testPlan.Groups.Count;
                     perTestPlans.Add(Tuple.Create(test, resultObjects, testPlan));
                 }
