@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace NavisHelper.Agent.Contracts
 {
@@ -227,12 +228,77 @@ namespace NavisHelper.Agent.Contracts
         public string NewName { get; set; }
     }
 
+    public sealed class ClashCustomGroupSpec
+    {
+        public string TestHandle { get; set; }
+        public string TestName { get; set; }
+        public string GroupName { get; set; }
+        public List<string> ResultHandles { get; set; } = new List<string>();
+        public List<string> ResultNames { get; set; } = new List<string>();
+        public string Status { get; set; }
+        public string Comment { get; set; }
+        public string AssignedTo { get; set; }
+    }
+
+    public sealed class ClashCustomGroupBatchItemResult
+    {
+        public int Index { get; set; }
+        public string TestHandle { get; set; }
+        public string TestName { get; set; }
+        public string GroupName { get; set; }
+        public int RequestedResultCount { get; set; }
+        public int MovedResultCount { get; set; }
+        public bool ExistingGroupFound { get; set; }
+        public string Status { get; set; }
+        public string ErrorMessage { get; set; }
+    }
+
+    public static class ClashGroupCustomBatchRules
+    {
+        public const int MaxBatchGroups = 10000;
+        public const int MaxReturnedGroupResults = 200;
+
+        private static readonly HashSet<string> ValidStatuses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "New", "Active", "Reviewed", "Approved", "Resolved",
+        };
+
+        public static string ValidateBatch(IList<ClashCustomGroupSpec> specs, string defaultTestHandle)
+        {
+            if (specs == null || specs.Count == 0)
+                return "groups must contain at least one group specification.";
+            if (specs.Count > MaxBatchGroups)
+                return "groups supports at most " + MaxBatchGroups + " group specifications per call.";
+
+            var hasDefaultHandle = !string.IsNullOrWhiteSpace(defaultTestHandle);
+            for (var i = 0; i < specs.Count; i++)
+            {
+                var spec = specs[i];
+                if (spec == null)
+                    return "groups[" + i + "] is null.";
+                if (string.IsNullOrWhiteSpace(spec.GroupName))
+                    return "groups[" + i + "].groupName is required.";
+                var hasHandles = spec.ResultHandles != null && spec.ResultHandles.Any(h => !string.IsNullOrWhiteSpace(h));
+                var hasNames = spec.ResultNames != null && spec.ResultNames.Any(n => !string.IsNullOrWhiteSpace(n));
+                if (!hasHandles && !hasNames)
+                    return "groups[" + i + "] must specify resultHandles or resultNames.";
+                if (string.IsNullOrWhiteSpace(spec.TestHandle) && string.IsNullOrWhiteSpace(spec.TestName) && !hasDefaultHandle)
+                    return "groups[" + i + "] requires testHandle or testName (or a top-level testHandle).";
+                if (!string.IsNullOrWhiteSpace(spec.Status) && !ValidStatuses.Contains(spec.Status.Trim()))
+                    return "groups[" + i + "].status must be New, Active, Reviewed, Approved, or Resolved.";
+            }
+
+            return null;
+        }
+    }
+
     public sealed class ClashGroupCustomRequest
     {
         public string TestHandle { get; set; }
         public List<string> ResultHandles { get; set; } = new List<string>();
         public List<string> ResultNames { get; set; } = new List<string>();
         public string GroupName { get; set; }
+        public List<ClashCustomGroupSpec> Groups { get; set; } = new List<ClashCustomGroupSpec>();
         public bool? Apply { get; set; }
         public bool? OverwriteExisting { get; set; }
     }
@@ -247,6 +313,12 @@ namespace NavisHelper.Agent.Contracts
         public int RequestedResultCount { get; set; }
         public int MovedResultCount { get; set; }
         public bool ExistingGroupFound { get; set; }
+        public int PlannedGroupCount { get; set; }
+        public int CreatedGroupCount { get; set; }
+        public int FailedGroupCount { get; set; }
+        public int GroupedResultCount { get; set; }
+        public bool GroupResultsTruncated { get; set; }
+        public List<ClashCustomGroupBatchItemResult> GroupResults { get; set; } = new List<ClashCustomGroupBatchItemResult>();
         public string Message { get; set; }
         public List<string> MissingResultHandles { get; set; } = new List<string>();
         public List<string> MissingResultNames { get; set; } = new List<string>();

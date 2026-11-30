@@ -78,17 +78,18 @@ internal sealed class NavisworksClashResultTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Groups explicit results into one real group; validates all selectors before mutation. Grouping prepends group and renumbers result/group handles: use stable resultNames or relist. Dry-run.")]
+    [Description("Groups results into one group or batch groups[] (up to 10000) in one transaction. Dry-run.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashGroupCustomResponse> ClashGroupCustom(
-        [Description("Required test handle from clash_list_tests.")] string testHandle,
-        [Description("Name of the target ClashResultGroup.")] string groupName,
-        [Description("clash_list_results: clash-result:T:N; stale after grouping in test.")] List<string> resultHandles = null,
-        [Description("clash_list_results names: exact, case-insensitive, unique in test; grouping-stable.")] List<string> resultNames = null,
-        [Description("False previews, true mutates the document. Default is false.")] bool apply = false,
-        [Description("Rebuild an existing same-name group. Default is false.")] bool overwriteExisting = false,
-        [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
-        [Description("Optional Navisworks version.")] string navisworksVersion = "",
+        [Description("Test handle from clash_list_tests (or per item in groups).")] string testHandle = "",
+        [Description("Target group name (single-group mode).")] string groupName = "",
+        [Description("Result handles (single-group mode).")] List<string> resultHandles = null,
+        [Description("Exact unique result names (single-group mode).")] List<string> resultNames = null,
+        [Description("Batch group specs (up to 10000) in one call.")] List<ClashCustomGroupSpec> groups = null,
+        [Description("False previews; true mutates document.")] bool apply = false,
+        [Description("Rebuild existing same-name groups.")] bool overwriteExisting = false,
+        [Description("Host instance_id.")] string instanceId = "",
+        [Description("Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.ClashGroupCustomAsync(new ClashGroupCustomRequest
@@ -97,21 +98,22 @@ internal sealed class NavisworksClashResultTools : NavisworksToolBase
             ResultHandles = resultHandles ?? new List<string>(),
             ResultNames = resultNames ?? new List<string>(),
             GroupName = groupName,
+            Groups = groups ?? new List<ClashCustomGroupSpec>(),
             Apply = apply,
             OverwriteExisting = overwriteExisting,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 
     [McpServerTool]
-    [Description("Ungroups handles/name-prefix groups in one test. Handles are tree positions; relist after any grouping. Dry-run.")]
+    [Description("Ungroups handles/name-prefix groups in one test. Relist handles after grouping. Dry-run.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashUngroupResponse> ClashUngroup(
-        [Description("Required test handle from clash_list_tests.")] string testHandle,
-        [Description("Optional explicit group handles returned by clash_list_results/grouping tools.")] List<string> groupHandles = null,
-        [Description("Optional group-name prefix used when groupHandles is empty.")] string groupNamePrefix = "",
-        [Description("False previews, true mutates the document. Default is false.")] bool apply = false,
-        [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
-        [Description("Optional Navisworks version.")] string navisworksVersion = "",
+        [Description("Test handle from clash_list_tests.")] string testHandle,
+        [Description("Explicit group handles.")] List<string> groupHandles = null,
+        [Description("Group-name prefix when groupHandles empty.")] string groupNamePrefix = "",
+        [Description("False previews; true mutates.")] bool apply = false,
+        [Description("Host instance_id.")] string instanceId = "",
+        [Description("Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.ClashUngroupAsync(new ClashUngroupRequest
@@ -124,23 +126,23 @@ internal sealed class NavisworksClashResultTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Sets result status by results/groups/tests; group/test scopes cascade to results. Grouping invalidates result/group handles; resultNames stable. Dry-run.")]
+    [Description("Sets status by results/groups/tests; group/test scopes cascade. Dry-run.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashSetStatusResponse> ClashSetStatus(
-        [Description("Required scope: results, group, or test.")] string scope,
-        [Description("Target status: New, Active, Reviewed, Approved, or Resolved.")] string status,
-        [Description("Required test handle for results/group; additional handle for test scope.")] string testHandle = "",
-        [Description("Result handles for scope=results (positional).")] List<string> resultHandles = null,
-        [Description("scope=results: exact case-insensitive names, unique in test.")] List<string> resultNames = null,
-        [Description("Names left unchanged in any scope; unknown names refuse.")] List<string> excludeResultNames = null,
-        [Description("Group handles for scope=group.")] List<string> groupHandles = null,
-        [Description("Test handles for scope=test.")] List<string> testHandles = null,
-        [Description("Optional assignee applied to every affected result.")] string assignedTo = "",
-        [Description("Optional comment appended to every affected result.")] string comment = "",
-        [Description("False previews, true mutates the document. Default is false.")] bool apply = false,
-        [Description("Required for apply=true above 500 results.")] bool confirmLargeStatusChange = false,
-        [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
-        [Description("Optional Navisworks version.")] string navisworksVersion = "",
+        [Description("Scope: results, group, or test.")] string scope,
+        [Description("New, Active, Reviewed, Approved, Resolved.")] string status,
+        [Description("Test handle for results/group/test scope.")] string testHandle = "",
+        [Description("Result handles (scope=results).")] List<string> resultHandles = null,
+        [Description("Exact unique result names (scope=results).")] List<string> resultNames = null,
+        [Description("Names excluded from change.")] List<string> excludeResultNames = null,
+        [Description("Group handles (scope=group).")] List<string> groupHandles = null,
+        [Description("Test handles (scope=test).")] List<string> testHandles = null,
+        [Description("Optional assignee.")] string assignedTo = "",
+        [Description("Optional comment.")] string comment = "",
+        [Description("False previews; true mutates.")] bool apply = false,
+        [Description("Confirm >500 result changes.")] bool confirmLargeStatusChange = false,
+        [Description("Host instance_id.")] string instanceId = "",
+        [Description("Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.ClashSetStatusAsync(new ClashSetStatusRequest
@@ -161,27 +163,27 @@ internal sealed class NavisworksClashResultTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Creates per-test groups by clash-point clustering: spatial, hybrid, object_pair. Dry-run.")]
+    [Description("Groups per-test clashes by proximity: spatial, hybrid, object_pair. Dry-run.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashGroupByProximityResponse> ClashGroupByProximity(
-        [Description("Optional single test name.")] string testName = "",
-        [Description("Optional test names.")] List<string> testNames = null,
-        [Description("Optional test handles.")] List<string> testHandles = null,
-        [Description("Grouping mode: spatial, hybrid, or object_pair. Default is hybrid.")] string groupMode = "hybrid",
-        [Description("Maximum spatial distance in millimeters. Default is 500.")] double clusterDistanceMm = 500,
-        [Description("Minimum results per created group; 1 keeps single results. Default is 2.")] int minGroupSize = 2,
-        [Description("Template placeholders: index, count, x, y, z, ownerA, ownerB.")] string groupNameTemplate = "Зона {index:D2} ({count} колл.)",
-        [Description("Optional group-name prefix.")] string groupNamePrefix = "",
-        [Description("Ungroup matching existing prefix groups before apply. Default is false.")] bool ungroupExistingFirst = false,
-        [Description("Status filters; default is New and Active.")] List<string> statusFilters = null,
-        [Description("Include all statuses. Default is false.")] bool includeAllStatuses = false,
-        [Description("Exclude results whose item name/path contains any value.")] List<string> excludeItemNameContains = null,
-        [Description("Maximum raw results to analyze. Default is 500.")] int maxResults = 500,
-        [Description("Include ignored results. Default is false.")] bool includeIgnored = false,
-        [Description("False previews, true mutates the document. Default is false.")] bool apply = false,
-        [Description("Required for apply=true above 1000 analyzed results.")] bool confirmLargeGrouping = false,
-        [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
-        [Description("Optional Navisworks version.")] string navisworksVersion = "",
+        [Description("Single test name.")] string testName = "",
+        [Description("Test names.")] List<string> testNames = null,
+        [Description("Test handles.")] List<string> testHandles = null,
+        [Description("spatial, hybrid, object_pair. Default hybrid.")] string groupMode = "hybrid",
+        [Description("Max cluster distance, mm. Default 500.")] double clusterDistanceMm = 500,
+        [Description("Min results/group. Default 2.")] int minGroupSize = 2,
+        [Description("Template: index, count, x, y, z, ownerA, ownerB.")] string groupNameTemplate = "Зона {index:D2} ({count} колл.)",
+        [Description("Group-name prefix.")] string groupNamePrefix = "",
+        [Description("Ungroup matching prefix first.")] bool ungroupExistingFirst = false,
+        [Description("Statuses; default New/Active.")] List<string> statusFilters = null,
+        [Description("Include all statuses.")] bool includeAllStatuses = false,
+        [Description("Exclude matching item name/path.")] List<string> excludeItemNameContains = null,
+        [Description("Max results analyzed. Default 500.")] int maxResults = 500,
+        [Description("Include ignored.")] bool includeIgnored = false,
+        [Description("False previews; true mutates.")] bool apply = false,
+        [Description("Confirm >1000 results.")] bool confirmLargeGrouping = false,
+        [Description("Host instance_id.")] string instanceId = "",
+        [Description("Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.ClashGroupByProximityAsync(new ClashGroupByProximityRequest

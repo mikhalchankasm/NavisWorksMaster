@@ -26,6 +26,9 @@ namespace NavisHelper.Agent.Services
             request = request ?? new ClashGroupCustomRequest();
             var testsData = document.GetClash().TestsData;
             var tests = ClashApiCompat.GetClashTests(document.GetClash()).ToList();
+            if (request.Groups != null && request.Groups.Count > 0)
+                return ClashGroupCustomBatch(document, testsData, tests, request);
+
             int testIndex;
             var test = ResolveRequiredClashTestHandle(tests, request.TestHandle, out testIndex);
             var response = new ClashGroupCustomResponse
@@ -100,6 +103,192 @@ namespace NavisHelper.Agent.Services
             response.Warnings.Add(PositionalHandlesChangedWarning);
             response.Message = "Grouped " + resolvedResults.Count.ToString(CultureInfo.InvariantCulture) + " clash result(s).";
             return response;
+        }
+
+        private ClashGroupCustomResponse ClashGroupCustomBatch(
+            Document document,
+            DocumentClashTests testsData,
+            IList<ClashTest> tests,
+            ClashGroupCustomRequest request)
+        {
+            var validationError = ClashGroupCustomBatchRules.ValidateBatch(request.Groups, request.TestHandle);
+            if (validationError != null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, validationError);
+
+            var response = new ClashGroupCustomResponse
+            {
+                Applied = false,
+                TestHandle = request.TestHandle,
+                PlannedGroupCount = request.Groups.Count,
+            };
+
+            var indexedCache = new Dictionary<int, List<IndexedClashResult>>();
+            var handleMapCache = new Dictionary<int, Dictionary<string, ClashResult>>();
+            var resolvedPlans = new List<Tuple<ClashCustomGroupSpec, ClashTest, List<ClashResult>, ClashCustomGroupBatchItemResult>>();
+
+            for (var i = 0; i < request.Groups.Count; i++)
+            {
+                var spec = request.Groups[i];
+                var itemResult = new ClashCustomGroupBatchItemResult
+                {
+                    Index = i,
+                    GroupName = (spec.GroupName ?? string.Empty).Trim(),
+                };
+
+                ClashTest test;
+                int testIndex;
+                try
+                {
+                    var handleToUse = !string.IsNullOrWhiteSpace(spec.TestHandle) ? spec.TestHandle : request.TestHandle;
+                    if (!string.IsNullOrWhiteSpace(handleToUse))
+                    {
+                        test = ResolveRequiredClashTestHandle(tests, handleToUse, out testIndex);
+                    }
+                    else
+                    {
+                        var targetName = (spec.TestName ?? string.Empty).Trim();
+                        test = tests.FirstOrDefault(t => string.Equals(t.DisplayName, targetName, StringComparison.OrdinalIgnoreCase))
+                            ?? tests.FirstOrDefault(t => (t.DisplayName ?? string.Empty).IndexOf(targetName, StringComparison.OrdinalIgnoreCase) >= 0);
+                        if (test == null)
+                            throw new AgentCommandException(ErrorCodes.CommandFailed, "Clash test not found: " + targetName);
+                        testIndex = GetClashTestIndex(tests, test);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    itemResult.Status = "failed";
+                    itemResult.ErrorMessage = ex.Message;
+                    response.FailedGroupCount++;
+                    AddBatchGroupResult(response, itemResult);
+                    continue;
+                }
+
+                itemResult.TestHandle = BuildClashTestHandle(testIndex);
+                itemResult.TestName = test.DisplayName ?? string.Empty;
+
+                List<IndexedClashResult> indexed;
+                Dictionary<string, ClashResult> byHandle;
+                if (!indexedCache.TryGetValue(testIndex, out indexed))
+                {
+                    indexed = BuildIndexedClashResults(test, testIndex);
+                    byHandle = indexed.ToDictionary(item => item.Handle, item => item.Result, StringComparer.OrdinalIgnoreCase);
+                    indexedCache[testIndex] = indexed;
+                    handleMapCache[testIndex] = byHandle;
+                }
+                else
+                {
+                    byHandle = handleMapCache[testIndex];
+                }
+
+                var requestedHandles = ClashResultNameSelector.NormalizeNames(spec.ResultHandles);
+                var requestedNames = ClashResultNameSelector.NormalizeNames(spec.ResultNames);
+                itemResult.RequestedResultCount = requestedHandles.Count + requestedNames.Count;
+                response.RequestedResultCount += itemResult.RequestedResultCount;
+
+                var resolved = new List<ClashResult>();
+                var missingHandles = new List<string>();
+                foreach (var handle in requestedHandles)
+                {
+                    int handleTestIndex;
+                    int ignoredResultIndex;
+                    ClashResult found;
+                    if (!ClashHandleHelper.TryParseResultHandle(handle, out handleTestIndex, out ignoredResultIndex) ||
+                        handleTestIndex != testIndex ||
+                        !byHandle.TryGetValue(handle, out found))
+                    {
+                        missingHandles.Add(handle);
+                    }
+                    else
+                    {
+                        resolved.Add(found);
+                    }
+                }
+
+                var nameSelection = ResolveClashResultNames(indexed, requestedNames);
+                resolved.AddRange(nameSelection.Positions.Select(pos => indexed[pos].Result));
+                resolved = resolved.Distinct().ToList();
+
+                if (missingHandles.Count > 0 || !nameSelection.IsComplete)
+                {
+                    itemResult.Status = "failed";
+                    itemResult.ErrorMessage = missingHandles.Count > 0
+                        ? "Missing or mismatched result handles (" + missingHandles.Count + ")."
+                        : ClashResultNameSelector.DescribeProblems(nameSelection);
+                    response.FailedGroupCount++;
+                    AddBatchGroupResult(response, itemResult);
+                    continue;
+                }
+
+                var existing = ClashGroupMutationService.FindGroup(test, itemResult.GroupName);
+                itemResult.ExistingGroupFound = existing != null;
+                if (existing != null && request.OverwriteExisting != true)
+                {
+                    itemResult.Status = "skipped_existing";
+                    itemResult.ErrorMessage = "Group already exists (pass overwriteExisting=true to rebuild).";
+                    response.FailedGroupCount++;
+                    AddBatchGroupResult(response, itemResult);
+                    continue;
+                }
+
+                itemResult.Status = "planned";
+                resolvedPlans.Add(Tuple.Create(spec, test, resolved, itemResult));
+                AddBatchGroupResult(response, itemResult);
+            }
+
+            if (request.Apply != true)
+            {
+                response.Message = "Dry-run only: " + resolvedPlans.Count.ToString(CultureInfo.InvariantCulture)
+                    + " of " + request.Groups.Count.ToString(CultureInfo.InvariantCulture)
+                    + " group(s) ready. Pass apply=true to create them in one transaction.";
+                return response;
+            }
+
+            using (var transaction = document.BeginTransaction("NavisHelper MCP Batch Custom Clash Groups"))
+            {
+                foreach (var plan in resolvedPlans)
+                {
+                    var spec = plan.Item1;
+                    var test = plan.Item2;
+                    var targets = plan.Item3;
+                    var itemResult = plan.Item4;
+
+                    var group = ClashGroupMutationService.FindOrCreateGroup(testsData, test, itemResult.GroupName);
+                    var moved = ClashGroupMutationService.RebuildGroup(testsData, test, group, targets);
+                    itemResult.MovedResultCount = moved;
+                    itemResult.Status = "applied";
+                    response.CreatedGroupCount++;
+                    response.MovedResultCount += moved;
+                    response.GroupedResultCount += targets.Count;
+
+                    ClashResultStatus parsedStatus;
+                    if (!string.IsNullOrWhiteSpace(spec.Status) && Enum.TryParse(spec.Status.Trim(), true, out parsedStatus))
+                    {
+                        ClashWorkflowService.ApplyResultUpdates(testsData, targets, parsedStatus, spec.AssignedTo, spec.Comment);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(spec.AssignedTo) || !string.IsNullOrWhiteSpace(spec.Comment))
+                    {
+                        ClashWorkflowService.ApplyMetadata(testsData, targets, spec.AssignedTo, spec.Comment);
+                    }
+                }
+                transaction.Commit();
+            }
+
+            response.Applied = true;
+            if (response.CreatedGroupCount > 0)
+                response.Warnings.Add(PositionalHandlesChangedWarning);
+            response.Message = "Created/updated " + response.CreatedGroupCount.ToString(CultureInfo.InvariantCulture)
+                + " group(s) covering " + response.GroupedResultCount.ToString(CultureInfo.InvariantCulture)
+                + " clash result(s)"
+                + (response.FailedGroupCount > 0 ? " (" + response.FailedGroupCount + " failed/skipped)." : ".");
+            return response;
+        }
+
+        private static void AddBatchGroupResult(ClashGroupCustomResponse response, ClashCustomGroupBatchItemResult itemResult)
+        {
+            if (response.GroupResults.Count < ClashGroupCustomBatchRules.MaxReturnedGroupResults)
+                response.GroupResults.Add(itemResult);
+            else
+                response.GroupResultsTruncated = true;
         }
 
         public ClashUngroupResponse ClashUngroup(Document document, ClashUngroupRequest request)

@@ -35,10 +35,9 @@ public sealed class ClashToolDescriptionBudgetTests
 
     // SHA-256 of every clash_* input schema with all "description" members removed,
     // tools ordered by name. A rewrite of descriptions must leave it unchanged; a
-    // deliberate parameter change updates it. Last updated for #584: added
-    // insulationDuplicateAction, excludeNameContains, duplicateStatus, duplicateComment
-    // to clash_group_by_rules.
-    private const string SchemaShapeSha256 = "6C30AE50D850D04750B44F59D5211BB902F213B0613C14DBEADD88CB10B4FF8C";
+    // deliberate parameter change updates it. Last updated for #585: added batch
+    // groups[] to clash_group_custom and made testHandle/groupName optional for batch mode.
+    private const string SchemaShapeSha256 = "A4C00CC635400CB24DF435A34EAF1C9AEEA67CDCB63B4195BAEC790621DDBE2F";
 
     [Fact]
     public async Task RewriteChangesDescriptionsOnly()
