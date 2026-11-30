@@ -14,6 +14,7 @@ namespace NavisHelper.Agent.Contracts
         public string OutputPath { get; set; }
         public bool? Apply { get; set; }
         public bool? IncludeIgnored { get; set; }
+        public bool? IncludeItemPaths { get; set; }
     }
 
     public sealed class ClashExportLevel
@@ -26,6 +27,7 @@ namespace NavisHelper.Agent.Contracts
     public sealed class ClashExportPointsResponse
     {
         public bool Applied { get; set; }
+        public string BackgroundOperationId { get; set; }
         public string OutputPath { get; set; }
         public string Format { get; set; }
         public int MatchedTestCount { get; set; }

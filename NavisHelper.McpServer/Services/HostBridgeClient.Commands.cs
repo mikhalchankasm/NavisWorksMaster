@@ -260,9 +260,9 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<ClashIgnoreRulesResponse>(HostCommandNames.ClashIgnoreRules, request, cancellationToken, target, 600000);
     }
 
-    public Task<ClashExportPointsResponse> ClashExportPointsAsync(ClashExportPointsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    public Task<ClashExportPointsResponse> ClashExportPointsAsync(ClashExportPointsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null, int timeoutMs = 600000)
     {
-        return CallHostAsync<ClashExportPointsResponse>(HostCommandNames.ClashExportPoints, request, cancellationToken, target, 600000);
+        return CallHostAsync<ClashExportPointsResponse>(HostCommandNames.ClashExportPoints, request, cancellationToken, target, timeoutMs);
     }
 
     public Task<ClashRenumberResultsResponse> ClashRenumberResultsAsync(ClashRenumberResultsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
