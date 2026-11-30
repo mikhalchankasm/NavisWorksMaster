@@ -233,6 +233,7 @@ namespace NavisHelper.WPF
                     return (r.Name ?? string.Empty).ToLower().Contains(filter);
                 }).ToArray());
             }
+            UpdateClashTestCountFooter();
         }
 
         private void OnClashTestSelected()

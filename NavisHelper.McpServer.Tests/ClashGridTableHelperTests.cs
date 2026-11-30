@@ -58,4 +58,23 @@ public sealed class ClashGridTableHelperTests
         Assert.Contains("SetHorizontalScrollBarVisibility", shell, StringComparison.Ordinal);
         Assert.Contains("PreviewSelectedClashRows", preview, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void PanelWiresSegmentedSwitcherClearButtonsRowCountersAndGroupedActions()
+    {
+        var root = RepositoryPaths.Root;
+        var theme = File.ReadAllText(Path.Combine(root, "NavisHelper", "WPF", "UiTheme.cs"));
+        var panel = File.ReadAllText(Path.Combine(root, "NavisHelper", "WPF", "NavisHelperPanel.cs"));
+        var shell = File.ReadAllText(Path.Combine(root, "NavisHelper", "WPF", "NavisHelperPanel.Clash.Shell.cs"));
+        var grouping = File.ReadAllText(Path.Combine(root, "NavisHelper", "WPF", "NavisHelperPanel.Clash.GroupingEngine.cs"));
+
+        Assert.Contains("BuildSegmentedTrackRadioStyle", theme, StringComparison.Ordinal);
+        Assert.Contains("Panel_Colors_Segment_Ai", panel, StringComparison.Ordinal);
+        Assert.Contains("Panel_ClearFilter_ToolTip", shell, StringComparison.Ordinal);
+        Assert.Contains("Panel_Clash_ActionGroup_View", shell, StringComparison.Ordinal);
+        Assert.Contains("Panel_Clash_ActionGroup_Markers", shell, StringComparison.Ordinal);
+        Assert.Contains("Panel_Clash_ActionGroup_Export", shell, StringComparison.Ordinal);
+        Assert.Contains("Panel_Clash_TestCount_Format", grouping, StringComparison.Ordinal);
+        Assert.Contains("Panel_Clash_ResultCount_Format", grouping, StringComparison.Ordinal);
+    }
 }

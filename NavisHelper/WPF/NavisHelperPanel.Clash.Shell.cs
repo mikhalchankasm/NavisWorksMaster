@@ -68,40 +68,29 @@ namespace NavisHelper.WPF
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Auto) });   // 5: настройки и действия
             root.Margin = new Thickness(4);
 
-            var topBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6), VerticalAlignment = VerticalAlignment.Center };
+            var topBar = new WrapPanel { Margin = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
             var loadTestsBtn = ClashTopBarButton(
                 "Panel_Clash_Top_LoadTests",
                 "Panel_Clash_Top_LoadTests_ToolTip",
                 LoadClashTests);
-            topBar.Children.Add(loadTestsBtn);
             var runSelectedTestsBtn = ClashTopBarButton(
                 "Panel_Clash_Top_RunSelected",
                 "Panel_Clash_Top_RunSelected_ToolTip",
                 RunSelectedClashTests,
                 ButtonKind.Primary);
             RegisterClashInteractiveButton(runSelectedTestsBtn);
-            topBar.Children.Add(runSelectedTestsBtn);
             var runAllTestsBtn = ClashTopBarButton(
                 "Panel_Clash_Top_RunAll",
                 "Panel_Clash_Top_RunAll_ToolTip",
                 RunAllClashTests,
                 ButtonKind.Primary);
             RegisterClashInteractiveButton(runAllTestsBtn);
-            topBar.Children.Add(runAllTestsBtn);
             var deleteZeroTestsBtn = ClashTopBarButton(
                 "Panel_Clash_Top_DeleteZero",
                 "Panel_Clash_Top_DeleteZero_ToolTip",
                 DeleteZeroClashTests,
                 ButtonKind.Destructive);
             RegisterClashInteractiveButton(deleteZeroTestsBtn);
-            topBar.Children.Add(deleteZeroTestsBtn);
-            topBar.Children.Add(new Border
-            {
-                Width = 1,
-                Height = 24,
-                Background = new SolidColorBrush(WpfColor.FromRgb(0xDD, 0xDD, 0xDD)),
-                Margin = new Thickness(4, 1, 6, 1)
-            });
             var checkAllTestsBtn = ClashTopBarButton(
                 "Panel_Clash_Top_ExternalCheck",
                 "Panel_Clash_Top_ExternalCheck_ToolTip",
@@ -127,16 +116,17 @@ namespace NavisHelper.WPF
                     }
                 }
             };
-            topBar.Children.Add(checkAllTestsBtn);
+            topBar.Children.Add(BuildClashToolbarGroup(loadTestsBtn, runSelectedTestsBtn, runAllTestsBtn));
+            topBar.Children.Add(BuildClashToolbarGroup(deleteZeroTestsBtn, checkAllTestsBtn));
 
             _clashTreePanelToggle = new System.Windows.Controls.Primitives.ToggleButton
             {
                 Height = 24,
-                Padding = new Thickness(6, 0, 6, 0),
+                Padding = new Thickness(8, 0, 8, 0),
                 FontSize = 11,
                 Cursor = Cursors.Hand,
                 IsChecked = _clashGroupPanelVisible,
-                VerticalAlignment = VerticalAlignment.Top
+                VerticalAlignment = VerticalAlignment.Center
             };
             _panelLocalizationBindings.BindContent(
                 _clashTreePanelToggle,
@@ -163,33 +153,50 @@ namespace NavisHelper.WPF
                 FontSize = 11,
                 Cursor = Cursors.Hand,
                 Margin = new Thickness(4, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Top
+                VerticalAlignment = VerticalAlignment.Center
             };
             _panelLocalizationBindings.BindToolTip(
                 _clashSettingsToggle,
                 "Panel_Clash_Settings_Description");
 
+            var rightPanelsGroup = BuildClashToolbarGroup(_clashTreePanelToggle, _clashSettingsToggle);
+            rightPanelsGroup.Margin = new Thickness(6, 0, 0, 0);
             var topBarHost = new DockPanel { Margin = new Thickness(0, 0, 0, 6), LastChildFill = true };
-            DockPanel.SetDock(_clashSettingsToggle, Dock.Right);
-            topBarHost.Children.Add(_clashSettingsToggle);
-            DockPanel.SetDock(_clashTreePanelToggle, Dock.Right);
-            topBarHost.Children.Add(_clashTreePanelToggle);
-            topBar.Margin = new Thickness(0);
+            DockPanel.SetDock(rightPanelsGroup, Dock.Right);
+            topBarHost.Children.Add(rightPanelsGroup);
             topBarHost.Children.Add(topBar);
             Grid.SetRow(topBarHost, 0);
             root.Children.Add(topBarHost);
 
             var testHeader = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
             testHeader.Children.Add(ClashCaption("Panel_Clash_Caption_Tests"));
-            _testFilterBox = new TextBox { Height = 22, Margin = new Thickness(0, 0, 0, 2), FontSize = 11 };
+            _testFilterBox = new TextBox
+            {
+                Height = 22,
+                Margin = new Thickness(0, 0, 0, 2),
+                Padding = new Thickness(2, 0, 20, 0),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                FontSize = 11
+            };
             _testFilterBox.AcceptsReturn = false;
-            _testFilterBox.TextChanged += (s, e) => FilterTestGrid();
             var testFilterLabel = BindPanelText(
-                new TextBlock { Foreground = Brushes.Gray, FontSize = 11, IsHitTestVisible = false, Margin = new Thickness(4, 3, 0, 0) },
+                new TextBlock { Foreground = Brushes.Gray, FontSize = 11, IsHitTestVisible = false, Margin = new Thickness(5, 3, 0, 0) },
                 "Panel_TestFilter");
+            var testFilterClearBtn = BuildInlineFilterClearButton(_testFilterBox);
+            _testFilterBox.TextChanged += (s, e) =>
+            {
+                var hasText = !string.IsNullOrEmpty(_testFilterBox.Text);
+                testFilterClearBtn.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+                if (hasText)
+                    testFilterLabel.Visibility = Visibility.Collapsed;
+                else if (!_testFilterBox.IsKeyboardFocusWithin)
+                    testFilterLabel.Visibility = Visibility.Visible;
+                FilterTestGrid();
+            };
             var testFilterContainer = new Grid();
             testFilterContainer.Children.Add(_testFilterBox);
             testFilterContainer.Children.Add(testFilterLabel);
+            testFilterContainer.Children.Add(testFilterClearBtn);
             _testFilterBox.GotFocus += (s, e) => testFilterLabel.Visibility = Visibility.Collapsed;
             _testFilterBox.LostFocus += (s, e) => { if (string.IsNullOrEmpty(_testFilterBox.Text)) testFilterLabel.Visibility = Visibility.Visible; };
             testHeader.Children.Add(testFilterContainer);
@@ -218,13 +225,29 @@ namespace NavisHelper.WPF
             _testGrid.Columns.Add(activeColumn);
             _testGrid.SelectionChanged += (s, e) =>
             {
+                UpdateClashTestCountFooter();
                 if (!_suppressClashTestSelectionChanged)
                     OnClashTestSelected();
             };
             _testGrid.PreviewMouseRightButtonDown += OnClashTestGridRightClick;
             _testGrid.ContextMenu = BuildClashTestContextMenu();
-            Grid.SetRow(_testGrid, 2);
-            root.Children.Add(_testGrid);
+
+            _clashTestCountFooter = BuildTableCounterFooter();
+            _panelLocalizationBindings.BindAction(
+                _clashTestCountFooter,
+                "Clash.TestCountFooter",
+                UpdateClashTestCountFooter);
+            UpdateClashTestCountFooter();
+
+            var testTableHost = new Grid();
+            testTableHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            testTableHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(_testGrid, 0);
+            testTableHost.Children.Add(_testGrid);
+            Grid.SetRow(_clashTestCountFooter, 1);
+            testTableHost.Children.Add(_clashTestCountFooter);
+            Grid.SetRow(testTableHost, 2);
+            root.Children.Add(testTableHost);
 
             var splitter = new GridSplitter
             {
@@ -292,6 +315,7 @@ namespace NavisHelper.WPF
             _clashGrid.Columns.Add(new DataGridTextColumn { Header = "B", Binding = new System.Windows.Data.Binding("ItemB"), Width = new DataGridLength(80), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("ItemB") });
             _clashGrid.SelectionChanged += (s, e) =>
             {
+                UpdateClashResultCountFooter();
                 if (!_suppressClashResultSelectionChanged)
                     UpdateClashGroupingTrees();
             };
@@ -309,10 +333,18 @@ namespace NavisHelper.WPF
                 RefreshClashGridLocalization);
             clashListLayout.Children.Add(_clashGrid);
 
+            _clashResultCountFooter = BuildTableCounterFooter();
+            _panelLocalizationBindings.BindAction(
+                _clashResultCountFooter,
+                "Clash.ResultCountFooter",
+                UpdateClashResultCountFooter);
+            UpdateClashResultCountFooter();
+
             var clashArea = new Grid();
             clashArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             clashArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             clashArea.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 100 });
+            clashArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var clashCaption = ClashCaption("Panel_Clash_Caption_Clashes");
             clashCaption.Margin = new Thickness(0, 0, 0, 2);
             Grid.SetRow(clashCaption, 0);
@@ -322,6 +354,8 @@ namespace NavisHelper.WPF
             clashArea.Children.Add(clashFilters);
             Grid.SetRow(clashListLayout, 2);
             clashArea.Children.Add(clashListLayout);
+            Grid.SetRow(_clashResultCountFooter, 3);
+            clashArea.Children.Add(_clashResultCountFooter);
 
             // Тонкая рамка вместо GroupBox — экономит место по вертикали и горизонтали
             var clashListGroup = new Border
@@ -503,8 +537,7 @@ namespace NavisHelper.WPF
 
             SetGlobalStatusResource("Panel_Clash_LoadTestsFirst", Brushes.Gray);
 
-            // Frequently used result actions stay in a named compact panel below the result list.
-            var actions = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
+            // Frequently used result actions grouped into compact color-accented cards below the result list.
             _clashOnlyPairToggle = ClashActionToggle(
                 "Panel_Clash_Action_OnlyPair",
                 "Panel_Clash_Action_OnlyPair_ToolTip");
@@ -518,30 +551,54 @@ namespace NavisHelper.WPF
                 if (!_suppressClashPairToggleEvents)
                     DisableSelectedClashPairIsolation();
             };
-            actions.Children.Add(_clashOnlyPairToggle);
-            actions.Children.Add(ClashActionButton("Panel_Clash_Action_ShowAll", "Panel_Clash_Action_ShowAll_ToolTip", ShowAllAfterClashPairIsolation));
-            actions.Children.Add(ClashActionsDivider());
-            actions.Children.Add(ClashActionButton("Panel_Clash_Action_Section", "Panel_Clash_Action_Section_ToolTip", SectionBoxHelper.Toggle));
-            actions.Children.Add(ClashActionButton("Panel_Reset", "Panel_Clash_Action_ResetView_ToolTip", ResetClashView, kind: ButtonKind.Destructive));
-            actions.Children.Add(BuildClashMarkerControl());
-            actions.Children.Add(ClashActionButton("Panel_Clash_Action_Plane", "Panel_Clash_Action_Plane_ToolTip", ToggleSelectionPlane));
-            actions.Children.Add(ClashActionButton("Panel_Clash_Action_Marks", "Panel_Clash_Action_Marks_ToolTip", DrawSelectedClashCenterMarkers));
-            actions.Children.Add(ClashActionButton("Panel_Clash_Action_SaveViewpoint", "Panel_Clash_Action_SaveViewpoint_ToolTip", SaveCurrentClashManualViewpoint));
-            actions.Children.Add(ClashActionButton("Panel_Clash_Action_Gif", "Panel_Clash_Action_Gif_ToolTip", CreateClashOrbitGif));
-            actions.Children.Add(ClashActionsDivider());
-            actions.Children.Add(ClashActionButton("Panel_Clash_Action_AssignedTo", "Panel_Clash_Action_AssignedTo_ToolTip", SetClashAssignedToPrompt));
-            actions.Children.Add(ClashActionButton("Panel_Clash_Action_Bcf", "Panel_Clash_Action_Bcf_ToolTip", ExportSelectedClashesToBcf));
-            actions.Children.Add(ClashActionsDivider());
-            actions.Children.Add(ClashActionButton("Panel_Context", "Panel_Clash_Action_Context_ToolTip", ApplyClashSelectionTransparency));
+
+            var viewActions = new WrapPanel();
+            viewActions.Children.Add(_clashOnlyPairToggle);
+            viewActions.Children.Add(ClashActionButton("Panel_Clash_Action_ShowAll", "Panel_Clash_Action_ShowAll_ToolTip", ShowAllAfterClashPairIsolation));
+            viewActions.Children.Add(ClashActionButton("Panel_Clash_Action_Section", "Panel_Clash_Action_Section_ToolTip", SectionBoxHelper.Toggle));
+            viewActions.Children.Add(ClashActionButton("Panel_Clash_Action_Plane", "Panel_Clash_Action_Plane_ToolTip", ToggleSelectionPlane));
+            viewActions.Children.Add(ClashActionButton("Panel_Context", "Panel_Clash_Action_Context_ToolTip", ApplyClashSelectionTransparency));
+            viewActions.Children.Add(ClashActionButton("Panel_Reset", "Panel_Clash_Action_ResetView_ToolTip", ResetClashView, kind: ButtonKind.Destructive));
+
+            var markerActions = new WrapPanel();
+            markerActions.Children.Add(BuildClashMarkerControl());
+            markerActions.Children.Add(ClashActionButton("Panel_Clash_Action_Marks", "Panel_Clash_Action_Marks_ToolTip", DrawSelectedClashCenterMarkers));
+
+            var exportActions = new WrapPanel();
+            exportActions.Children.Add(ClashActionButton("Panel_Clash_Action_SaveViewpoint", "Panel_Clash_Action_SaveViewpoint_ToolTip", SaveCurrentClashManualViewpoint));
+            exportActions.Children.Add(ClashActionButton("Panel_Clash_Action_Gif", "Panel_Clash_Action_Gif_ToolTip", CreateClashOrbitGif));
+            exportActions.Children.Add(ClashActionButton("Panel_Clash_Action_Bcf", "Panel_Clash_Action_Bcf_ToolTip", ExportSelectedClashesToBcf));
+            exportActions.Children.Add(ClashActionButton("Panel_Clash_Action_AssignedTo", "Panel_Clash_Action_AssignedTo_ToolTip", SetClashAssignedToPrompt));
+
+            var actionCards = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
+            actionCards.Children.Add(BuildClashActionGroupCard(
+                "Panel_Clash_ActionGroup_View",
+                WpfColor.FromRgb(0xF4, 0xF8, 0xFD),
+                WpfColor.FromRgb(0xC7, 0xD8, 0xEC),
+                WpfColor.FromRgb(0x2B, 0x5B, 0x84),
+                viewActions));
+            actionCards.Children.Add(BuildClashActionGroupCard(
+                "Panel_Clash_ActionGroup_Markers",
+                WpfColor.FromRgb(0xFD, 0xF9, 0xF2),
+                WpfColor.FromRgb(0xE6, 0xD5, 0xB8),
+                WpfColor.FromRgb(0x8A, 0x5A, 0x19),
+                markerActions));
+            actionCards.Children.Add(BuildClashActionGroupCard(
+                "Panel_Clash_ActionGroup_Export",
+                WpfColor.FromRgb(0xF3, 0xFA, 0xF5),
+                WpfColor.FromRgb(0xC4, 0xDF, 0xCC),
+                WpfColor.FromRgb(0x26, 0x66, 0x3B),
+                exportActions));
+
             var resultActions = new StackPanel { Margin = new Thickness(0, 2, 0, 0) };
             resultActions.Children.Add(BindPanelText(new TextBlock
             {
-                FontSize = 11,
+                FontSize = 10,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = UiTheme.TextSecondary,
                 Margin = new Thickness(0, 0, 0, 2)
             }, "Panel_ResultActions"));
-            resultActions.Children.Add(actions);
+            resultActions.Children.Add(actionCards);
             Grid.SetRow(resultActions, 5);
             root.Children.Add(resultActions);
 
@@ -752,6 +809,101 @@ namespace NavisHelper.WPF
                 Background = UiTheme.Border,
                 Margin = new Thickness(2, 0, 6, 4),
                 VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
+        private static Border BuildClashToolbarGroup(params UIElement[] items)
+        {
+            var panel = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            for (var i = 0; i < items.Length; i++)
+            {
+                if (items[i] is FrameworkElement element)
+                    element.Margin = i == items.Length - 1 ? new Thickness(0) : new Thickness(0, 0, 4, 0);
+                panel.Children.Add(items[i]);
+            }
+
+            return new Border
+            {
+                Background = new SolidColorBrush(WpfColor.FromRgb(0xF4, 0xF6, 0xF9)),
+                BorderBrush = new SolidColorBrush(WpfColor.FromRgb(0xD8, 0xDE, 0xE8)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(3, 2, 3, 2),
+                Margin = new Thickness(0, 0, 6, 2),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = panel
+            };
+        }
+
+        private Button BuildInlineFilterClearButton(TextBox targetBox)
+        {
+            var clearBtn = new Button
+            {
+                Content = "✕",
+                Width = 18,
+                Height = 18,
+                Padding = new Thickness(0),
+                FontSize = 10,
+                Foreground = Brushes.DimGray,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 2, 2),
+                Cursor = Cursors.Hand,
+                Focusable = false,
+                Visibility = Visibility.Collapsed
+            };
+            _panelLocalizationBindings.BindToolTip(clearBtn, "Panel_ClearFilter_ToolTip");
+            clearBtn.Click += (s, e) =>
+            {
+                targetBox.Clear();
+                targetBox.Focus();
+            };
+            return clearBtn;
+        }
+
+        private static TextBlock BuildTableCounterFooter()
+        {
+            return new TextBlock
+            {
+                FontSize = 10,
+                Foreground = UiTheme.TextSecondary,
+                Margin = new Thickness(2, 2, 2, 0),
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+        }
+
+        private Border BuildClashActionGroupCard(
+            string headerResourceKey,
+            WpfColor backgroundColor,
+            WpfColor borderColor,
+            WpfColor headerColor,
+            UIElement content)
+        {
+            var layout = new StackPanel();
+            layout.Children.Add(BindPanelText(new TextBlock
+            {
+                FontSize = 10,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(headerColor),
+                Margin = new Thickness(0, 0, 0, 3)
+            }, headerResourceKey));
+            layout.Children.Add(content);
+
+            return new Border
+            {
+                Background = new SolidColorBrush(backgroundColor),
+                BorderBrush = new SolidColorBrush(borderColor),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(6, 4, 2, 1),
+                Margin = new Thickness(0, 0, 6, 4),
+                Child = layout
             };
         }
 
