@@ -1011,16 +1011,20 @@ namespace NavisHelper.WPF
             _clashTestStatusBadgesPanel.Children.Clear();
             if (_testGrid == null) return;
 
-            var selectedRows = _testGrid.SelectedItems.OfType<ClashTestRow>().ToList();
-            var sourceRows = selectedRows.Count > 0 ? selectedRows : _testGrid.Items.OfType<ClashTestRow>().ToList();
-            if (sourceRows.Count == 0) return;
+            System.Collections.IEnumerable source = _testGrid.SelectedItems.Count > 0
+                ? (System.Collections.IEnumerable)_testGrid.SelectedItems
+                : _testGrid.Items;
 
             int sumNew = 0, sumActive = 0, sumReviewed = 0, sumApproved = 0, sumResolved = 0;
-            foreach (var row in sourceRows)
+            var anyRows = false;
+            foreach (var item in source)
             {
+                if (!(item is ClashTestRow row)) continue;
+                anyRows = true;
                 sumNew += row.New; sumActive += row.Active; sumReviewed += row.Reviewed;
                 sumApproved += row.Approved; sumResolved += row.Resolved;
             }
+            if (!anyRows) return;
 
             AddClashTestStatusBadgeIfNonZero(sumNew, "Panel_Clash_Column_New", "Panel_Clash_Status_New", UiTheme.ClashStatusNew, UiTheme.ClashStatusNewBg, UiTheme.ClashStatusNewBorder);
             AddClashTestStatusBadgeIfNonZero(sumActive, "Panel_Clash_Column_Active", "Panel_Clash_Status_Active", UiTheme.ClashStatusActive, UiTheme.ClashStatusActiveBg, UiTheme.ClashStatusActiveBorder);
