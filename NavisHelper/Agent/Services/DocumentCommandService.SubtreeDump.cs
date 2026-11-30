@@ -333,6 +333,37 @@ namespace NavisHelper.Agent.Services
             }
         }
 
+        public List<ActiveHostJobInfo> GetActiveSubtreeDumpJobs()
+        {
+            var result = new List<ActiveHostJobInfo>();
+            var nowUtc = DateTime.UtcNow;
+            List<DumpSubtreeNamesJob> snapshot;
+            lock (_dumpSubtreeNamesJobs)
+                snapshot = _dumpSubtreeNamesJobs.Values.ToList();
+
+            foreach (var job in snapshot)
+            {
+                lock (job.SyncRoot)
+                {
+                    if (!string.Equals(job.State, DumpSubtreeNamesJobStates.Running, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    result.Add(new ActiveHostJobInfo
+                    {
+                        Kind = "subtree_names_dump",
+                        OperationId = job.JobId,
+                        State = job.State,
+                        CompletedCount = job.ProcessedItemCount,
+                        RemainingCount = job.Pending.Count,
+                        TotalCount = job.ProcessedItemCount + job.Pending.Count,
+                        ElapsedMs = Math.Max(0L, (long)(nowUtc - job.StartedAtUtc).TotalMilliseconds),
+                        CurrentItem = job.RootName,
+                    });
+                }
+            }
+
+            return result;
+        }
+
         private DumpSubtreeNamesJob GetDumpJobLocked(string jobId)
         {
             DumpSubtreeNamesJob job;

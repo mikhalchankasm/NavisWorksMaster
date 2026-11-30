@@ -31,6 +31,19 @@ namespace NavisHelper.Agent.Contracts
         public DateTime? PluginAssemblyLastWriteUtc { get; set; }
         public long? PluginAssemblyLength { get; set; }
         public string HostLogFilePath { get; set; }
+        public List<ActiveHostJobInfo> ActiveJobs { get; set; } = new List<ActiveHostJobInfo>();
+    }
+
+    public sealed class ActiveHostJobInfo
+    {
+        public string Kind { get; set; }
+        public string OperationId { get; set; }
+        public string State { get; set; }
+        public int CompletedCount { get; set; }
+        public int TotalCount { get; set; }
+        public int RemainingCount { get; set; }
+        public long ElapsedMs { get; set; }
+        public string CurrentItem { get; set; }
     }
 
     public sealed class LastOperationStatusRequest

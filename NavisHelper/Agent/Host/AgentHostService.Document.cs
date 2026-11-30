@@ -66,7 +66,24 @@ namespace NavisHelper.Agent.Host
                 // AgentHost writes centralized request diagnostics to the shared
                 // temp log so the path remains valid even for unsaved models.
                 HostLogFilePath = Logger.GetLogFilePath(),
+                ActiveJobs = CollectActiveJobs(),
             };
+        }
+
+        private List<ActiveHostJobInfo> CollectActiveJobs()
+        {
+            var jobs = new List<ActiveHostJobInfo>();
+            jobs.AddRange(_clashBatchRunService.GetActiveJobs());
+            var findJob = _findItemsJobService.TryGetActiveJob();
+            if (findJob != null) jobs.Add(findJob);
+            var saveJob = _saveDocumentJobService.TryGetActiveJob();
+            if (saveJob != null) jobs.Add(saveJob);
+            var fbxJob = _fbxLevelExportJobService.TryGetActiveJob();
+            if (fbxJob != null) jobs.Add(fbxJob);
+            var clashReportJob = _commandService.TryGetActiveClashReportJob();
+            if (clashReportJob != null) jobs.Add(clashReportJob);
+            jobs.AddRange(_commandService.GetActiveSubtreeDumpJobs());
+            return jobs;
         }
 
         private void SubscribeToApplicationEvents()

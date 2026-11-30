@@ -197,6 +197,7 @@ namespace NavisHelper.Agent.Contracts
         public bool Published { get; set; }
         public bool TexturesEmbedded { get; set; }
         public string FileVersion { get; set; }
+        public List<string> Warnings { get; set; } = new List<string>();
     }
 
     public static class SaveAsOptionsRules

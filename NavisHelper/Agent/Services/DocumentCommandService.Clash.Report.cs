@@ -33,6 +33,11 @@ namespace NavisHelper.Agent.Services
             _clashReportOperations.FailRunning(reason);
         }
 
+        public ActiveHostJobInfo TryGetActiveClashReportJob()
+        {
+            return _clashReportOperations.TryGetActiveJob();
+        }
+
         public ClashGenerateReportResponse ClashGenerateReport(Document document, ClashGenerateReportRequest request)
         {
             if (document == null)

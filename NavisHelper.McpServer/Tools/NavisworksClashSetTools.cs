@@ -54,17 +54,18 @@ internal sealed class NavisworksClashSetTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Starts async run, returns operationId. One test/UI callback; pauses after batchSize. clash_run_status/cancel_clash_run available during calculation. Dry-run.")]
+    [Description("Async clash run; returns operationId. Pauses after batchSize unless autoContinue=true. Dry-run.")]
     [ToolCapabilities(ToolEffects.Document | ToolEffects.LocalState, RequiresHost = true, RequiresDocument = true)]
     public async Task<ClashRunBatchResponse> ClashRunBatch(
         [Description("False previews scope; true starts.")] bool apply = false,
         [Description("Exact test names.")] List<string> testNames = null,
-        [Description("clash_list_tests handles; checked at start, stale after mutations.")] List<string> testHandles = null,
+        [Description("clash_list_tests handles; stale after mutations.")] List<string> testHandles = null,
         [Description("Test-name prefix.")] string namePrefix = "",
         [Description("Matched-test cap.")] int firstN = 0,
-        [Description("Tests before pause. Default 10.")] int batchSize = 10,
-        [Description("Advisory seconds; overrun after return; cannot force-abort.")] int perTestTimeoutSeconds = 300,
-        [Description("Per-test rows, problems first; 0 = counters only. Default is 25.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
+        [Description("Tests before pause (max 50000). Default 10.")] int batchSize = 10,
+        [Description("Run all tests without pauses. Default false.")] bool autoContinue = false,
+        [Description("Advisory seconds; cannot force-abort.")] int perTestTimeoutSeconds = 300,
+        [Description("Per-test rows; 0 = counters only. Default 25.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
         [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
         [Description("Optional Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -73,7 +74,7 @@ internal sealed class NavisworksClashSetTools : NavisworksToolBase
         {
             Apply = apply, TestNames = testNames ?? new List<string>(), TestHandles = testHandles ?? new List<string>(),
             NamePrefix = namePrefix, FirstN = firstN > 0 ? firstN : null, BatchSize = batchSize,
-            PerTestTimeoutSeconds = perTestTimeoutSeconds,
+            AutoContinue = autoContinue, PerTestTimeoutSeconds = perTestTimeoutSeconds,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion)).ConfigureAwait(false);
         ClashTestRowLimit.Apply(response, maxTestRows);
         return response;
@@ -83,16 +84,17 @@ internal sealed class NavisworksClashSetTools : NavisworksToolBase
     [Description("Continues a paused asynchronous clash run for the next batch.")]
     [ToolCapabilities(ToolEffects.Document | ToolEffects.LocalState, RequiresHost = true, RequiresDocument = false)]
     public async Task<ClashRunBatchResponse> ClashRunResume(
-        [Description("Run id: clash_run_batch/clash_tests_from_sets runAfterCreate.")] string operationId,
-        [Description("New batch size; 0 keeps current.")] int batchSize = 0,
-        [Description("Per-test rows, problems first; 0 = counters only. Default is 25.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
+        [Description("Run id: clash_run_batch/clash_tests_from_sets.")] string operationId,
+        [Description("True resumes; false previews remaining.")] bool apply = true,
+        [Description("New batch size (max 50000); 0 keeps current.")] int batchSize = 0,
+        [Description("Per-test rows, problems first; 0 = counters only.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
         [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
         [Description("Optional Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
         var response = await _hostBridgeClient.ClashRunResumeAsync(new ClashRunResumeRequest
         {
-            OperationId = operationId, BatchSize = batchSize > 0 ? batchSize : null,
+            OperationId = operationId, Apply = apply, BatchSize = batchSize > 0 ? batchSize : null,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion)).ConfigureAwait(false);
         ClashTestRowLimit.Apply(response, maxTestRows);
         return response;

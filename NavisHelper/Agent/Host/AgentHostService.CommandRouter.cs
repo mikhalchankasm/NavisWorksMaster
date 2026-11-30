@@ -569,19 +569,40 @@ namespace NavisHelper.Agent.Host
             HostCommandNames.SaveDocument,
             true,
             DeserializePayload<SaveDocumentRequest>,
-            (document, request) => _commandService.SaveDocument(document, request));
+            (document, request) =>
+            {
+                var activeWarning = ClashBatchRunRules.BuildActiveJobsSaveWarning(CollectActiveJobs());
+                var response = _commandService.SaveDocument(document, request);
+                if (!string.IsNullOrWhiteSpace(activeWarning))
+                    response.Warnings.Add(activeWarning);
+                return response;
+            });
 
         router.Register<SaveDocumentAsRequest>(
             HostCommandNames.SaveDocumentAs,
             true,
             DeserializePayload<SaveDocumentAsRequest>,
-            (document, request) => _commandService.SaveDocumentAs(document, request));
+            (document, request) =>
+            {
+                var activeWarning = ClashBatchRunRules.BuildActiveJobsSaveWarning(CollectActiveJobs());
+                var response = _commandService.SaveDocumentAs(document, request);
+                if (!string.IsNullOrWhiteSpace(activeWarning))
+                    response.Warnings.Add(activeWarning);
+                return response;
+            });
 
         router.Register<StartSaveDocumentRequest>(
             HostCommandNames.StartSaveDocument,
             true,
             DeserializePayload<StartSaveDocumentRequest>,
-            (document, request) => AttachInstanceId(_saveDocumentJobService.Start(document, request)));
+            (document, request) =>
+            {
+                var activeWarning = ClashBatchRunRules.BuildActiveJobsSaveWarning(CollectActiveJobs());
+                var response = AttachInstanceId(_saveDocumentJobService.Start(document, request));
+                if (!string.IsNullOrWhiteSpace(activeWarning))
+                    response.Warnings.Add(activeWarning);
+                return response;
+            });
 
         router.Register<StartFbxLevelExportRequest>(
             HostCommandNames.StartFbxLevelExport,

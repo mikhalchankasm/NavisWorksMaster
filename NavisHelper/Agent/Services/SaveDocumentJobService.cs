@@ -63,6 +63,27 @@ namespace NavisHelper.Agent.Services
             }
         }
 
+        public ActiveHostJobInfo TryGetActiveJob()
+        {
+            lock (_sync)
+            {
+                var job = _job;
+                if (job == null)
+                    return null;
+                var status = job.BuildStatusResponse(DateTime.UtcNow);
+                if (!status.IsRunning)
+                    return null;
+                return new ActiveHostJobInfo
+                {
+                    Kind = "save_document",
+                    OperationId = status.OperationId,
+                    State = status.State,
+                    ElapsedMs = status.ElapsedMs,
+                    CurrentItem = status.Path,
+                };
+            }
+        }
+
         private void ScheduleSave(SaveDocumentJobState job, string documentKey)
         {
             try

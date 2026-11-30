@@ -120,6 +120,31 @@ namespace NavisHelper.Agent.Services
                 return BuildStatus(FindJob(request == null ? null : request.OperationId));
         }
 
+        public ActiveHostJobInfo TryGetActiveJob()
+        {
+            lock (_sync)
+            {
+                var job = _job;
+                if (job == null)
+                    return null;
+                var status = BuildStatus(job);
+                if (!status.IsRunning)
+                    return null;
+                var completed = status.ExportedItems + status.SkippedItems;
+                return new ActiveHostJobInfo
+                {
+                    Kind = "fbx_export",
+                    OperationId = status.OperationId,
+                    State = status.State,
+                    CompletedCount = completed,
+                    TotalCount = status.TotalItems,
+                    RemainingCount = Math.Max(0, status.TotalItems - completed),
+                    ElapsedMs = status.ElapsedMs,
+                    CurrentItem = status.CurrentItem,
+                };
+            }
+        }
+
         public FbxLevelExportStatusResponse Cancel(CancelFbxLevelExportRequest request)
         {
             lock (_sync)

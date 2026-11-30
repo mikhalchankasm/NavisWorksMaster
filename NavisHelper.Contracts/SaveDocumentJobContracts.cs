@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace NavisHelper.Agent.Contracts
 {
@@ -23,6 +24,7 @@ namespace NavisHelper.Agent.Contracts
         public string Path { get; set; }
         public long ElapsedMs { get; set; }
         public string Message { get; set; }
+        public List<string> Warnings { get; set; } = new List<string>();
     }
 
     public sealed class SaveDocumentStatusRequest

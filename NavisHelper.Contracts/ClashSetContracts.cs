@@ -111,13 +111,61 @@ namespace NavisHelper.Agent.Contracts
         public string NamePrefix { get; set; }
         public int? FirstN { get; set; }
         public int? BatchSize { get; set; }
+        public bool? AutoContinue { get; set; }
         public int? PerTestTimeoutSeconds { get; set; }
     }
 
     public sealed class ClashRunResumeRequest
     {
         public string OperationId { get; set; }
+        public bool? Apply { get; set; }
         public int? BatchSize { get; set; }
+    }
+
+    public static class ClashBatchRunRules
+    {
+        public const int MaxBatchSize = 50000;
+
+        public static int ClampBatchSize(int? requested, int defaultValue = 10)
+        {
+            var raw = requested.GetValueOrDefault(defaultValue);
+            if (raw <= 0)
+                raw = defaultValue;
+            return Math.Max(1, Math.Min(MaxBatchSize, raw));
+        }
+
+        public static bool ShouldPauseAfterBatch(bool autoContinue, int batchProcessed, int batchSize)
+        {
+            return !autoContinue && batchProcessed >= Math.Max(1, batchSize);
+        }
+
+        public static string BuildActiveJobsSaveWarning(IList<ActiveHostJobInfo> activeJobs)
+        {
+            if (activeJobs == null || activeJobs.Count == 0)
+                return null;
+
+            var parts = new List<string>(activeJobs.Count);
+            foreach (var job in activeJobs)
+            {
+                if (job == null)
+                    continue;
+                var detail = string.IsNullOrWhiteSpace(job.Kind) ? "background_job" : job.Kind;
+                if (!string.IsNullOrWhiteSpace(job.OperationId))
+                    detail += " (" + job.OperationId + ", " + (job.State ?? "running");
+                else
+                    detail += " (" + (job.State ?? "running");
+                if (job.TotalCount > 0)
+                    detail += ", " + job.CompletedCount + "/" + job.TotalCount + ", remaining " + job.RemainingCount;
+                detail += ")";
+                parts.Add(detail);
+            }
+
+            if (parts.Count == 0)
+                return null;
+
+            return "Background host job(s) are active during save: " + string.Join("; ", parts)
+                + ". Wait for completion or check host_status.activeJobs before saving if you need final results persisted.";
+        }
     }
 
     public sealed class ClashRunStatusRequest
@@ -147,6 +195,7 @@ namespace NavisHelper.Agent.Contracts
         public int TimedOutTestCount { get; set; }
         public int RemainingTestCount { get; set; }
         public int BatchSize { get; set; }
+        public bool AutoContinue { get; set; }
         public int BatchProcessedCount { get; set; }
         public int PerTestTimeoutSeconds { get; set; }
         public string CurrentTestName { get; set; }

@@ -133,6 +133,27 @@ namespace NavisHelper.Agent.Services
             }
         }
 
+        public ActiveHostJobInfo TryGetActiveJob()
+        {
+            lock (_sync)
+            {
+                var job = _activeJob;
+                if (job == null)
+                    return null;
+                var status = job.State.BuildStatus(DateTime.UtcNow);
+                if (!status.IsRunning)
+                    return null;
+                return new ActiveHostJobInfo
+                {
+                    Kind = "find_items",
+                    OperationId = status.OperationId,
+                    State = status.State,
+                    CompletedCount = status.ScannedItemCount,
+                    ElapsedMs = status.ElapsedMs,
+                };
+            }
+        }
+
         private ActiveJob FindJob(string operationId)
         {
             if (string.IsNullOrWhiteSpace(operationId))

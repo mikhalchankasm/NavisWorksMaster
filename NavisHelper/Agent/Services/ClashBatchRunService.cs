@@ -35,7 +35,8 @@ namespace NavisHelper.Agent.Services
             if (selected.Count == 0)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "No Clash Detective tests matched the requested run scope.");
 
-            var batchSize = Math.Max(1, Math.Min(500, request.BatchSize.GetValueOrDefault(10)));
+            var batchSize = ClashBatchRunRules.ClampBatchSize(request.BatchSize, 10);
+            var autoContinue = request.AutoContinue == true;
             var timeout = Math.Max(1, Math.Min(86400, request.PerTestTimeoutSeconds.GetValueOrDefault(300)));
             if (request.Apply != true)
             {
@@ -46,6 +47,7 @@ namespace NavisHelper.Agent.Services
                     TotalTestCount = selected.Count,
                     RemainingTestCount = selected.Count,
                     BatchSize = batchSize,
+                    AutoContinue = autoContinue,
                     PerTestTimeoutSeconds = timeout,
                     Message = "Dry-run only. Pass apply=true to start the asynchronous clash run.",
                     Tests = selected.Select((test, index) => new ClashRunTestResult
@@ -57,17 +59,18 @@ namespace NavisHelper.Agent.Services
                     }).ToList(),
                 };
             }
-            return StartNames(selected.Select(test => test.DisplayName), batchSize, timeout, document);
+            return StartNames(selected.Select(test => test.DisplayName), batchSize, timeout, document, autoContinue);
         }
 
-        public ClashRunBatchResponse StartNames(IEnumerable<string> names, int batchSize, int timeoutSeconds, Document document = null)
+        public ClashRunBatchResponse StartNames(IEnumerable<string> names, int batchSize, int timeoutSeconds, Document document = null, bool autoContinue = false)
         {
             document = document ?? Autodesk.Navisworks.Api.Application.ActiveDocument;
             var operation = new Operation
             {
                 Id = "clash-run-" + Guid.NewGuid().ToString("N"),
                 State = "running",
-                BatchSize = Math.Max(1, Math.Min(500, batchSize <= 0 ? 10 : batchSize)),
+                BatchSize = ClashBatchRunRules.ClampBatchSize(batchSize, 10),
+                AutoContinue = autoContinue,
                 TimeoutSeconds = Math.Max(1, Math.Min(86400, timeoutSeconds <= 0 ? 300 : timeoutSeconds)),
                 StartedAtUtc = DateTime.UtcNow,
                 UpdatedAtUtc = DateTime.UtcNow,
@@ -92,18 +95,59 @@ namespace NavisHelper.Agent.Services
         public ClashRunBatchResponse Resume(ClashRunResumeRequest request)
         {
             var operation = Get(request == null ? null : request.OperationId);
+            if (request != null && request.Apply == false)
+            {
+                lock (_sync)
+                {
+                    if (operation.State != "paused")
+                        throw new AgentCommandException(ErrorCodes.SchemaViolation, "Only a paused clash run can be resumed.");
+                }
+                var preview = Snapshot(operation);
+                preview.Applied = false;
+                if (request.BatchSize.HasValue)
+                    preview.BatchSize = ClashBatchRunRules.ClampBatchSize(request.BatchSize, preview.BatchSize);
+                preview.Message = "Dry-run only. Pass apply=true (or omit apply) to resume the paused clash run.";
+                return preview;
+            }
             lock (_sync)
             {
                 if (operation.State != "paused")
                     throw new AgentCommandException(ErrorCodes.SchemaViolation, "Only a paused clash run can be resumed.");
                 if (request.BatchSize.HasValue)
-                    operation.BatchSize = Math.Max(1, Math.Min(500, request.BatchSize.Value));
+                    operation.BatchSize = ClashBatchRunRules.ClampBatchSize(request.BatchSize, operation.BatchSize);
                 operation.BatchProcessed = 0;
                 operation.State = "running";
                 operation.UpdatedAtUtc = DateTime.UtcNow;
             }
             Schedule(operation);
             return Snapshot(operation);
+        }
+
+        public List<ActiveHostJobInfo> GetActiveJobs()
+        {
+            var now = DateTime.UtcNow;
+            lock (_sync)
+            {
+                var jobs = new List<ActiveHostJobInfo>();
+                foreach (var op in _operations.Values)
+                {
+                    if (op.State != "running" && op.State != "paused")
+                        continue;
+                    var completed = op.Tests.Count(test => test.Status == "completed" || test.Status == "failed");
+                    jobs.Add(new ActiveHostJobInfo
+                    {
+                        Kind = "clash_run_batch",
+                        OperationId = op.Id,
+                        State = op.State,
+                        CompletedCount = completed,
+                        TotalCount = op.Tests.Count,
+                        RemainingCount = Math.Max(0, op.Tests.Count - completed),
+                        ElapsedMs = Math.Max(0L, (long)(now - op.StartedAtUtc).TotalMilliseconds),
+                        CurrentItem = op.Current,
+                    });
+                }
+                return jobs;
+            }
         }
 
         public ClashRunBatchResponse Status(ClashRunStatusRequest request)
@@ -149,7 +193,7 @@ namespace NavisHelper.Agent.Services
                     Complete(operation, "completed");
                     return;
                 }
-                if (operation.BatchProcessed >= operation.BatchSize)
+                if (ClashBatchRunRules.ShouldPauseAfterBatch(operation.AutoContinue, operation.BatchProcessed, operation.BatchSize))
                 {
                     operation.State = "paused";
                     operation.UpdatedAtUtc = DateTime.UtcNow;
@@ -307,6 +351,7 @@ namespace NavisHelper.Agent.Services
                     TimedOutTestCount = operation.Tests.Count(test => test.ExceededTimebox),
                     RemainingTestCount = operation.Tests.Count - processed,
                     BatchSize = operation.BatchSize,
+                    AutoContinue = operation.AutoContinue,
                     BatchProcessedCount = operation.BatchProcessed,
                     PerTestTimeoutSeconds = operation.TimeoutSeconds,
                     CurrentTestName = operation.Current,
@@ -332,6 +377,7 @@ namespace NavisHelper.Agent.Services
             public string Id;
             public string State;
             public int BatchSize;
+            public bool AutoContinue;
             public int BatchProcessed;
             public int TimeoutSeconds;
             public bool CancelRequested;
