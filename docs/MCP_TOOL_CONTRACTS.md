@@ -355,6 +355,7 @@ the human-readable sample beside them:
 | `previewRowsTruncated` | clash cluster summaries |
 | `previousTestsPreviewTruncated` | `clash_create_matrix_from_selection` |
 | `missingPathsTruncated`, `ambiguousPathsTruncated` | `create_selection_set_from_paths` (`CreateSelectionSetFromPathsResponse`): preview lists capped at `maxIssuesPreview` while `missingPathCount` and `ambiguousPathCount` stay complete |
+| `groupResultsTruncated` | `clash_group_custom` (`ClashGroupCustomResponse`): batch `groupResults` preview capped at 200 items while `plannedGroupCount`, `createdGroupCount`, `failedGroupCount`, and `groupedResultCount` stay complete |
 
 A truncated preview is not a truncated result: trust the counts, not the sample.
 
@@ -383,6 +384,7 @@ contract cannot skip that description.
 | `CommentsTruncated` | `ClashResultSummary` |
 | `DeadlineTruncated` | `ExportSubtreeBoundingBoxesResponse`, `SelectedItemsTreeResponse`, `SelectionExportBoundingBoxesResponse`, `SubtreeSelectionStats` |
 | `DepthTruncated` | `SelectedItemsTreeResponse` |
+| `GroupResultsTruncated` | `ClashGroupCustomResponse` |
 | `GroupsTruncated` | `ClashGroupByRulesResponse`, `ClashGroupResultsResponse`, `FindDuplicateGeometryResponse`, `SelectionColorByPropertyResponse` |
 | `ItemsTruncated` | `ExportSubtreeBoundingBoxesResponse`, `ItemPropertiesHandleResult`, `ModelColorSchemeResponse`, `SelectionColorByPropertyResponse`, `SelectionDistinctPropertyValuesResponse`, `SelectionExportBoundingBoxesResponse`, `SelectionExportPropertiesResponse`, `SelectionPropertyReportResponse`, `SubtreeSelectionStats` |
 | `MissingPathsTruncated` | `CreateSelectionSetFromPathsResponse` |
