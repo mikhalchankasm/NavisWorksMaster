@@ -2480,6 +2480,8 @@ Waiting for a response…
   <data name="Panel_Clash_Column_StatusBar" xml:space="preserve"><value>Status</value></data>
   <data name="Panel_Clash_TestStatusToolTip_Format" xml:space="preserve"><value>{0} — Total: {1} | New: {2} | Active: {3} | Reviewed: {4} | Approved: {5} | Resolved: {6}</value></data>
   <data name="Panel_Clash_TestFooterBadge_Format" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Panel_Table_ScrollToSelected" xml:space="preserve"><value>⌖ Selected</value></data>
+  <data name="Panel_Table_ScrollToSelected_ToolTip" xml:space="preserve"><value>Scroll back to the selected row</value></data>
   <data name="Panel_Clash_Menu_SelectA" xml:space="preserve"><value>Go to item A</value></data>
   <data name="Panel_Clash_Menu_SelectB" xml:space="preserve"><value>Go to item B</value></data>
   <data name="Panel_Clash_Menu_SelectBoth" xml:space="preserve"><value>Select both items</value></data>

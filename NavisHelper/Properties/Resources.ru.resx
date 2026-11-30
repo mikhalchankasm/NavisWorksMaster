@@ -2480,6 +2480,8 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_Column_StatusBar" xml:space="preserve"><value>Статус</value></data>
   <data name="Panel_Clash_TestStatusToolTip_Format" xml:space="preserve"><value>{0} — Всего: {1} | Новые: {2} | Активные: {3} | Проверены: {4} | Утверждены: {5} | Решены: {6}</value></data>
   <data name="Panel_Clash_TestFooterBadge_Format" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="Panel_Table_ScrollToSelected" xml:space="preserve"><value>⌖ К выделенной</value></data>
+  <data name="Panel_Table_ScrollToSelected_ToolTip" xml:space="preserve"><value>Вернуться к выделенной строке</value></data>
   <data name="Panel_Clash_Menu_SelectA" xml:space="preserve"><value>Перейти к объекту A</value></data>
   <data name="Panel_Clash_Menu_SelectB" xml:space="preserve"><value>Перейти к объекту B</value></data>
   <data name="Panel_Clash_Menu_SelectBoth" xml:space="preserve"><value>Выбрать оба объекта</value></data>

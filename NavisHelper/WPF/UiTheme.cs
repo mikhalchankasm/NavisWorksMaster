@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using NavisHelper.Core.Localization;
 using WpfColor = System.Windows.Media.Color;
 using WpfBorder = System.Windows.Controls.Border;
@@ -145,6 +148,7 @@ namespace NavisHelper.WPF
         private static Style _tableRowStyle;
         private static Style _tableCellHorizontalStyle;
         private static Style _tableCellAllLinesStyle;
+        private static Style _floatingPillButtonStyle;
 
         /// <summary>Готовый плоский стиль кнопки по семантике. Стили кэшируются и переиспользуются.</summary>
         public static Style ButtonStyle(ButtonKind kind)
@@ -850,6 +854,112 @@ namespace NavisHelper.WPF
                 CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(0, 1, 4, 1),
                 ToolTip = toolTip, Child = stack
             };
+        }
+
+        /// <summary>
+        /// Wraps a DataGrid with a translucent pill button in its top-right corner that fades in
+        /// on corner hover whenever a row is selected and scrolls back to that selected row on click.
+        /// </summary>
+        public static Grid WrapTableWithScrollToSelectedOverlay(DataGrid grid, out Button scrollButton)
+        {
+            scrollButton = new Button
+            {
+                Height = 22,
+                Padding = new Thickness(9, 0, 9, 0),
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                Cursor = Cursors.Hand,
+                Focusable = false,
+                Opacity = 0.0,
+                Style = _floatingPillButtonStyle ?? (_floatingPillButtonStyle = BuildFloatingPillButtonStyle()),
+                Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Direction = 270, Opacity = 0.18, Color = Colors.Black }
+            };
+
+            var localButton = scrollButton;
+            localButton.Click += (s, e) =>
+            {
+                var target = grid.SelectedItem ?? (grid.SelectedItems.Count > 0 ? grid.SelectedItems[0] : null);
+                if (target == null) return;
+                grid.UpdateLayout();
+                grid.ScrollIntoView(target);
+                if (grid.ItemContainerGenerator.ContainerFromItem(target) is DataGridRow row)
+                    row.BringIntoView();
+                grid.Focus();
+            };
+
+            var hotspot = new WpfBorder
+            {
+                Background = Brushes.Transparent,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 26, 20, 0),
+                Padding = new Thickness(12, 4, 4, 8),
+                Visibility = Visibility.Collapsed,
+                Child = localButton
+            };
+            Panel.SetZIndex(hotspot, 10);
+
+            hotspot.MouseEnter += (s, e) =>
+                localButton.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.92, TimeSpan.FromMilliseconds(120)));
+            hotspot.MouseLeave += (s, e) =>
+                localButton.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(180)));
+
+            Action syncVisibility = () =>
+            {
+                var visible = grid.SelectedIndex >= 0;
+                hotspot.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                if (!visible)
+                {
+                    localButton.BeginAnimation(UIElement.OpacityProperty, null);
+                    localButton.Opacity = 0.0;
+                }
+            };
+            grid.SelectionChanged += (s, e) => syncVisibility();
+            if (grid.Items is INotifyCollectionChanged itemsChanged)
+                itemsChanged.CollectionChanged += (s, e) => syncVisibility();
+            syncVisibility();
+
+            var container = new Grid();
+            container.Children.Add(grid);
+            container.Children.Add(hotspot);
+            return container;
+        }
+
+        private static Style BuildFloatingPillButtonStyle()
+        {
+            var bg = Freeze(new SolidColorBrush(WpfColor.FromArgb(0xDC, 0xFF, 0xF8, 0xD6)));
+            var hoverBg = Freeze(new SolidColorBrush(WpfColor.FromArgb(0xF0, 0xFF, 0xEE, 0x99)));
+            var pressedBg = Freeze(new SolidColorBrush(WpfColor.FromArgb(0xFA, 0xFF, 0xE2, 0x66)));
+            var fg = Rgb(0x1E, 0x29, 0x3B);
+
+            var template = new ControlTemplate(typeof(Button));
+            var border = new FrameworkElementFactory(typeof(WpfBorder), "Bd");
+            border.SetValue(WpfBorder.BackgroundProperty, bg);
+            border.SetValue(WpfBorder.BorderBrushProperty, TableSelectionBorder);
+            border.SetValue(WpfBorder.BorderThicknessProperty, new Thickness(1));
+            border.SetValue(WpfBorder.CornerRadiusProperty, new CornerRadius(11));
+            border.SetValue(WpfBorder.SnapsToDevicePixelsProperty, true);
+
+            var content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            content.SetValue(ContentPresenter.MarginProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            border.AppendChild(content);
+            template.VisualTree = border;
+
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(WpfBorder.BackgroundProperty, hoverBg, "Bd"));
+            template.Triggers.Add(hover);
+
+            var pressed = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
+            pressed.Setters.Add(new Setter(WpfBorder.BackgroundProperty, pressedBg, "Bd"));
+            template.Triggers.Add(pressed);
+
+            var style = new Style(typeof(Button));
+            style.Setters.Add(new Setter(Control.ForegroundProperty, fg));
+            style.Setters.Add(new Setter(Control.TemplateProperty, template));
+            style.Seal();
+            return style;
         }
     }
 

@@ -259,11 +259,15 @@ namespace NavisHelper.WPF
                 UpdateClashTestCountFooter);
             UpdateClashTestCountFooter();
 
+            var testGridWithOverlay = UiTheme.WrapTableWithScrollToSelectedOverlay(_testGrid, out var testScrollToSelectedBtn);
+            _panelLocalizationBindings.BindContent(testScrollToSelectedBtn, "Panel_Table_ScrollToSelected");
+            _panelLocalizationBindings.BindToolTip(testScrollToSelectedBtn, "Panel_Table_ScrollToSelected_ToolTip");
+
             var testTableHost = new Grid();
             testTableHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             testTableHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(_testGrid, 0);
-            testTableHost.Children.Add(_testGrid);
+            Grid.SetRow(testGridWithOverlay, 0);
+            testTableHost.Children.Add(testGridWithOverlay);
             Grid.SetRow(testCountFooterBar, 1);
             testTableHost.Children.Add(testCountFooterBar);
             Grid.SetRow(testTableHost, 2);
@@ -350,7 +354,10 @@ namespace NavisHelper.WPF
                 _clashGrid,
                 "Clash.GridRows",
                 RefreshClashGridLocalization);
-            clashListLayout.Children.Add(_clashGrid);
+            var clashGridWithOverlay = UiTheme.WrapTableWithScrollToSelectedOverlay(_clashGrid, out var clashScrollToSelectedBtn);
+            _panelLocalizationBindings.BindContent(clashScrollToSelectedBtn, "Panel_Table_ScrollToSelected");
+            _panelLocalizationBindings.BindToolTip(clashScrollToSelectedBtn, "Panel_Table_ScrollToSelected_ToolTip");
+            clashListLayout.Children.Add(clashGridWithOverlay);
 
             var resultCountFooterBar = UiTheme.CreateTableFooterBar(out _clashResultCountFooter);
             _panelLocalizationBindings.BindAction(
