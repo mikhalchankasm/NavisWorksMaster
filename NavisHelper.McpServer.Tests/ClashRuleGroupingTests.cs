@@ -122,4 +122,46 @@ public sealed class ClashRuleGroupingTests
         Assert.Equal(false, method!.GetParameters().Single(p => p.Name == "apply").DefaultValue);
         Assert.True(HostCommandEffects.RequiresApproval(HostCommandNames.ClashGroupByRules));
     }
+
+    [Fact]
+    public void InsulationDuplicateAction_ApprovesOnlyPairedSuffixedCopiesAndPreservesSoloInsulation()
+    {
+        var rows = new List<ClashRuleInputRow>
+        {
+            new() { Index = 0, TestName = "T1", ResultName = "C1", Item1Name = "PIPE-100", Item2Name = "BEAM-1", XMm = 0, YMm = 0, ZMm = 0, DistanceMm = -50 },
+            new() { Index = 1, TestName = "T1", ResultName = "C2", Item1Name = "PIPE-100 ИЗОЛ", Item2Name = "BEAM-1", XMm = 10, YMm = 0, ZMm = 0, DistanceMm = -20 },
+            new() { Index = 2, TestName = "T1", ResultName = "C3", Item1Name = "PIPE-200 ИЗОЛ", Item2Name = "BEAM-2", XMm = 5000, YMm = 0, ZMm = 0, DistanceMm = -15 },
+            new() { Index = 3, TestName = "T1", ResultName = "C4", Item1Name = "TEMP_SCAFFOLD", Item2Name = "BEAM-3", XMm = 9000, YMm = 0, ZMm = 0, DistanceMm = -10 },
+        };
+
+        var request = new ClashGroupByRulesRequest
+        {
+            InsulationDuplicateAction = "approve_duplicates",
+            DuplicateStatus = "Approved",
+            DuplicateComment = "Дубль изоляции",
+            ExcludeNameContains = new List<string> { "SCAFFOLD" },
+        };
+
+        Assert.Null(ClashRuleGroupingEngine.ValidateRequest(request));
+        var plan = ClashRuleGroupingEngine.PlanForTest("T1", rows, request);
+
+        Assert.Equal(1, plan.DeduplicatedCount);
+        Assert.Equal(1, plan.ExcludedByNameCount);
+        Assert.Single(plan.StatusAssignments);
+        Assert.Equal(1, plan.StatusAssignments[0].RowIndex);
+        Assert.Equal("Approved", plan.StatusAssignments[0].Status);
+        Assert.Equal("Дубль изоляции", plan.StatusAssignments[0].Comment);
+
+        // Row 0 (bare pipe) and Row 2 (solo insulation clash with no bare-pipe twin) are grouped;
+        // Row 1 (duplicate insulation) and Row 3 (excluded by name) are excluded.
+        var groupedIndices = plan.Groups.SelectMany(g => g.RowIndices).OrderBy(x => x).ToArray();
+        Assert.Equal(new[] { 0, 2 }, groupedIndices);
+    }
+
+    [Fact]
+    public void InsulationDuplicateAction_RejectsInvalidActionOrStatus()
+    {
+        Assert.NotNull(ClashRuleGroupingEngine.ValidateRequest(new ClashGroupByRulesRequest { InsulationDuplicateAction = "invalid" }));
+        Assert.NotNull(ClashRuleGroupingEngine.ValidateRequest(new ClashGroupByRulesRequest { DuplicateStatus = "NotAStatus" }));
+    }
 }

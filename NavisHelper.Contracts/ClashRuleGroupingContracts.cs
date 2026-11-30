@@ -28,6 +28,10 @@ namespace NavisHelper.Agent.Contracts
         public List<string> CompactElementPatterns { get; set; } = new List<string>();
         public List<string> ExcludeCompactElementPatterns { get; set; } = new List<string>();
         public List<string> StripElementNameSuffixes { get; set; } = new List<string>();
+        public string InsulationDuplicateAction { get; set; }
+        public List<string> ExcludeNameContains { get; set; } = new List<string>();
+        public string DuplicateStatus { get; set; }
+        public string DuplicateComment { get; set; }
         public string SortBy { get; set; }
         public string GroupNameTemplate { get; set; }
         public int? StartIndex { get; set; }
@@ -66,6 +70,8 @@ namespace NavisHelper.Agent.Contracts
         public int MovedResultCount { get; set; }
         public int StatusRuleHitCount { get; set; }
         public int StatusUpdatedCount { get; set; }
+        public int DeduplicatedCount { get; set; }
+        public int ExcludedByNameCount { get; set; }
         public bool ResultsTruncated { get; set; }
         public bool GroupsTruncated { get; set; }
         public List<ClashRulePlannedGroup> Groups { get; set; } = new List<ClashRulePlannedGroup>();
@@ -116,5 +122,7 @@ namespace NavisHelper.Agent.Contracts
         public List<ClashRulePlanGroupInternal> Groups { get; } = new List<ClashRulePlanGroupInternal>();
         public List<ClashRuleStatusAssignment> StatusAssignments { get; } = new List<ClashRuleStatusAssignment>();
         public int SingletonsSkippedCount { get; set; }
+        public int DeduplicatedCount { get; set; }
+        public int ExcludedByNameCount { get; set; }
     }
 }
