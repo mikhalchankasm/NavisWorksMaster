@@ -744,12 +744,12 @@ namespace NavisHelper.WPF
             if (grid == null)
                 return;
 
-            // Keep RowBackground and AlternatingRowBackground unset: WPF DataGrid coerces them
-            // over DataGridRow.Background style triggers, which would hide selection on odd rows.
+            // Clear RowBackground and AlternatingRowBackground (not set to null) so WPF
+            // DataGridRow background coercion yields to the DataGridRow IsSelected trigger.
             grid.Background = CardBg;
-            grid.RowBackground = null;
-            grid.AlternationCount = 0;
-            grid.AlternatingRowBackground = null;
+            grid.ClearValue(DataGrid.RowBackgroundProperty);
+            grid.ClearValue(ItemsControl.AlternationCountProperty);
+            grid.ClearValue(DataGrid.AlternatingRowBackgroundProperty);
             grid.Resources[SystemColors.HighlightBrushKey] = Brushes.Transparent;
             grid.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = Brushes.Transparent;
             grid.Resources[SystemColors.HighlightTextBrushKey] = Brushes.Black;
@@ -871,9 +871,14 @@ namespace NavisHelper.WPF
                 Cursor = Cursors.Hand,
                 Focusable = false,
                 Opacity = 0.0,
+                IsHitTestVisible = false,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 28, 22, 0),
                 Style = _floatingPillButtonStyle ?? (_floatingPillButtonStyle = BuildFloatingPillButtonStyle()),
                 Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Direction = 270, Opacity = 0.18, Color = Colors.Black }
             };
+            Panel.SetZIndex(scrollButton, 10);
 
             var localButton = scrollButton;
             localButton.Click += (s, e) =>
@@ -886,33 +891,55 @@ namespace NavisHelper.WPF
                     row.BringIntoView();
                 grid.Focus();
             };
-
-            var hotspot = new WpfBorder
+            localButton.PreviewMouseWheel += (s, e) =>
             {
-                Background = Brushes.Transparent,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 26, 20, 0),
-                Padding = new Thickness(12, 4, 4, 8),
-                Visibility = Visibility.Collapsed,
-                Child = localButton
+                e.Handled = true;
+                var forwarded = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+                {
+                    RoutedEvent = UIElement.MouseWheelEvent,
+                    Source = localButton
+                };
+                grid.RaiseEvent(forwarded);
             };
-            Panel.SetZIndex(hotspot, 10);
 
-            hotspot.MouseEnter += (s, e) =>
-                localButton.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.92, TimeSpan.FromMilliseconds(120)));
-            hotspot.MouseLeave += (s, e) =>
-                localButton.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(180)));
+            var revealed = false;
+            Action<bool> setRevealed = show =>
+            {
+                if (show == revealed) return;
+                revealed = show;
+                localButton.IsHitTestVisible = show;
+                localButton.BeginAnimation(
+                    UIElement.OpacityProperty,
+                    new DoubleAnimation(show ? 0.92 : 0.0, TimeSpan.FromMilliseconds(show ? 120 : 180)));
+            };
+            Func<Point, bool> isInCorner = pos =>
+                grid.ActualWidth > 40 &&
+                pos.X >= Math.Max(0, grid.ActualWidth - 136) &&
+                pos.X <= grid.ActualWidth - 18 &&
+                pos.Y >= 24 &&
+                pos.Y <= 60;
+
+            grid.PreviewMouseMove += (s, e) =>
+            {
+                if (grid.SelectedIndex < 0) { setRevealed(false); return; }
+                setRevealed(localButton.IsMouseOver || isInCorner(e.GetPosition(grid)));
+            };
+            grid.MouseLeave += (s, e) =>
+            {
+                if (!localButton.IsMouseOver) setRevealed(false);
+            };
+            localButton.MouseLeave += (s, e) =>
+            {
+                if (grid.SelectedIndex < 0 || !isInCorner(e.GetPosition(grid))) setRevealed(false);
+            };
 
             Action syncVisibility = () =>
             {
-                var visible = grid.SelectedIndex >= 0;
-                hotspot.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-                if (!visible)
-                {
-                    localButton.BeginAnimation(UIElement.OpacityProperty, null);
-                    localButton.Opacity = 0.0;
-                }
+                if (grid.SelectedIndex >= 0) return;
+                revealed = false;
+                localButton.IsHitTestVisible = false;
+                localButton.BeginAnimation(UIElement.OpacityProperty, null);
+                localButton.Opacity = 0.0;
             };
             grid.SelectionChanged += (s, e) => syncVisibility();
             if (grid.Items is INotifyCollectionChanged itemsChanged)
@@ -921,7 +948,7 @@ namespace NavisHelper.WPF
 
             var container = new Grid();
             container.Children.Add(grid);
-            container.Children.Add(hotspot);
+            container.Children.Add(localButton);
             return container;
         }
 
@@ -1002,14 +1029,17 @@ namespace NavisHelper.WPF
             if (counts == null || counts.Length < brushes.Length) return;
 
             var total = 0;
+            var nonZeroCount = 0;
             var lastNonZero = -1;
             for (var i = 0; i < brushes.Length; i++)
             {
-                if (counts[i] > 0) { total += counts[i]; lastNonZero = i; }
+                if (counts[i] > 0) { total += counts[i]; nonZeroCount++; lastNonZero = i; }
             }
             if (total <= 0) return;
 
             var inner = new Rect(1.0, 1.0, width - 2.0, height - 2.0);
+            var minSeg = nonZeroCount * 2.0 <= inner.Width ? 2.0 : 0.0;
+            var distributable = Math.Max(0.0, inner.Width - nonZeroCount * minSeg);
             dc.PushClip(new RectangleGeometry(inner, 2.0, 2.0));
             try
             {
@@ -1019,7 +1049,7 @@ namespace NavisHelper.WPF
                     if (counts[i] <= 0) continue;
                     var segW = i == lastNonZero
                         ? Math.Max(0, inner.Right - x)
-                        : Math.Min(Math.Max(2.0, inner.Width * counts[i] / total), Math.Max(0, inner.Right - x));
+                        : Math.Min(minSeg + distributable * counts[i] / total, Math.Max(0, inner.Right - x));
                     if (segW > 0)
                     {
                         dc.DrawRectangle(brushes[i], null, new Rect(x, inner.Top, segW, inner.Height));
