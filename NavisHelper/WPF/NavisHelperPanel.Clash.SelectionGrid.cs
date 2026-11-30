@@ -232,12 +232,32 @@ namespace NavisHelper.WPF
             public int Total { get; set; }
             public int New { get; set; }
             public int Active { get; set; }
+            public int Reviewed { get; set; }
+            public int Approved { get; set; }
+            public int Resolved { get; set; }
             public ClashTest Test { get; set; }
+            public string StatusToolTip { get; set; }
+            public int[] StatusCounts { get; set; }
+
+            public Brush NewBrush => New > 0 ? UiTheme.ClashStatusNew : UiTheme.ClashStatusZero;
+            public Brush ActiveBrush => Active > 0 ? UiTheme.ClashStatusActive : UiTheme.ClashStatusZero;
+            public Brush ReviewedBrush => Reviewed > 0 ? UiTheme.ClashStatusReviewed : UiTheme.ClashStatusZero;
+            public Brush ApprovedBrush => Approved > 0 ? UiTheme.ClashStatusApproved : UiTheme.ClashStatusZero;
+            public Brush ResolvedBrush => Resolved > 0 ? UiTheme.ClashStatusResolved : UiTheme.ClashStatusZero;
+
+            public FontWeight NewWeight => New > 0 ? FontWeights.SemiBold : FontWeights.Normal;
+            public FontWeight ActiveWeight => Active > 0 ? FontWeights.SemiBold : FontWeights.Normal;
+            public FontWeight ReviewedWeight => Reviewed > 0 ? FontWeights.SemiBold : FontWeights.Normal;
+            public FontWeight ApprovedWeight => Approved > 0 ? FontWeights.SemiBold : FontWeights.Normal;
+            public FontWeight ResolvedWeight => Resolved > 0 ? FontWeights.SemiBold : FontWeights.Normal;
+
+            public double ApprovedRatio => Total > 0 ? (double)(Approved + Resolved) / Total : -1.0;
         }
 
         private sealed class ClashResultGridRow
         {
             public string Status { get; set; }
+            public Brush StatusBrush { get; set; }
             public string Name { get; set; }
             public string GroupName { get; set; }
             public string Distance { get; set; }
@@ -677,6 +697,7 @@ namespace NavisHelper.WPF
             return new ClashResultGridRow
             {
                 Status = StatusLabel(result.Status),
+                StatusBrush = GetClashStatusBrush(result.Status),
                 Name = result.DisplayName,
                 Distance = FormatClashDistance(result, failures),
                 ItemA = GetClashItemName(result.Selection1),
@@ -687,6 +708,19 @@ namespace NavisHelper.WPF
             };
         }
 
+        private static Brush GetClashStatusBrush(ClashResultStatus status)
+        {
+            switch (status)
+            {
+                case ClashResultStatus.New: return UiTheme.ClashStatusNew;
+                case ClashResultStatus.Active: return UiTheme.ClashStatusActive;
+                case ClashResultStatus.Reviewed: return UiTheme.ClashStatusReviewed;
+                case ClashResultStatus.Approved: return UiTheme.ClashStatusApproved;
+                case ClashResultStatus.Resolved: return UiTheme.ClashStatusResolved;
+                default: return UiTheme.TextPrimary;
+            }
+        }
+
         private ClashResultGridRow CreateGroupedClashGridRow(ClashGroupBucket bucket, ClashGroupingSide groupingSide, PanelCatchLog failures)
         {
             var groupName = GetDisplayNameOrFallback(bucket.Ancestor, GetDefaultClashGroupName(groupingSide), failures);
@@ -694,6 +728,7 @@ namespace NavisHelper.WPF
             return new ClashResultGridRow
             {
                 Status = PanelUi("Panel_Clash_GroupAbbreviation"),
+                StatusBrush = UiTheme.TextSecondary,
                 Name = UiLocalizationService.Current.Format(
                     "Panel_Clash_GroupRowName_Format",
                     prefix,
@@ -732,6 +767,7 @@ namespace NavisHelper.WPF
             return new ClashResultGridRow
             {
                 Status = PanelUi("Panel_Clash_GroupAbbreviation"),
+                StatusBrush = UiTheme.TextSecondary,
                 Name = string.IsNullOrWhiteSpace(prefix)
                     ? UiLocalizationService.Current.Format(
                         "Panel_Clash_GroupRowNameWithoutSide_Format",

@@ -2474,6 +2474,12 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_Top_Refresh_ToolTip" xml:space="preserve"><value>Перечитать тесты и коллизии текущего теста из Navisworks</value></data>
   <data name="Panel_Clash_ManualRefreshCompleted_Format" xml:space="preserve"><value>Обновлено в {0}: тестов {1}, коллизий в тесте {2}</value></data>
   <data name="Panel_Table_RecordCount_Format" xml:space="preserve"><value>Записей: {0} (выделено: {1})</value></data>
+  <data name="Panel_Clash_Column_Reviewed" xml:space="preserve"><value>Пров.</value></data>
+  <data name="Panel_Clash_Column_Approved" xml:space="preserve"><value>Утв.</value></data>
+  <data name="Panel_Clash_Column_Resolved" xml:space="preserve"><value>Реш.</value></data>
+  <data name="Panel_Clash_Column_StatusBar" xml:space="preserve"><value>Статус</value></data>
+  <data name="Panel_Clash_TestStatusToolTip_Format" xml:space="preserve"><value>{0} — Всего: {1} | Новые: {2} | Активные: {3} | Проверены: {4} | Утверждены: {5} | Решены: {6}</value></data>
+  <data name="Panel_Clash_TestFooterBadge_Format" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="Panel_Clash_Menu_SelectA" xml:space="preserve"><value>Перейти к объекту A</value></data>
   <data name="Panel_Clash_Menu_SelectB" xml:space="preserve"><value>Перейти к объекту B</value></data>
   <data name="Panel_Clash_Menu_SelectBoth" xml:space="preserve"><value>Выбрать оба объекта</value></data>

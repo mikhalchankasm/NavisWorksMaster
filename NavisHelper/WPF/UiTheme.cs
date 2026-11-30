@@ -84,6 +84,30 @@ namespace NavisHelper.WPF
         public static readonly Brush TableFooterBg = Rgb(0xF2, 0xF5, 0xF9);
         public static readonly Brush TableFooterText = Rgb(0x33, 0x41, 0x55);
 
+        // ---- Статусы коллизий (таблицы, прогресс-бар, бейджи) ----
+        public static readonly Brush ClashStatusNew = Rgb(0xC6, 0x28, 0x28);
+        public static readonly Brush ClashStatusNewBg = Rgb(0xFD, 0xEC, 0xEC);
+        public static readonly Brush ClashStatusNewBorder = Rgb(0xF5, 0xC2, 0xC2);
+        public static readonly Brush ClashStatusActive = Rgb(0xC2, 0x41, 0x0C);
+        public static readonly Brush ClashStatusActiveBg = Rgb(0xFF, 0xF1, 0xE6);
+        public static readonly Brush ClashStatusActiveBorder = Rgb(0xF7, 0xCE, 0xB0);
+        public static readonly Brush ClashStatusReviewed = Rgb(0x1D, 0x4E, 0xD8);
+        public static readonly Brush ClashStatusReviewedBg = Rgb(0xEB, 0xF3, 0xFF);
+        public static readonly Brush ClashStatusReviewedBorder = Rgb(0xBF, 0xD7, 0xFA);
+        public static readonly Brush ClashStatusApproved = Rgb(0x15, 0x80, 0x3D);
+        public static readonly Brush ClashStatusApprovedBg = Rgb(0xE8, 0xF7, 0xEE);
+        public static readonly Brush ClashStatusApprovedBorder = Rgb(0xB4, 0xE2, 0xC5);
+        public static readonly Brush ClashStatusResolved = Rgb(0x47, 0x55, 0x69);
+        public static readonly Brush ClashStatusResolvedBg = Rgb(0xEE, 0xF2, 0xF6);
+        public static readonly Brush ClashStatusResolvedBorder = Rgb(0xCB, 0xD5, 0xE1);
+        public static readonly Brush ClashStatusZero = Rgb(0xA0, 0xAE, 0xC0);
+        public static readonly Brush ClashStatusBarTrack = Rgb(0xE2, 0xE8, 0xF0);
+        public static readonly Brush ClashStatusBarBorder = Rgb(0xCB, 0xD5, 0xE1);
+        public static readonly Brush[] ClashStatusBarBrushes =
+        {
+            ClashStatusNew, ClashStatusActive, ClashStatusReviewed, ClashStatusApproved, ClashStatusResolved
+        };
+
         // ---- Размеры ----
 
         public const double FontCaption = 10;
@@ -797,6 +821,103 @@ namespace NavisHelper.WPF
                 MinHeight = 22,
                 Child = label
             };
+        }
+
+        /// <summary>Table status strip with a counter label and an inline WrapPanel for colored status badges.</summary>
+        public static WpfBorder CreateTableFooterBarWithBadges(out TextBlock label, out WrapPanel badgesPanel)
+        {
+            label = new TextBlock { FontSize = FontSmall, FontWeight = FontWeights.SemiBold, Foreground = TableFooterText, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            badgesPanel = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var row = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(label);
+            row.Children.Add(badgesPanel);
+            return new WpfBorder
+            {
+                Background = TableFooterBg, BorderBrush = BorderStrong, BorderThickness = new Thickness(1, 0, 1, 1),
+                CornerRadius = new CornerRadius(0, 0, 3, 3), Padding = new Thickness(6, 2, 6, 2), MinHeight = 24, Child = row
+            };
+        }
+
+        /// <summary>Compact colored pill badge with leading status dot.</summary>
+        public static WpfBorder CreateStatusBadge(string text, Brush foreground, Brush background, Brush borderBrush, string toolTip)
+        {
+            var stack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            stack.Children.Add(new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, Fill = foreground, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
+            stack.Children.Add(new TextBlock { Text = text, FontSize = FontCaption, FontWeight = FontWeights.SemiBold, Foreground = foreground, VerticalAlignment = VerticalAlignment.Center });
+            return new WpfBorder
+            {
+                Background = background, BorderBrush = borderBrush, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(0, 1, 4, 1),
+                ToolTip = toolTip, Child = stack
+            };
+        }
+    }
+
+    /// <summary>Lightweight stacked 5-status horizontal bar rendered directly in OnRender.</summary>
+    internal sealed class ClashStatusBarVisual : FrameworkElement
+    {
+        private static readonly Pen TrackPen = CreateFrozenPen(UiTheme.ClashStatusBarBorder, 1.0);
+
+        public static readonly DependencyProperty CountsProperty = DependencyProperty.Register(
+            nameof(Counts), typeof(int[]), typeof(ClashStatusBarVisual),
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public int[] Counts { get => (int[])GetValue(CountsProperty); set => SetValue(CountsProperty, value); }
+
+        public ClashStatusBarVisual()
+        {
+            Height = 10;
+            VerticalAlignment = VerticalAlignment.Center;
+            Margin = new Thickness(2, 0, 2, 0);
+            SnapsToDevicePixels = true;
+        }
+
+        private static Pen CreateFrozenPen(Brush brush, double thickness)
+        {
+            var pen = new Pen(brush, thickness);
+            pen.Freeze();
+            return pen;
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            var width = ActualWidth;
+            var height = ActualHeight;
+            if (width <= 2 || height <= 2) return;
+
+            dc.DrawRoundedRectangle(UiTheme.ClashStatusBarTrack, TrackPen, new Rect(0.5, 0.5, width - 1.0, height - 1.0), 2.5, 2.5);
+
+            var counts = Counts;
+            var brushes = UiTheme.ClashStatusBarBrushes;
+            if (counts == null || counts.Length < brushes.Length) return;
+
+            var total = 0;
+            var lastNonZero = -1;
+            for (var i = 0; i < brushes.Length; i++)
+            {
+                if (counts[i] > 0) { total += counts[i]; lastNonZero = i; }
+            }
+            if (total <= 0) return;
+
+            var inner = new Rect(1.0, 1.0, width - 2.0, height - 2.0);
+            dc.PushClip(new RectangleGeometry(inner, 2.0, 2.0));
+            try
+            {
+                var x = inner.Left;
+                for (var i = 0; i <= lastNonZero; i++)
+                {
+                    if (counts[i] <= 0) continue;
+                    var segW = i == lastNonZero
+                        ? Math.Max(0, inner.Right - x)
+                        : Math.Min(Math.Max(2.0, inner.Width * counts[i] / total), Math.Max(0, inner.Right - x));
+                    if (segW > 0)
+                    {
+                        dc.DrawRectangle(brushes[i], null, new Rect(x, inner.Top, segW, inner.Height));
+                        x += segW;
+                    }
+                }
+            }
+            finally { dc.Pop(); }
         }
     }
 }

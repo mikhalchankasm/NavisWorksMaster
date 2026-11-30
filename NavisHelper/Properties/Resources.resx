@@ -2474,6 +2474,12 @@ Waiting for a response…
   <data name="Panel_Clash_Top_Refresh_ToolTip" xml:space="preserve"><value>Reload clash tests and current test results from Navisworks</value></data>
   <data name="Panel_Clash_ManualRefreshCompleted_Format" xml:space="preserve"><value>Refreshed at {0}: {1} tests, {2} clashes in selected test</value></data>
   <data name="Panel_Table_RecordCount_Format" xml:space="preserve"><value>Records: {0} (selected: {1})</value></data>
+  <data name="Panel_Clash_Column_Reviewed" xml:space="preserve"><value>Rev</value></data>
+  <data name="Panel_Clash_Column_Approved" xml:space="preserve"><value>Appr</value></data>
+  <data name="Panel_Clash_Column_Resolved" xml:space="preserve"><value>Res</value></data>
+  <data name="Panel_Clash_Column_StatusBar" xml:space="preserve"><value>Status</value></data>
+  <data name="Panel_Clash_TestStatusToolTip_Format" xml:space="preserve"><value>{0} — Total: {1} | New: {2} | Active: {3} | Reviewed: {4} | Approved: {5} | Resolved: {6}</value></data>
+  <data name="Panel_Clash_TestFooterBadge_Format" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="Panel_Clash_Menu_SelectA" xml:space="preserve"><value>Go to item A</value></data>
   <data name="Panel_Clash_Menu_SelectB" xml:space="preserve"><value>Go to item B</value></data>
   <data name="Panel_Clash_Menu_SelectBoth" xml:space="preserve"><value>Select both items</value></data>

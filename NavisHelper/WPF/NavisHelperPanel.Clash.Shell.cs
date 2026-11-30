@@ -217,18 +217,32 @@ namespace NavisHelper.WPF
                 FontSize = 11, RowHeight = 22
             };
             UiTheme.ApplyTableSelectionStyle(_testGrid, verticalGridLines: false);
-            var testNameColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) };
-            var totalColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Total"), Width = new DataGridLength(45) };
+            var testNameStyle = new Style(typeof(TextBlock));
+            testNameStyle.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+            testNameStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("StatusToolTip")));
+            var testTotalStyle = new Style(typeof(TextBlock));
+            testTotalStyle.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right));
+            testTotalStyle.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold));
+            testTotalStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("StatusToolTip")));
+
+            var testNameColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star), MinWidth = 120, ElementStyle = testNameStyle };
+            var totalColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Total"), Width = new DataGridLength(44), ElementStyle = testTotalStyle };
             _panelLocalizationBindings.BindColumnHeader(testNameColumn, "Panel_Test");
             _panelLocalizationBindings.BindColumnHeader(totalColumn, "Panel_Total");
             _testGrid.Columns.Add(testNameColumn);
             _testGrid.Columns.Add(totalColumn);
-            var newColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("New"), Width = new DataGridLength(35) };
-            var activeColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Active"), Width = new DataGridLength(35) };
-            _panelLocalizationBindings.BindColumnHeader(newColumn, "Panel_Clash_Column_New");
-            _panelLocalizationBindings.BindColumnHeader(activeColumn, "Panel_Clash_Column_Active");
-            _testGrid.Columns.Add(newColumn);
-            _testGrid.Columns.Add(activeColumn);
+            _testGrid.Columns.Add(BuildClashTestStatusCountColumn("New", "NewBrush", "NewWeight", "Panel_Clash_Column_New", 38));
+            _testGrid.Columns.Add(BuildClashTestStatusCountColumn("Active", "ActiveBrush", "ActiveWeight", "Panel_Clash_Column_Active", 38));
+            _testGrid.Columns.Add(BuildClashTestStatusCountColumn("Reviewed", "ReviewedBrush", "ReviewedWeight", "Panel_Clash_Column_Reviewed", 42));
+            _testGrid.Columns.Add(BuildClashTestStatusCountColumn("Approved", "ApprovedBrush", "ApprovedWeight", "Panel_Clash_Column_Approved", 38));
+            _testGrid.Columns.Add(BuildClashTestStatusCountColumn("Resolved", "ResolvedBrush", "ResolvedWeight", "Panel_Clash_Column_Resolved", 38));
+            _testGrid.Columns.Add(BuildClashTestStatusBarColumn());
+            ScrollViewer.SetHorizontalScrollBarVisibility(_testGrid, ScrollBarVisibility.Auto);
+            ScrollViewer.SetVerticalScrollBarVisibility(_testGrid, ScrollBarVisibility.Auto);
+            _panelLocalizationBindings.BindAction(
+                _testGrid,
+                "Clash.TestGridToolTips",
+                RefreshClashTestRowToolTips);
             _testGrid.SelectionChanged += (s, e) =>
             {
                 UpdateClashTestCountFooter();
@@ -238,7 +252,7 @@ namespace NavisHelper.WPF
             _testGrid.PreviewMouseRightButtonDown += OnClashTestGridRightClick;
             _testGrid.ContextMenu = BuildClashTestContextMenu();
 
-            var testCountFooterBar = UiTheme.CreateTableFooterBar(out _clashTestCountFooter);
+            var testCountFooterBar = UiTheme.CreateTableFooterBarWithBadges(out _clashTestCountFooter, out _clashTestStatusBadgesPanel);
             _panelLocalizationBindings.BindAction(
                 _clashTestCountFooter,
                 "Clash.TestCountFooter",
@@ -290,7 +304,10 @@ namespace NavisHelper.WPF
             UiTheme.ApplyTableSelectionStyle(_clashGrid, verticalGridLines: true);
             ScrollViewer.SetHorizontalScrollBarVisibility(_clashGrid, ScrollBarVisibility.Auto);
             ScrollViewer.SetVerticalScrollBarVisibility(_clashGrid, ScrollBarVisibility.Auto);
-            var statusColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Status"), Width = new DataGridLength(35), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("Status") };
+            var statusTextStyle = BuildClashCellTextStyle("Status");
+            statusTextStyle.Setters.Add(new Setter(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("StatusBrush")));
+            statusTextStyle.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.SemiBold));
+            var statusColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Status"), Width = new DataGridLength(38), IsReadOnly = true, ElementStyle = statusTextStyle };
             var resultNameColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("Name") };
             var groupNameColumn = new DataGridTextColumn
             {
@@ -931,6 +948,85 @@ namespace NavisHelper.WPF
                 element.Margin = new Thickness(0);
 
             return group;
+        }
+
+        private DataGridTextColumn BuildClashTestStatusCountColumn(
+            string valueProperty,
+            string brushProperty,
+            string weightProperty,
+            string headerResourceKey,
+            double width)
+        {
+            var elementStyle = new Style(typeof(TextBlock));
+            elementStyle.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right));
+            elementStyle.Setters.Add(new Setter(TextBlock.ForegroundProperty, new System.Windows.Data.Binding(brushProperty)));
+            elementStyle.Setters.Add(new Setter(TextBlock.FontWeightProperty, new System.Windows.Data.Binding(weightProperty)));
+            elementStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("StatusToolTip")));
+
+            var column = new DataGridTextColumn
+            {
+                Binding = new System.Windows.Data.Binding(valueProperty),
+                Width = new DataGridLength(width),
+                ElementStyle = elementStyle
+            };
+            _panelLocalizationBindings.BindColumnHeader(column, headerResourceKey);
+            return column;
+        }
+
+        private DataGridTemplateColumn BuildClashTestStatusBarColumn()
+        {
+            var barFactory = new FrameworkElementFactory(typeof(ClashStatusBarVisual));
+            barFactory.SetBinding(ClashStatusBarVisual.CountsProperty, new System.Windows.Data.Binding("StatusCounts"));
+            barFactory.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("StatusToolTip"));
+            var column = new DataGridTemplateColumn
+            {
+                Width = new DataGridLength(72),
+                SortMemberPath = "ApprovedRatio",
+                CellTemplate = new DataTemplate { VisualTree = barFactory }
+            };
+            _panelLocalizationBindings.BindColumnHeader(column, "Panel_Clash_Column_StatusBar");
+            return column;
+        }
+
+        private void RefreshClashTestRowToolTips()
+        {
+            if (_allTestRows == null || _allTestRows.Length == 0) return;
+            foreach (var row in _allTestRows)
+            {
+                if (row != null) row.StatusToolTip = FormatClashTestStatusToolTip(row);
+            }
+            _testGrid?.Items.Refresh();
+        }
+
+        private void UpdateClashTestStatusBadges()
+        {
+            if (_clashTestStatusBadgesPanel == null) return;
+            _clashTestStatusBadgesPanel.Children.Clear();
+            if (_testGrid == null) return;
+
+            var selectedRows = _testGrid.SelectedItems.OfType<ClashTestRow>().ToList();
+            var sourceRows = selectedRows.Count > 0 ? selectedRows : _testGrid.Items.OfType<ClashTestRow>().ToList();
+            if (sourceRows.Count == 0) return;
+
+            int sumNew = 0, sumActive = 0, sumReviewed = 0, sumApproved = 0, sumResolved = 0;
+            foreach (var row in sourceRows)
+            {
+                sumNew += row.New; sumActive += row.Active; sumReviewed += row.Reviewed;
+                sumApproved += row.Approved; sumResolved += row.Resolved;
+            }
+
+            AddClashTestStatusBadgeIfNonZero(sumNew, "Panel_Clash_Column_New", "Panel_Clash_Status_New", UiTheme.ClashStatusNew, UiTheme.ClashStatusNewBg, UiTheme.ClashStatusNewBorder);
+            AddClashTestStatusBadgeIfNonZero(sumActive, "Panel_Clash_Column_Active", "Panel_Clash_Status_Active", UiTheme.ClashStatusActive, UiTheme.ClashStatusActiveBg, UiTheme.ClashStatusActiveBorder);
+            AddClashTestStatusBadgeIfNonZero(sumReviewed, "Panel_Clash_Column_Reviewed", "Panel_Clash_Status_Reviewed", UiTheme.ClashStatusReviewed, UiTheme.ClashStatusReviewedBg, UiTheme.ClashStatusReviewedBorder);
+            AddClashTestStatusBadgeIfNonZero(sumApproved, "Panel_Clash_Column_Approved", "Panel_Clash_Status_Approved", UiTheme.ClashStatusApproved, UiTheme.ClashStatusApprovedBg, UiTheme.ClashStatusApprovedBorder);
+            AddClashTestStatusBadgeIfNonZero(sumResolved, "Panel_Clash_Column_Resolved", "Panel_Clash_Status_Resolved", UiTheme.ClashStatusResolved, UiTheme.ClashStatusResolvedBg, UiTheme.ClashStatusResolvedBorder);
+        }
+
+        private void AddClashTestStatusBadgeIfNonZero(int count, string shortLabelKey, string fullStatusKey, Brush foreground, Brush background, Brush borderBrush)
+        {
+            if (count <= 0 || _clashTestStatusBadgesPanel == null) return;
+            var text = UiLocalizationService.Current.Format("Panel_Clash_TestFooterBadge_Format", PanelUi(shortLabelKey), count);
+            _clashTestStatusBadgesPanel.Children.Add(UiTheme.CreateStatusBadge(text, foreground, background, borderBrush, PanelUi(fullStatusKey)));
         }
     }
 }

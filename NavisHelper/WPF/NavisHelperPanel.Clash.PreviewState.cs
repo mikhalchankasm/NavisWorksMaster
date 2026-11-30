@@ -238,9 +238,16 @@ namespace NavisHelper.WPF
 
             var rows = _loadedTests.Select((t, index) =>
             {
-                int total = 0, nw = 0, act = 0;
-                AccumulateClashResultCounts(t.Children, ref total, ref nw, ref act);
-                return new ClashTestRow { TestIndex = index, Name = t.DisplayName, Total = total, New = nw, Active = act, Test = t };
+                int total = 0, nw = 0, act = 0, rev = 0, appr = 0, res = 0;
+                AccumulateClashResultCounts(t.Children, ref total, ref nw, ref act, ref rev, ref appr, ref res);
+                var row = new ClashTestRow
+                {
+                    TestIndex = index, Name = t.DisplayName, Total = total,
+                    New = nw, Active = act, Reviewed = rev, Approved = appr, Resolved = res,
+                    StatusCounts = new[] { nw, act, rev, appr, res }, Test = t
+                };
+                row.StatusToolTip = FormatClashTestStatusToolTip(row);
+                return row;
             }).ToList();
 
             _allTestRows = rows.ToArray();
@@ -359,7 +366,30 @@ namespace NavisHelper.WPF
             return tests.FirstOrDefault(test => test != null && string.Equals(GetSafeClashTestDisplayName(test), testName, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static void AccumulateClashResultCounts(IEnumerable<SavedItem> children, ref int total, ref int nw, ref int act)
+        private static string FormatClashTestStatusToolTip(ClashTestRow row)
+        {
+            if (row == null)
+                return string.Empty;
+
+            return UiLocalizationService.Current.Format(
+                "Panel_Clash_TestStatusToolTip_Format",
+                row.Name ?? string.Empty,
+                row.Total,
+                row.New,
+                row.Active,
+                row.Reviewed,
+                row.Approved,
+                row.Resolved);
+        }
+
+        private static void AccumulateClashResultCounts(
+            IEnumerable<SavedItem> children,
+            ref int total,
+            ref int nw,
+            ref int act,
+            ref int rev,
+            ref int appr,
+            ref int res)
         {
             if (children == null)
                 return;
@@ -370,14 +400,20 @@ namespace NavisHelper.WPF
                 if (result != null)
                 {
                     total++;
-                    if (result.Status == ClashResultStatus.New) nw++;
-                    if (result.Status == ClashResultStatus.Active) act++;
+                    switch (result.Status)
+                    {
+                        case ClashResultStatus.New: nw++; break;
+                        case ClashResultStatus.Active: act++; break;
+                        case ClashResultStatus.Reviewed: rev++; break;
+                        case ClashResultStatus.Approved: appr++; break;
+                        case ClashResultStatus.Resolved: res++; break;
+                    }
                     continue;
                 }
 
                 var group = child as ClashResultGroup;
                 if (group != null)
-                    AccumulateClashResultCounts(group.Children, ref total, ref nw, ref act);
+                    AccumulateClashResultCounts(group.Children, ref total, ref nw, ref act, ref rev, ref appr, ref res);
             }
         }
 

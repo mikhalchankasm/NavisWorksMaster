@@ -57,6 +57,8 @@ namespace NavisHelper.WPF
 
         private TextBlock _clashTestCountFooter;
 
+        private WrapPanel _clashTestStatusBadgesPanel;
+
         private TextBlock _clashResultCountFooter;
 
         private bool _suppressClashTestSelectionChanged;
