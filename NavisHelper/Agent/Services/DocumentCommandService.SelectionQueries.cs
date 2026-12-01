@@ -23,15 +23,24 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(sessionStore));
             var error = SelectItemsRules.DescribeError(request);
             if (error != null)
-                throw new AgentCommandException(request.Clear ? ErrorCodes.SchemaViolation : ErrorCodes.EmptyMatchHandles, error);
+            {
+                var isEmptyHandles = !request.Clear &&
+                    (request.MatchHandles == null || !request.MatchHandles.Exists(h => !string.IsNullOrWhiteSpace(h))) &&
+                    (string.IsNullOrWhiteSpace(request.Mode) ||
+                     string.Equals(request.Mode.Trim(), SelectItemsModes.Replace, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(request.Mode.Trim(), SelectItemsModes.Add, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(request.Mode.Trim(), SelectItemsModes.Remove, StringComparison.OrdinalIgnoreCase));
+                throw new AgentCommandException(isEmptyHandles ? ErrorCodes.EmptyMatchHandles : ErrorCodes.SchemaViolation, error);
+            }
 
             if (request.Clear)
             {
                 document.CurrentSelection.Clear();
-                return new SelectItemsResponse { Cleared = true };
+                return new SelectItemsResponse { Cleared = true, Mode = SelectItemsModes.Replace, TotalSelectedItemCount = 0 };
             }
 
-            var response = new SelectItemsResponse();
+            var mode = SelectItemsRules.NormalizeMode(request.Mode);
+            var response = new SelectItemsResponse { Mode = mode };
             var itemsToSelect = new List<ModelItem>();
             // Keyed by ModelItem, whose Equals compares the underlying native object.
             // This was a HashSet<string> of BuildItemPath, in a variable called
@@ -77,13 +86,54 @@ namespace NavisHelper.Agent.Services
 
             if (itemsToSelect.Count > 0)
             {
-                var selectedItemsCollection = new ModelItemCollection();
-                selectedItemsCollection.AddRange(itemsToSelect);
-                document.CurrentSelection.CopyFrom(selectedItemsCollection);
+                var currentSelected = document.CurrentSelection.SelectedItems;
+                if (string.Equals(mode, SelectItemsModes.Add, StringComparison.Ordinal))
+                {
+                    var merged = new ModelItemCollection();
+                    var mergedSeen = new HashSet<ModelItem>();
+                    if (currentSelected != null)
+                    {
+                        foreach (ModelItem existing in currentSelected)
+                        {
+                            if (existing != null && mergedSeen.Add(existing))
+                                merged.Add(existing);
+                        }
+                    }
+                    foreach (var item in itemsToSelect)
+                    {
+                        if (mergedSeen.Add(item))
+                            merged.Add(item);
+                    }
+                    document.CurrentSelection.CopyFrom(merged);
+                }
+                else if (string.Equals(mode, SelectItemsModes.Remove, StringComparison.Ordinal))
+                {
+                    var removeSet = new HashSet<ModelItem>(itemsToSelect);
+                    var remaining = new ModelItemCollection();
+                    if (currentSelected != null)
+                    {
+                        foreach (ModelItem existing in currentSelected)
+                        {
+                            if (existing != null && !removeSet.Contains(existing))
+                                remaining.Add(existing);
+                        }
+                    }
+                    if (remaining.Count == 0)
+                        document.CurrentSelection.Clear();
+                    else
+                        document.CurrentSelection.CopyFrom(remaining);
+                }
+                else
+                {
+                    var selectedItemsCollection = new ModelItemCollection();
+                    selectedItemsCollection.AddRange(itemsToSelect);
+                    document.CurrentSelection.CopyFrom(selectedItemsCollection);
+                }
             }
 
             response.SelectedHandleCount = response.Results.Count(r => string.Equals(r.Status, SelectHandleStatuses.Selected, StringComparison.OrdinalIgnoreCase));
             response.SelectedItemCount = itemsToSelect.Count;
+            response.TotalSelectedItemCount = document.CurrentSelection.SelectedItems == null ? 0 : document.CurrentSelection.SelectedItems.Count;
             return response;
         }
 

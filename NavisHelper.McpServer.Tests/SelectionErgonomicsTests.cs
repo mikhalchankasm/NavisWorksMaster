@@ -81,6 +81,78 @@ public sealed class SelectionErgonomicsTests
         Assert.Contains("HideSelectionHighlight", capture, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null, VisibilityScopes.Self)]
+    [InlineData("", VisibilityScopes.Self)]
+    [InlineData("self", VisibilityScopes.Self)]
+    [InlineData(" SELF ", VisibilityScopes.Self)]
+    [InlineData("subtree", VisibilityScopes.Subtree)]
+    public void VisibilityScopeNormalizesValidValues(string input, string expected)
+    {
+        Assert.Null(VisibilityScopeRules.DescribeScopeError(input));
+        Assert.Equal(expected, VisibilityScopeRules.NormalizeScope(input));
+    }
+
+    [Fact]
+    public void VisibilityScopeRejectsInvalidValue()
+    {
+        Assert.NotNull(VisibilityScopeRules.DescribeScopeError("all"));
+        Assert.Throws<ArgumentException>(() => VisibilityScopeRules.NormalizeScope("all"));
+    }
+
+    [Theory]
+    [InlineData(null, SelectItemsModes.Replace)]
+    [InlineData("", SelectItemsModes.Replace)]
+    [InlineData("replace", SelectItemsModes.Replace)]
+    [InlineData("add", SelectItemsModes.Add)]
+    [InlineData("REMOVE", SelectItemsModes.Remove)]
+    public void SelectItemsModeNormalizesValidValues(string input, string expected)
+    {
+        var request = new SelectItemsRequest
+        {
+            Mode = input,
+            MatchHandles = new List<string> { "h1" },
+        };
+        Assert.Null(SelectItemsRules.DescribeError(request));
+        Assert.Equal(expected, SelectItemsRules.NormalizeMode(input));
+    }
+
+    [Fact]
+    public void SelectItemsModeRejectsInvalidValue()
+    {
+        var error = SelectItemsRules.DescribeError(new SelectItemsRequest
+        {
+            Mode = "toggle",
+            MatchHandles = new List<string> { "h1" },
+        });
+        Assert.NotNull(error);
+        Assert.Contains("mode", error, StringComparison.OrdinalIgnoreCase);
+        Assert.Throws<ArgumentException>(() => SelectItemsRules.NormalizeMode("toggle"));
+    }
+
+    [Theory]
+    [InlineData("HideSelected", "scope", "self")]
+    [InlineData("UnhideSelected", "scope", "self")]
+    [InlineData("SelectItems", "mode", "replace")]
+    public void ToolsExposeStringScopeAndModeDefaults(string methodName, string parameter, string expectedDefault)
+    {
+        var schema = ToolSchema(methodName, out _);
+        Assert.Equal("string", schema["properties"]![parameter]!["type"]!.GetValue<string>());
+        Assert.Equal(expectedDefault, schema["properties"]![parameter]!["default"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void VisibilityCommandsEnforceSubtreeGuardAndDefaultSelf()
+    {
+        var services = Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services");
+        var core = File.ReadAllText(Path.Combine(services, "DocumentCommandService.cs"));
+        Assert.Contains("VisibilityScopes.MaxSubtreeWalkItems", core, StringComparison.Ordinal);
+
+        var visibility = File.ReadAllText(Path.Combine(services, "DocumentCommandService.Visibility.cs"));
+        Assert.Contains("VisibilityScopeRules.DescribeScopeError", visibility, StringComparison.Ordinal);
+        Assert.Contains("VisibilityScopeRules.NormalizeScope", visibility, StringComparison.Ordinal);
+    }
+
     private static JsonNode ToolSchema(string methodName, out string description)
     {
         var method = McpReadOnlyMode.RegisteredToolMethods().Single(candidate => candidate.Name == methodName);

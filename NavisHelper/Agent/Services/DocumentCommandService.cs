@@ -81,10 +81,20 @@ namespace NavisHelper.Agent.Services
             ISet<ModelItem> seenItems,
             ICollection<ModelItem> itemsToHide,
             ModelItem rootItem,
-            VisibilityRootSummaryAccumulator rootSummaries)
+            VisibilityRootSummaryAccumulator rootSummaries,
+            bool includeSubtree,
+            ref int visitedNodes)
         {
             if (item == null)
                 return;
+
+            if (++visitedNodes > VisibilityScopes.MaxSubtreeWalkItems && includeSubtree)
+            {
+                throw new AgentCommandException(
+                    ErrorCodes.SchemaViolation,
+                    "Selection subtree exceeds the " + VisibilityScopes.MaxSubtreeWalkItems +
+                    "-item safety limit for scope='subtree'. Use scope='self' (default) to hide selected parent branches directly without walking every descendant.");
+            }
 
             if (seenItems.Add(item) && !item.IsHidden)
             {
@@ -92,9 +102,12 @@ namespace NavisHelper.Agent.Services
                 rootSummaries.Add(rootItem, item);
             }
 
+            if (!includeSubtree)
+                return;
+
             foreach (ModelItem childItem in item.Children)
             {
-                CollectVisibleSelectedItems(childItem, seenItems, itemsToHide, rootItem, rootSummaries);
+                CollectVisibleSelectedItems(childItem, seenItems, itemsToHide, rootItem, rootSummaries, true, ref visitedNodes);
             }
         }
 
@@ -104,19 +117,32 @@ namespace NavisHelper.Agent.Services
             ICollection<ModelItem> itemsToReveal,
             bool includeHiddenAncestors,
             ModelItem rootItem,
-            VisibilityRootSummaryAccumulator rootSummaries)
+            VisibilityRootSummaryAccumulator rootSummaries,
+            bool includeSubtree,
+            ref int visitedNodes)
         {
             if (item == null)
                 return;
+
+            if (++visitedNodes > VisibilityScopes.MaxSubtreeWalkItems && includeSubtree)
+            {
+                throw new AgentCommandException(
+                    ErrorCodes.SchemaViolation,
+                    "Selection subtree exceeds the " + VisibilityScopes.MaxSubtreeWalkItems +
+                    "-item safety limit for scope='subtree'. Use scope='self' (default) to unhide only the selected items and preserve hidden child layers.");
+            }
 
             AddHiddenItem(item, seenItems, itemsToReveal, rootItem, rootSummaries);
 
             if (includeHiddenAncestors)
                 AddHiddenAncestors(item, seenItems, itemsToReveal, rootItem, rootSummaries);
 
+            if (!includeSubtree)
+                return;
+
             foreach (ModelItem childItem in item.Children)
             {
-                CollectHiddenSelectedItems(childItem, seenItems, itemsToReveal, includeHiddenAncestors, rootItem, rootSummaries);
+                CollectHiddenSelectedItems(childItem, seenItems, itemsToReveal, includeHiddenAncestors, rootItem, rootSummaries, true, ref visitedNodes);
             }
         }
 
