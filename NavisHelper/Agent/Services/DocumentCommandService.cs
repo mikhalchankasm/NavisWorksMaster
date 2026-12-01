@@ -79,16 +79,16 @@ namespace NavisHelper.Agent.Services
         private static void CollectVisibleSelectedItems(
             ModelItem item,
             ISet<ModelItem> seenItems,
+            ISet<ModelItem> visitedNodes,
             ICollection<ModelItem> itemsToHide,
             ModelItem rootItem,
             VisibilityRootSummaryAccumulator rootSummaries,
-            bool includeSubtree,
-            ref int visitedNodes)
+            bool includeSubtree)
         {
-            if (item == null)
+            if (item == null || !visitedNodes.Add(item))
                 return;
 
-            if (++visitedNodes > VisibilityScopes.MaxSubtreeWalkItems && includeSubtree)
+            if (includeSubtree && visitedNodes.Count > VisibilityScopes.MaxSubtreeWalkItems)
             {
                 throw new AgentCommandException(
                     ErrorCodes.SchemaViolation,
@@ -107,24 +107,24 @@ namespace NavisHelper.Agent.Services
 
             foreach (ModelItem childItem in item.Children)
             {
-                CollectVisibleSelectedItems(childItem, seenItems, itemsToHide, rootItem, rootSummaries, true, ref visitedNodes);
+                CollectVisibleSelectedItems(childItem, seenItems, visitedNodes, itemsToHide, rootItem, rootSummaries, true);
             }
         }
 
         private static void CollectHiddenSelectedItems(
             ModelItem item,
             ISet<ModelItem> seenItems,
+            ISet<ModelItem> visitedNodes,
             ICollection<ModelItem> itemsToReveal,
             bool includeHiddenAncestors,
             ModelItem rootItem,
             VisibilityRootSummaryAccumulator rootSummaries,
-            bool includeSubtree,
-            ref int visitedNodes)
+            bool includeSubtree)
         {
-            if (item == null)
+            if (item == null || !visitedNodes.Add(item))
                 return;
 
-            if (++visitedNodes > VisibilityScopes.MaxSubtreeWalkItems && includeSubtree)
+            if (includeSubtree && visitedNodes.Count > VisibilityScopes.MaxSubtreeWalkItems)
             {
                 throw new AgentCommandException(
                     ErrorCodes.SchemaViolation,
@@ -142,7 +142,7 @@ namespace NavisHelper.Agent.Services
 
             foreach (ModelItem childItem in item.Children)
             {
-                CollectHiddenSelectedItems(childItem, seenItems, itemsToReveal, includeHiddenAncestors, rootItem, rootSummaries, true, ref visitedNodes);
+                CollectHiddenSelectedItems(childItem, seenItems, visitedNodes, itemsToReveal, includeHiddenAncestors, rootItem, rootSummaries, true);
             }
         }
 

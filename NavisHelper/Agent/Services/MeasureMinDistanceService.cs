@@ -239,21 +239,18 @@ namespace NavisHelper.Agent.Services
             if (items == null || items.Count == 0)
                 return;
 
+            var visited = new HashSet<ModelItem>();
             var geometryCount = 0;
             foreach (ModelItem item in items)
             {
                 if (item == null)
                     continue;
-                if (item.HasGeometry)
-                {
-                    if (++geometryCount > MaxGeometryDescendantsPerSide)
-                        ThrowSideTooComplex(sideLabel);
-                    continue;
-                }
+                if (visited.Add(item) && item.HasGeometry && ++geometryCount > MaxGeometryDescendantsPerSide)
+                    ThrowSideTooComplex(sideLabel);
 
                 foreach (ModelItem descendant in item.Descendants)
                 {
-                    if (descendant != null && descendant.HasGeometry && ++geometryCount > MaxGeometryDescendantsPerSide)
+                    if (descendant != null && visited.Add(descendant) && descendant.HasGeometry && ++geometryCount > MaxGeometryDescendantsPerSide)
                         ThrowSideTooComplex(sideLabel);
                 }
             }

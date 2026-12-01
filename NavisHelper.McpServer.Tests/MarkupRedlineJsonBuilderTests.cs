@@ -343,6 +343,25 @@ public sealed class MarkupRedlineJsonBuilderTests
         Assert.Equal(8, withMinDoc.RootElement.GetProperty("Values").GetArrayLength());
     }
 
+    [Fact]
+    public void Hatch_TerminatesForHugeCoordinatesWithSubUlpAdaptiveSpacing()
+    {
+        // At 1e14, double ULP is ~0.015625; spacing = 0.001 / 100 = 1e-5 would stall t += spacing forever.
+        var json = MarkupRedlineJsonBuilder.Build(
+            "hatch",
+            new[] { new MarkupRedlineRect { Left = 1e14, Top = 1e14 + 1e-2, Right = 1e14 + 1e-2, Bottom = 1e14 } },
+            1, 0, 0, 3, 0.1, 0.1,
+            new MarkupRedlineBuildOptions
+            {
+                HatchAngleDeg = 0,
+                HatchLinesPerZone = 100,
+                MaxHatchLines = 200,
+            });
+
+        using var document = JsonDocument.Parse(json);
+        Assert.InRange(document.RootElement.GetProperty("Values").GetArrayLength(), 4, 204);
+    }
+
     private static double Distance(JsonElement start, JsonElement end)
     {
         var dx = end[0].GetDouble() - start[0].GetDouble();

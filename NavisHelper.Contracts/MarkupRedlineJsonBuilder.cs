@@ -314,22 +314,46 @@ namespace NavisHelper.Agent.Contracts
             var maxHatchLines = options.MaxHatchLines.GetValueOrDefault(2000);
             if (maxHatchLines < 1)
                 maxHatchLines = 1;
+            if (double.IsNaN(spacing) || double.IsInfinity(spacing) || spacing <= 0)
+                return;
             if (projectionSpan > 0 && projectionSpan / spacing > maxHatchLines)
                 spacing = projectionSpan / maxHatchLines;
             var hatchThickness = options.HatchThickness.GetValueOrDefault(thickness);
-            var start = perZoneAdaptive
-                ? projectionMin + spacing * 0.5
-                : Math.Floor(projectionMin / spacing) * spacing;
-            var end = perZoneAdaptive ? projectionMax : projectionMax + spacing * 0.25;
-            for (var t = start; t <= end; t += spacing)
+            if (perZoneAdaptive)
             {
-                if (perZoneAdaptive && t >= projectionMax)
-                    break;
-                double s0;
-                double s1;
-                if (!TryClipLine(left, right, bottom, top, nx * t, ny * t, dx, dy, out s0, out s1))
-                    continue;
-                AddLine(values, nx * t + dx * s0, ny * t + dy * s0, nx * t + dx * s1, ny * t + dy * s1, red, green, blue, hatchThickness);
+                var lineCount = projectionSpan > 0
+                    ? Math.Min(maxHatchLines, Math.Max(1, (int)Math.Round(projectionSpan / spacing)))
+                    : 0;
+                for (var i = 0; i < lineCount; i++)
+                {
+                    var t = projectionMin + (i + 0.5) * spacing;
+                    if (t >= projectionMax)
+                        break;
+                    double s0;
+                    double s1;
+                    if (!TryClipLine(left, right, bottom, top, nx * t, ny * t, dx, dy, out s0, out s1))
+                        continue;
+                    AddLine(values, nx * t + dx * s0, ny * t + dy * s0, nx * t + dx * s1, ny * t + dy * s1, red, green, blue, hatchThickness);
+                }
+            }
+            else
+            {
+                var start = Math.Floor(projectionMin / spacing) * spacing;
+                var end = projectionMax + spacing * 0.25;
+                var stepCount = end >= start
+                    ? Math.Min(maxHatchLines + 2, (int)Math.Floor((end - start) / spacing) + 1)
+                    : 0;
+                for (var i = 0; i < stepCount; i++)
+                {
+                    var t = start + i * spacing;
+                    if (t > end)
+                        break;
+                    double s0;
+                    double s1;
+                    if (!TryClipLine(left, right, bottom, top, nx * t, ny * t, dx, dy, out s0, out s1))
+                        continue;
+                    AddLine(values, nx * t + dx * s0, ny * t + dy * s0, nx * t + dx * s1, ny * t + dy * s1, red, green, blue, hatchThickness);
+                }
             }
         }
 

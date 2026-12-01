@@ -262,6 +262,18 @@ public sealed class HostTargetResolverTests
         Assert.Equal(expectedDocTitle, target.DocumentTitle);
     }
 
+    [Theory]
+    [InlineData("doc:")]
+    [InlineData("doc:   ")]
+    [InlineData("title:")]
+    [InlineData("TITLE:  ")]
+    public void CreateTarget_RejectsEmptyDocOrTitlePrefix(string instanceId)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            NavisHelper.McpServer.Tools.NavisworksToolBase.CreateTarget(instanceId, string.Empty, string.Empty));
+        Assert.Contains(ErrorCodes.SchemaViolation, ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ReliabilityGuards_AreWiredInPluginAndBridgeSources()
     {
