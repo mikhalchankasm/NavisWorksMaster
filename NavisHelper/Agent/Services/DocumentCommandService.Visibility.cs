@@ -84,6 +84,11 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(document));
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
+            var scopeError = VisibilityScopeRules.DescribeScopeError(request.Scope);
+            if (scopeError != null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, scopeError);
+            var scope = VisibilityScopeRules.NormalizeScope(request.Scope);
+            var includeSubtree = string.Equals(scope, VisibilityScopes.Subtree, StringComparison.Ordinal);
             var apply = request.Apply == true;
             var previewLimit = ClampVisibilityPreviewLimit(request.PreviewLimit);
 
@@ -96,10 +101,11 @@ namespace NavisHelper.Agent.Services
             var seenItems = new HashSet<ModelItem>();
             var itemsToHide = new List<ModelItem>();
             var rootSummaries = new VisibilityRootSummaryAccumulator();
+            var visitedNodes = 0;
 
             foreach (ModelItem item in selectedItems)
             {
-                CollectVisibleSelectedItems(item, seenItems, itemsToHide, GetRootItem(item), rootSummaries);
+                CollectVisibleSelectedItems(item, seenItems, itemsToHide, GetRootItem(item), rootSummaries, includeSubtree, ref visitedNodes);
             }
             var rootSummaryResult = rootSummaries.Build();
 
@@ -121,6 +127,7 @@ namespace NavisHelper.Agent.Services
             return new HideSelectedResponse
             {
                 Apply = apply,
+                Scope = scope,
                 SelectedItemCount = selectedCount,
                 WouldHideItemCount = itemsToHide.Count,
                 HiddenItemCount = apply ? (int?)itemsToHide.Count : null,
@@ -138,6 +145,11 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(document));
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
+            var scopeError = VisibilityScopeRules.DescribeScopeError(request.Scope);
+            if (scopeError != null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, scopeError);
+            var scope = VisibilityScopeRules.NormalizeScope(request.Scope);
+            var includeSubtree = string.Equals(scope, VisibilityScopes.Subtree, StringComparison.Ordinal);
             var apply = request.Apply == true;
             var previewLimit = ClampVisibilityPreviewLimit(request.PreviewLimit);
 
@@ -150,10 +162,11 @@ namespace NavisHelper.Agent.Services
             var seenItems = new HashSet<ModelItem>();
             var itemsToReveal = new List<ModelItem>();
             var rootSummaries = new VisibilityRootSummaryAccumulator();
+            var visitedNodes = 0;
 
             foreach (ModelItem item in selectedItems)
             {
-                CollectHiddenSelectedItems(item, seenItems, itemsToReveal, false, GetRootItem(item), rootSummaries);
+                CollectHiddenSelectedItems(item, seenItems, itemsToReveal, false, GetRootItem(item), rootSummaries, includeSubtree, ref visitedNodes);
             }
             var rootSummaryResult = rootSummaries.Build();
 
@@ -175,6 +188,7 @@ namespace NavisHelper.Agent.Services
             return new UnhideSelectedResponse
             {
                 Apply = apply,
+                Scope = scope,
                 SelectedItemCount = selectedCount,
                 WouldRevealItemCount = itemsToReveal.Count,
                 RevealedItemCount = apply ? (int?)itemsToReveal.Count : null,
@@ -204,10 +218,11 @@ namespace NavisHelper.Agent.Services
             var seenItems = new HashSet<ModelItem>();
             var itemsToReveal = new List<ModelItem>();
             var rootSummaries = new VisibilityRootSummaryAccumulator();
+            var visitedNodes = 0;
 
             foreach (ModelItem item in selectedItems)
             {
-                CollectHiddenSelectedItems(item, seenItems, itemsToReveal, true, GetRootItem(item), rootSummaries);
+                CollectHiddenSelectedItems(item, seenItems, itemsToReveal, true, GetRootItem(item), rootSummaries, false, ref visitedNodes);
             }
             var rootSummaryResult = rootSummaries.Build();
 

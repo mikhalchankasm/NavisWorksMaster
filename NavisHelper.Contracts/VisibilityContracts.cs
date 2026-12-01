@@ -3,27 +3,98 @@ using System.Collections.Generic;
 
 namespace NavisHelper.Agent.Contracts
 {
+    public static class SelectItemsModes
+    {
+        public const string Replace = "replace";
+        public const string Add = "add";
+        public const string Remove = "remove";
+    }
+
+    public static class VisibilityScopes
+    {
+        public const string Self = "self";
+        public const string Subtree = "subtree";
+        public const int MaxSubtreeWalkItems = 50000;
+    }
+
+    public static class VisibilityScopeRules
+    {
+        public static string NormalizeScope(string scope)
+        {
+            if (string.IsNullOrWhiteSpace(scope))
+                return VisibilityScopes.Self;
+
+            var normalized = scope.Trim().ToLowerInvariant();
+            if (normalized == VisibilityScopes.Self || normalized == VisibilityScopes.Subtree)
+                return normalized;
+
+            throw new ArgumentException("scope must be 'self' or 'subtree'.", nameof(scope));
+        }
+
+        public static string DescribeScopeError(string scope)
+        {
+            if (string.IsNullOrWhiteSpace(scope))
+                return null;
+
+            var normalized = scope.Trim().ToLowerInvariant();
+            if (normalized == VisibilityScopes.Self || normalized == VisibilityScopes.Subtree)
+                return null;
+
+            return "scope must be 'self' or 'subtree'.";
+        }
+    }
+
     public sealed class SelectItemsRequest
     {
         public List<string> MatchHandles { get; set; } = new List<string>();
         public bool Clear { get; set; }
+        public string Mode { get; set; }
     }
 
     public sealed class SelectItemsResponse
     {
         public bool Cleared { get; set; }
+        public string Mode { get; set; }
         public bool Partial { get; set; }
         public List<SelectItemsHandleResult> Results { get; set; } = new List<SelectItemsHandleResult>();
         public int SelectedHandleCount { get; set; }
         public int SelectedItemCount { get; set; }
+        public int TotalSelectedItemCount { get; set; }
     }
 
     public static class SelectItemsRules
     {
+        public static string NormalizeMode(string mode)
+        {
+            if (string.IsNullOrWhiteSpace(mode))
+                return SelectItemsModes.Replace;
+
+            var normalized = mode.Trim().ToLowerInvariant();
+            if (normalized == SelectItemsModes.Replace ||
+                normalized == SelectItemsModes.Add ||
+                normalized == SelectItemsModes.Remove)
+            {
+                return normalized;
+            }
+
+            throw new ArgumentException("mode must be 'replace', 'add', or 'remove'.", nameof(mode));
+        }
+
         public static string DescribeError(SelectItemsRequest request)
         {
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
+
+            if (!string.IsNullOrWhiteSpace(request.Mode))
+            {
+                var normalized = request.Mode.Trim().ToLowerInvariant();
+                if (normalized != SelectItemsModes.Replace &&
+                    normalized != SelectItemsModes.Add &&
+                    normalized != SelectItemsModes.Remove)
+                {
+                    return "mode must be 'replace', 'add', or 'remove'.";
+                }
+            }
 
             var hasHandles = request.MatchHandles != null &&
                 request.MatchHandles.Exists(handle => !string.IsNullOrWhiteSpace(handle));
@@ -66,11 +137,13 @@ namespace NavisHelper.Agent.Contracts
     {
         public bool? Apply { get; set; }
         public int? PreviewLimit { get; set; }
+        public string Scope { get; set; }
     }
 
     public sealed class HideSelectedResponse
     {
         public bool Apply { get; set; }
+        public string Scope { get; set; }
         public int SelectedItemCount { get; set; }
         public int WouldHideItemCount { get; set; }
         public int? HiddenItemCount { get; set; }
@@ -85,11 +158,13 @@ namespace NavisHelper.Agent.Contracts
     {
         public bool? Apply { get; set; }
         public int? PreviewLimit { get; set; }
+        public string Scope { get; set; }
     }
 
     public sealed class UnhideSelectedResponse
     {
         public bool Apply { get; set; }
+        public string Scope { get; set; }
         public int SelectedItemCount { get; set; }
         public int WouldRevealItemCount { get; set; }
         public int? RevealedItemCount { get; set; }
