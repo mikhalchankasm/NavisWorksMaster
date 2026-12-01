@@ -1,4 +1,7 @@
+using System.Text.Json.Nodes;
+using ModelContextProtocol.Server;
 using NavisHelper.Agent.Contracts;
+using NavisHelper.McpServer.Services;
 using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
@@ -89,5 +92,49 @@ public sealed class FindItemsOrExecutionPolicyTests
         Assert.Contains("EnsureConditionDeadlineBudget(", execution, StringComparison.Ordinal);
         Assert.Contains("HostRequestDeadline.Current", execution, StringComparison.Ordinal);
         Assert.Contains("HostRequestDeadline.Current", scoped, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, null, 1)]
+    [InlineData(false, null, 1)]
+    [InlineData(true, null, 0)]
+    [InlineData(true, 0, 0)]
+    [InlineData(false, 0, 0)]
+    [InlineData(false, 1, 1)]
+    public void RootSearchFilterRulesResolveValidDepths(bool? rootsOnly, int? maxDepth, int expected)
+    {
+        Assert.Null(RootSearchFilterRules.DescribeError(rootsOnly, maxDepth));
+        Assert.Equal(expected, RootSearchFilterRules.ResolveMaxDepth(rootsOnly, maxDepth));
+    }
+
+    [Theory]
+    [InlineData(false, -1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    public void RootSearchFilterRulesRejectInvalidCombinations(bool? rootsOnly, int? maxDepth)
+    {
+        Assert.NotNull(RootSearchFilterRules.DescribeError(rootsOnly, maxDepth));
+        Assert.Throws<ArgumentException>(() => RootSearchFilterRules.ResolveMaxDepth(rootsOnly, maxDepth));
+    }
+
+    [Fact]
+    public void RootSearchFilterRulesDistinguishModelFilesFromLayers()
+    {
+        Assert.True(RootSearchFilterRules.IsModelFileCandidate(0, "240000-ГТМ3.rvm", "C:\\models\\240000-ГТМ3.rvm", hasModel: true));
+        Assert.True(RootSearchFilterRules.IsModelFileCandidate(1, "240000-ГТМ3.rvm", "C:\\models\\240000-ГТМ3.rvm", hasModel: true));
+        Assert.True(RootSearchFilterRules.IsModelFileCandidate(1, "ГП4.dwg", "C:\\models\\ГП4.dwg", hasModel: false));
+        Assert.False(RootSearchFilterRules.IsModelFileCandidate(1, "/240000-ГТМ3", "C:\\models\\240000-ГТМ3.rvm", hasModel: false));
+        Assert.False(RootSearchFilterRules.IsModelFileCandidate(1, "Layer_0", "C:\\models\\ГП4.dwg", hasModel: false));
+    }
+
+    [Fact]
+    public void FindRootItemsByNameToolExposesRootsOnlyAndMaxDepth()
+    {
+        var method = McpReadOnlyMode.RegisteredToolMethods().Single(m => m.Name == "FindRootItemsByName");
+        var tool = McpServerTool.Create(method, _ => throw new InvalidOperationException("not invoked"));
+        var schema = JsonNode.Parse(tool.ProtocolTool.InputSchema.GetRawText())!;
+        Assert.Equal("boolean", schema["properties"]!["rootsOnly"]!["type"]!.GetValue<string>());
+        Assert.False(schema["properties"]!["rootsOnly"]!["default"]!.GetValue<bool>());
+        Assert.NotNull(schema["properties"]!["maxDepth"]);
     }
 }

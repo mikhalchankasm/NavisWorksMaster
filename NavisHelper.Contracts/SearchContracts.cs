@@ -131,6 +131,8 @@ namespace NavisHelper.Agent.Contracts
         public string DisplayName { get; set; }
         public string Path { get; set; }
         public string SourceFile { get; set; }
+        public int? Depth { get; set; }
+        public bool? IsModelFile { get; set; }
     }
 
     public sealed class FindItemsSummary
@@ -242,6 +244,88 @@ namespace NavisHelper.Agent.Contracts
         public List<string> Names { get; set; } = new List<string>();
         public string Comparison { get; set; }
         public int? PreviewLimit { get; set; }
+        public bool? RootsOnly { get; set; }
+        public int? MaxDepth { get; set; }
+    }
+
+    public static class RootSearchFilterRules
+    {
+        public const int MaxSupportedDepth = 1;
+
+        private static readonly HashSet<string> KnownModelExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".rvm", ".dwg", ".dgn", ".nwc", ".nwd", ".nwf", ".rvt", ".ifc",
+            ".fbx", ".3ds", ".stp", ".step", ".igs", ".iges", ".sat", ".skp", ".vue", ".dxf",
+        };
+
+        public static string DescribeError(bool? rootsOnly, int? maxDepth)
+        {
+            if (maxDepth.HasValue && (maxDepth.Value < 0 || maxDepth.Value > MaxSupportedDepth))
+                return "maxDepth must be 0 (model roots only) or 1 (roots and direct children).";
+
+            if (rootsOnly.GetValueOrDefault(false) && maxDepth.HasValue && maxDepth.Value > 0)
+                return "rootsOnly=true cannot be combined with maxDepth > 0.";
+
+            return null;
+        }
+
+        public static int ResolveMaxDepth(bool? rootsOnly, int? maxDepth)
+        {
+            var error = DescribeError(rootsOnly, maxDepth);
+            if (error != null)
+                throw new ArgumentException(error);
+
+            if (rootsOnly.GetValueOrDefault(false))
+                return 0;
+
+            return maxDepth.GetValueOrDefault(MaxSupportedDepth);
+        }
+
+        public static bool IsModelFileCandidate(int depth, string displayName, string sourceFile, bool hasModel)
+        {
+            if (depth <= 0 || hasModel)
+                return true;
+
+            if (HasKnownModelExtension(displayName))
+                return true;
+
+            var normalizedDisplay = (displayName ?? string.Empty).Trim();
+            var normalizedSource = ExtractFileName(sourceFile);
+            if (!string.IsNullOrEmpty(normalizedDisplay) &&
+                !string.IsNullOrEmpty(normalizedSource) &&
+                HasKnownModelExtension(normalizedSource) &&
+                string.Equals(normalizedDisplay, normalizedSource, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool HasKnownModelExtension(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            var trimmed = value.Trim();
+            var dotIndex = trimmed.LastIndexOf('.');
+            if (dotIndex < 0 || dotIndex >= trimmed.Length - 1)
+                return false;
+
+            return KnownModelExtensions.Contains(trimmed.Substring(dotIndex));
+        }
+
+        private static string ExtractFileName(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return string.Empty;
+
+            var trimmed = path.Trim();
+            var lastSeparator = trimmed.LastIndexOfAny(new[] { '\\', '/' });
+            return lastSeparator >= 0 && lastSeparator + 1 < trimmed.Length
+                ? trimmed.Substring(lastSeparator + 1)
+                : trimmed;
+        }
     }
 
     public sealed class ListRootItemsRequest
@@ -265,6 +349,8 @@ namespace NavisHelper.Agent.Contracts
         public string SourceFile { get; set; }
         public string FileName { get; set; }
         public string Path { get; set; }
+        public int Depth { get; set; }
+        public bool IsModelFile { get; set; }
         public int ChildCount { get; set; }
         public bool IsEmpty { get; set; }
         public List<string> Aliases { get; set; } = new List<string>();
