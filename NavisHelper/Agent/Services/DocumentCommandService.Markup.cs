@@ -58,7 +58,9 @@ namespace NavisHelper.Agent.Services
                 request.HatchAngleDeg,
                 request.HatchSpacingPx,
                 request.HatchSpacingMm,
-                request.HatchThickness);
+                request.HatchThickness,
+                request.HatchLinesPerZone,
+                request.MinHatchLinesPerZone);
             var clusterPlan = SelectionViewpointClusterService.Build(selectionItems, request);
             if (!hasWorldBoxes && (clusterPlan.Clusters.Count == 0 || clusterPlan.Clusters.Any(cluster => cluster.Bounds == null)))
                 throw new AgentCommandException(ErrorCodes.NoSelection, "Unable to determine the bounding box of the active selection.");
@@ -338,7 +340,9 @@ namespace NavisHelper.Agent.Services
                     request.HatchAngleDeg,
                     request.HatchSpacingPx,
                     request.HatchSpacingMm,
-                    request.HatchThickness)
+                    request.HatchThickness,
+                    request.HatchLinesPerZone,
+                    request.MinHatchLinesPerZone)
                 : null;
             var clusterPlan = SelectionViewpointClusterService.Build(selectedItems.Cast<ModelItem>().ToList(), request);
             if (clusterPlan.Clusters.Count == 0 || clusterPlan.Clusters.Any(cluster => cluster.Bounds == null))
