@@ -449,9 +449,9 @@ namespace NavisHelper.Agent.Services
                 if (model == null || model.RootItem == null)
                     continue;
 
-                AddRootSearchCandidate(result, model.RootItem, seenItems);
+                AddRootSearchCandidate(result, model.RootItem, 0, seenItems);
                 foreach (ModelItem child in model.RootItem.Children)
-                    AddRootSearchCandidate(result, child, seenItems);
+                    AddRootSearchCandidate(result, child, 1, seenItems);
             }
 
             return new RootSearchIndex(cacheKey, modelCount, result);
@@ -484,6 +484,7 @@ namespace NavisHelper.Agent.Services
         private static void AddRootSearchCandidate(
             ICollection<RootSearchCandidate> candidates,
             ModelItem item,
+            int depth,
             ISet<ModelItem> seenItems)
         {
             if (candidates == null || item == null)
@@ -495,18 +496,32 @@ namespace NavisHelper.Agent.Services
             var path = BuildItemPath(item);
             var aliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var sourceFile = TryGetSourceFile(item);
-            AddRootAlias(aliases, item.DisplayName);
+            var displayName = item.DisplayName ?? string.Empty;
+            AddRootAlias(aliases, displayName);
             AddRootAlias(aliases, sourceFile);
 
             foreach (var alias in aliases.ToList())
                 AddRootAlias(aliases, GetModelContentFileName(alias));
 
+            var hasModel = false;
+            try
+            {
+                hasModel = item.HasModel;
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("RootSearchCandidate HasModel probe failed: " + ex.Message, "SearchService");
+            }
+
+            var isModelFile = RootSearchFilterRules.IsModelFileCandidate(depth, displayName, sourceFile, hasModel);
             candidates.Add(new RootSearchCandidate(
                 item,
-                item.DisplayName ?? string.Empty,
+                displayName,
                 sourceFile ?? string.Empty,
-                GetRootCandidateFileName(item.DisplayName, sourceFile),
+                GetRootCandidateFileName(displayName, sourceFile),
                 path,
+                depth,
+                isModelFile,
                 aliases.OrderBy(alias => alias, StringComparer.OrdinalIgnoreCase).ToList()));
         }
 
@@ -597,6 +612,8 @@ namespace NavisHelper.Agent.Services
                 SourceFile = candidate == null ? string.Empty : candidate.SourceFile,
                 FileName = candidate == null ? string.Empty : candidate.FileName,
                 Path = candidate == null ? string.Empty : candidate.Path,
+                Depth = candidate == null ? 0 : candidate.Depth,
+                IsModelFile = candidate != null && candidate.IsModelFile,
                 ChildCount = childCount,
                 IsEmpty = childCount == 0 && !hasGeometry,
                 Aliases = includeAliases && candidate != null

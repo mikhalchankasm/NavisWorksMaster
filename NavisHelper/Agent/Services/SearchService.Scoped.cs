@@ -79,15 +79,15 @@ namespace NavisHelper.Agent.Services
                 previousItem = stack.Peek().Item;
                 if (started.ElapsedMilliseconds > MaxScopedTraversalMilliseconds)
                     throw AbandonScopedTraversal(response.ScannedItemCount, matchedItems, stack,
-                        "find_items (scope=" + scope + ") exceeded the 45 second traversal budget. Narrow the scope or use matchDepth=first/countOnly.");
+                        "find_items (scope=" + scope + ") exceeded the 45 second traversal budget. Narrow the scope, use matchDepth=first/countOnly, or run start_find_items as a cancellable background job.");
                 var deadline = HostRequestDeadline.Current;
                 if (deadline != null && deadline.Expired)
                     throw AbandonScopedTraversal(response.ScannedItemCount, matchedItems, stack,
-                        "find_items (scope=" + scope + ") exceeded the host request deadline. Narrow the scope or split into smaller batches.",
+                        "find_items (scope=" + scope + ") exceeded the host request deadline. Narrow the scope, split into smaller batches, or run start_find_items as a cancellable background job.",
                         ErrorCodes.RequestTimeout);
                 if (response.ScannedItemCount >= MaxScopedScannedItems)
                     throw AbandonScopedTraversal(response.ScannedItemCount, matchedItems, stack,
-                        "find_items (scope=" + scope + ") exceeded the 1,000,000 item traversal limit. Narrow the scope.");
+                        "find_items (scope=" + scope + ") exceeded the 1,000,000 item traversal limit. Narrow the scope or run start_find_items.");
 
                 var node = stack.Pop();
                 var item = node.Item;

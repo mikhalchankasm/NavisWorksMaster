@@ -105,12 +105,14 @@ internal sealed class NavisworksModelTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Fast path for finding top-level/root Navisworks model items by displayed root name or Source File filename. Use this instead of find_items for long lists of appended .rvm/.dwg model file names. It returns the same match handles as find_items, so select_items, isolate_selected, and zoom_to_selection can be used afterward.")]
+    [Description("Fast path for finding top-level/root Navisworks model items by displayed root name or Source File filename. Use this instead of find_items for long lists of appended .rvm/.dwg model file names. Set rootsOnly=true or maxDepth=0 on NWF files to skip depth-1 child groups/layers; preview items include depth and isModelFile. Returns the same match handles as find_items.")]
     [ToolCapabilities(ToolEffects.None, RequiresHost = true, RequiresDocument = true)]
     public Task<FindItemsResponse> FindRootItemsByName(
         [Description("Root item or source file names to find. Large lists are allowed; this tool is optimized for top-level .rvm/.dwg model names.")] List<string> names,
         [Description("Name comparison: equals, contains, or wildcard. Use equals for exact filenames.")] string comparison = FindItemsComparisons.Equal,
         [Description("Maximum preview rows per logical match.")] int previewLimit = 10,
+        [Description("True restricts matches to depth-0 top-level model roots only (skips depth-1 child groups/layers). Default is false.")] bool rootsOnly = false,
+        [Description("Optional maximum root-index depth to search: 0 (model roots only) or 1 (roots and direct children, default). Cannot be >0 when rootsOnly=true.")] int? maxDepth = null,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -120,6 +122,8 @@ internal sealed class NavisworksModelTools : NavisworksToolBase
             Names = names ?? new List<string>(),
             Comparison = comparison,
             PreviewLimit = previewLimit,
+            RootsOnly = rootsOnly,
+            MaxDepth = maxDepth,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 

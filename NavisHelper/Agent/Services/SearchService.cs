@@ -411,6 +411,8 @@ namespace NavisHelper.Agent.Services
                 string sourceFile,
                 string fileName,
                 string path,
+                int depth,
+                bool isModelFile,
                 List<string> aliases)
             {
                 Item = item;
@@ -418,6 +420,8 @@ namespace NavisHelper.Agent.Services
                 SourceFile = sourceFile ?? string.Empty;
                 FileName = fileName ?? string.Empty;
                 Path = path ?? string.Empty;
+                Depth = depth;
+                IsModelFile = isModelFile;
                 Aliases = aliases ?? new List<string>();
             }
 
@@ -430,6 +434,10 @@ namespace NavisHelper.Agent.Services
             public string FileName { get; private set; }
 
             public string Path { get; private set; }
+
+            public int Depth { get; private set; }
+
+            public bool IsModelFile { get; private set; }
 
             public List<string> Aliases { get; private set; }
         }

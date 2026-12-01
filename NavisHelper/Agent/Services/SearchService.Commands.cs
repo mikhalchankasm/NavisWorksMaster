@@ -433,7 +433,19 @@ namespace NavisHelper.Agent.Services
             return candidateList.Where(candidate => candidate.Aliases.Any(alias => ranks.ContainsKey(alias)))
                 .OrderBy(candidate => candidate.Aliases.Where(alias => ranks.ContainsKey(alias)).Select(alias => ranks[alias]).DefaultIfEmpty(int.MaxValue).Min())
                 .ThenBy(candidate => candidate.Path, StringComparer.OrdinalIgnoreCase).Take(limit)
-                .Select(candidate => new MatchPreviewItem { DisplayName = candidate.DisplayName, Path = candidate.Path, SourceFile = candidate.SourceFile }).ToList();
+                .Select(BuildRootPreviewItem).ToList();
+        }
+
+        private static MatchPreviewItem BuildRootPreviewItem(RootSearchCandidate candidate)
+        {
+            return new MatchPreviewItem
+            {
+                DisplayName = candidate.DisplayName,
+                Path = candidate.Path,
+                SourceFile = candidate.SourceFile,
+                Depth = candidate.Depth,
+                IsModelFile = candidate.IsModelFile,
+            };
         }
 
         public FindItemsResponse FindRootItemsByName(Document document, FindRootItemsByNameRequest request, MatchSessionStore sessionStore)
@@ -444,6 +456,11 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(request));
             if (sessionStore == null)
                 throw new ArgumentNullException(nameof(sessionStore));
+
+            var depthError = RootSearchFilterRules.DescribeError(request.RootsOnly, request.MaxDepth);
+            if (depthError != null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, depthError);
+            var effectiveMaxDepth = RootSearchFilterRules.ResolveMaxDepth(request.RootsOnly, request.MaxDepth);
 
             var comparison = NormalizeRootNameComparison(request.Comparison);
             var previewLimit = ClampPreviewLimit(request.PreviewLimit);
@@ -460,7 +477,9 @@ namespace NavisHelper.Agent.Services
 
             var started = Stopwatch.StartNew();
             var index = GetRootSearchIndex(document);
-            var candidates = index.Candidates;
+            var candidates = effectiveMaxDepth >= RootSearchFilterRules.MaxSupportedDepth
+                ? index.Candidates
+                : index.Candidates.Where(candidate => candidate.Depth <= effectiveMaxDepth).ToList();
             var response = new FindItemsResponse();
 
             foreach (var name in names)
@@ -479,8 +498,10 @@ namespace NavisHelper.Agent.Services
                     matchedCandidates.Add(candidate);
                 }
 
-                var matchedItems = matchedCandidates
+                var orderedCandidates = matchedCandidates
                     .OrderBy(candidate => candidate.Path, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                var matchedItems = orderedCandidates
                     .Select(candidate => candidate.Item)
                     .ToList();
 
@@ -497,9 +518,9 @@ namespace NavisHelper.Agent.Services
                     {
                         MatchHandle = handle,
                         ItemCount = matchedItems.Count,
-                        Preview = matchedItems
+                        Preview = orderedCandidates
                             .Take(previewLimit)
-                            .Select(BuildPreviewItem)
+                            .Select(BuildRootPreviewItem)
                             .ToList(),
                         PreviewTruncated = matchedItems.Count > previewLimit,
                     });
