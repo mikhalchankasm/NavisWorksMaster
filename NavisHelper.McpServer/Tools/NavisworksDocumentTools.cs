@@ -44,4 +44,15 @@ internal sealed class NavisworksDocumentTools : NavisworksToolBase
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 
+    [McpServerTool]
+    [Description("Refreshes the active Navisworks document from disk (equivalent to Home > Project > Refresh / F5), reloading linked source files modified since they were opened. Runs on the Navisworks UI thread and reports whether any files were updated.")]
+    [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
+    public Task<RefreshDocumentResponse> RefreshDocument(
+        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
+        [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
+        CancellationToken cancellationToken = default)
+    {
+        return _hostBridgeClient.RefreshDocumentAsync(new RefreshDocumentRequest(), cancellationToken, CreateTarget(instanceId, navisworksVersion));
+    }
+
 }

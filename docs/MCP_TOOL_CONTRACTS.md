@@ -205,6 +205,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `measure_min_distance` | None | Yes | Yes | No |
 | `model_color_scheme` | Document, LocalState | Yes | Yes | Yes |
 | `open_latest_navisworks_file` | Host | No | No | No |
+| `refresh_document` | Document | Yes | Yes | No |
 | `reset_appearance` | Document | Yes | Yes | Yes |
 | `resolve_scenario` | None | No | No | No |
 | `reveal_selected` | View | Yes | Yes | Yes |
@@ -2289,6 +2290,17 @@ list that is never null. In orthographic projection Navisworks chooses the
 camera's place on its line of sight itself, so `effectivePosition` may differ
 from the requested `position`; when it differs, a warning says so and confirms
 that the view direction, up vector, and `heightField` are as requested.
+
+## `refresh_document`
+
+Refreshes the active Navisworks document from disk (equivalent to Home → Project → Refresh / `F5`) by calling `Document.UpdateFiles()` on the Navisworks UI thread. Reloads linked source files (such as `.nwc`/`.rvm`/`.dwg`/`.rvt` inside an `.nwf` or appended source models) that have changed on disk since they were loaded.
+
+| Input | Type | Default | Meaning |
+|---|---|---:|---|
+| `instanceId` | string | `""` | Optional explicit Navisworks host `instance_id` |
+| `navisworksVersion` | string | `""` | Optional Navisworks version (`2024`..`2027`) |
+
+Output fields: `updated` (`true` if any loaded source file was reloaded), `documentPath`, `format`, `modelCountBefore`, `modelCountAfter`, `elapsedMs`, `message`, `warnings` (includes a warning if the active file is a self-contained `.nwd` snapshot or if background jobs are running).
 
 ## `save_document_as`
 

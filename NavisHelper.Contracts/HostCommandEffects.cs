@@ -111,6 +111,7 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.SetViewDisplaySettings, true },
                 { HostCommandNames.SaveDocument, true },
                 { HostCommandNames.SaveDocumentAs, true },
+                { HostCommandNames.RefreshDocument, true },
                 { HostCommandNames.StartSaveDocument, true },
                 { HostCommandNames.SaveDocumentStatus, false },
                 { HostCommandNames.StartFbxLevelExport, true },
