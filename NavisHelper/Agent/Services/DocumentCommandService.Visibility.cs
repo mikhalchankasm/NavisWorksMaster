@@ -99,13 +99,13 @@ namespace NavisHelper.Agent.Services
             var selectionSnapshot = SnapshotSelection(selectedItems);
 
             var seenItems = new HashSet<ModelItem>();
+            var visitedNodes = new HashSet<ModelItem>();
             var itemsToHide = new List<ModelItem>();
             var rootSummaries = new VisibilityRootSummaryAccumulator();
-            var visitedNodes = 0;
 
             foreach (ModelItem item in selectedItems)
             {
-                CollectVisibleSelectedItems(item, seenItems, itemsToHide, GetRootItem(item), rootSummaries, includeSubtree, ref visitedNodes);
+                CollectVisibleSelectedItems(item, seenItems, visitedNodes, itemsToHide, GetRootItem(item), rootSummaries, includeSubtree);
             }
             var rootSummaryResult = rootSummaries.Build();
 
@@ -160,13 +160,13 @@ namespace NavisHelper.Agent.Services
             var selectionSnapshot = SnapshotSelection(selectedItems);
 
             var seenItems = new HashSet<ModelItem>();
+            var visitedNodes = new HashSet<ModelItem>();
             var itemsToReveal = new List<ModelItem>();
             var rootSummaries = new VisibilityRootSummaryAccumulator();
-            var visitedNodes = 0;
 
             foreach (ModelItem item in selectedItems)
             {
-                CollectHiddenSelectedItems(item, seenItems, itemsToReveal, false, GetRootItem(item), rootSummaries, includeSubtree, ref visitedNodes);
+                CollectHiddenSelectedItems(item, seenItems, visitedNodes, itemsToReveal, false, GetRootItem(item), rootSummaries, includeSubtree);
             }
             var rootSummaryResult = rootSummaries.Build();
 
@@ -216,13 +216,13 @@ namespace NavisHelper.Agent.Services
             var selectionSnapshot = SnapshotSelection(selectedItems);
 
             var seenItems = new HashSet<ModelItem>();
+            var visitedNodes = new HashSet<ModelItem>();
             var itemsToReveal = new List<ModelItem>();
             var rootSummaries = new VisibilityRootSummaryAccumulator();
-            var visitedNodes = 0;
 
             foreach (ModelItem item in selectedItems)
             {
-                CollectHiddenSelectedItems(item, seenItems, itemsToReveal, true, GetRootItem(item), rootSummaries, false, ref visitedNodes);
+                CollectHiddenSelectedItems(item, seenItems, visitedNodes, itemsToReveal, true, GetRootItem(item), rootSummaries, true);
             }
             var rootSummaryResult = rootSummaries.Build();
 

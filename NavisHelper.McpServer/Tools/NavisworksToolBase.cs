@@ -63,11 +63,15 @@ internal abstract class NavisworksToolBase
             if (effectiveInstanceId.StartsWith("doc:", StringComparison.OrdinalIgnoreCase))
             {
                 effectiveDocumentTitle = effectiveInstanceId.Substring(4).Trim();
+                if (string.IsNullOrEmpty(effectiveDocumentTitle))
+                    throw new InvalidOperationException(NavisHelper.Agent.Contracts.ErrorCodes.SchemaViolation + ": instanceId prefix 'doc:' requires a non-empty document title substring.");
                 effectiveInstanceId = string.Empty;
             }
             else if (effectiveInstanceId.StartsWith("title:", StringComparison.OrdinalIgnoreCase))
             {
                 effectiveDocumentTitle = effectiveInstanceId.Substring(6).Trim();
+                if (string.IsNullOrEmpty(effectiveDocumentTitle))
+                    throw new InvalidOperationException(NavisHelper.Agent.Contracts.ErrorCodes.SchemaViolation + ": instanceId prefix 'title:' requires a non-empty document title substring.");
                 effectiveInstanceId = string.Empty;
             }
         }

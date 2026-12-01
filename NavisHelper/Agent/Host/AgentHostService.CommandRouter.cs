@@ -599,6 +599,11 @@ namespace NavisHelper.Agent.Host
             {
                 var activeWarning = ClashBatchRunRules.BuildActiveJobsSaveWarning(CollectActiveJobs());
                 var response = _documentRefreshService.Refresh(document, request);
+                if (response.Updated)
+                {
+                    _matchSessionStore.Clear();
+                    _searchService.InvalidateRootSearchIndex();
+                }
                 if (!string.IsNullOrWhiteSpace(activeWarning))
                     response.Warnings.Add(activeWarning);
                 return response;

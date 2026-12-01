@@ -286,20 +286,7 @@ namespace NavisHelper.Agent.Contracts
             if (depth <= 0 || hasModel)
                 return true;
 
-            if (HasKnownModelExtension(displayName))
-                return true;
-
-            var normalizedDisplay = (displayName ?? string.Empty).Trim();
-            var normalizedSource = ExtractFileName(sourceFile);
-            if (!string.IsNullOrEmpty(normalizedDisplay) &&
-                !string.IsNullOrEmpty(normalizedSource) &&
-                HasKnownModelExtension(normalizedSource) &&
-                string.Equals(normalizedDisplay, normalizedSource, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            return false;
+            return HasKnownModelExtension(displayName);
         }
 
         private static bool HasKnownModelExtension(string value)
@@ -313,18 +300,6 @@ namespace NavisHelper.Agent.Contracts
                 return false;
 
             return KnownModelExtensions.Contains(trimmed.Substring(dotIndex));
-        }
-
-        private static string ExtractFileName(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-                return string.Empty;
-
-            var trimmed = path.Trim();
-            var lastSeparator = trimmed.LastIndexOfAny(new[] { '\\', '/' });
-            return lastSeparator >= 0 && lastSeparator + 1 < trimmed.Length
-                ? trimmed.Substring(lastSeparator + 1)
-                : trimmed;
         }
     }
 

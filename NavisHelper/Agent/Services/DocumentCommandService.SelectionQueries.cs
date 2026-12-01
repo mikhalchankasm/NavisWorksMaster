@@ -50,6 +50,21 @@ namespace NavisHelper.Agent.Services
             // reported selectedItemCount=1, and Navisworks agreed - the other item was
             // simply never added.
             var seen = new HashSet<ModelItem>();
+            var isRemoveMode = string.Equals(mode, SelectItemsModes.Remove, StringComparison.Ordinal);
+            var currentSelected = document.CurrentSelection.SelectedItems;
+            HashSet<ModelItem> currentSelectedSet = null;
+            if (isRemoveMode)
+            {
+                currentSelectedSet = new HashSet<ModelItem>();
+                if (currentSelected != null)
+                {
+                    foreach (ModelItem existing in currentSelected)
+                    {
+                        if (existing != null)
+                            currentSelectedSet.Add(existing);
+                    }
+                }
+            }
 
             foreach (var handle in request.MatchHandles.Where(h => !string.IsNullOrWhiteSpace(h)))
             {
@@ -66,13 +81,24 @@ namespace NavisHelper.Agent.Services
                     continue;
                 }
 
-                var selectedCount = 0;
+                var affectedCount = 0;
                 foreach (var item in items)
                 {
-                    if (item != null && seen.Add(item))
+                    if (item == null || !seen.Add(item))
+                        continue;
+
+                    if (isRemoveMode)
+                    {
+                        if (currentSelectedSet.Contains(item))
+                        {
+                            itemsToSelect.Add(item);
+                            affectedCount++;
+                        }
+                    }
+                    else
                     {
                         itemsToSelect.Add(item);
-                        selectedCount++;
+                        affectedCount++;
                     }
                 }
 
@@ -80,13 +106,12 @@ namespace NavisHelper.Agent.Services
                 {
                     MatchHandle = handle,
                     Status = SelectHandleStatuses.Selected,
-                    SelectedItemCount = selectedCount,
+                    SelectedItemCount = affectedCount,
                 });
             }
 
             if (itemsToSelect.Count > 0)
             {
-                var currentSelected = document.CurrentSelection.SelectedItems;
                 if (string.Equals(mode, SelectItemsModes.Add, StringComparison.Ordinal))
                 {
                     var merged = new ModelItemCollection();
@@ -106,7 +131,7 @@ namespace NavisHelper.Agent.Services
                     }
                     document.CurrentSelection.CopyFrom(merged);
                 }
-                else if (string.Equals(mode, SelectItemsModes.Remove, StringComparison.Ordinal))
+                else if (isRemoveMode)
                 {
                     var removeSet = new HashSet<ModelItem>(itemsToSelect);
                     var remaining = new ModelItemCollection();
@@ -131,7 +156,9 @@ namespace NavisHelper.Agent.Services
                 }
             }
 
-            response.SelectedHandleCount = response.Results.Count(r => string.Equals(r.Status, SelectHandleStatuses.Selected, StringComparison.OrdinalIgnoreCase));
+            response.SelectedHandleCount = response.Results.Count(r =>
+                string.Equals(r.Status, SelectHandleStatuses.Selected, StringComparison.OrdinalIgnoreCase) &&
+                (!isRemoveMode || r.SelectedItemCount > 0));
             response.SelectedItemCount = itemsToSelect.Count;
             response.TotalSelectedItemCount = document.CurrentSelection.SelectedItems == null ? 0 : document.CurrentSelection.SelectedItems.Count;
             return response;
