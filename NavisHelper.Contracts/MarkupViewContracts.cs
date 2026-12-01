@@ -43,6 +43,8 @@ namespace NavisHelper.Agent.Contracts
         public double? HatchAngleDeg { get; set; }
         public double? HatchSpacingMm { get; set; }
         public int? HatchSpacingPx { get; set; }
+        public int? HatchLinesPerZone { get; set; }
+        public int? MinHatchLinesPerZone { get; set; }
         public int? HatchThickness { get; set; }
         public double? MarkSoloMinSizeMm { get; set; }
         public double? MarkMergeGapMm { get; set; }
@@ -145,6 +147,8 @@ namespace NavisHelper.Agent.Contracts
         public double? HatchAngleDeg { get; set; }
         public double? HatchSpacingMm { get; set; }
         public int? HatchSpacingPx { get; set; }
+        public int? HatchLinesPerZone { get; set; }
+        public int? MinHatchLinesPerZone { get; set; }
         public int? HatchThickness { get; set; }
         public double? MarkSoloMinSizeMm { get; set; }
         public double? MarkMergeGapMm { get; set; }

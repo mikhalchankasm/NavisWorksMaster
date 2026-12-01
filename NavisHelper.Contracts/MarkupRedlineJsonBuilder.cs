@@ -290,20 +290,41 @@ namespace NavisHelper.Agent.Contracts
                 nx * left + ny * bottom, nx * left + ny * top,
                 nx * right + ny * bottom, nx * right + ny * top,
             };
-            var projectionSpan = projections.Max() - projections.Min();
+            var projectionMin = projections.Min();
+            var projectionMax = projections.Max();
+            var projectionSpan = projectionMax - projectionMin;
             var spacing = options.HatchSpacing <= 1e-9
                 ? Math.Max(projectionSpan / 40.0, 1e-3)
                 : options.HatchSpacing;
+            var perZoneAdaptive = false;
+            if (options.HatchLinesPerZone.HasValue && options.HatchLinesPerZone.Value > 0 && projectionSpan > 0)
+            {
+                spacing = projectionSpan / options.HatchLinesPerZone.Value;
+                perZoneAdaptive = true;
+            }
+            else if (options.MinHatchLinesPerZone.HasValue && options.MinHatchLinesPerZone.Value > 0 && projectionSpan > 0)
+            {
+                var maxSpacingForMinLines = projectionSpan / options.MinHatchLinesPerZone.Value;
+                if (spacing > maxSpacingForMinLines)
+                {
+                    spacing = maxSpacingForMinLines;
+                    perZoneAdaptive = true;
+                }
+            }
             var maxHatchLines = options.MaxHatchLines.GetValueOrDefault(2000);
             if (maxHatchLines < 1)
                 maxHatchLines = 1;
             if (projectionSpan > 0 && projectionSpan / spacing > maxHatchLines)
                 spacing = projectionSpan / maxHatchLines;
-            var start = Math.Floor(projections.Min() / spacing) * spacing;
-            var end = projections.Max();
             var hatchThickness = options.HatchThickness.GetValueOrDefault(thickness);
-            for (var t = start; t <= end + spacing * 0.25; t += spacing)
+            var start = perZoneAdaptive
+                ? projectionMin + spacing * 0.5
+                : Math.Floor(projectionMin / spacing) * spacing;
+            var end = perZoneAdaptive ? projectionMax : projectionMax + spacing * 0.25;
+            for (var t = start; t <= end; t += spacing)
             {
+                if (perZoneAdaptive && t >= projectionMax)
+                    break;
                 double s0;
                 double s1;
                 if (!TryClipLine(left, right, bottom, top, nx * t, ny * t, dx, dy, out s0, out s1))
@@ -443,6 +464,8 @@ namespace NavisHelper.Agent.Contracts
     {
         public double? HatchAngleDeg { get; set; }
         public double HatchSpacing { get; set; }
+        public int? HatchLinesPerZone { get; set; }
+        public int? MinHatchLinesPerZone { get; set; }
         public int? HatchThickness { get; set; }
         public int? MaxHatchLines { get; set; }
         public double? CameraHalfWidth { get; set; }

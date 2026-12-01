@@ -297,6 +297,52 @@ public sealed class MarkupRedlineJsonBuilderTests
         Assert.Throws<ArgumentException>(() => MarkupRedlineJsonBuilder.NormalizeStyle("cloud"));
     }
 
+    [Fact]
+    public void HatchLinesPerZone_AdaptsSpacingIndependentlyForTinyAndHugeZones()
+    {
+        // One 0.3 m zone and one 5000 m zone in the same viewpoint.
+        var json = MarkupRedlineJsonBuilder.Build(
+            "hatch",
+            new[]
+            {
+                new MarkupRedlineRect { Left = 0, Top = 0.3, Right = 0.3, Bottom = 0 },
+                new MarkupRedlineRect { Left = 0, Top = 5000, Right = 5000, Bottom = 0 },
+            },
+            1, 0, 0, 3, 0.1, 0.1,
+            new MarkupRedlineBuildOptions
+            {
+                HatchAngleDeg = 45,
+                HatchSpacing = 3.0, // ignored when HatchLinesPerZone is set
+                HatchLinesPerZone = 10,
+            });
+
+        using var document = JsonDocument.Parse(json);
+        var values = document.RootElement.GetProperty("Values").EnumerateArray().ToArray();
+        // Each zone gets 4 frame edges + 10 hatch lines = 14 lines -> 28 total.
+        Assert.Equal(28, values.Length);
+    }
+
+    [Fact]
+    public void MinHatchLinesPerZone_GuaranteesVisibleHatchingOnSmallZonesWithoutChangingLargeZoneSpacing()
+    {
+        // Large 100 m zone with 25 m fixed spacing + tiny 0.3 m zone that would otherwise get 0 hatch lines.
+        var smallOnlyWithoutMin = MarkupRedlineJsonBuilder.Build(
+            "hatch",
+            new[] { new MarkupRedlineRect { Left = 10, Top = 10.3, Right = 10.3, Bottom = 10 } },
+            1, 0, 0, 3, 0.1, 0.1,
+            new MarkupRedlineBuildOptions { HatchAngleDeg = 0, HatchSpacing = 25.0 });
+        using var noMinDoc = JsonDocument.Parse(smallOnlyWithoutMin);
+        Assert.Equal(4, noMinDoc.RootElement.GetProperty("Values").GetArrayLength());
+
+        var smallWithMin = MarkupRedlineJsonBuilder.Build(
+            "hatch",
+            new[] { new MarkupRedlineRect { Left = 10, Top = 10.3, Right = 10.3, Bottom = 10 } },
+            1, 0, 0, 3, 0.1, 0.1,
+            new MarkupRedlineBuildOptions { HatchAngleDeg = 0, HatchSpacing = 25.0, MinHatchLinesPerZone = 4 });
+        using var withMinDoc = JsonDocument.Parse(smallWithMin);
+        Assert.Equal(8, withMinDoc.RootElement.GetProperty("Values").GetArrayLength());
+    }
+
     private static double Distance(JsonElement start, JsonElement end)
     {
         var dx = end[0].GetDouble() - start[0].GetDouble();

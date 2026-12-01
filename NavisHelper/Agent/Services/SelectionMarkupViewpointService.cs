@@ -36,7 +36,9 @@ namespace NavisHelper.Agent.Services
             double? hatchAngleDeg,
             int? hatchSpacingPx,
             double? hatchSpacingMm,
-            int? hatchThickness)
+            int? hatchThickness,
+            int? hatchLinesPerZone = null,
+            int? minHatchLinesPerZone = null)
         {
             var rgb = color == null || color.Count == 0
                 ? new[] { DefaultRed, DefaultGreen, DefaultBlue }
@@ -87,6 +89,10 @@ namespace NavisHelper.Agent.Services
             var resolvedHatchThickness = hatchThickness.GetValueOrDefault(resolvedThickness);
             if (resolvedHatchThickness < 1 || resolvedHatchThickness > 20)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "hatchThickness must be from 1 to 20.");
+            if (hatchLinesPerZone.HasValue && (hatchLinesPerZone.Value < 1 || hatchLinesPerZone.Value > 200))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "hatchLinesPerZone must be from 1 to 200.");
+            if (minHatchLinesPerZone.HasValue && (minHatchLinesPerZone.Value < 0 || minHatchLinesPerZone.Value > 50))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "minHatchLinesPerZone must be from 0 to 50.");
             return new SelectionMarkupStyle
             {
                 Red = rgb[0],
@@ -103,6 +109,8 @@ namespace NavisHelper.Agent.Services
                 TargetCrosshair = targetCrosshair.GetValueOrDefault(false),
                 HatchAngleDeg = resolvedHatchAngleDeg,
                 HatchSpacingMm = resolvedHatchSpacingMm,
+                HatchLinesPerZone = hatchLinesPerZone,
+                MinHatchLinesPerZone = minHatchLinesPerZone,
                 HatchThickness = resolvedHatchThickness,
             };
         }
@@ -220,6 +228,8 @@ namespace NavisHelper.Agent.Services
                 {
                     HatchAngleDeg = style.HatchAngleDeg,
                     HatchSpacing = ResolveHatchSpacing(viewpoint, fallbackView, style, minimumRadii),
+                    HatchLinesPerZone = style.HatchLinesPerZone,
+                    MinHatchLinesPerZone = style.MinHatchLinesPerZone,
                     HatchThickness = style.HatchThickness,
                     CameraHalfHeight = cameraFrame[1],
                     CameraHalfWidth = cameraFrame[0],
@@ -546,6 +556,8 @@ namespace NavisHelper.Agent.Services
         public bool TargetCrosshair { get; set; }
         public double HatchAngleDeg { get; set; }
         public double HatchSpacingMm { get; set; }
+        public int? HatchLinesPerZone { get; set; }
+        public int? MinHatchLinesPerZone { get; set; }
         public int HatchThickness { get; set; }
     }
 
