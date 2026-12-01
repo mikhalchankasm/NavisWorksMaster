@@ -20,6 +20,16 @@ namespace NavisHelper.Agent.Services
             }
             catch (SectionBoxParseException ex)
             {
+                if (string.Equals(ex.ErrorCode, ErrorCodes.SectionBoxNotEnabled, StringComparison.Ordinal))
+                {
+                    return new GetCurrentSectionBoxResponse
+                    {
+                        Enabled = false,
+                        Mode = "none",
+                        Box = null,
+                    };
+                }
+
                 throw new AgentCommandException(ex.ErrorCode, ex.Message, true);
             }
 

@@ -17,6 +17,7 @@ namespace NavisHelper.Agent.Services
     /// </summary>
     internal sealed class MeasureMinDistanceService
     {
+        private const int MaxGeometryDescendantsPerSide = 25000;
         private readonly SearchService _searchService;
         private readonly MatchSessionStore _sessionStore;
 
@@ -78,6 +79,9 @@ namespace NavisHelper.Agent.Services
                 response.Warnings.Add(response.Message);
                 return response;
             }
+
+            EnsureSideComplexityWithinLimit(itemsA, "side A");
+            EnsureSideComplexityWithinLimit(itemsB, "side B");
 
             MinimumClearanceResult clearanceResult;
             var found = clash.TryCalculateMinimumClearance(itemsA, itemsB, useCenterlines, out clearanceResult);
@@ -228,6 +232,39 @@ namespace NavisHelper.Agent.Services
                 warnings.Add("Could not read bounding box for " + label + ": " + ex.Message);
                 return null;
             }
+        }
+
+        private static void EnsureSideComplexityWithinLimit(ModelItemCollection items, string sideLabel)
+        {
+            if (items == null || items.Count == 0)
+                return;
+
+            var geometryCount = 0;
+            foreach (ModelItem item in items)
+            {
+                if (item == null)
+                    continue;
+                if (item.HasGeometry)
+                {
+                    if (++geometryCount > MaxGeometryDescendantsPerSide)
+                        ThrowSideTooComplex(sideLabel);
+                    continue;
+                }
+
+                foreach (ModelItem descendant in item.Descendants)
+                {
+                    if (descendant != null && descendant.HasGeometry && ++geometryCount > MaxGeometryDescendantsPerSide)
+                        ThrowSideTooComplex(sideLabel);
+                }
+            }
+        }
+
+        private static void ThrowSideTooComplex(string sideLabel)
+        {
+            throw new AgentCommandException(
+                ErrorCodes.SchemaViolation,
+                "measure_min_distance " + sideLabel + " exceeds the " + MaxGeometryDescendantsPerSide +
+                " geometry-item safety limit. Narrow the selection to specific elements/sub-groups, or run a Clash Detective clearance test (clash_pair_tests_create + clash_run_batch) for large models.");
         }
 
         private static Point3Info ToPoint3Info(Point3D point)

@@ -183,6 +183,105 @@ public sealed class HostTargetResolverTests
         Assert.Equal("rebound warning", response.Warnings[0]);
     }
 
+    [Fact]
+    public void Resolve_SelectsHostByDocumentTitleSubstringCaseInsensitively()
+    {
+        var selected = HostTargetResolver.Resolve(
+            new[]
+            {
+                Record("nw-a", "2027", "Unit1_Plant.nwf", 101),
+                Record("nw-b", "2027", "ГП4_Генплан.nwd", 102),
+            },
+            new HostTargetOptions { DocumentTitle = "гп4" },
+            string.Empty,
+            JsonOptions);
+
+        Assert.Equal("nw-b", selected.InstanceId);
+    }
+
+    [Fact]
+    public void Resolve_DocumentTitleNarrowsByVersionAndRejectsAmbiguousOrMissing()
+    {
+        var records = new[]
+        {
+            Record("nw-26", "2026", "Plant_Master.nwf", 201),
+            Record("nw-27", "2027", "Plant_Master.nwf", 202),
+        };
+
+        var narrowed = HostTargetResolver.Resolve(
+            records,
+            new HostTargetOptions { DocumentTitle = "Plant_Master", NavisworksVersion = "2027" },
+            string.Empty,
+            JsonOptions);
+        Assert.Equal("nw-27", narrowed.InstanceId);
+
+        var ambiguous = Assert.Throws<HostCallException>(() => HostTargetResolver.Resolve(
+            records,
+            new HostTargetOptions { DocumentTitle = "Plant" },
+            string.Empty,
+            JsonOptions));
+        Assert.Equal(ErrorCodes.MultipleHostsDetected, ambiguous.ErrorCode);
+
+        var missing = Assert.Throws<HostCallException>(() => HostTargetResolver.Resolve(
+            records,
+            new HostTargetOptions { DocumentTitle = "MissingDoc" },
+            string.Empty,
+            JsonOptions));
+        Assert.Equal(ErrorCodes.InstanceNotFound, missing.ErrorCode);
+        Assert.Contains("Plant_Master.nwf", missing.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ResolveWithRecovery_UsesConfiguredDocumentTitleEnvFallback()
+    {
+        var result = HostTargetResolver.ResolveWithRecovery(
+            new[]
+            {
+                Record("nw-1", "2027", "SiteA.nwf", 301),
+                Record("nw-2", "2027", "SiteB.nwf", 302),
+            },
+            null,
+            string.Empty,
+            JsonOptions,
+            allowAutoRebind: false,
+            rememberedDocumentTitle: string.Empty,
+            configuredDocumentTitle: "SiteB");
+
+        Assert.Equal("nw-2", result.Record.InstanceId);
+    }
+
+    [Theory]
+    [InlineData("doc:ГП4", "", "", "ГП4")]
+    [InlineData("TITLE: Plant.nwf ", "", "", "Plant.nwf")]
+    [InlineData("", "2027", "Master", "Master")]
+    public void CreateTarget_ParsesDocAndTitlePrefixInInstanceId(string instanceId, string version, string documentTitle, string expectedDocTitle)
+    {
+        var target = NavisHelper.McpServer.Tools.NavisworksToolBase.CreateTarget(instanceId, version, documentTitle);
+        Assert.NotNull(target);
+        Assert.Equal(string.Empty, target!.InstanceId);
+        Assert.Equal(expectedDocTitle, target.DocumentTitle);
+    }
+
+    [Fact]
+    public void ReliabilityGuards_AreWiredInPluginAndBridgeSources()
+    {
+        var services = Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services");
+        var sectionCapture = File.ReadAllText(Path.Combine(services, "SectionBoxCaptureService.cs"));
+        Assert.Contains("ErrorCodes.SectionBoxNotEnabled", sectionCapture, StringComparison.Ordinal);
+        Assert.Contains("Enabled = false", sectionCapture, StringComparison.Ordinal);
+
+        var appearance = File.ReadAllText(Path.Combine(services, "ItemAppearanceService.cs"));
+        Assert.Contains("out reason", appearance, StringComparison.Ordinal);
+        Assert.Contains("useSelection=true", appearance, StringComparison.Ordinal);
+
+        var measure = File.ReadAllText(Path.Combine(services, "MeasureMinDistanceService.cs"));
+        Assert.Contains("MaxGeometryDescendantsPerSide", measure, StringComparison.Ordinal);
+
+        var bridge = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper.McpServer", "Services", "HostBridgeClient.Commands.cs"));
+        Assert.Contains("HostCommandNames.AppearanceProfileApply, request, cancellationToken, target, 300000", bridge, StringComparison.Ordinal);
+        Assert.Contains("HostCommandNames.ClashListResults, request, cancellationToken, target, 180000", bridge, StringComparison.Ordinal);
+    }
+
     private static readonly System.Text.Json.JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.SnakeCaseLower,
