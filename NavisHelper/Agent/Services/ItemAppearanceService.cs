@@ -112,9 +112,13 @@ namespace NavisHelper.Agent.Services
                 foreach (var handle in handles.Where(value => !string.IsNullOrWhiteSpace(value)))
                 {
                     IList<ModelItem> resolved;
-                    if (!sessionStore.TryGet(handle, out resolved) || resolved == null)
+                    string reason;
+                    if (!sessionStore.TryGet(handle, out resolved, out reason) || resolved == null)
+                    {
+                        var detail = string.IsNullOrWhiteSpace(reason) ? "stale or not found" : reason;
                         throw new AgentCommandException(ErrorCodes.StaleMatchReference,
-                            "matchHandle is stale or was not found: " + handle + ". Re-run find_items and retry.");
+                            "matchHandle '" + handle + "' cannot be resolved (" + detail + "). Re-run find_items or pass useSelection=true to inspect the current selection.");
+                    }
                     targets.AddRange(resolved);
                 }
             }

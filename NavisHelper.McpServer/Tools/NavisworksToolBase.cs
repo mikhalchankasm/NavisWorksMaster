@@ -47,10 +47,36 @@ internal abstract class NavisworksToolBase
         string instanceId,
         string navisworksVersion)
     {
+        return CreateTarget(instanceId, navisworksVersion, string.Empty);
+    }
+
+    internal static HostTargetOptions CreateTarget(
+        string instanceId,
+        string navisworksVersion,
+        string documentTitle)
+    {
+        var effectiveInstanceId = (instanceId ?? string.Empty).Trim();
+        var effectiveDocumentTitle = (documentTitle ?? string.Empty).Trim();
+
+        if (string.IsNullOrEmpty(effectiveDocumentTitle) && !string.IsNullOrEmpty(effectiveInstanceId))
+        {
+            if (effectiveInstanceId.StartsWith("doc:", StringComparison.OrdinalIgnoreCase))
+            {
+                effectiveDocumentTitle = effectiveInstanceId.Substring(4).Trim();
+                effectiveInstanceId = string.Empty;
+            }
+            else if (effectiveInstanceId.StartsWith("title:", StringComparison.OrdinalIgnoreCase))
+            {
+                effectiveDocumentTitle = effectiveInstanceId.Substring(6).Trim();
+                effectiveInstanceId = string.Empty;
+            }
+        }
+
         var target = new HostTargetOptions
         {
-            InstanceId = instanceId ?? string.Empty,
+            InstanceId = effectiveInstanceId,
             NavisworksVersion = navisworksVersion ?? string.Empty,
+            DocumentTitle = effectiveDocumentTitle,
         };
 
         return target.HasExplicitTarget ? target : null;

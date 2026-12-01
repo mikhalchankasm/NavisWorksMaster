@@ -10,10 +10,12 @@ internal sealed class HostTargetOptions
 {
     public string InstanceId { get; set; } = string.Empty;
     public string NavisworksVersion { get; set; } = string.Empty;
+    public string DocumentTitle { get; set; } = string.Empty;
 
     public bool HasExplicitTarget =>
         !string.IsNullOrWhiteSpace(InstanceId) ||
-        !string.IsNullOrWhiteSpace(NavisworksVersion);
+        !string.IsNullOrWhiteSpace(NavisworksVersion) ||
+        !string.IsNullOrWhiteSpace(DocumentTitle);
 }
 
 internal sealed class HostResolutionResult
@@ -46,7 +48,8 @@ internal static class HostTargetResolver
         string configuredInstanceId,
         JsonSerializerOptions jsonOptions,
         bool allowAutoRebind,
-        string rememberedDocumentTitle)
+        string rememberedDocumentTitle,
+        string configuredDocumentTitle = "")
     {
         var availableRecords = records ?? Array.Empty<InstanceDiscoveryRecord>();
 
@@ -61,11 +64,27 @@ internal static class HostTargetResolver
                 rememberedDocumentTitle);
         }
 
+        if (target != null && !string.IsNullOrWhiteSpace(target.DocumentTitle))
+        {
+            return new HostResolutionResult
+            {
+                Record = ResolveByDocumentTitle(availableRecords, target.DocumentTitle, target.NavisworksVersion, jsonOptions),
+            };
+        }
+
         if (target != null && !string.IsNullOrWhiteSpace(target.NavisworksVersion))
             return new HostResolutionResult { Record = ResolveByVersion(availableRecords, target.NavisworksVersion, jsonOptions) };
 
         if (!string.IsNullOrWhiteSpace(configuredInstanceId))
             return ResolveByInstanceId(availableRecords, configuredInstanceId, jsonOptions, false, string.Empty);
+
+        if (!string.IsNullOrWhiteSpace(configuredDocumentTitle))
+        {
+            return new HostResolutionResult
+            {
+                Record = ResolveByDocumentTitle(availableRecords, configuredDocumentTitle, string.Empty, jsonOptions),
+            };
+        }
 
         if (availableRecords.Count == 0)
             throw new HostCallException(ErrorCodes.InstanceNotFound, "No Navisworks MCP host is running.");
@@ -185,6 +204,33 @@ internal static class HostTargetResolver
         }
 
         throw new HostCallException(ErrorCodes.InstanceNotFound, FormatInstanceNotFoundMessage(instanceId, records, jsonOptions));
+    }
+
+    private static InstanceDiscoveryRecord ResolveByDocumentTitle(
+        IReadOnlyList<InstanceDiscoveryRecord> records,
+        string documentTitle,
+        string navisworksVersion,
+        JsonSerializerOptions jsonOptions)
+    {
+        var needle = documentTitle.Trim();
+        var matchingRecords = records
+            .Where(record =>
+                !string.IsNullOrWhiteSpace(record.DocumentTitle) &&
+                record.DocumentTitle.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0 &&
+                (string.IsNullOrWhiteSpace(navisworksVersion) ||
+                 string.Equals(record.NavisworksVersion, navisworksVersion, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        if (matchingRecords.Count == 1)
+            return matchingRecords[0];
+
+        if (matchingRecords.Count > 1)
+            throw new HostCallException(ErrorCodes.MultipleHostsDetected, SerializeHostDetails(matchingRecords, jsonOptions));
+
+        var message = "No Navisworks MCP host is running with documentTitle containing '" + needle + "'" +
+                      (string.IsNullOrWhiteSpace(navisworksVersion) ? "." : " (version " + navisworksVersion + ").");
+        if (records.Count > 0)
+            message += " Running host(s): " + SerializeAliveHostHints(records, jsonOptions);
+        throw new HostCallException(ErrorCodes.InstanceNotFound, message);
     }
 
     private static InstanceDiscoveryRecord ResolveByVersion(IReadOnlyList<InstanceDiscoveryRecord> records, string navisworksVersion, JsonSerializerOptions jsonOptions)

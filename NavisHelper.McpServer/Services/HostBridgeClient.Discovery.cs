@@ -23,13 +23,15 @@ internal sealed partial class HostBridgeClient
             _knownInstanceDocuments.TryGetValue(target.InstanceId.Trim(), out rememberedDocumentTitle);
 
         var configuredInstanceId = Environment.GetEnvironmentVariable("NAVISHELPER_INSTANCE_ID");
+        var configuredDocumentTitle = Environment.GetEnvironmentVariable("NAVISHELPER_DOCUMENT_TITLE");
         return HostTargetResolver.ResolveWithRecovery(
             records,
             target,
             configuredInstanceId,
             JsonOptions,
             allowAutoRebind,
-            rememberedDocumentTitle);
+            rememberedDocumentTitle,
+            configuredDocumentTitle);
     }
 
     private void RememberHostDocuments(IEnumerable<InstanceDiscoveryRecord> records)

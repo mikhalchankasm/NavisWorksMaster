@@ -157,7 +157,7 @@ internal sealed partial class HostBridgeClient
 
     public Task<AppearanceProfileApplyResponse> AppearanceProfileApplyAsync(AppearanceProfileApplyRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
-        return CallHostAsync<AppearanceProfileApplyResponse>(HostCommandNames.AppearanceProfileApply, request, cancellationToken, target);
+        return CallHostAsync<AppearanceProfileApplyResponse>(HostCommandNames.AppearanceProfileApply, request, cancellationToken, target, 300000);
     }
 
     public Task<GetItemTextureMappingResponse> GetItemTextureMappingAsync(GetItemTextureMappingRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
@@ -197,7 +197,7 @@ internal sealed partial class HostBridgeClient
 
     public Task<ClashListResultsResponse> ClashListResultsAsync(ClashListResultsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
-        return CallHostAsync<ClashListResultsResponse>(HostCommandNames.ClashListResults, request, cancellationToken, target);
+        return CallHostAsync<ClashListResultsResponse>(HostCommandNames.ClashListResults, request, cancellationToken, target, 180000);
     }
 
     public Task<ClashListClustersResponse> ClashListClustersAsync(ClashListClustersRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)

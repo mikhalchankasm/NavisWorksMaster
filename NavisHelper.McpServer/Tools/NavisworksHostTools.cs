@@ -17,7 +17,7 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Lists running Navisworks MCP host instances. Use instance_id from this tool when multiple Navisworks windows are open, or navisworks_version when exactly one host of that version is running.")]
+    [Description("Lists running Navisworks MCP host instances. Target a host by instance_id, by documentTitle (or instanceId='doc:<substring>' on any tool), by NAVISHELPER_DOCUMENT_TITLE, or by navisworks_version when one host of that version is running.")]
     [ToolCapabilities(ToolEffects.None, RequiresHost = false, RequiresDocument = false)]
     public ListNavisworksHostsResponse ListNavisworksHosts()
     {
@@ -57,9 +57,10 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
         [Description("Also include the current viewpoint check. Default is true.")] bool includeViewpointCheck = true,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
+        [Description("Optional case-insensitive document title substring to select a running host stably across Navisworks restarts.")] string documentTitle = "",
         CancellationToken cancellationToken = default)
     {
-        var target = CreateTarget(instanceId, navisworksVersion);
+        var target = CreateTarget(instanceId, navisworksVersion, documentTitle);
         var response = new McpHealthCheckResponse
         {
             McpServerVersion = HostBridgeClient.McpServerVersion,
@@ -98,6 +99,7 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
                     includeSavedItemsSummary: true,
                     instanceId: instanceId,
                     navisworksVersion: navisworksVersion,
+                    documentTitle: documentTitle,
                     cancellationToken: cancellationToken).ConfigureAwait(false)
                 : await BuildActiveModelContextAsync(
                     status,
@@ -172,12 +174,13 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
         [Description("Include saved viewpoint and selection set summary counts.")] bool includeSavedItemsSummary = true,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
+        [Description("Optional case-insensitive document title substring to select a running host stably across Navisworks restarts.")] string documentTitle = "",
         CancellationToken cancellationToken = default)
     {
         if (!ActiveModelContextRootFormats.TryNormalize(rootItemsFormat, out var normalizedFormat))
             throw new InvalidOperationException(ErrorCodes.SchemaViolation + ": rootItemsFormat must be full or names.");
 
-        var target = CreateTarget(instanceId, navisworksVersion);
+        var target = CreateTarget(instanceId, navisworksVersion, documentTitle);
         var status = await _hostBridgeClient.HostStatusAsync(new HostStatusRequest(), cancellationToken, target).ConfigureAwait(false);
         return await BuildActiveModelContextAsync(status, rootItemLimit, normalizedFormat, includeRootAliases, includeSavedItemsSummary, target, cancellationToken).ConfigureAwait(false);
     }
@@ -254,9 +257,10 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
     public Task<HostStatusResponse> HostStatus(
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
+        [Description("Optional case-insensitive document title substring to select a running host stably across Navisworks restarts.")] string documentTitle = "",
         CancellationToken cancellationToken = default)
     {
-        return _hostBridgeClient.HostStatusAsync(new HostStatusRequest(), cancellationToken, CreateTarget(instanceId, navisworksVersion));
+        return _hostBridgeClient.HostStatusAsync(new HostStatusRequest(), cancellationToken, CreateTarget(instanceId, navisworksVersion, documentTitle));
     }
 
     [McpServerTool]
