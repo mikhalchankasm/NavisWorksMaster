@@ -55,7 +55,7 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
     public async Task<McpHealthCheckResponse> McpHealthCheck(
         [Description("Maximum root model items to touch during the context check. Default is 10.")] int rootItemLimit = 10,
         [Description("Also include the current viewpoint check. Default is true.")] bool includeViewpointCheck = true,
-        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts, or 'doc:<substring>' to match by document title.")] string instanceId = "",
+        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         [Description("Optional case-insensitive document title substring to select a running host stably across Navisworks restarts.")] string documentTitle = "",
         CancellationToken cancellationToken = default)
@@ -172,7 +172,7 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
         [Description("Root list format: full (name, source file, file name and path per root) or names (only rootItemNames, much smaller). Default is full.")] string rootItemsFormat = "full",
         [Description("Include alternate root item aliases used by find_root_items_by_name.")] bool includeRootAliases = false,
         [Description("Include saved viewpoint and selection set summary counts.")] bool includeSavedItemsSummary = true,
-        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts, or 'doc:<substring>' to match by document title.")] string instanceId = "",
+        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         [Description("Optional case-insensitive document title substring to select a running host stably across Navisworks restarts.")] string documentTitle = "",
         CancellationToken cancellationToken = default)
@@ -255,7 +255,7 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
     [Description("Returns current Navisworks MCP host status: active document, process id, memory use, model count, and indexed root item count.")]
     [ToolCapabilities(ToolEffects.None, RequiresHost = true, RequiresDocument = false)]
     public Task<HostStatusResponse> HostStatus(
-        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts, or 'doc:<substring>' to match by document title.")] string instanceId = "",
+        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         [Description("Optional case-insensitive document title substring to select a running host stably across Navisworks restarts.")] string documentTitle = "",
         CancellationToken cancellationToken = default)
