@@ -591,6 +591,19 @@ namespace NavisHelper.Agent.Host
                 return response;
             });
 
+        router.Register<RefreshDocumentRequest>(
+            HostCommandNames.RefreshDocument,
+            true,
+            DeserializePayload<RefreshDocumentRequest>,
+            (document, request) =>
+            {
+                var activeWarning = ClashBatchRunRules.BuildActiveJobsSaveWarning(CollectActiveJobs());
+                var response = _documentRefreshService.Refresh(document, request);
+                if (!string.IsNullOrWhiteSpace(activeWarning))
+                    response.Warnings.Add(activeWarning);
+                return response;
+            });
+
         router.Register<StartSaveDocumentRequest>(
             HostCommandNames.StartSaveDocument,
             true,

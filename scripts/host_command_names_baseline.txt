@@ -102,6 +102,7 @@ get_view_display_settings
 set_view_display_settings
 save_document
 save_document_as
+refresh_document
 start_save_document
 save_document_status
 start_fbx_export

@@ -220,6 +220,7 @@ internal static class McpToolProfile
                 "fbx_export_status",
                 "list_recent_navisworks_files",
                 "open_latest_navisworks_file",
+                "refresh_document",
                 "save_document",
                 "save_document_as",
                 "save_document_status",

@@ -120,6 +120,7 @@ namespace NavisHelper.Agent.Contracts
         public const string SetViewDisplaySettings = "set_view_display_settings";
         public const string SaveDocument = "save_document";
         public const string SaveDocumentAs = "save_document_as";
+        public const string RefreshDocument = "refresh_document";
         public const string StartSaveDocument = "start_save_document";
         public const string SaveDocumentStatus = "save_document_status";
         public const string StartFbxLevelExport = "start_fbx_export";

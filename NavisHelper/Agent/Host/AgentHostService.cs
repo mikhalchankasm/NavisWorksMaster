@@ -39,6 +39,7 @@ namespace NavisHelper.Agent.Host
         private readonly SemaphoreSlim _requestGate = new SemaphoreSlim(1, 1);
         private readonly SearchService _searchService = new SearchService();
         private readonly DocumentCommandService _commandService = new DocumentCommandService();
+        private readonly DocumentRefreshService _documentRefreshService = new DocumentRefreshService();
         private readonly ViewpointCameraCommandService _viewpointCameraService;
         private readonly WorldMarkerOverlayService _worldMarkerOverlayService = new WorldMarkerOverlayService();
         private readonly ClashIsolationService _clashIsolationService = new ClashIsolationService();

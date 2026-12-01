@@ -516,6 +516,11 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<SaveDocumentResponse>(HostCommandNames.SaveDocumentAs, request, cancellationToken, target, 600000);
     }
 
+    public Task<RefreshDocumentResponse> RefreshDocumentAsync(RefreshDocumentRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<RefreshDocumentResponse>(HostCommandNames.RefreshDocument, request, cancellationToken, target, 600000);
+    }
+
     public Task<CloseNavisworksResponse> CloseNavisworksAsync(CloseNavisworksRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<CloseNavisworksResponse>(HostCommandNames.CloseNavisworks, request, cancellationToken, target, 600000);
