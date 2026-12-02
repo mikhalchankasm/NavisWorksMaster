@@ -23,6 +23,8 @@ namespace NavisHelper.Agent.Contracts
         public bool? IgnoreCase { get; set; }
         public bool? IgnoreDiacritics { get; set; }
         public bool? IgnoreCharWidth { get; set; }
+        public int? MaxSeconds { get; set; }
+        public bool? AllowBroadQuery { get; set; }
     }
 
     public sealed class FindItemsSearch

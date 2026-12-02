@@ -149,4 +149,62 @@ public sealed class FindItemsOrExecutionPolicyTests
         Assert.Throws<ArgumentException>(() => ViewpointHighlightRules.ResolveRgb(new[] { 1.5, 0.0, 0.0 }));
         Assert.Throws<ArgumentException>(() => ViewpointHighlightRules.ResolveRgb(new[] { double.NaN, 0.0, 0.0 }));
     }
+
+    [Theory]
+    [InlineData("contains", "of SBFRAMEWORK", true)]
+    [InlineData("contains", " of ", true)]
+    [InlineData("contains", "FRMWORK", true)]
+    [InlineData("contains", "GENSEC", true)]
+    [InlineData("contains", "PANEL", true)]
+    [InlineData("wildcard", "*SBFRAMEWORK*", true)]
+    [InlineData("wildcard", "*", true)]
+    [InlineData("contains", "a", true)]
+    [InlineData("contains", "240000-ГТМ3", false)]
+    [InlineData("equals", "GENSEC", false)]
+    public void BroadQueryPolicy_ClassifiesGenericStructuralSubstrings(string comparison, string value, bool expectedBroad)
+    {
+        Assert.Equal(expectedBroad, FindItemsBroadQueryPolicy.IsBroadStructuralSubstring(comparison, value));
+    }
+
+    [Fact]
+    public void BroadQueryPolicy_AllowsCountOnlyAllowBroadAndNarrowedAndQueries()
+    {
+        var broadSearch = new FindItemsSearch
+        {
+            CombineOperator = FindItemsCombineOperators.All,
+            Conditions = new List<FindItemsCondition>
+            {
+                new FindItemsCondition { Category = "Item", Property = "Name", Operator = "contains", Value = "of SBFRAMEWORK" },
+            },
+        };
+        Assert.NotNull(FindItemsBroadQueryPolicy.DescribeBroadQueryError(broadSearch, countOnly: false, allowBroadQuery: false));
+        Assert.Null(FindItemsBroadQueryPolicy.DescribeBroadQueryError(broadSearch, countOnly: true, allowBroadQuery: false));
+        Assert.Null(FindItemsBroadQueryPolicy.DescribeBroadQueryError(broadSearch, countOnly: false, allowBroadQuery: true));
+
+        var narrowedSearch = new FindItemsSearch
+        {
+            CombineOperator = FindItemsCombineOperators.All,
+            Conditions = new List<FindItemsCondition>
+            {
+                new FindItemsCondition { Category = "Item", Property = "Name", Operator = "contains", Value = "of SBFRAMEWORK" },
+                new FindItemsCondition { Category = "Item", Property = "Name", Operator = "contains", Value = "100-ST-01" },
+            },
+        };
+        Assert.Null(FindItemsBroadQueryPolicy.DescribeBroadQueryError(narrowedSearch, countOnly: false, allowBroadQuery: false));
+
+        Assert.NotNull(FindItemsBroadQueryPolicy.ValidateMaxSeconds(0));
+        Assert.NotNull(FindItemsBroadQueryPolicy.ValidateMaxSeconds(181));
+        Assert.Null(FindItemsBroadQueryPolicy.ValidateMaxSeconds(30));
+    }
+
+    [Fact]
+    public void FindItemsTool_ExposesMaxSecondsAndAllowBroadQuery()
+    {
+        var method = McpReadOnlyMode.RegisteredToolMethods().Single(m => m.Name == "FindItems");
+        var tool = McpServerTool.Create(method, _ => throw new InvalidOperationException("not invoked"));
+        var schema = JsonNode.Parse(tool.ProtocolTool.InputSchema.GetRawText())!;
+        Assert.NotNull(schema["properties"]!["maxSeconds"]);
+        Assert.Equal("boolean", schema["properties"]!["allowBroadQuery"]!["type"]!.GetValue<string>());
+        Assert.False(schema["properties"]!["allowBroadQuery"]!["default"]!.GetValue<bool>());
+    }
 }
