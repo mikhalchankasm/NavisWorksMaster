@@ -94,5 +94,41 @@ public sealed class MeasureMinDistanceTests
         var source = File.ReadAllText(Path.Combine(directory!.FullName, "NavisHelper", "Agent", "Services", "MeasureMinDistanceService.cs"));
         Assert.Contains("TryCalculateMinimumClearance(", source, StringComparison.Ordinal);
         Assert.Contains("MeasureMinDistanceRules.Validate(", source, StringComparison.Ordinal);
+        Assert.Contains("ErrorCodes.TooHeavy", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Validate_ChecksMaxSecondsAndMaxSearchRadiusMm()
+    {
+        Assert.NotNull(MeasureMinDistanceRules.Validate(new MeasureMinDistanceRequest { PathA = "A", PathB = "B", MaxSeconds = 0 }));
+        Assert.NotNull(MeasureMinDistanceRules.Validate(new MeasureMinDistanceRequest { PathA = "A", PathB = "B", MaxSeconds = 500 }));
+        Assert.NotNull(MeasureMinDistanceRules.Validate(new MeasureMinDistanceRequest { PathA = "A", PathB = "B", MaxSearchRadiusMm = -1 }));
+        Assert.NotNull(MeasureMinDistanceRules.Validate(new MeasureMinDistanceRequest { PathA = "A", PathB = "B", MaxSearchRadiusMm = double.NaN }));
+        Assert.Null(MeasureMinDistanceRules.Validate(new MeasureMinDistanceRequest { PathA = "A", PathB = "B", MaxSeconds = 30, MaxSearchRadiusMm = 5000 }));
+    }
+
+    [Fact]
+    public void DescribeComplexityError_EnforcesDefaultPairAndHardLimits()
+    {
+        Assert.Null(MeasureMinDistanceRules.DescribeComplexityError(10, 500, allowHeavy: false));
+        Assert.NotNull(MeasureMinDistanceRules.DescribeComplexityError(97, 16189, allowHeavy: false));
+        Assert.NotNull(MeasureMinDistanceRules.DescribeComplexityError(1, 2001, allowHeavy: false));
+        Assert.Null(MeasureMinDistanceRules.DescribeComplexityError(97, 16189, allowHeavy: true));
+        Assert.NotNull(MeasureMinDistanceRules.DescribeComplexityError(1, 25001, allowHeavy: true));
+    }
+
+    [Fact]
+    public void ComputeBboxOverlapAndClassifyContact_DistinguishesSeparatedTouchingAndOverlapping()
+    {
+        var boxA = new BoundingBoxInfo { Min = new Point3Info { X = 0, Y = 0, Z = 0 }, Max = new Point3Info { X = 1, Y = 1, Z = 1 } };
+        var touching = new BoundingBoxInfo { Min = new Point3Info { X = 1, Y = 0, Z = 0 }, Max = new Point3Info { X = 2, Y = 1, Z = 1 } };
+        var overlapping = new BoundingBoxInfo { Min = new Point3Info { X = 0.8, Y = 0.5, Z = 0.2 }, Max = new Point3Info { X = 2, Y = 2, Z = 2 } };
+
+        Assert.Null(MeasureMinDistanceRules.ComputeBboxOverlapDepthDocUnits(boxA, touching));
+        Assert.Equal(0.2, MeasureMinDistanceRules.ComputeBboxOverlapDepthDocUnits(boxA, overlapping).Value, 6);
+
+        Assert.Equal("separated", MeasureMinDistanceRules.ClassifyContact(5.0, null));
+        Assert.Equal("touching", MeasureMinDistanceRules.ClassifyContact(0.0, null));
+        Assert.Equal("penetrating_or_touching", MeasureMinDistanceRules.ClassifyContact(0.0, 200.0));
     }
 }

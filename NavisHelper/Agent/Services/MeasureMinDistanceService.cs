@@ -17,7 +17,7 @@ namespace NavisHelper.Agent.Services
     /// </summary>
     internal sealed class MeasureMinDistanceService
     {
-        private const int MaxGeometryDescendantsPerSide = 25000;
+        private const int MaxGeometryDescendantsPerSide = MeasureMinDistanceRules.HardMaxGeometryPerSide;
         private readonly SearchService _searchService;
         private readonly MatchSessionStore _sessionStore;
 
@@ -37,6 +37,14 @@ namespace NavisHelper.Agent.Services
             if (validationError != null)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, validationError);
 
+            using (request.MaxSeconds.HasValue ? HostRequestDeadline.BeginWithCap(request.MaxSeconds.Value * 1000L) : null)
+            {
+                return ExecuteCore(document, request);
+            }
+        }
+
+        private MeasureMinDistanceResponse ExecuteCore(Document document, MeasureMinDistanceRequest request)
+        {
             var clash = document.GetClash();
             if (clash == null)
                 throw new AgentCommandException(ErrorCodes.NoActiveDocument, "Clash Detective API is not available on the active document.");
@@ -47,6 +55,7 @@ namespace NavisHelper.Agent.Services
             var itemsB = ResolveSide(document, "B", request.MatchHandleB, request.PathB, request.SelectionSetB, out sideBLabel);
 
             var useCenterlines = request.UseCenterlines == true;
+            var allowHeavy = request.AllowHeavy == true;
             var docUnitsToMm = UnitConversion.ScaleFactor(document.Units, Units.Millimeters);
             if (double.IsNaN(docUnitsToMm) || double.IsInfinity(docUnitsToMm) || docUnitsToMm <= 0)
                 docUnitsToMm = 1000.0;
@@ -80,11 +89,96 @@ namespace NavisHelper.Agent.Services
                 return response;
             }
 
-            EnsureSideComplexityWithinLimit(itemsA, "side A");
-            EnsureSideComplexityWithinLimit(itemsB, "side B");
+            var geomA = CollectGeometryCandidates(itemsA, "side A");
+            var geomB = CollectGeometryCandidates(itemsB, "side B");
+            response.TotalGeometrySideA = geomA.Count;
+            response.TotalGeometrySideB = geomB.Count;
 
-            MinimumClearanceResult clearanceResult;
-            var found = clash.TryCalculateMinimumClearance(itemsA, itemsB, useCenterlines, out clearanceResult);
+            if (geomA.Count == 0 || geomB.Count == 0)
+            {
+                response.Found = false;
+                response.Message = "No measurable geometry clearance found between side A and side B.";
+                response.Warnings.Add("One or both sides contain zero geometry-bearing items.");
+                return response;
+            }
+
+            var activeA = geomA;
+            var activeB = geomB;
+            if (request.MaxSearchRadiusMm.HasValue && boxA != null && boxB != null)
+            {
+                var radiusDoc = request.MaxSearchRadiusMm.Value / docUnitsToMm;
+                activeA = FilterByBboxDistance(activeA, boxB, radiusDoc);
+                activeB = FilterByBboxDistance(activeB, boxA, radiusDoc);
+                if (activeA.Count == 0 || activeB.Count == 0)
+                {
+                    response.PrefilteredSideACount = activeA.Count;
+                    response.PrefilteredSideBCount = activeB.Count;
+                    response.Found = false;
+                    response.Message = string.Format(
+                        CultureInfo.InvariantCulture,
+                        "No geometry items within maxSearchRadiusMm={0:F1} mm (AABB distance {1:F1} mm).",
+                        request.MaxSearchRadiusMm.Value,
+                        response.BboxMinDistanceMm.GetValueOrDefault(0));
+                    return response;
+                }
+            }
+
+            MinimumClearanceResult clearanceResult = null;
+            var found = false;
+            var solvedByPrefilter = false;
+
+            if ((long)activeA.Count * activeB.Count > MeasureMinDistanceRules.BboxPrefilterActivationPairs &&
+                boxA != null && boxB != null)
+            {
+                CheckStopRequested("measure_min_distance pre-filter");
+                var rankedA = RankByBboxDistance(activeA, boxB);
+                var rankedB = RankByBboxDistance(activeB, boxA);
+                var seedA = rankedA.Take(MeasureMinDistanceRules.SeedCandidateCount).ToList();
+                var seedB = rankedB.Take(MeasureMinDistanceRules.SeedCandidateCount).ToList();
+
+                MinimumClearanceResult seedResult;
+                if (clash.TryCalculateMinimumClearance(ToCollection(seedA), ToCollection(seedB), useCenterlines, out seedResult) &&
+                    seedResult != null &&
+                    seedResult.ClosestPointOnSelection1 != null &&
+                    seedResult.ClosestPointOnSelection2 != null)
+                {
+                    var seedDistDoc = MeasureMinDistanceRules.ComputeMetrics(
+                        ToPoint3Info(seedResult.ClosestPointOnSelection1),
+                        ToPoint3Info(seedResult.ClosestPointOnSelection2),
+                        docUnitsToMm).DistanceDocUnits;
+                    var cutoff = seedDistDoc + 1e-6;
+                    var prunedA = rankedA.Where(entry => entry.BboxDistanceToOpposite <= cutoff).Select(entry => entry.Candidate).ToList();
+                    var prunedB = rankedB.Where(entry => entry.BboxDistanceToOpposite <= cutoff).Select(entry => entry.Candidate).ToList();
+
+                    if (prunedA.Count > 0 && prunedB.Count > 0)
+                    {
+                        activeA = prunedA;
+                        activeB = prunedB;
+                        if (seedDistDoc <= 1e-9 || (prunedA.Count <= seedA.Count && prunedB.Count <= seedB.Count))
+                        {
+                            clearanceResult = seedResult;
+                            found = true;
+                            solvedByPrefilter = true;
+                        }
+                    }
+                }
+            }
+
+            response.PrefilteredSideACount = activeA.Count;
+            response.PrefilteredSideBCount = activeB.Count;
+
+            if (!solvedByPrefilter)
+            {
+                var complexityError = MeasureMinDistanceRules.DescribeComplexityError(activeA.Count, activeB.Count, allowHeavy);
+                if (complexityError != null)
+                    throw new AgentCommandException(ErrorCodes.TooHeavy, complexityError);
+
+                CheckStopRequested("measure_min_distance clearance");
+                var measureA = activeA.Count == geomA.Count && !request.MaxSearchRadiusMm.HasValue ? itemsA : ToCollection(activeA);
+                var measureB = activeB.Count == geomB.Count && !request.MaxSearchRadiusMm.HasValue ? itemsB : ToCollection(activeB);
+                found = clash.TryCalculateMinimumClearance(measureA, measureB, useCenterlines, out clearanceResult);
+            }
+
             if (!found || clearanceResult == null ||
                 clearanceResult.ClosestPointOnSelection1 == null ||
                 clearanceResult.ClosestPointOnSelection2 == null)
@@ -98,6 +192,25 @@ namespace NavisHelper.Agent.Services
             var ptA = ToPoint3Info(clearanceResult.ClosestPointOnSelection1);
             var ptB = ToPoint3Info(clearanceResult.ClosestPointOnSelection2);
             var metrics = MeasureMinDistanceRules.ComputeMetrics(ptA, ptB, docUnitsToMm);
+
+            double? bboxOverlapDepthMm = null;
+            if (metrics.DistanceMm <= 1e-3)
+            {
+                var nearestBoxA = FindClosestCandidateBox(activeA, ptA) ?? boxA;
+                var nearestBoxB = FindClosestCandidateBox(activeB, ptB) ?? boxB;
+                var overlapDoc = MeasureMinDistanceRules.ComputeBboxOverlapDepthDocUnits(nearestBoxA, nearestBoxB);
+                if (overlapDoc.HasValue)
+                    bboxOverlapDepthMm = overlapDoc.Value * docUnitsToMm;
+            }
+
+            var contactKind = MeasureMinDistanceRules.ClassifyContact(metrics.DistanceMm, bboxOverlapDepthMm);
+            if (string.Equals(contactKind, "penetrating_or_touching", StringComparison.Ordinal))
+            {
+                response.Warnings.Add(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Measured clearance is 0 mm and closest bounding boxes overlap by {0:F2} mm (contactKind=penetrating_or_touching). Run a Clash Detective hard test if exact mesh penetration depth is required.",
+                    bboxOverlapDepthMm.GetValueOrDefault(0)));
+            }
 
             response.Found = true;
             response.PointOnA = ptA;
@@ -114,14 +227,17 @@ namespace NavisHelper.Agent.Services
             response.DeltaZMm = metrics.DeltaZMm;
             response.HorizontalDistanceMm = metrics.HorizontalDistanceMm;
             response.VerticalDistanceMm = metrics.VerticalDistanceMm;
+            response.ContactKind = contactKind;
+            response.BboxOverlapDepthMm = bboxOverlapDepthMm;
             response.Message = string.Format(
                 CultureInfo.InvariantCulture,
-                "Minimum 3D distance is {0:F2} mm ({1:F6} {2}); horizontal {3:F2} mm, vertical {4:F2} mm.",
+                "Minimum 3D distance is {0:F2} mm ({1:F6} {2}); horizontal {3:F2} mm, vertical {4:F2} mm ({5}).",
                 metrics.DistanceMm,
                 metrics.DistanceDocUnits,
                 response.DocumentUnits,
                 metrics.HorizontalDistanceMm,
-                metrics.VerticalDistanceMm);
+                metrics.VerticalDistanceMm,
+                contactKind);
             return response;
         }
 
@@ -234,34 +350,181 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static void EnsureSideComplexityWithinLimit(ModelItemCollection items, string sideLabel)
+        private static List<GeometryCandidate> CollectGeometryCandidates(ModelItemCollection items, string sideLabel)
         {
+            var result = new List<GeometryCandidate>();
             if (items == null || items.Count == 0)
-                return;
+                return result;
 
             var visited = new HashSet<ModelItem>();
-            var geometryCount = 0;
+            var checkedCount = 0;
             foreach (ModelItem item in items)
             {
                 if (item == null)
                     continue;
-                if (visited.Add(item) && item.HasGeometry && ++geometryCount > MaxGeometryDescendantsPerSide)
-                    ThrowSideTooComplex(sideLabel);
+                TryCollectGeometryCandidate(item, sideLabel, visited, result, ref checkedCount);
 
                 foreach (ModelItem descendant in item.Descendants)
                 {
-                    if (descendant != null && visited.Add(descendant) && descendant.HasGeometry && ++geometryCount > MaxGeometryDescendantsPerSide)
-                        ThrowSideTooComplex(sideLabel);
+                    if (descendant == null)
+                        continue;
+                    TryCollectGeometryCandidate(descendant, sideLabel, visited, result, ref checkedCount);
                 }
             }
+
+            return result;
         }
 
-        private static void ThrowSideTooComplex(string sideLabel)
+        private static void TryCollectGeometryCandidate(
+            ModelItem node,
+            string sideLabel,
+            HashSet<ModelItem> visited,
+            List<GeometryCandidate> result,
+            ref int checkedCount)
         {
-            throw new AgentCommandException(
-                ErrorCodes.SchemaViolation,
-                "measure_min_distance " + sideLabel + " exceeds the " + MaxGeometryDescendantsPerSide +
-                " geometry-item safety limit. Narrow the selection to specific elements/sub-groups, or run a Clash Detective clearance test (clash_pair_tests_create + clash_run_batch) for large models.");
+            if (++checkedCount % 256 == 0)
+            {
+                var deadline = HostRequestDeadline.Current;
+                if (deadline != null)
+                {
+                    deadline.ReportProgress(result.Count, 0);
+                    CheckStopRequested("measure_min_distance geometry scan (" + sideLabel + ")");
+                }
+            }
+
+            if (!visited.Add(node) || !node.HasGeometry)
+                return;
+
+            if (result.Count >= MaxGeometryDescendantsPerSide)
+            {
+                throw new AgentCommandException(
+                    ErrorCodes.TooHeavy,
+                    "measure_min_distance " + sideLabel + " exceeds the hard " + MaxGeometryDescendantsPerSide +
+                    " geometry-item limit. Narrow the selection, use export_subtree_bounding_boxes / find_items_by_bbox and measure 1:1, or run a Clash Detective clearance test.");
+            }
+
+            BoundingBoxInfo boxInfo = null;
+            try
+            {
+                var box = node.BoundingBox();
+                if (box != null && !box.IsEmpty)
+                {
+                    boxInfo = new BoundingBoxInfo
+                    {
+                        Min = ToPoint3Info(box.Min),
+                        Max = ToPoint3Info(box.Max),
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("MeasureMinDistanceService: failed to read leaf bbox: " + ex.Message);
+            }
+
+            result.Add(new GeometryCandidate(node, boxInfo));
+        }
+
+        private static List<GeometryCandidate> FilterByBboxDistance(
+            List<GeometryCandidate> candidates,
+            BoundingBoxInfo oppositeBox,
+            double maxRadiusDoc)
+        {
+            var kept = new List<GeometryCandidate>();
+            foreach (var candidate in candidates)
+            {
+                var dist = MeasureMinDistanceRules.ComputeBboxMinDistanceDocUnits(candidate.Box, oppositeBox);
+                if (!dist.HasValue || dist.Value <= maxRadiusDoc + 1e-6)
+                    kept.Add(candidate);
+            }
+            return kept;
+        }
+
+        private static List<RankedGeometryCandidate> RankByBboxDistance(
+            List<GeometryCandidate> candidates,
+            BoundingBoxInfo oppositeBox)
+        {
+            var ranked = new List<RankedGeometryCandidate>(candidates.Count);
+            foreach (var candidate in candidates)
+            {
+                var dist = MeasureMinDistanceRules.ComputeBboxMinDistanceDocUnits(candidate.Box, oppositeBox);
+                ranked.Add(new RankedGeometryCandidate(candidate, dist.GetValueOrDefault(0.0)));
+            }
+            ranked.Sort((left, right) => left.BboxDistanceToOpposite.CompareTo(right.BboxDistanceToOpposite));
+            return ranked;
+        }
+
+        private static BoundingBoxInfo FindClosestCandidateBox(List<GeometryCandidate> candidates, Point3Info point)
+        {
+            if (candidates == null || candidates.Count == 0 || point == null)
+                return null;
+
+            var pointBox = new BoundingBoxInfo { Min = point, Max = point };
+            BoundingBoxInfo bestBox = null;
+            var bestDist = double.PositiveInfinity;
+            foreach (var candidate in candidates)
+            {
+                var dist = MeasureMinDistanceRules.ComputeBboxMinDistanceDocUnits(candidate.Box, pointBox);
+                if (dist.HasValue && dist.Value < bestDist)
+                {
+                    bestDist = dist.Value;
+                    bestBox = candidate.Box;
+                    if (bestDist <= 1e-9)
+                        break;
+                }
+            }
+            return bestBox;
+        }
+
+        private static ModelItemCollection ToCollection(IEnumerable<GeometryCandidate> candidates)
+        {
+            var collection = new ModelItemCollection();
+            foreach (var candidate in candidates)
+                collection.Add(candidate.Item);
+            return collection;
+        }
+
+        private static ModelItemCollection ToCollection(IEnumerable<RankedGeometryCandidate> candidates)
+        {
+            var collection = new ModelItemCollection();
+            foreach (var entry in candidates)
+                collection.Add(entry.Candidate.Item);
+            return collection;
+        }
+
+        private static void CheckStopRequested(string stage)
+        {
+            var deadline = HostRequestDeadline.Current;
+            if (deadline == null || !deadline.ShouldStop)
+                return;
+
+            if (deadline.IsCancelled)
+                throw new AgentCommandException(ErrorCodes.OperationCancelled, stage + " was cancelled.");
+
+            throw new AgentCommandException(ErrorCodes.RequestTimeout, stage + " exceeded the configured time budget (maxSeconds / host deadline). Narrow the selection or use maxSearchRadiusMm.");
+        }
+
+        private sealed class GeometryCandidate
+        {
+            public GeometryCandidate(ModelItem item, BoundingBoxInfo box)
+            {
+                Item = item;
+                Box = box;
+            }
+
+            public ModelItem Item { get; }
+            public BoundingBoxInfo Box { get; }
+        }
+
+        private sealed class RankedGeometryCandidate
+        {
+            public RankedGeometryCandidate(GeometryCandidate candidate, double bboxDistanceToOpposite)
+            {
+                Candidate = candidate;
+                BboxDistanceToOpposite = bboxDistanceToOpposite;
+            }
+
+            public GeometryCandidate Candidate { get; }
+            public double BboxDistanceToOpposite { get; }
         }
 
         private static Point3Info ToPoint3Info(Point3D point)
