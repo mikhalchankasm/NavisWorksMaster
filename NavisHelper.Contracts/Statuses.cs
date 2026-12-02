@@ -30,6 +30,7 @@ namespace NavisHelper.Agent.Contracts
         public const string ListItemChildren = "list_item_children";
         public const string HostStatus = "host_status";
         public const string LastOperationStatus = "last_operation_status";
+        public const string CancelCurrentOperation = "cancel_current_operation";
         public const string SelectionStatus = "selection_status";
         public const string SelectionCopyNames = "selection_copy_names";
         public const string DumpSubtreeNames = "dump_subtree_names";

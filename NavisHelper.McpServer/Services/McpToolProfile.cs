@@ -31,6 +31,7 @@ internal static class McpToolProfile
     /// </summary>
     internal static readonly IReadOnlyList<string> AlwaysOnSet = new[]
     {
+        "cancel_current_operation",
         "host_status",
         "last_operation_status",
         "list_navisworks_hosts",

@@ -278,6 +278,24 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 
+    [McpServerTool]
+    [Description("Requests cooperative cancellation of the currently running foreground Navisworks operation (such as find_items or measure_min_distance). Bypasses host_busy and responds immediately even while the UI thread is busy. Pass requestId to cancel only a specific request, or omit to cancel whichever foreground operation is active.")]
+    [ToolCapabilities(ToolEffects.LocalState, RequiresHost = true, RequiresDocument = false)]
+    public Task<CancelCurrentOperationResponse> CancelCurrentOperation(
+        [Description("Optional request_id to cancel only if that exact request is still active. Leave empty to cancel whichever foreground operation is currently running.")] string requestId = "",
+        [Description("Optional short reason recorded on the cancellation state.")] string reason = "",
+        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
+        [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
+        [Description("Optional case-insensitive document title substring to select a running host stably across Navisworks restarts.")] string documentTitle = "",
+        CancellationToken cancellationToken = default)
+    {
+        return _hostBridgeClient.CancelCurrentOperationAsync(new CancelCurrentOperationRequest
+        {
+            RequestId = requestId,
+            Reason = reason,
+        }, cancellationToken, CreateTarget(instanceId, navisworksVersion, documentTitle));
+    }
+
     private static async Task RunHealthStep(McpHealthCheckResponse response, string name, Func<Task> action)
     {
         var stopwatch = Stopwatch.StartNew();

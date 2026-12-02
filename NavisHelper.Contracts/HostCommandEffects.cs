@@ -21,6 +21,7 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.ListItemChildren, false },
                 { HostCommandNames.HostStatus, false },
                 { HostCommandNames.LastOperationStatus, false },
+                { HostCommandNames.CancelCurrentOperation, false },
                 { HostCommandNames.SelectionStatus, false },
                 { HostCommandNames.SelectionCopyNames, false },
                 { HostCommandNames.DumpSubtreeNames, true },

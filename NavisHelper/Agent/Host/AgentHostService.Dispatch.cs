@@ -28,7 +28,7 @@ namespace NavisHelper.Agent.Host
     {
 
         private void HandleRequest(NamedPipeServerStream server, JObject requestObject, string requestId,
-            RequestGateLease requestGateLease, ApprovalTicket approvalTicket)
+            RequestGateLease requestGateLease, ApprovalTicket approvalTicket, ActiveOperationLease operationLease)
         {
             var command = requestObject.Value<string>("command");
             var instanceId = requestObject.Value<string>("instance_id");
@@ -86,7 +86,11 @@ namespace NavisHelper.Agent.Host
                 // is not reduced by the time elapsed so far.
                 var reserveMs = Math.Max(2000, timeoutMs / 10);
                 var budgetMs = timeoutMs - reserveMs;
-                using (HostRequestDeadline.Begin(budgetMs, () => startedAt.ElapsedMilliseconds))
+                using (HostRequestDeadline.Begin(
+                    budgetMs,
+                    () => startedAt.ElapsedMilliseconds,
+                    operationLease == null ? CancellationToken.None : operationLease.Token,
+                    operationLease == null ? (Action<int, int>)null : operationLease.UpdateProgress))
                 {
                     if (string.Equals(command, HostCommandNames.FindItems, StringComparison.OrdinalIgnoreCase))
                     {
@@ -103,7 +107,7 @@ namespace NavisHelper.Agent.Host
                 }
 
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "Unsupported command: " + command);
-            }, timeoutMs, requestGateLease, requestId, command, startedAt);
+            }, timeoutMs, requestGateLease, requestId, command, startedAt, operationLease);
 
             startedAt.Stop();
 
@@ -241,6 +245,12 @@ namespace NavisHelper.Agent.Host
                 case HostRequestGateBypassKind.CancelFindItemsJob:
                     payload = AttachInstanceId(_findItemsJobService.Cancel(DeserializePayload<CancelFindItemsJobRequest>(payloadToken)));
                     break;
+                case HostRequestGateBypassKind.CancelCurrentOperation:
+                    var cancelRequest = DeserializePayload<CancelCurrentOperationRequest>(payloadToken);
+                    var cancelResponse = _activeOperations.RequestCancel(cancelRequest?.RequestId, cancelRequest?.Reason);
+                    cancelResponse.InstanceId = _instanceId ?? string.Empty;
+                    payload = cancelResponse;
+                    break;
                 default:
                     throw new AgentCommandException(ErrorCodes.SchemaViolation, "Unsupported request gate bypass command: " + command);
             }
@@ -254,7 +264,7 @@ namespace NavisHelper.Agent.Host
             WriteFrame(server, responseJson);
         }
 
-        private T InvokeOnUiThread<T>(Func<T> callback, int timeoutMs, RequestGateLease requestGateLease, string requestId, string command, Stopwatch startedAt)
+        private T InvokeOnUiThread<T>(Func<T> callback, int timeoutMs, RequestGateLease requestGateLease, string requestId, string command, Stopwatch startedAt, ActiveOperationLease operationLease)
         {
             var uiContext = _uiContext;
             // A WPF dispatcher captured by RibbonLoader is the actual Navisworks
@@ -315,6 +325,7 @@ namespace NavisHelper.Agent.Host
                     {
                         if (!controlCompletion.Task.Wait(timeoutMs))
                         {
+                            operationLease?.RequestCancel("host_timeout");
                             if (controlAdmission.TryAbandon())
                             {
                                 var message = "The request exceeded the timeout of " + timeoutMs + " ms and was not executed.";
@@ -375,6 +386,7 @@ namespace NavisHelper.Agent.Host
             {
                 if (!completion.Task.Wait(timeoutMs))
                 {
+                    operationLease?.RequestCancel("host_timeout");
                     if (admission.TryAbandon())
                     {
                         var message = "The request exceeded the timeout of " + timeoutMs + " ms and was not executed.";

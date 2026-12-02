@@ -29,6 +29,8 @@ namespace NavisHelper.Agent.Contracts
         // Reserved for future request de-duplication if client retries become stateful.
         public const string DuplicateRequestId = "duplicate_request_id";
         public const string RequestTimeout = "request_timeout";
+        public const string TooHeavy = "too_heavy";
+        public const string OperationCancelled = "operation_cancelled";
         public const string TransportConnectFailed = "transport_connect_failed";
         public const string CommandFailed = "command_failed";
         public const string ReadOnlyMode = "read_only_mode";

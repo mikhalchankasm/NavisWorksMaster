@@ -38,6 +38,9 @@ namespace NavisHelper.Agent.Host
             var modelCount = hasDocument && document.Models != null
                 ? document.Models.Count()
                 : 0;
+            var rootItemCount = hasDocument ? _searchService.GetRootItemCount(document) : 0;
+            _lastKnownModelCount = modelCount;
+            _lastKnownRootItemCount = rootItemCount;
             var pluginAssembly = GetPluginAssemblyFileInfo();
 
             return new HostStatusResponse
@@ -50,7 +53,7 @@ namespace NavisHelper.Agent.Host
                 DocumentTitle = documentTitle,
                 DocumentFileName = documentFileName,
                 ModelCount = modelCount,
-                RootItemCount = hasDocument ? _searchService.GetRootItemCount(document) : 0,
+                RootItemCount = rootItemCount,
                 WorkingSetMb = Math.Round(process.WorkingSet64 / 1024.0 / 1024.0, 1),
                 GcGen0Collections = GC.CollectionCount(0),
                 GcGen1Collections = GC.CollectionCount(1),
@@ -66,6 +69,48 @@ namespace NavisHelper.Agent.Host
                 // AgentHost writes centralized request diagnostics to the shared
                 // temp log so the path remains valid even for unsaved models.
                 HostLogFilePath = Logger.GetLogFilePath(),
+                Busy = false,
+                ActiveOperation = null,
+                ActiveJobs = CollectActiveJobs(),
+            };
+        }
+
+        private HostStatusResponse BuildBusyHostStatus()
+        {
+            var process = Process.GetCurrentProcess();
+            var documentFileName = _lastDocumentFileName ?? string.Empty;
+            var documentTitle = !string.IsNullOrWhiteSpace(_lastDiscoveryDocumentTitle)
+                ? _lastDiscoveryDocumentTitle
+                : (string.IsNullOrWhiteSpace(documentFileName) ? string.Empty : Path.GetFileName(documentFileName));
+            var hasDocument = !string.IsNullOrWhiteSpace(documentTitle) || !string.IsNullOrWhiteSpace(documentFileName);
+            var pluginAssembly = GetPluginAssemblyFileInfo();
+
+            return new HostStatusResponse
+            {
+                ProtocolVersion = ProtocolConstants.CurrentProtocolVersion,
+                InstanceId = _instanceId ?? string.Empty,
+                Pid = process.Id,
+                NavisworksVersion = DetectNavisworksVersion(),
+                HasActiveDocument = hasDocument,
+                DocumentTitle = documentTitle,
+                DocumentFileName = documentFileName,
+                ModelCount = _lastKnownModelCount,
+                RootItemCount = _lastKnownRootItemCount,
+                WorkingSetMb = Math.Round(process.WorkingSet64 / 1024.0 / 1024.0, 1),
+                GcGen0Collections = GC.CollectionCount(0),
+                GcGen1Collections = GC.CollectionCount(1),
+                GcGen2Collections = GC.CollectionCount(2),
+                ManagedHeapMb = Math.Round(GC.GetTotalMemory(false) / 1024.0 / 1024.0, 1),
+                PrivateMemoryMb = Math.Round(process.PrivateMemorySize64 / 1024.0 / 1024.0, 1),
+                ProcessCpuMs = (long)process.TotalProcessorTime.TotalMilliseconds,
+                HandleCount = process.HandleCount,
+                PluginVersion = pluginAssembly.Version,
+                PluginAssemblyPath = pluginAssembly.Path,
+                PluginAssemblyLastWriteUtc = pluginAssembly.LastWriteUtc,
+                PluginAssemblyLength = pluginAssembly.Length,
+                HostLogFilePath = Logger.GetLogFilePath(),
+                Busy = true,
+                ActiveOperation = _activeOperations.GetSnapshot(),
                 ActiveJobs = CollectActiveJobs(),
             };
         }

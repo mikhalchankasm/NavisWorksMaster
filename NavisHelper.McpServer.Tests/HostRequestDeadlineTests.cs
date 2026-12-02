@@ -105,4 +105,66 @@ public sealed class HostRequestDeadlineTests
             Assert.Equal(1, HostRequestDeadline.Current.Remaining);
         }
     }
+
+    [Fact]
+    public void BeginWithCap_TightensBudgetAndPreservesCancellationAndProgress()
+    {
+        var clock = new FakeClock { ElapsedMs = 500 };
+        var tracker = new ActiveOperationTracker();
+        using var lease = tracker.Begin("req-1", "find_items", "query=Pump");
+        using (HostRequestDeadline.Begin(60000, clock.Read, lease.Token, lease.UpdateProgress))
+        using (HostRequestDeadline.BeginWithCap(3000))
+        {
+            Assert.Equal(3000, HostRequestDeadline.Current.Remaining);
+            HostRequestDeadline.Current.ReportProgress(120, 500);
+            Assert.Equal(120, tracker.GetSnapshot().ProcessedCount);
+            Assert.Equal(500, tracker.GetSnapshot().TotalCount);
+
+            Assert.False(HostRequestDeadline.Current.ShouldStop);
+            var cancel = tracker.RequestCancel("req-1", "user_cancelled");
+            Assert.True(cancel.HadActiveOperation);
+            Assert.True(cancel.CancellationRequested);
+            Assert.True(HostRequestDeadline.Current.IsCancelled);
+            Assert.True(HostRequestDeadline.Current.ShouldStop);
+        }
+    }
+
+    [Fact]
+    public void ActiveOperationTracker_FormatsBusyMessageAndGuardsMismatchedRequestId()
+    {
+        var tracker = new ActiveOperationTracker();
+        Assert.Null(tracker.GetSnapshot());
+        Assert.False(tracker.RequestCancel().HadActiveOperation);
+
+        using (var lease = tracker.Begin("req-42", "measure_min_distance", "sideA=1, sideB=16189"))
+        {
+            lease.UpdateProgress(400, 16189);
+            var busy = tracker.FormatBusyMessage();
+            Assert.Contains("measure_min_distance", busy, StringComparison.Ordinal);
+            Assert.Contains("req-42", busy, StringComparison.Ordinal);
+            Assert.Contains("400/16189", busy, StringComparison.Ordinal);
+            Assert.Contains("cancel_current_operation", busy, StringComparison.Ordinal);
+
+            var wrong = tracker.RequestCancel("req-999");
+            Assert.True(wrong.HadActiveOperation);
+            Assert.False(wrong.CancellationRequested);
+            Assert.False(lease.IsCancellationRequested);
+
+            var right = tracker.RequestCancel();
+            Assert.True(right.HadActiveOperation);
+            Assert.True(right.CancellationRequested);
+            Assert.True(lease.IsCancellationRequested);
+        }
+
+        Assert.Null(tracker.GetSnapshot());
+    }
+
+    [Fact]
+    public void CancelCurrentOperation_IsBypassNonPollCommand()
+    {
+        Assert.Equal(HostRequestGateBypassKind.CancelCurrentOperation, HostRequestPolicy.GetRequestGateBypassKind(HostCommandNames.CancelCurrentOperation));
+        Assert.True(HostRequestPolicy.IsRequestGateBypassCommand(HostCommandNames.CancelCurrentOperation));
+        Assert.False(HostRequestPolicy.IsOperationStatusPollCommand(HostCommandNames.CancelCurrentOperation));
+        Assert.True(OperationHistoryPolicy.CountsAsLastOperation(HostCommandNames.CancelCurrentOperation));
+    }
 }
