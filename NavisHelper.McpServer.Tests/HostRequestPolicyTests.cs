@@ -62,12 +62,13 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(123, commands.Length);
+        Assert.Equal(124, commands.Length);
         Assert.Equal(
             new[]
             {
                 HostCommandNames.CancelClashReport,
                 HostCommandNames.CancelClashRun,
+                HostCommandNames.CancelCurrentOperation,
                 HostCommandNames.CancelFbxLevelExport,
                 HostCommandNames.CancelFindItems,
                 HostCommandNames.CancelSubtreeNamesDump,

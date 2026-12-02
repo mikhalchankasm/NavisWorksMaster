@@ -95,6 +95,11 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<LastOperationStatusResponse>(HostCommandNames.LastOperationStatus, request, cancellationToken, target);
     }
 
+    public Task<CancelCurrentOperationResponse> CancelCurrentOperationAsync(CancelCurrentOperationRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<CancelCurrentOperationResponse>(HostCommandNames.CancelCurrentOperation, request, cancellationToken, target, 10000);
+    }
+
     public Task<SelectionStatusResponse> SelectionStatusAsync(SelectionStatusRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<SelectionStatusResponse>(HostCommandNames.SelectionStatus, request, cancellationToken, target);

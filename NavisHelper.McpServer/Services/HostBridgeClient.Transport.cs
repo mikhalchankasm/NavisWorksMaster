@@ -10,6 +10,30 @@ namespace NavisHelper.McpServer.Services;
 
 internal sealed partial class HostBridgeClient
 {
+    private static async Task TrySendBestEffortCancelAsync(InstanceDiscoveryRecord record, string requestId, string reason)
+    {
+        if (record == null || string.IsNullOrWhiteSpace(record.PipeName) || string.IsNullOrWhiteSpace(requestId))
+            return;
+
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            using var cancelClient = new NamedPipeClientStream(".", record.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await cancelClient.ConnectAsync(cts.Token).ConfigureAwait(false);
+            VerifyConnectedPipeServer(cancelClient, record);
+            var cancelRequestId = "cancel-" + Guid.NewGuid().ToString("N");
+            var payload = new CancelCurrentOperationRequest { RequestId = requestId, Reason = reason };
+            var requestJson = HostRequestEnvelope.Build(cancelRequestId, record.InstanceId,
+                HostCommandNames.CancelCurrentOperation, 2000, payload, McpSessionIdentity.Id, "auto-cancel");
+            await WriteFrameAsync(cancelClient, requestJson, cts.Token).ConfigureAwait(false);
+            await ReadFrameAsync(cancelClient, cts.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best-effort cancellation on timeout/disconnect: never throw on the fire-and-forget path.
+        }
+    }
+
     internal static JsonSerializerOptions RequestJsonOptions => JsonOptions;
 
     private async Task<TResponse> CallHostAsync<TResponse>(string command, object payload, CancellationToken cancellationToken, HostTargetOptions target = null, int timeoutMs = DefaultTimeoutMs)
@@ -90,7 +114,15 @@ internal sealed partial class HostBridgeClient
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 {
+                    if (!HostRequestPolicy.IsRequestGateBypassCommand(command))
+                        _ = TrySendBestEffortCancelAsync(record, requestId, "client_timeout");
                     throw new HostCallException(ErrorCodes.RequestTimeout, "Navisworks host did not respond within " + effectiveTimeoutMs + " ms.");
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    if (!HostRequestPolicy.IsRequestGateBypassCommand(command))
+                        _ = TrySendBestEffortCancelAsync(record, requestId, "client_cancelled");
+                    throw;
                 }
                 catch (EndOfStreamException ex)
                 {

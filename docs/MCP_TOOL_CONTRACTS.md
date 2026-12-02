@@ -119,6 +119,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `build_mtr_viewpoints` | View, Document | Yes | Yes | Yes |
 | `cancel_clash_report` | LocalState | Yes | No | No |
 | `cancel_clash_run` | LocalState | Yes | No | No |
+| `cancel_current_operation` | LocalState | Yes | No | No |
 | `cancel_fbx_export` | LocalState | Yes | No | No |
 | `cancel_find_items` | LocalState | Yes | No | No |
 | `cancel_subtree_names_dump` | Files, LocalState | Yes | No | No |

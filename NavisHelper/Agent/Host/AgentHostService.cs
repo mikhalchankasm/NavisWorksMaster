@@ -37,6 +37,7 @@ namespace NavisHelper.Agent.Host
         private readonly object _listenerSync = new object();
         private readonly List<NamedPipeServerStream> _listeners = new List<NamedPipeServerStream>();
         private readonly SemaphoreSlim _requestGate = new SemaphoreSlim(1, 1);
+        private readonly ActiveOperationTracker _activeOperations = new ActiveOperationTracker();
         private readonly SearchService _searchService = new SearchService();
         private readonly DocumentCommandService _commandService = new DocumentCommandService();
         private readonly DocumentRefreshService _documentRefreshService = new DocumentRefreshService();
@@ -87,6 +88,8 @@ namespace NavisHelper.Agent.Host
         private Document _trackedDocument;
         private string _lastDocumentFileName = string.Empty;
         private string _lastDiscoveryDocumentTitle = string.Empty;
+        private volatile int _lastKnownModelCount;
+        private volatile int _lastKnownRootItemCount;
 
         internal AgentHostService()
         {

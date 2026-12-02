@@ -156,20 +156,36 @@ namespace NavisHelper.Agent.Host
 
                 if (!_requestGate.Wait(0))
                 {
-                    RecordOperationFailed(requestId, command, ErrorCodes.HostBusy, "AgentHost is already processing another request.");
+                    if (string.Equals(command, HostCommandNames.HostStatus, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var busyStatus = BuildBusyHostStatus();
+                        bool busyTruncated;
+                        var busyJson = BuildSuccessResponseJson(requestId, connectionStartedAt.ElapsedMilliseconds, busyStatus, out busyTruncated);
+                        RecordOperationCompleted(requestId, command, connectionStartedAt.ElapsedMilliseconds, busyStatus, busyTruncated);
+                        WriteFrame(server, busyJson);
+                        return;
+                    }
+
+                    var busyMessage = _activeOperations.FormatBusyMessage();
+                    RecordOperationFailed(requestId, command, ErrorCodes.HostBusy, busyMessage);
                     Logger.Info("request_id=" + (requestId ?? "<null>") + " command=" + (command ?? "<null>") + " rejected error_code=" + ErrorCodes.HostBusy, "AgentHost");
-                    WriteError(server, requestId, ErrorCodes.HostBusy, "AgentHost is already processing another request.", connectionStartedAt.ElapsedMilliseconds);
+                    WriteError(server, requestId, ErrorCodes.HostBusy, busyMessage, connectionStartedAt.ElapsedMilliseconds);
                     return;
                 }
 
-                requestGateLease = new RequestGateLease(_requestGate, commandMilliseconds => _heavyWorkCollector.ScheduleIfDue(commandMilliseconds));
+                var operationLease = _activeOperations.Begin(requestId, command, BuildPayloadSummaryForLog(requestObject["payload"]));
+                requestGateLease = new RequestGateLease(_requestGate, commandMilliseconds =>
+                {
+                    operationLease.Dispose();
+                    _heavyWorkCollector.ScheduleIfDue(commandMilliseconds);
+                });
 
                 _heavyWorkCollector.WaitForInFlight(requestId, command);
                 // The wait for the previous collection must not count towards this
                 // command's time or its generation-0 collections.
                 requestGateLease.RestartTimer();
                 _heavyWorkCollector.BeginRequest();
-                HandleRequest(server, requestObject, requestId, requestGateLease, approval.Ticket);
+                HandleRequest(server, requestObject, requestId, requestGateLease, approval.Ticket, operationLease);
             }
             catch (AgentCommandException ex)
             {

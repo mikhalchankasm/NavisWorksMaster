@@ -12,6 +12,7 @@ list_root_items
 list_item_children
 host_status
 last_operation_status
+cancel_current_operation
 selection_status
 selection_copy_names
 dump_subtree_names

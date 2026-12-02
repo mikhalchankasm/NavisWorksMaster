@@ -16,6 +16,7 @@ namespace NavisHelper.Agent.Contracts
         CancelFbxLevelExport = 9,
         FindItemsJobStatus = 10,
         CancelFindItemsJob = 11,
+        CancelCurrentOperation = 12,
     }
 
     public static class HostRequestPolicy
@@ -44,6 +45,8 @@ namespace NavisHelper.Agent.Contracts
                 return HostRequestGateBypassKind.FindItemsJobStatus;
             if (string.Equals(command, HostCommandNames.CancelFindItems, StringComparison.OrdinalIgnoreCase))
                 return HostRequestGateBypassKind.CancelFindItemsJob;
+            if (string.Equals(command, HostCommandNames.CancelCurrentOperation, StringComparison.OrdinalIgnoreCase))
+                return HostRequestGateBypassKind.CancelCurrentOperation;
 
             return HostRequestGateBypassKind.None;
         }
