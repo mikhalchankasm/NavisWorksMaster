@@ -32,6 +32,18 @@ namespace NavisHelper.Agent.Services
             if (sessionStore == null)
                 throw new ArgumentNullException(nameof(sessionStore));
 
+            var maxSecondsError = FindItemsBroadQueryPolicy.ValidateMaxSeconds(request.MaxSeconds);
+            if (maxSecondsError != null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, maxSecondsError);
+
+            using (request.MaxSeconds.HasValue ? HostRequestDeadline.BeginWithCap(request.MaxSeconds.Value * 1000L) : null)
+            {
+                return FindItemsCore(document, request, sessionStore, requestTimeoutMs);
+            }
+        }
+
+        private FindItemsResponse FindItemsCore(Document document, FindItemsRequest request, MatchSessionStore sessionStore, int requestTimeoutMs)
+        {
             var handlePerCondition = request.HandlePerCondition.GetValueOrDefault(false);
             var rawSearch = request.Searches == null ? null : request.Searches.FirstOrDefault();
             var conditionHandleError = FindItemsConditionHandles.Describe(handlePerCondition,
@@ -57,7 +69,11 @@ namespace NavisHelper.Agent.Services
             var scope = NormalizeFindItemsScope(request.Scope);
             var matchDepth = NormalizeFindItemsMatchDepth(request.MatchDepth);
             var countOnly = request.CountOnly.GetValueOrDefault(false);
+            var allowBroadQuery = request.AllowBroadQuery.GetValueOrDefault(false);
             var primarySearch = searches.FirstOrDefault();
+            var broadQueryError = FindItemsBroadQueryPolicy.DescribeBroadQueryError(primarySearch, countOnly, allowBroadQuery);
+            if (broadQueryError != null)
+                throw new AgentCommandException(ErrorCodes.TooHeavy, broadQueryError);
             var primaryConditionCount = primarySearch?.Conditions?.Count ?? 0;
             var primaryOrBranchCount = primarySearch?.Conditions == null || primarySearch.Conditions.Count == 0
                 ? 0
@@ -75,6 +91,7 @@ namespace NavisHelper.Agent.Services
             if (scope != FindItemsScopes.WholeModel ||
                 matchDepth != FindItemsMatchDepths.All ||
                 useSinglePassOrTraversal ||
+                request.MaxSeconds.HasValue ||
                 searches.Any(RequiresLiteralAnchorTraversal))
             {
                 if (searches.Count != 1)

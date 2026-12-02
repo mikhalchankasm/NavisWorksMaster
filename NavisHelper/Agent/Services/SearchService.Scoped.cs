@@ -43,7 +43,8 @@ namespace NavisHelper.Agent.Services
             var started = Stopwatch.StartNew();
 
             List<ModelItem> nativeMatches;
-            if (ShouldTryNativeScopedSearch(search, scope, matchDepth, countOnly) &&
+            if (!request.MaxSeconds.HasValue &&
+                ShouldTryNativeScopedSearch(search, scope, matchDepth, countOnly) &&
                 TryExecuteNativeScopedSearch(document, search, roots, scope, started, out nativeMatches))
             {
                 return BuildNativeScopedResponse(response, search, nativeMatches, previewLimit, sessionStore);
@@ -81,10 +82,21 @@ namespace NavisHelper.Agent.Services
                     throw AbandonScopedTraversal(response.ScannedItemCount, matchedItems, stack,
                         "find_items (scope=" + scope + ") exceeded the 45 second traversal budget. Narrow the scope, use matchDepth=first/countOnly, or run start_find_items as a cancellable background job.");
                 var deadline = HostRequestDeadline.Current;
-                if (deadline != null && deadline.Expired)
-                    throw AbandonScopedTraversal(response.ScannedItemCount, matchedItems, stack,
-                        "find_items (scope=" + scope + ") exceeded the host request deadline. Narrow the scope, split into smaller batches, or run start_find_items as a cancellable background job.",
-                        ErrorCodes.RequestTimeout);
+                if (deadline != null)
+                {
+                    if ((response.ScannedItemCount & 511) == 0)
+                        deadline.ReportProgress(response.ScannedItemCount, MaxScopedScannedItems);
+                    if (deadline.IsCancelled)
+                        throw AbandonScopedTraversal(response.ScannedItemCount, matchedItems, stack,
+                            "find_items (scope=" + scope + ") was cancelled after scanning " + response.ScannedItemCount +
+                            " items (" + response.MatchedItemCount + " matches so far).",
+                            ErrorCodes.OperationCancelled);
+                    if (deadline.Expired)
+                        throw AbandonScopedTraversal(response.ScannedItemCount, matchedItems, stack,
+                            "find_items (scope=" + scope + ") exceeded the time budget after scanning " + response.ScannedItemCount +
+                            " items (" + response.MatchedItemCount + " matches so far). Narrow the scope, use countOnly=true, or run start_find_items as a cancellable background job.",
+                            ErrorCodes.RequestTimeout);
+                }
                 if (response.ScannedItemCount >= MaxScopedScannedItems)
                     throw AbandonScopedTraversal(response.ScannedItemCount, matchedItems, stack,
                         "find_items (scope=" + scope + ") exceeded the 1,000,000 item traversal limit. Narrow the scope or run start_find_items.");
@@ -612,8 +624,7 @@ namespace NavisHelper.Agent.Services
             string errorCode)
         {
             var releaseStarted = Stopwatch.StartNew();
-            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-            GC.Collect(2, GCCollectionMode.Forced, true, true);
+            GC.Collect(2, GCCollectionMode.Optimized, false);
             releaseStarted.Stop();
 
             Logger.Info(
