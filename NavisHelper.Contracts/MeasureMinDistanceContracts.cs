@@ -12,6 +12,9 @@ namespace NavisHelper.Agent.Contracts
         public string PathB { get; set; }
         public string SelectionSetB { get; set; }
         public bool? UseCenterlines { get; set; }
+        public bool? AllowHeavy { get; set; }
+        public double? MaxSearchRadiusMm { get; set; }
+        public int? MaxSeconds { get; set; }
     }
 
     public sealed class MeasureMinDistanceResponse
@@ -29,6 +32,8 @@ namespace NavisHelper.Agent.Contracts
         public double? VerticalDistanceMm { get; set; }
         public double? BboxMinDistanceDocUnits { get; set; }
         public double? BboxMinDistanceMm { get; set; }
+        public string ContactKind { get; set; }
+        public double? BboxOverlapDepthMm { get; set; }
         public string DocumentUnits { get; set; }
         public bool UseCenterlines { get; set; }
         public Point3Info PointOnA { get; set; }
@@ -39,6 +44,10 @@ namespace NavisHelper.Agent.Contracts
         public string SideBLabel { get; set; }
         public int SideACount { get; set; }
         public int SideBCount { get; set; }
+        public int TotalGeometrySideA { get; set; }
+        public int TotalGeometrySideB { get; set; }
+        public int PrefilteredSideACount { get; set; }
+        public int PrefilteredSideBCount { get; set; }
         public string Message { get; set; }
         public List<string> Warnings { get; set; } = new List<string>();
     }
@@ -67,6 +76,13 @@ namespace NavisHelper.Agent.Contracts
 
     public static class MeasureMinDistanceRules
     {
+        public const int DefaultMaxGeometryPerSide = 2000;
+        public const long DefaultMaxGeometryPairs = 50000;
+        public const int HardMaxGeometryPerSide = 25000;
+        public const int BboxPrefilterActivationPairs = 200;
+        public const int SeedCandidateCount = 32;
+        public const int MaxAllowedSeconds = 180;
+
         public static string Validate(MeasureMinDistanceRequest request)
         {
             if (request == null)
@@ -82,7 +98,66 @@ namespace NavisHelper.Agent.Contracts
             if (errorB != null)
                 return errorB;
 
+            if (request.MaxSearchRadiusMm.HasValue &&
+                (double.IsNaN(request.MaxSearchRadiusMm.Value) || double.IsInfinity(request.MaxSearchRadiusMm.Value) || request.MaxSearchRadiusMm.Value <= 0))
+            {
+                return "maxSearchRadiusMm must be a positive finite number.";
+            }
+
+            if (request.MaxSeconds.HasValue && (request.MaxSeconds.Value < 1 || request.MaxSeconds.Value > MaxAllowedSeconds))
+                return "maxSeconds must be between 1 and " + MaxAllowedSeconds + ".";
+
             return null;
+        }
+
+        public static string DescribeComplexityError(int geometryCountA, int geometryCountB, bool allowHeavy)
+        {
+            if (geometryCountA > HardMaxGeometryPerSide || geometryCountB > HardMaxGeometryPerSide)
+            {
+                return "measure_min_distance exceeds the hard " + HardMaxGeometryPerSide +
+                       " geometry-item limit per side (side A=" + geometryCountA + ", side B=" + geometryCountB +
+                       "). Narrow the selection, use find_items_by_bbox / export_subtree_bounding_boxes and measure 1:1, or run a Clash Detective clearance test.";
+            }
+
+            if (!allowHeavy)
+            {
+                var pairs = (long)geometryCountA * geometryCountB;
+                if (geometryCountA > DefaultMaxGeometryPerSide ||
+                    geometryCountB > DefaultMaxGeometryPerSide ||
+                    pairs > DefaultMaxGeometryPairs)
+                {
+                    return "measure_min_distance candidate set is too heavy after bbox pre-filtering (side A=" + geometryCountA +
+                           ", side B=" + geometryCountB + ", pairs=" + pairs +
+                           "; default limits: " + DefaultMaxGeometryPerSide + "/side, " + DefaultMaxGeometryPairs +
+                           " pairs). Narrow side A/B, pass maxSearchRadiusMm, use export_subtree_bounding_boxes / find_items_by_bbox to measure 1:1, or pass allowHeavy=true.";
+                }
+            }
+
+            return null;
+        }
+
+        public static double? ComputeBboxOverlapDepthDocUnits(BoundingBoxInfo boxA, BoundingBoxInfo boxB)
+        {
+            if (boxA == null || boxA.Min == null || boxA.Max == null ||
+                boxB == null || boxB.Min == null || boxB.Max == null)
+                return null;
+
+            var overlapX = Math.Min(boxA.Max.X, boxB.Max.X) - Math.Max(boxA.Min.X, boxB.Min.X);
+            var overlapY = Math.Min(boxA.Max.Y, boxB.Max.Y) - Math.Max(boxA.Min.Y, boxB.Min.Y);
+            var overlapZ = Math.Min(boxA.Max.Z, boxB.Max.Z) - Math.Max(boxA.Min.Z, boxB.Min.Z);
+            if (overlapX <= 1e-9 || overlapY <= 1e-9 || overlapZ <= 1e-9)
+                return null;
+
+            return Math.Min(overlapX, Math.Min(overlapY, overlapZ));
+        }
+
+        public static string ClassifyContact(double distanceMm, double? bboxOverlapDepthMm)
+        {
+            if (distanceMm > 1e-3)
+                return "separated";
+            if (bboxOverlapDepthMm.HasValue && bboxOverlapDepthMm.Value > 1e-3)
+                return "penetrating_or_touching";
+            return "touching";
         }
 
         public static string ValidateSide(
