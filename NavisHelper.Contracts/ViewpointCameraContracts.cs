@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace NavisHelper.Agent.Contracts
 {
@@ -13,6 +14,9 @@ namespace NavisHelper.Agent.Contracts
         public ViewpointCameraZoomTo ZoomTo { get; set; }
         public string SaveName { get; set; }
         public string SaveFolderPath { get; set; }
+        public bool? SaveAppearanceOverrides { get; set; }
+        public bool? HighlightSelection { get; set; }
+        public List<double> HighlightColor { get; set; }
         public bool? Apply { get; set; }
     }
 

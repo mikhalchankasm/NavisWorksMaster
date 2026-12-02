@@ -225,6 +225,9 @@ namespace NavisHelper.Agent.Contracts
     {
         public string Name { get; set; }
         public string FolderPath { get; set; }
+        public bool? SaveAppearanceOverrides { get; set; }
+        public bool? HighlightSelection { get; set; }
+        public List<double> HighlightColor { get; set; }
         public bool? Apply { get; set; }
     }
 
@@ -238,7 +241,31 @@ namespace NavisHelper.Agent.Contracts
         public bool FolderExists { get; set; }
         public int? CreatedFolderCount { get; set; }
         public bool? Created { get; set; }
+        public bool SavedAppearanceOverrides { get; set; }
+        public int HighlightedItemCount { get; set; }
         public string Message { get; set; }
         public List<string> Warnings { get; set; } = new List<string>();
+    }
+
+    public static class ViewpointHighlightRules
+    {
+        public static double[] ResolveRgb(IList<double> color)
+        {
+            if (color == null || color.Count == 0)
+                return new[] { 1.0, 0.0, 0.0 };
+
+            if (color.Count != 3)
+                throw new ArgumentException("highlightColor must contain exactly 3 RGB values in the range 0..1.");
+
+            var rgb = new double[3];
+            for (var i = 0; i < 3; i++)
+            {
+                var value = color[i];
+                if (double.IsNaN(value) || double.IsInfinity(value) || value < 0.0 || value > 1.0)
+                    throw new ArgumentException("highlightColor components must be finite values in the range 0..1.");
+                rgb[i] = value;
+            }
+            return rgb;
+        }
     }
 }

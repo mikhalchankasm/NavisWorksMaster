@@ -158,11 +158,14 @@ internal sealed class NavisworksViewpointTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Saves the current Navisworks view as a saved viewpoint, optionally inside a folder path.")]
+    [Description("Saves the current Navisworks view as a saved viewpoint, optionally inside a folder path. Pass saveAppearanceOverrides=true to capture current appearance/visibility overrides, or highlightSelection=true to temporarily highlight the current selection in highlightColor inside the saved viewpoint without altering the live model.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<CreateViewpointResponse> CreateViewpoint(
         [Description("Saved viewpoint name.")] string name,
         [Description("Optional folder path under Saved Viewpoints, for example Clash/Zone A. Missing folders are created when apply=true.")] string folderPath = "",
+        [Description("True captures current runtime appearance and visibility overrides into the saved viewpoint. Default is false.")] bool saveAppearanceOverrides = false,
+        [Description("True temporarily highlights the current selection with highlightColor and saves that appearance override into the viewpoint, then restores the live model. Default is false.")] bool highlightSelection = false,
+        [Description("Optional RGB highlight color [r, g, b] in 0..1 used when highlightSelection=true. Default is [1, 0, 0] (red).")] List<double> highlightColor = null,
         [Description("False previews the action, true applies it. Default is false/dry-run.")] bool apply = false,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
@@ -172,6 +175,9 @@ internal sealed class NavisworksViewpointTools : NavisworksToolBase
         {
             Name = name,
             FolderPath = folderPath,
+            SaveAppearanceOverrides = saveAppearanceOverrides,
+            HighlightSelection = highlightSelection,
+            HighlightColor = highlightColor,
             Apply = apply,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }

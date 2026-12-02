@@ -136,5 +136,17 @@ public sealed class FindItemsOrExecutionPolicyTests
         Assert.Equal("boolean", schema["properties"]!["rootsOnly"]!["type"]!.GetValue<string>());
         Assert.False(schema["properties"]!["rootsOnly"]!["default"]!.GetValue<bool>());
         Assert.NotNull(schema["properties"]!["maxDepth"]);
+        Assert.Equal("boolean", schema["properties"]!["modelFilesOnly"]!["type"]!.GetValue<string>());
+        Assert.False(schema["properties"]!["modelFilesOnly"]!["default"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public void ViewpointHighlightRules_ValidatesAndDefaultsRgb()
+    {
+        Assert.Equal(new[] { 1.0, 0.0, 0.0 }, ViewpointHighlightRules.ResolveRgb(null));
+        Assert.Equal(new[] { 0.2, 0.8, 0.4 }, ViewpointHighlightRules.ResolveRgb(new[] { 0.2, 0.8, 0.4 }));
+        Assert.Throws<ArgumentException>(() => ViewpointHighlightRules.ResolveRgb(new[] { 1.0, 0.0 }));
+        Assert.Throws<ArgumentException>(() => ViewpointHighlightRules.ResolveRgb(new[] { 1.5, 0.0, 0.0 }));
+        Assert.Throws<ArgumentException>(() => ViewpointHighlightRules.ResolveRgb(new[] { double.NaN, 0.0, 0.0 }));
     }
 }

@@ -477,9 +477,10 @@ namespace NavisHelper.Agent.Services
 
             var started = Stopwatch.StartNew();
             var index = GetRootSearchIndex(document);
-            var candidates = effectiveMaxDepth >= RootSearchFilterRules.MaxSupportedDepth
-                ? index.Candidates
-                : index.Candidates.Where(candidate => candidate.Depth <= effectiveMaxDepth).ToList();
+            var modelFilesOnly = request.ModelFilesOnly.GetValueOrDefault(false);
+            var candidates = index.Candidates
+                .Where(candidate => candidate.Depth <= effectiveMaxDepth && (!modelFilesOnly || candidate.IsModelFile))
+                .ToList();
             var response = new FindItemsResponse();
 
             foreach (var name in names)
@@ -530,7 +531,29 @@ namespace NavisHelper.Agent.Services
                 }
                 else
                 {
-                    if (string.Equals(comparison, FindItemsComparisons.Equal, StringComparison.OrdinalIgnoreCase))
+                    if (effectiveMaxDepth == 0)
+                    {
+                        var deeperMatches = index.Candidates
+                            .Where(candidate =>
+                                candidate.Depth > 0 &&
+                                (!modelFilesOnly || candidate.IsModelFile) &&
+                                RootCandidateMatches(candidate, name, comparison))
+                            .OrderBy(candidate => candidate.Path, StringComparer.OrdinalIgnoreCase)
+                            .ToList();
+                        if (deeperMatches.Count > 0)
+                        {
+                            result.Suggestions = deeperMatches
+                                .Take(previewLimit)
+                                .Select(BuildRootPreviewItem)
+                                .ToList();
+                            response.Warnings.Add(
+                                "No depth-0 match for '" + name + "' (in a single .nwd file, appended models live at depth 1). " +
+                                "Found " + deeperMatches.Count.ToString(CultureInfo.InvariantCulture) +
+                                " match(es) at depth 1; re-run with modelFilesOnly=true or rootsOnly=false.");
+                        }
+                    }
+                    if (result.Suggestions.Count == 0 &&
+                        string.Equals(comparison, FindItemsComparisons.Equal, StringComparison.OrdinalIgnoreCase))
                         result.Suggestions = BuildRootNameSuggestions(candidates, name, previewLimit);
                     response.Summary.NotFoundQueries++;
                 }

@@ -64,11 +64,16 @@ namespace NavisHelper.Agent.Services
                     {
                         Name = plan.SaveName,
                         FolderPath = plan.SaveFolderPath,
+                        SaveAppearanceOverrides = request.SaveAppearanceOverrides,
+                        HighlightSelection = request.HighlightSelection,
+                        HighlightColor = request.HighlightColor,
                         Apply = true,
                     });
                     response.Saved = saved.Created == true;
                     response.CreatedFolderCount = saved.CreatedFolderCount;
                     response.SaveFolderPath = saved.FolderPath;
+                    if (saved.Warnings != null)
+                        response.Warnings.AddRange(saved.Warnings);
                 }
 
                 return response;
