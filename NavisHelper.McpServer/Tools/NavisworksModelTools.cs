@@ -113,6 +113,7 @@ internal sealed class NavisworksModelTools : NavisworksToolBase
         [Description("Maximum preview rows per logical match.")] int previewLimit = 10,
         [Description("True restricts matches to depth-0 top-level model roots only (skips depth-1 child groups/layers). Default is false.")] bool rootsOnly = false,
         [Description("Optional maximum root-index depth to search: 0 (model roots only) or 1 (roots and direct children, default). Cannot be >0 when rootsOnly=true.")] int? maxDepth = null,
+        [Description("True restricts matches to model files (isModelFile=true: depth-0 files on .nwf and depth-1 appended .rvm/.dwg files inside a single .nwd), skipping CAD layers/groups. Default is false.")] bool modelFilesOnly = false,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -124,6 +125,7 @@ internal sealed class NavisworksModelTools : NavisworksToolBase
             PreviewLimit = previewLimit,
             RootsOnly = rootsOnly,
             MaxDepth = maxDepth,
+            ModelFilesOnly = modelFilesOnly,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 

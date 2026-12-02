@@ -129,6 +129,18 @@ namespace NavisHelper.Agent.Services
 
             var sanitizedName = request.Name.Trim();
             var normalizedFolderPath = NormalizeFolderPath(request.FolderPath);
+            double[] highlightRgb;
+            try
+            {
+                highlightRgb = ViewpointHighlightRules.ResolveRgb(request.HighlightColor);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message);
+            }
+
+            var highlightSelection = request.HighlightSelection == true;
+            var captureOverrides = request.SaveAppearanceOverrides == true || highlightSelection;
             var folderExists = true;
             var createdFolderCount = 0;
             GroupItem targetFolder;
@@ -140,17 +152,63 @@ namespace NavisHelper.Agent.Services
             if (apply && nameConflict)
                 throw new AgentCommandException(ErrorCodes.ViewpointNameConflict, "Viewpoint with the same name already exists in the target folder.");
 
+            var savedAppearanceOverrides = false;
+            var highlightedItemCount = 0;
+            var extraWarnings = new List<string>();
             if (apply)
             {
                 if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, normalizedFolderPath, true, out targetFolder, out folderExists, out createdFolderCount))
                     throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to resolve the target viewpoint folder.");
 
-                var savedViewpoint = new SavedViewpoint(document.CurrentViewpoint.CreateCopy())
+                if (captureOverrides)
                 {
-                    DisplayName = sanitizedName,
-                };
+                    ModelItemCollection highlightedItems = null;
+                    try
+                    {
+                        if (highlightSelection)
+                        {
+                            var selected = document.CurrentSelection.SelectedItems;
+                            if (selected != null && selected.Count > 0)
+                            {
+                                highlightedItems = new ModelItemCollection();
+                                highlightedItems.CopyFrom(selected);
+                                highlightedItemCount = highlightedItems.Count;
+                                document.Models.OverrideTemporaryColor(
+                                    highlightedItems,
+                                    new Color(highlightRgb[0], highlightRgb[1], highlightRgb[2]));
+                            }
+                            else
+                            {
+                                extraWarnings.Add("highlightSelection=true was requested with an empty selection; saved viewpoint without highlight.");
+                            }
+                        }
 
-                document.SavedViewpoints.AddCopy(targetFolder, savedViewpoint);
+                        var captured = document.SavedViewpoints.CaptureRuntimeOverrides();
+                        var savedViewpoint = captured != null
+                            ? captured
+                            : new SavedViewpoint(document.CurrentViewpoint.CreateCopy());
+                        savedViewpoint.DisplayName = sanitizedName;
+                        savedAppearanceOverrides = savedViewpoint.ContainsAppearanceOverrides;
+                        document.SavedViewpoints.AddCopy(targetFolder, savedViewpoint);
+                    }
+                    finally
+                    {
+                        if (highlightedItems != null && highlightedItems.Count > 0)
+                        {
+                            document.Models.ResetTemporaryMaterials(highlightedItems);
+                            document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
+                        }
+                    }
+                }
+                else
+                {
+                    var savedViewpoint = new SavedViewpoint(document.CurrentViewpoint.CreateCopy())
+                    {
+                        DisplayName = sanitizedName,
+                    };
+
+                    document.SavedViewpoints.AddCopy(targetFolder, savedViewpoint);
+                }
             }
 
             var response = new CreateViewpointResponse
@@ -163,10 +221,14 @@ namespace NavisHelper.Agent.Services
                 FolderExists = folderExists,
                 CreatedFolderCount = apply ? (int?)createdFolderCount : null,
                 Created = apply ? (bool?)true : null,
+                SavedAppearanceOverrides = savedAppearanceOverrides,
+                HighlightedItemCount = highlightedItemCount,
                 Message = apply
                     ? "Created saved viewpoint '" + sanitizedName + "'."
                     : "Dry-run only (apply=false): no saved viewpoint was created. Pass apply=true to save '" + sanitizedName + "'.",
             };
+            foreach (var warning in extraWarnings)
+                response.Warnings.Add(warning);
             if (!apply)
                 response.Warnings.Add("Dry-run only (apply=false): no saved viewpoint was created; pass apply=true to save.");
             return response;

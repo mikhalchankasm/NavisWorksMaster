@@ -246,6 +246,7 @@ namespace NavisHelper.Agent.Contracts
         public int? PreviewLimit { get; set; }
         public bool? RootsOnly { get; set; }
         public int? MaxDepth { get; set; }
+        public bool? ModelFilesOnly { get; set; }
     }
 
     public static class RootSearchFilterRules
