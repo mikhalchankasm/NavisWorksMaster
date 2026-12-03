@@ -12,10 +12,10 @@ internal sealed partial class HostBridgeClient
 {
     private HostResolutionResult ResolveTargetHostWithRecovery(HostTargetOptions target, bool allowAutoRebind)
     {
-        var directory = GetInstancesDirectory();
+        var directory = ResolveInstancesDirectory();
         Directory.CreateDirectory(directory);
 
-        var records = InstanceDiscoveryStore.LoadAliveRecords(directory, JsonOptions);
+        var records = InstanceDiscoveryStore.LoadAliveRecords(directory, JsonOptions, _probeHostProcess);
         RememberHostDocuments(records);
 
         var rememberedDocumentTitle = string.Empty;
@@ -93,9 +93,12 @@ internal sealed partial class HostBridgeClient
         }
     }
 
-    private static void TryDeleteStaleRecord(InstanceDiscoveryRecord record)
+    private string ResolveInstancesDirectory() =>
+        string.IsNullOrWhiteSpace(_instancesDirectory) ? GetInstancesDirectory() : _instancesDirectory;
+
+    private void TryDeleteStaleRecord(InstanceDiscoveryRecord record)
     {
-        InstanceDiscoveryStore.TryDelete(record, GetInstancesDirectory());
+        InstanceDiscoveryStore.TryDeleteIfStale(record, ResolveInstancesDirectory(), _probeHostProcess);
     }
 
     private static void TryDelete(string filePath)

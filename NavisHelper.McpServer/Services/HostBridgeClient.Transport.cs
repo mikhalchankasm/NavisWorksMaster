@@ -75,6 +75,10 @@ internal sealed partial class HostBridgeClient
 
                 using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(remainingTimeoutMs));
+                using var connectCts = _connectTimeout.HasValue
+                    ? CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token)
+                    : null;
+                connectCts?.CancelAfter(_connectTimeout.Value);
 
                 using var client = new NamedPipeClientStream(
                     ".",
@@ -84,7 +88,7 @@ internal sealed partial class HostBridgeClient
 
                 try
                 {
-                    await client.ConnectAsync(timeoutCts.Token).ConfigureAwait(false);
+                    await client.ConnectAsync((connectCts ?? timeoutCts).Token).ConfigureAwait(false);
                     VerifyConnectedPipeServer(client, record);
                 }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -229,7 +233,7 @@ internal sealed partial class HostBridgeClient
 
             if (serverPid != (uint)record.Pid)
             {
-                TryDeleteStaleRecord(record);
+                InstanceDiscoveryStore.TryDelete(record, GetInstancesDirectory());
                 throw new HostCallException(
                     ErrorCodes.TransportConnectFailed,
                     "Named-pipe server pid " + serverPid.ToString(CultureInfo.InvariantCulture) +
