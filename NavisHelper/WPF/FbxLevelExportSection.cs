@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -42,7 +43,8 @@ namespace NavisHelper.WPF
         private string _operationId;
         private string _statusKey;
         private object[] _statusArguments = new object[0];
-        private bool _disposed;
+        private volatile bool _disposed;
+        private int _refreshPending;
         private bool _running;
 
         internal FbxLevelExportSection(PanelLocalizationBindings bindings, Dispatcher dispatcher,
@@ -298,14 +300,44 @@ namespace NavisHelper.WPF
 
         private void OnTick(object sender, EventArgs args)
         {
-            Execute(() => Update(_service.Status(new FbxLevelExportStatusRequest
-            {
-                OperationId = _operationId
-            })));
+            RefreshStatusFromService();
         }
 
         private void OnJobChanged(object sender, EventArgs args)
         {
+            if (_disposed)
+                return;
+
+            var dispatcher = _root.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                return;
+
+            if (dispatcher.CheckAccess())
+            {
+                RefreshStatusFromService();
+                return;
+            }
+
+            if (Interlocked.Exchange(ref _refreshPending, 1) == 0)
+            {
+                try
+                {
+                    dispatcher.BeginInvoke(new Action(RefreshStatusFromService));
+                }
+                catch
+                {
+                    Interlocked.Exchange(ref _refreshPending, 0);
+                    throw;
+                }
+            }
+        }
+
+        private void RefreshStatusFromService()
+        {
+            Interlocked.Exchange(ref _refreshPending, 0);
+            if (_disposed || _service == null)
+                return;
+
             Execute(() => Update(_service.Status(new FbxLevelExportStatusRequest
             {
                 OperationId = _operationId

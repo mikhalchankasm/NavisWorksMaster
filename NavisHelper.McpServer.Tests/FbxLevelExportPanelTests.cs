@@ -161,6 +161,38 @@ public sealed class FbxLevelExportPanelTests
         }
     }
 
+    [Fact]
+    public void PanelTeardownRunsOnDisposeAndFbxJobChangedMarshalsViaDispatcher()
+    {
+        var plugin = Read("NavisHelper", "NavisHelperDockPanePlugin.cs");
+        Assert.Contains("child?.Dispose()", plugin, StringComparison.Ordinal);
+
+        var panel = Read("NavisHelper", "WPF", "NavisHelperPanel.cs");
+        var unloadedBody = Body(panel, "private void OnPanelUnloaded(");
+        var disposeBody = Body(panel, "public void Dispose()");
+        Assert.Contains("Teardown();", unloadedBody, StringComparison.Ordinal);
+        Assert.Contains("Teardown();", disposeBody, StringComparison.Ordinal);
+
+        var section = Read("NavisHelper", "WPF", "FbxLevelExportSection.cs");
+        var onJobChanged = Body(section, "private void OnJobChanged(");
+        Assert.Contains("_root.Dispatcher", onJobChanged, StringComparison.Ordinal);
+        Assert.Contains("if (dispatcher.CheckAccess())", onJobChanged, StringComparison.Ordinal);
+        Assert.Contains("BeginInvoke(new Action(RefreshStatusFromService))", onJobChanged, StringComparison.Ordinal);
+    }
+
+    private static string Body(string source, string signature)
+    {
+        int start = source.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(start >= 0, signature + " not found");
+        int open = source.IndexOf('{', start), depth = 0;
+        for (int i = open; i < source.Length; i++)
+        {
+            if (source[i] == '{') depth++;
+            else if (source[i] == '}' && --depth == 0) return source.Substring(open, i - open + 1);
+        }
+        return source.Substring(open);
+    }
+
     private static Dictionary<string, string> Values(string file) =>
         XDocument.Load(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Properties", file))
             .Root!.Elements("data")
