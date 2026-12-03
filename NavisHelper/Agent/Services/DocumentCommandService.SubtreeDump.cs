@@ -695,22 +695,8 @@ namespace NavisHelper.Agent.Services
                 return matches == null ? new List<ModelItem>() : matches.ToList();
 
             return matches
-                .Where(candidate => !matches.Any(other => !ReferenceEquals(candidate, other) && IsDumpRootAncestorOf(candidate, other)))
+                .Where(candidate => !matches.Any(other => ModelItemHierarchyHelper.IsAncestorOf(candidate, other)))
                 .ToList();
-        }
-
-        private static bool IsDumpRootAncestorOf(ModelItem ancestor, ModelItem item)
-        {
-            var current = item == null ? null : item.Parent;
-            while (current != null)
-            {
-                if (ReferenceEquals(current, ancestor))
-                    return true;
-
-                current = current.Parent;
-            }
-
-            return false;
         }
 
         private static List<DumpRootCandidate> BuildDumpRootCandidates(Document document, string rootName, string sourceFile)

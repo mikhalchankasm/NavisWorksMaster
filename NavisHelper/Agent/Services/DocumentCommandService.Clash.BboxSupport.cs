@@ -424,23 +424,7 @@ namespace NavisHelper.Agent.Services
 
         private static bool IsAncestorOrDescendant(ModelItem a, ModelItem b)
         {
-            if (a == null || b == null)
-                return false;
-
-            return IsAncestorOf(a, b) || IsAncestorOf(b, a);
-        }
-
-        private static bool IsAncestorOf(ModelItem ancestor, ModelItem item)
-        {
-            var current = item == null ? null : item.Parent;
-            while (current != null)
-            {
-                if (object.ReferenceEquals(current, ancestor))
-                    return true;
-                current = current.Parent;
-            }
-
-            return false;
+            return ModelItemHierarchyHelper.IsAncestorOrDescendant(a, b);
         }
 
         private static bool BoxesIntersect(BoundingBox3D a, BoundingBox3D b, double tolerance)

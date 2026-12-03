@@ -546,6 +546,7 @@
     <Compile Include="Agent\Services\DocumentCommandService.Clash.Report.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.ExecutionSupport.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.BboxSupport.cs" />
+    <Compile Include="Agent\Services\ModelItemHierarchyHelper.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.GroupSupport.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.ReportSupport.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.ReportDataSupport.cs" />
