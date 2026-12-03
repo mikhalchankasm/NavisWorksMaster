@@ -40,6 +40,9 @@ namespace NavisHelper.WPF
     public partial class NavisHelperPanel : UserControl
     {
         private bool _localClashMutationRefreshPending;
+        private Document _clashUiTrackedDocument;
+        private Autodesk.Navisworks.Api.DocumentParts.DocumentModels _clashUiTrackedModels;
+        private PanelDocumentIdentity _clashUiDocumentIdentity;
 
         private void AttachClashUiDocumentEvents()
         {
@@ -51,6 +54,7 @@ namespace NavisHelper.WPF
                     _clashApplicationEventsAttached = true;
                 }
 
+                AttachClashUiTrackedDocument();
                 AttachCurrentClashTestsDataChanged();
             }
             catch (Exception ex)
@@ -69,6 +73,7 @@ namespace NavisHelper.WPF
                     _clashApplicationEventsAttached = false;
                 }
 
+                DetachClashUiTrackedDocument();
                 DetachCurrentClashTestsDataChanged();
                 if (_clashDataChangedDebounceTimer != null)
                     _clashDataChangedDebounceTimer.Stop();
@@ -79,25 +84,34 @@ namespace NavisHelper.WPF
             }
         }
 
-        private void OnClashUiActiveDocumentChanged(object sender, EventArgs e)
-        {
-            Action resetForDocumentChange = () =>
-            {
-                _clashDocumentGeneration++;
-                ResetClashUiForDocumentChange();
-            };
+        private void OnClashUiActiveDocumentChanged(object sender, EventArgs e) => DispatchClashUi(() => ApplyClashUiDocumentReset("active document changed"));
 
-            if (Dispatcher.CheckAccess())
-                resetForDocumentChange();
-            else
-                Dispatcher.Invoke(resetForDocumentChange);
+        // FileNameChanged may precede model swap during File > Open, or indicate Save As.
+        private void OnClashUiDocumentFileNameChanged(object sender, EventArgs e) { DispatchClashUi(() => { var doc = NwApplication.ActiveDocument; if (IsClashUiDocumentStale(doc, _clashUiDocumentIdentity, out var staleRootSet, out _)) { ResetOrRefreshAfterStaleFileName(doc, staleRootSet, true); return; } var expected = _clashUiDocumentIdentity; BeginInvokeForCurrentClashDocument(() => { var cur = NwApplication.ActiveDocument; if (IsClashUiDocumentStale(cur, expected, out var bgRoots, out var retry)) { ResetOrRefreshAfterStaleFileName(cur, bgRoots, false); return; } if (retry) { BeginInvokeForCurrentClashDocument(() => HandleClashUiDocumentModelsChanged(1), DispatcherPriority.Background); return; } AttachClashUiTrackedDocument(refreshIfMissingOnly: true); AttachCurrentClashTestsDataChanged(); }, DispatcherPriority.Background); }); }
 
-            BeginInvokeForCurrentClashDocument(() =>
-            {
-                AttachCurrentClashTestsDataChanged();
-                ScheduleClashDataRefresh("active document changed");
-            }, DispatcherPriority.Background);
-        }
+        private void ResetOrRefreshAfterStaleFileName(Document doc, HashSet<ModelItem> rootSet, bool allowSelRetry = true) { if (rootSet != null && rootSet.Count > 0) ReconcileChangedDocumentUi(doc, rootSet, "document file name changed", allowSelRetry); else ApplyClashUiDocumentReset("document file name changed"); }
+
+        private void ReconcileChangedDocumentUi(Document doc, HashSet<ModelItem> rootSet, string reason, bool allowRetry) { RestoreSelectionOverrides(doc, rootSet, allowRetry); if (_clashUiDocumentIdentity != null && _clashUiDocumentIdentity.TryHasAnyRoot(doc, rootSet, out var anyOldRoot) && !anyOldRoot) { try { SelectionPlaneTool.Hide(); } catch (Exception ex) { Logger.Warn("Failed to hide selection plane during document switch: " + ex, "ClashUI"); } } PruneSelectionDocumentState(doc, rootSet); PruneColorHistoryForDocumentChange(doc, rootSet); if (_clashMgr != null && _clashMgr.PreserveOrRestoreBeforeUiReset(doc, rootSet, out var clashLive)) { RefreshClashUiPreservingPreview(doc, rootSet, reason, updateIdentity: clashLive); if (!clashLive && allowRetry) BeginInvokeForCurrentClashDocument(() => { var cur = NwApplication.ActiveDocument; if (cur == null || cur.IsClear) return; var curRoots = PanelDocumentIdentity.CaptureRootSet(cur); if (curRoots == null || curRoots.Count == 0) return; if (_clashMgr != null && _clashMgr.PreserveOrRestoreBeforeUiReset(cur, curRoots, out var live)) { if (live) RefreshClashUiPreservingPreview(cur, curRoots, reason, updateIdentity: true); } else ApplyClashUiDocumentReset(reason, resetSelectionAndColor: false, clearSelectionMgr: false, forgetClashMgr: false); }, DispatcherPriority.Background); } else ApplyClashUiDocumentReset(reason, resetSelectionAndColor: false, clearSelectionMgr: false, forgetClashMgr: false); }
+
+        private void RestoreSelectionOverrides(Document doc, HashSet<ModelItem> rootSet, bool allowRetry) { if (_selMgr == null || _selMgr.RestoreLoadedOverridesBeforeReset(doc, rootSet, onlyIfIdentityChanged: true) || !allowRetry) return; Dispatcher?.BeginInvoke(new Action(() => { var cur = NwApplication.ActiveDocument; if (cur == null || cur.IsClear) { _selMgr?.ForgetOrRestoreForDocumentSwitch(cur); return; } var curRoots = PanelDocumentIdentity.CaptureRootSet(cur); if (curRoots != null) _selMgr?.RestoreLoadedOverridesBeforeReset(cur, curRoots, onlyIfIdentityChanged: true); }), DispatcherPriority.Background); }
+
+        private static bool IsClashUiDocumentStale(Document doc, PanelDocumentIdentity expected, out HashSet<ModelItem> rootSet, out bool checkFailed) { rootSet = null; checkFailed = false; if (doc == null || doc.IsClear) return true; if (expected == null) return false; rootSet = PanelDocumentIdentity.CaptureRootSet(doc); if (rootSet == null || !expected.TryMatches(doc, rootSet, out var matches, requireExact: true)) { checkFailed = true; return false; } return !matches; }
+
+        private void OnClashUiDocumentModelsChanged(object sender, EventArgs e) => DispatchClashUi(() => HandleClashUiDocumentModelsChanged(2));
+
+        private void HandleClashUiDocumentModelsChanged(int retriesRemaining) { var doc = NwApplication.ActiveDocument; if (doc == null || doc.IsClear) { ApplyClashUiDocumentReset("document models changed"); return; } var rootSet = PanelDocumentIdentity.CaptureRootSet(doc); if (rootSet == null) { if (retriesRemaining > 0) BeginInvokeForCurrentClashDocument(() => HandleClashUiDocumentModelsChanged(retriesRemaining - 1), DispatcherPriority.Background); else ApplyClashUiDocumentReset("document models changed", resetSelectionAndColor: false, clearSelectionMgr: false, forgetClashMgr: false); return; } if (rootSet.Count == 0) { ApplyClashUiDocumentReset("document models changed"); return; } var uiMatches = true; if (_clashUiDocumentIdentity != null && !_clashUiDocumentIdentity.TryMatches(doc, rootSet, out uiMatches, requireExact: true)) { if (retriesRemaining > 0) BeginInvokeForCurrentClashDocument(() => HandleClashUiDocumentModelsChanged(retriesRemaining - 1), DispatcherPriority.Background); else ApplyClashUiDocumentReset("document models changed", resetSelectionAndColor: false, clearSelectionMgr: false, forgetClashMgr: false); return; } if (!uiMatches) ReconcileChangedDocumentUi(doc, rootSet, "document models changed", retriesRemaining > 0); else { RestoreSelectionOverrides(doc, rootSet, retriesRemaining > 0); _clashMgr?.PreserveOrRestoreBeforeUiReset(doc, rootSet, out _); PruneSelectionDocumentState(doc, rootSet); PruneColorHistoryForDocumentChange(doc, rootSet); _clashUiDocumentIdentity = PanelDocumentIdentity.FromRootSet(doc, rootSet); } }
+
+        private void RefreshClashUiPreservingPreview(Document doc, HashSet<ModelItem> rootSet, string reason, bool updateIdentity = true) { _clashDocumentGeneration++; if (updateIdentity) _clashUiDocumentIdentity = PanelDocumentIdentity.FromRootSet(doc, rootSet); BeginInvokeForCurrentClashDocument(() => { AttachCurrentClashTestsDataChanged(); ScheduleClashDataRefresh(reason); }, DispatcherPriority.Background); }
+
+        private void DispatchClashUi(Action action) { if (Dispatcher.CheckAccess()) action(); else Dispatcher.Invoke(action); }
+
+        private void ApplyClashUiDocumentReset(string refreshReason, bool resetSelectionAndColor = true, bool clearSelectionMgr = true, bool forgetClashMgr = true) { _clashDocumentGeneration++; ResetClashUiForDocumentChange(); if (forgetClashMgr) { try { _clashMgr?.ForgetOrRestoreForDocumentSwitch(NwApplication.ActiveDocument); } catch (Exception ex) { Logger.Error("Failed to forget Clash preview state during document switch: " + ex.Message, "ClashUI"); } } if (clearSelectionMgr) { try { _selMgr?.ForgetOrRestoreForDocumentSwitch(NwApplication.ActiveDocument); } catch (Exception ex) { Logger.Error("Failed to clear selection preview during switch: " + ex.Message, "ClashUI"); } try { SelectionPlaneTool.Hide(); } catch (Exception ex) { Logger.Warn("Failed to hide selection plane during document switch: " + ex, "ClashUI"); } } if (resetSelectionAndColor) { try { ForgetSelectionDocumentStateForDocumentChange(); ForgetColorHistoryForDocumentChange(); } catch (Exception ex) { Logger.Error("Failed to forget panel document state during switch: " + ex.Message, "ClashUI"); } } AttachClashUiTrackedDocument(refreshIfMissingOnly: false); BeginInvokeForCurrentClashDocument(() => { try { var cur = NwApplication.ActiveDocument; if (cur == null || cur.IsClear) { _clashMgr?.ForgetOrRestoreForDocumentSwitch(cur); _selMgr?.ForgetOrRestoreForDocumentSwitch(cur); if (!resetSelectionAndColor) { ForgetSelectionDocumentStateForDocumentChange(); ForgetColorHistoryForDocumentChange(); } } else { var curRoots = PanelDocumentIdentity.CaptureRootSet(cur); if (curRoots != null) { _clashMgr?.PreserveOrRestoreBeforeUiReset(cur, curRoots, out _); _selMgr?.RestoreLoadedOverridesBeforeReset(cur, curRoots, onlyIfIdentityChanged: true); if (!resetSelectionAndColor) { PruneSelectionDocumentState(cur, curRoots); PruneColorHistoryForDocumentChange(cur, curRoots); } } } } catch (Exception ex) { Logger.Warn("Failed background panel state reconcile: " + ex.Message, "ClashUI"); } AttachClashUiTrackedDocument(refreshIfMissingOnly: true); AttachCurrentClashTestsDataChanged(); ScheduleClashDataRefresh(refreshReason); }, DispatcherPriority.Background); }
+
+        private void AttachClashUiTrackedDocument(bool refreshIfMissingOnly = false) { var doc = NwApplication.ActiveDocument; if (!ReferenceEquals(_clashUiTrackedDocument, doc)) { DetachFileNameSubscription(); _clashUiTrackedDocument = doc; if (_clashUiTrackedDocument != null) _clashUiTrackedDocument.FileNameChanged += OnClashUiDocumentFileNameChanged; } var models = doc?.Models; if (!ReferenceEquals(_clashUiTrackedModels, models)) { DetachModelsSubscription(); _clashUiTrackedModels = models; if (_clashUiTrackedModels != null) _clashUiTrackedModels.CollectionChanged += OnClashUiDocumentModelsChanged; } if (refreshIfMissingOnly && _clashUiDocumentIdentity != null && !_clashUiDocumentIdentity.IsEmpty && doc != null && !doc.IsClear) return; var captured = PanelDocumentIdentity.Capture(doc); _clashUiDocumentIdentity = captured ?? (doc == null || doc.IsClear ? null : _clashUiDocumentIdentity ?? PanelDocumentIdentity.FromDocumentUnresolved(doc)); }
+
+        private void DetachClashUiTrackedDocument() { DetachFileNameSubscription(); DetachModelsSubscription(); _clashUiDocumentIdentity = null; }
+        private void DetachFileNameSubscription() { if (_clashUiTrackedDocument == null) return; try { _clashUiTrackedDocument.FileNameChanged -= OnClashUiDocumentFileNameChanged; } catch (Exception ex) { Logger.Warn("Failed to detach Clash UI FileNameChanged: " + ex.Message, "ClashUI"); } _clashUiTrackedDocument = null; }
+        private void DetachModelsSubscription() { if (_clashUiTrackedModels == null) return; try { _clashUiTrackedModels.CollectionChanged -= OnClashUiDocumentModelsChanged; } catch (Exception ex) { Logger.Warn("Failed to detach Clash UI Models.CollectionChanged: " + ex.Message, "ClashUI"); } _clashUiTrackedModels = null; }
 
         private void ResetClashUiForDocumentChange()
         {
@@ -127,10 +141,7 @@ namespace NavisHelper.WPF
 
             try { ClearClashPairIsolationForLifecycle(); }
             catch (Exception ex) { Logger.Error("Failed to clear Clash pair isolation during document switch: " + ex.Message, "ClashUI"); }
-            try { _clashMgr?.ForgetDocumentState(); }
-            catch (Exception ex) { Logger.Error("Failed to forget Clash preview state during document switch: " + ex.Message, "ClashUI"); }
             try { ClashMarkerTool.Hide(); } catch (Exception ex) { Logger.Warn("Failed to hide Clash marker during document switch: " + ex, "ClashUI"); }
-            try { SelectionPlaneTool.Hide(); } catch (Exception ex) { Logger.Warn("Failed to hide selection plane during document switch: " + ex, "ClashUI"); }
 
             _suppressClashTestSelectionChanged = true;
             _suppressClashResultSelectionChanged = true;

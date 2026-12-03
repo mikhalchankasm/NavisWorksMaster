@@ -20,6 +20,7 @@ namespace NavisHelper
         private ModelItemCollection _selectionAnchorItems;
         private BoundingBox3D _selectionAnchorBounds;
         private List<ModelItem> _selectionAnchorRoots;
+        private PanelDocumentIdentity _transparencyDocumentIdentity;
 
         public double CommonOffsetMm { get; set; } = 1000;
         public double OffsetXMm { get; set; }
@@ -116,7 +117,7 @@ namespace NavisHelper
             }
 
             // Сброс предыдущих overrides
-            ResetOverrides();
+            if (!ResetOverridesCore(doc, null)) return;
 
             double commonOffsetMm = Math.Max(0, CommonOffsetMm);
             double offsetXUnits = SectionBoxHelper.MmToDocUnits(commonOffsetMm + Math.Max(0, OffsetXMm));
@@ -183,9 +184,18 @@ namespace NavisHelper
         }
 
         /// <summary>Сброс прозрачности.</summary>
-        public void ResetOverrides()
+        public bool ResetOverrides() { var ok = ResetOverridesCore(Application.ActiveDocument, null); if (!ok) LastSuccess = false; return ok; }
+
+        private bool ResetOverridesCore(Document doc, HashSet<ModelItem> preCapturedRoots)
         {
-            var doc = Application.ActiveDocument;
+            doc = doc ?? Application.ActiveDocument;
+            var activeDoc = _transparencyDocumentIdentity?.Document;
+            if (activeDoc != null && !ReferenceEquals(activeDoc, doc)) { if (PanelDocumentIdentity.TryResolveInactiveRoots(activeDoc, _transparencyDocumentIdentity, out var prevRoots, out var stale)) { if (!ResetOverridesCore(activeDoc, prevRoots)) return false; } else if (!stale) return false; else ForgetDocumentState(false); }
+            var hasState = _prevTransparentItems != null || _origTransparency != null || _transparencyDocumentIdentity != null;
+            if (doc == null) { ForgetDocumentState(false); return true; }
+            HashSet<ModelItem> partialRootSet = null;
+            if (hasState) { if (_transparencyDocumentIdentity == null) { ForgetDocumentState(false); return true; } var rootSet = preCapturedRoots ?? PanelDocumentIdentity.CaptureRootSet(doc); if (rootSet == null || !_transparencyDocumentIdentity.TryHasAnyRoot(doc, rootSet, out var hasAny)) return false; if (!hasAny) { ForgetDocumentState(false); return true; } if (!_transparencyDocumentIdentity.TryMatches(doc, rootSet, out var allMatch)) return false; if (!allMatch) partialRootSet = rootSet; }
+            var unverified = PanelDocumentIdentity.PartitionForRestore(ref _prevTransparentItems, partialRootSet, _origTransparency, out var unverifiedOrig, _transparencyDocumentIdentity);
 
             if (_prevTransparentItems != null && _prevTransparentItems.Count > 0)
             {
@@ -210,17 +220,24 @@ namespace NavisHelper
                 }
                 else
                 {
-                    doc.Models.OverridePermanentTransparency(_prevTransparentItems, 0);
+                    try { doc.Models.OverridePermanentTransparency(_prevTransparentItems, 0); } catch { if (unverified != null) foreach (var u in unverified) if (!_prevTransparentItems.Contains(u)) _prevTransparentItems.Add(u); throw; }
                 }
                 _origTransparency = null;
                 _prevTransparentItems = null;
             }
+            _prevTransparentItems = unverified; _origTransparency = unverifiedOrig; if (unverified != null) return false; _transparencyDocumentIdentity = null; return true;
         }
+
+        internal bool RestoreLoadedOverridesBeforeReset(Document doc, HashSet<ModelItem> rootSet, bool onlyIfIdentityChanged = false) { var anchorStale = _selectionAnchorRoots != null && (doc == null || !ReferenceEquals(_selectionAnchorDocument, doc) || rootSet == null || _selectionAnchorRoots.Any(r => !rootSet.Contains(r))); if (onlyIfIdentityChanged && _transparencyDocumentIdentity == null) { if (anchorStale) ForgetDocumentState(); return true; } if (_transparencyDocumentIdentity != null && doc != null) { var ownerDoc = _transparencyDocumentIdentity.Document; if (ownerDoc != null && !ReferenceEquals(ownerDoc, doc)) { if (!ResetOverridesCore(doc, null)) return false; ForgetDocumentState(!onlyIfIdentityChanged || anchorStale); return true; } if (rootSet == null || !_transparencyDocumentIdentity.TryMatches(doc, rootSet, out var allMatch)) return false; if (onlyIfIdentityChanged && allMatch) { if (anchorStale) { _selectionAnchorDocument = null; _selectionAnchorItems = null; _selectionAnchorBounds = null; _selectionAnchorRoots = null; } return true; } if (!_transparencyDocumentIdentity.TryHasAnyRoot(doc, rootSet, out var hasAny) || (hasAny && !ResetOverridesCore(doc, rootSet))) return false; } ForgetDocumentState(!onlyIfIdentityChanged || anchorStale); return true; }
+
+        /// <summary>Drops retained native handles without modifying the active document.</summary>
+        public void ForgetDocumentState(bool clearAnchor = true) { _prevTransparentItems = null; _origTransparency = null; _transparencyDocumentIdentity = null; LastExpandedBox = null; if (!clearAnchor) return; _selectionAnchorDocument = null; _selectionAnchorItems = null; _selectionAnchorBounds = null; _selectionAnchorRoots = null; }
+        internal void ForgetOrRestoreForDocumentSwitch(Document activeDoc) { var doc = _transparencyDocumentIdentity?.Document; if (doc != null) { if (PanelDocumentIdentity.TryResolveInactiveRoots(doc, _transparencyDocumentIdentity, out var roots, out var stale)) { if (!ResetOverridesCore(doc, roots)) return; } else if (!stale) return; } ForgetDocumentState(); }
 
         /// <summary>Полный сброс: прозрачность + section box.</summary>
         public void ResetView()
         {
-            ResetOverrides();
+            var resetOk = ResetOverrides();
             SectionBoxHelper.Disable();
             LastExpandedBox = null;
             _selectionAnchorDocument = null;
@@ -230,7 +247,7 @@ namespace NavisHelper
             LastStatus = "Section box по выделению сброшен";
             LastUiOutcome = new PreviewManagerUiOutcome(
                 PreviewManagerUiOutcomeKind.SelectionReset);
-            LastSuccess = true;
+            if (!resetOk) { LastStatus = string.Empty; LastUiOutcome = PreviewManagerUiOutcome.None; } LastSuccess = resetOk;
         }
 
         private bool IsSelectionAnchorValid(Document document)
@@ -334,7 +351,7 @@ namespace NavisHelper
             if (trans <= 0) return 0;
 
             // Восстанавливаем предыдущую прозрачность
-            ResetOverrides();
+            if (!ResetOverridesCore(doc, null)) return 0;
 
             // Выделенные — исключаем
             var selectedSet = new HashSet<ModelItem>();
@@ -400,7 +417,7 @@ namespace NavisHelper
             if (selection.Count == 0) return 0;
 
             // Сбрасываем предыдущую прозрачность
-            ResetOverrides();
+            if (!ResetOverridesCore(doc, null)) return 0;
 
             var selectedSet = new HashSet<ModelItem>();
             foreach (var s in selection)
@@ -451,6 +468,8 @@ namespace NavisHelper
         private void ApplyTransparencyToItems(Document doc, ModelItemCollection items, double trans)
         {
             if (items.Count == 0) return;
+            var transparencyIdentity = PanelDocumentIdentity.Capture(doc, items);
+            if (transparencyIdentity == null || !transparencyIdentity.Matches(doc)) return;
 
             _origTransparency = new Dictionary<ModelItem, double>();
             var transparencyFailureCount = 0;
@@ -462,6 +481,7 @@ namespace NavisHelper
             }
             if (transparencyFailureCount > 0)
                 Logger.Warn($"Failed to capture {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}", "SelectionPreview");
+            _transparencyDocumentIdentity = transparencyIdentity;
             doc.Models.OverridePermanentTransparency(items, trans);
             _prevTransparentItems = items;
 

@@ -129,6 +129,7 @@ namespace NavisHelper.WPF
             /// Сохранённые ModelItem для быстрого выделения (без поиска по модели)
             /// </summary>
             public Autodesk.Navisworks.Api.ModelItemCollection SavedSelection { get; set; }
+            internal PanelDocumentIdentity DocumentIdentity { get; set; }
         }
 
         private class QuickPaletteCommand
@@ -139,6 +140,7 @@ namespace NavisHelper.WPF
         }
 
         private readonly Autodesk.Navisworks.Api.ModelItemCollection[] _selectionSlots = new Autodesk.Navisworks.Api.ModelItemCollection[5];
+        private readonly PanelDocumentIdentity[] _selectionSlotDocuments = new PanelDocumentIdentity[5];
 
         private TextBlock _selectionMemoryText;
 
@@ -176,7 +178,7 @@ namespace NavisHelper.WPF
 
         private readonly List<SectionBoxHistoryRow> _selectionSectionHistory = new List<SectionBoxHistoryRow>();
 
-        private Document _selectionSectionHistoryDocument;
+        private PanelDocumentIdentity _selectionSectionHistoryIdentity;
 
         private sealed class SectionBoxHistoryRow
         {

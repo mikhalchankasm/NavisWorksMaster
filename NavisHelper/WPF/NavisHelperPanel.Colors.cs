@@ -1125,6 +1125,7 @@ namespace NavisHelper.WPF
         public void AddColorHistory(List<string> objectNames, Dictionary<string, string> colors, Autodesk.Navisworks.Api.ModelItemCollection savedItems = null)
         {
             if (objectNames == null || objectNames.Count == 0 || _historyListBox == null) return;
+            ModelItemCollection savedSnapshot = null; if (savedItems != null && savedItems.Count > 0) { savedSnapshot = new ModelItemCollection(); foreach (ModelItem si in savedItems) if (si != null) savedSnapshot.Add(si); if (savedSnapshot.Count == 0) savedSnapshot = null; } var doc = NwApplication.ActiveDocument; var entryIdentity = PanelDocumentIdentity.Capture(doc, savedSnapshot); if (entryIdentity == null) return; var rootSet = PanelDocumentIdentity.CaptureRootSet(doc); if (rootSet != null) { _colorHistory.RemoveAll(e => e.DocumentIdentity == null || (e.DocumentIdentity.TryMatches(doc, rootSet, out var ok) && !ok)); if (entryIdentity.TryMatches(doc, rootSet, out var entryOk) && !entryOk) { RefreshColorHistoryItems(); return; } }
 
             var uniqueColors = new HashSet<string>(colors.Values).Count;
             var entry = new ColorHistoryEntry
@@ -1134,7 +1135,7 @@ namespace NavisHelper.WPF
                 ObjectNames = new List<string>(objectNames),
                 Colors = new Dictionary<string, string>(colors),
                 Time = DateTime.Now,
-                SavedSelection = savedItems
+                SavedSelection = savedSnapshot, DocumentIdentity = entryIdentity
             };
 
             _colorHistory.Insert(0, entry);
@@ -1201,7 +1202,7 @@ namespace NavisHelper.WPF
                 var entry = selected.Tag as ColorHistoryEntry;
                 if (entry == null) return;
 
-                SelectFromHistory(entry);
+                if (!SelectFromHistory(entry)) return;
                 OnApplyColorScheme(sender, e);
             }
             catch (Exception ex) { Logger.Error("Failed to recolor history items: " + ex, "NavisHelperPanel"); MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Ai_Title"), MessageBoxButton.OK, MessageBoxImage.Error); }
@@ -1211,16 +1212,19 @@ namespace NavisHelper.WPF
         /// Выделяет объекты из записи истории (мгновенно — без поиска по модели)
         /// </summary>
 
-        private static void SelectFromHistory(ColorHistoryEntry entry)
+        private bool SelectFromHistory(ColorHistoryEntry entry)
         {
             var doc = NwApplication.ActiveDocument;
-            if (doc == null) return;
-
-            if (entry.SavedSelection != null && entry.SavedSelection.Count > 0)
-            {
-                doc.CurrentSelection.CopyFrom(entry.SavedSelection);
-            }
+            if (doc == null || entry == null) return false;
+            var rootSet = PanelDocumentIdentity.CaptureRootSet(doc);
+            if (rootSet == null) return false;
+            var ok = false; if (entry.DocumentIdentity != null && !entry.DocumentIdentity.TryMatches(doc, rootSet, out ok)) return false; if (!ok) { PruneColorHistoryForDocumentChange(doc, rootSet); SetGlobalStatusResource("Panel_Selection_HistoryDocumentChanged", Brushes.Orange); return false; }
+            if (entry.SavedSelection != null && entry.SavedSelection.Count > 0) doc.CurrentSelection.CopyFrom(entry.SavedSelection);
+            return true;
         }
+
+        private void ForgetColorHistoryForDocumentChange() { _colorHistory.Clear(); RefreshColorHistoryItems(); }
+        private void PruneColorHistoryForDocumentChange(Document doc, HashSet<ModelItem> rootSet) { if (_colorHistory.RemoveAll(e => e.DocumentIdentity == null || (e.DocumentIdentity.TryMatches(doc, rootSet, out var ok) && !ok)) > 0) RefreshColorHistoryItems(); }
 
         // ============================================================
         //  Colors tab sections

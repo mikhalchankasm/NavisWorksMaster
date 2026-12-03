@@ -45,7 +45,9 @@ namespace NavisHelper.WPF
                 var doc = NwApplication.ActiveDocument;
                 if (doc == null) return;
 
-                _selectionSlots[index] = CopyModelItems(doc.CurrentSelection.SelectedItems);
+                var copied = CopyModelItems(doc.CurrentSelection.SelectedItems); var slotIdentity = PanelDocumentIdentity.Capture(doc, copied);
+                if (slotIdentity == null) return;
+                _selectionSlots[index] = copied; _selectionSlotDocuments[index] = slotIdentity;
                 SetGlobalStatusResource(
                     "Panel_Selection_MemorySaved_Format",
                     Brushes.DarkGreen,
@@ -69,6 +71,8 @@ namespace NavisHelper.WPF
                 if (doc == null) return;
 
                 var slot = _selectionSlots[index];
+                if (slot != null) { var rootSet = PanelDocumentIdentity.CaptureRootSet(doc); if (rootSet == null) return; var slotIdentity = _selectionSlotDocuments[index]; var ok = false; if (slotIdentity != null && !slotIdentity.TryMatches(doc, rootSet, out ok)) return; if (!ok) { _selectionSlots[index] = null; _selectionSlotDocuments[index] = null; slot = null; } }
+
                 if (slot == null || slot.Count == 0)
                 {
                     SetGlobalStatusResource(
@@ -95,12 +99,18 @@ namespace NavisHelper.WPF
             }
         }
 
-        private void UpdateSelectionMemoryIndicator()
+        private void UpdateSelectionMemoryIndicator() => UpdateSelectionMemoryIndicator(null);
+
+        private void UpdateSelectionMemoryIndicator(HashSet<ModelItem> rootSet)
         {
             if (_selectionMemoryText == null)
                 return;
 
+            var doc = NwApplication.ActiveDocument;
             var slot = _selectionSlots[0];
+            var checkSet = slot != null && doc != null ? (rootSet ?? PanelDocumentIdentity.CaptureRootSet(doc)) : null;
+            if (slot != null && (doc == null || (checkSet != null && (_selectionSlotDocuments[0] == null || (_selectionSlotDocuments[0].TryMatches(doc, checkSet, out var slotOk) && !slotOk))))) { _selectionSlots[0] = null; _selectionSlotDocuments[0] = null; slot = null; }
+
             if (slot == null || slot.Count == 0)
             {
                 _selectionMemoryText.Text = PanelUi("Panel_Selection_MemoryEmpty");
@@ -112,6 +122,16 @@ namespace NavisHelper.WPF
                 UiLocalizationService.Current.Format("Panel_Selection_MemoryCount_Format", slot.Count);
             _selectionMemoryText.Foreground = Brushes.DarkGreen;
         }
+
+        private void ForgetSelectionDocumentStateForDocumentChange() { for (var i = 0; i < _selectionSlots.Length; i++) { _selectionSlots[i] = null; _selectionSlotDocuments[i] = null; } ClearSelectionSectionHistory(); UpdateSelectionMemoryIndicator(); }
+
+        private void PruneSelectionDocumentState(Document doc, HashSet<ModelItem> rootSet) { for (var i = 0; i < _selectionSlots.Length; i++) if (_selectionSlots[i] != null && (_selectionSlotDocuments[i] == null || (_selectionSlotDocuments[i].TryMatches(doc, rootSet, out var slotOk) && !slotOk))) { _selectionSlots[i] = null; _selectionSlotDocuments[i] = null; } if (_selectionSectionHistory.Count > 0 && (_selectionSectionHistoryIdentity == null || (_selectionSectionHistoryIdentity.TryMatches(doc, rootSet, out var histOk) && !histOk))) { _suppressSelectionSectionHistorySync = true; try { if (_selectionSectionHistory.RemoveAll(row => PanelDocumentIdentity.TryIsItemInRootSet(row.Item, rootSet, out var inRoot, _selectionSectionHistoryIdentity) && !inRoot) > 0) _selectionSectionHistoryGrid?.Items.Refresh(); _selectionSectionHistoryIdentity = _selectionSectionHistory.Count == 0 ? null : (_selectionSectionHistoryIdentity?.RetainForRootSet(_selectionSectionHistory.Select(row => row.Item), rootSet) ?? PanelDocumentIdentity.Capture(doc, _selectionSectionHistory.Select(row => row.Item))); } finally { _suppressSelectionSectionHistorySync = false; } } UpdateSelectionMemoryIndicator(rootSet); }
+
+        private bool EnsureLiveSelectionSectionHistoryDocument(Document doc) { if (doc == null) { ClearSelectionSectionHistory(null); SetGlobalStatusResource("Panel_Selection_HistoryDocumentChanged", Brushes.Orange); return false; } if (MatchesSelectionSectionHistoryDocument(doc, out var lookupFailed)) return true; if (!lookupFailed) { ClearSelectionSectionHistory(doc); SetGlobalStatusResource("Panel_Selection_HistoryDocumentChanged", Brushes.Orange); } return false; }
+
+        private bool MatchesSelectionSectionHistoryDocument(Document doc, out bool lookupFailed) { lookupFailed = false; if (doc == null || _selectionSectionHistoryIdentity == null) return false; var rootSet = PanelDocumentIdentity.CaptureRootSet(doc); if (rootSet == null || !_selectionSectionHistoryIdentity.TryMatches(doc, rootSet, out var matches)) { lookupFailed = true; return false; } return matches; }
+
+        private void ClearSelectionSectionHistory(Document documentForNewState = null) { _suppressSelectionSectionHistorySync = true; try { _selectionSectionHistory.Clear(); _selectionSectionHistoryIdentity = documentForNewState == null ? null : PanelDocumentIdentity.Capture(documentForNewState); _selectionSectionHistoryGrid?.Items.Refresh(); } finally { _suppressSelectionSectionHistorySync = false; } }
 
         private void ShowAndCopySelectionBounds()
         {
@@ -294,11 +314,8 @@ namespace NavisHelper.WPF
             if (doc == null || selection == null || selection.Count == 0)
                 return;
 
-            if (!ReferenceEquals(_selectionSectionHistoryDocument, doc))
-            {
-                _selectionSectionHistory.Clear();
-                _selectionSectionHistoryDocument = doc;
-            }
+            List<SectionBoxHistoryRow> prevRows = null; var prevId = _selectionSectionHistoryIdentity;
+            if (_selectionSectionHistoryIdentity == null || MatchesSelectionSectionHistoryDocument(doc, out var lookupFailed)) prevRows = new List<SectionBoxHistoryRow>(_selectionSectionHistory); else if (lookupFailed) return; else { _selectionSectionHistory.Clear(); _selectionSectionHistoryIdentity = null; }
 
             var appliedAt = DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture);
             foreach (ModelItem item in selection)
@@ -320,6 +337,8 @@ namespace NavisHelper.WPF
 
             while (_selectionSectionHistory.Count > 10)
                 _selectionSectionHistory.RemoveAt(_selectionSectionHistory.Count - 1);
+
+            var nextId = PanelDocumentIdentity.Capture(doc, _selectionSectionHistory.Select(row => row.Item), _selectionSectionHistoryIdentity); if (nextId == null) { _selectionSectionHistory.Clear(); if (prevRows != null) _selectionSectionHistory.AddRange(prevRows); _selectionSectionHistoryIdentity = prevRows != null ? prevId : null; if (prevRows == null) _selectionSectionHistoryGrid?.Items.Refresh(); return; } _selectionSectionHistoryIdentity = nextId;
 
             _suppressSelectionSectionHistorySync = true;
             try
@@ -354,24 +373,8 @@ namespace NavisHelper.WPF
                     return;
 
                 var doc = NwApplication.ActiveDocument;
-                if (doc == null || doc.CurrentSelection == null || !ReferenceEquals(doc, _selectionSectionHistoryDocument))
-                {
-                    _suppressSelectionSectionHistorySync = true;
-                    try
-                    {
-                        _selectionSectionHistory.Clear();
-                        _selectionSectionHistoryDocument = doc;
-                        _selectionSectionHistoryGrid?.Items.Refresh();
-                    }
-                    finally
-                    {
-                        _suppressSelectionSectionHistorySync = false;
-                    }
-                    SetGlobalStatusResource(
-                        "Panel_Selection_HistoryDocumentChanged",
-                        Brushes.Orange);
-                    return;
-                }
+                if (doc?.CurrentSelection == null) { ClearSelectionSectionHistory(doc); SetGlobalStatusResource("Panel_Selection_HistoryDocumentChanged", Brushes.Orange); return; }
+                if (!EnsureLiveSelectionSectionHistoryDocument(doc)) return;
 
                 var selectedRows = _selectionSectionHistoryGrid.SelectedItems
                     .OfType<SectionBoxHistoryRow>()
@@ -416,24 +419,7 @@ namespace NavisHelper.WPF
             try
             {
                 var doc = NwApplication.ActiveDocument;
-                if (doc == null || !ReferenceEquals(doc, _selectionSectionHistoryDocument))
-                {
-                    _suppressSelectionSectionHistorySync = true;
-                    try
-                    {
-                        _selectionSectionHistory.Clear();
-                        _selectionSectionHistoryDocument = doc;
-                        _selectionSectionHistoryGrid?.Items.Refresh();
-                    }
-                    finally
-                    {
-                        _suppressSelectionSectionHistorySync = false;
-                    }
-                    SetGlobalStatusResource(
-                        "Panel_Selection_HistoryDocumentChanged",
-                        Brushes.Orange);
-                    return;
-                }
+                if (!EnsureLiveSelectionSectionHistoryDocument(doc)) return;
 
                 var selection = new ModelItemCollection();
                 var selectedRows = _selectionSectionHistoryGrid.SelectedItems.OfType<SectionBoxHistoryRow>().ToList();
