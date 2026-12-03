@@ -216,6 +216,17 @@ public sealed class ClashBatchtestXmlParserTests
         Assert.Equal(ClashTransferParseErrorCodes.UnsupportedSchema, exception.Code);
     }
 
+    [Theory]
+    [InlineData("um", "100.0", 0.1)]
+    [InlineData("mils", "10.0", 0.254)]
+    [InlineData("uin", "1000.0", 0.0254)]
+    [InlineData("yrd", "0.5", 457.2)]
+    public void Parse_ToleranceSupportsSmallAndImperialUnitsViaSharedConverter(string units, string tolerance, double expectedMm)
+    {
+        var test = Assert.Single(Parse(Wrap(Test("Unit test", "A", "B", tolerance: tolerance), units: units)).Tests);
+        Assert.Equal(expectedMm, test.ToleranceMm.Value, 9);
+    }
+
     private static ClashTestTransferPlan Parse(string xml)
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
