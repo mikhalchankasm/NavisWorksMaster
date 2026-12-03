@@ -264,3 +264,17 @@ footer small { display: block; max-width: 900px; line-height: 1.5; }
   .feature:nth-child(even) .feature-art { order: 0; }
 }
 footer small + small { margin-top: 8px; }
+
+/* scenario clips */
+.clips { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); margin-top: 28px; }
+.clip { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); display: flex; flex-direction: column; }
+.clip video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #0e1319; }
+.clip-body { padding: 14px 18px 18px; }
+.clip-kicker { font-family: var(--mono); font-size: 12px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+.clip-body h3 { margin: 4px 0 8px; font-size: 19px; }
+.clip-prompt { margin: 0 0 8px; font-size: 15px; border-left: 3px solid var(--accent); padding-left: 10px; }
+.clip-result { margin: 0; font-size: 14.5px; color: var(--muted); }
+.more-title { margin: 40px 0 4px; font-size: 22px; }
+.more { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); margin-top: 18px; }
+.more-item h3 { margin-top: 0; }
+.chain { margin-top: 10px !important; font-family: var(--mono); font-size: 12.5px !important; color: var(--accent-strong) !important; line-height: 1.5; }
