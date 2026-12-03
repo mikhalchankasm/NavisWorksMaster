@@ -145,6 +145,8 @@ namespace NavisHelper.Agent.Host
 
         private void OnActiveDocumentChanging(object sender, EventArgs e)
         {
+            _lastKnownModelCount = 0;
+            _lastKnownRootItemCount = 0;
             _clashIsolationService.ResetForDocumentChange(Autodesk.Navisworks.Api.Application.ActiveDocument);
             _modelColorSchemeService.DiscardForDocumentChange();
             _matchSessionStore.Clear();
@@ -158,6 +160,8 @@ namespace NavisHelper.Agent.Host
 
         private void OnActiveDocumentChanged(object sender, EventArgs e)
         {
+            _lastKnownModelCount = 0;
+            _lastKnownRootItemCount = 0;
             var document = Autodesk.Navisworks.Api.Application.ActiveDocument;
             _clashIsolationService.DiscardForDocumentChange();
             _modelColorSchemeService.DiscardForDocumentChange();
@@ -172,6 +176,8 @@ namespace NavisHelper.Agent.Host
 
         private void OnTrackedDocumentFileNameChanged(object sender, EventArgs e)
         {
+            _lastKnownModelCount = 0;
+            _lastKnownRootItemCount = 0;
             var document = Autodesk.Navisworks.Api.Application.ActiveDocument;
             _clashIsolationService.HandleDocumentFileNameChanged(document);
             _modelColorSchemeService.HandleDocumentFileNameChanged(document);

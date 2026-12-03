@@ -37,7 +37,7 @@ namespace NavisHelper.Agent.Services
             }
 
             var apply = request.Apply == true;
-            var savePreview = PreviewSave(document, plan);
+            var savePreview = PreviewSave(document, plan, request);
             var response = BuildResponse(plan, apply, savePreview);
             if (!apply)
                 return response;
@@ -97,7 +97,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private CreateViewpointResponse PreviewSave(Document document, ViewpointCameraPlan plan)
+        private CreateViewpointResponse PreviewSave(Document document, ViewpointCameraPlan plan, ViewpointSetCameraRequest request)
         {
             if (!plan.SaveRequested)
                 return null;
@@ -105,6 +105,9 @@ namespace NavisHelper.Agent.Services
             {
                 Name = plan.SaveName,
                 FolderPath = plan.SaveFolderPath,
+                SaveAppearanceOverrides = request.SaveAppearanceOverrides,
+                HighlightSelection = request.HighlightSelection,
+                HighlightColor = request.HighlightColor,
                 Apply = false,
             });
         }
