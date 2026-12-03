@@ -7,7 +7,10 @@ namespace NavisHelper.McpServer.Services;
 
 internal static class InstanceDiscoveryStore
 {
-    internal static List<InstanceDiscoveryRecord> LoadAliveRecords(string directory, JsonSerializerOptions jsonOptions)
+    internal static List<InstanceDiscoveryRecord> LoadAliveRecords(
+        string directory,
+        JsonSerializerOptions jsonOptions,
+        Func<InstanceDiscoveryRecord, string> probe = null)
     {
         var records = new List<InstanceDiscoveryRecord>();
 
@@ -20,11 +23,14 @@ internal static class InstanceDiscoveryStore
                 if (record == null)
                     continue;
 
-                if (!IsProcessAlive(record))
+                var status = (probe ?? DefaultProbe)(record);
+                if (status == "stale")
                 {
                     File.Delete(filePath);
                     continue;
                 }
+                if (status != "alive")
+                    continue;
 
                 records.Add(record);
             }
@@ -34,6 +40,21 @@ internal static class InstanceDiscoveryStore
         }
 
         return records;
+    }
+
+    internal static bool TryDeleteIfStale(
+        InstanceDiscoveryRecord record,
+        string instancesDirectory,
+        Func<InstanceDiscoveryRecord, string> probe = null)
+    {
+        if (record == null)
+            return false;
+
+        // Only delete on a failed connect when the process is provably stale (dead, exited, or identity mismatch).
+        if ((probe ?? DefaultProbe)(record) != "stale")
+            return false;
+
+        return TryDelete(record, instancesDirectory);
     }
 
     internal static bool TryDelete(InstanceDiscoveryRecord record, string instancesDirectory)
@@ -61,6 +82,6 @@ internal static class InstanceDiscoveryStore
         }
     }
 
-    private static bool IsProcessAlive(InstanceDiscoveryRecord record) =>
-        HostProcessProbe.Inspect(record, requireStartTime: false).Status == "alive";
+    private static string DefaultProbe(InstanceDiscoveryRecord record) =>
+        HostProcessProbe.Inspect(record, requireStartTime: false).Status;
 }

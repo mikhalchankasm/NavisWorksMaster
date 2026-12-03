@@ -25,10 +25,25 @@ internal sealed partial class HostBridgeClient
 
     private readonly McpCallLogger _callLogger;
     private readonly ConcurrentDictionary<string, string> _knownInstanceDocuments = new(StringComparer.OrdinalIgnoreCase);
+    private readonly string _instancesDirectory;
+    private readonly Func<InstanceDiscoveryRecord, string> _probeHostProcess;
+    private readonly TimeSpan? _connectTimeout;
 
     public HostBridgeClient(McpCallLogger callLogger)
     {
         _callLogger = callLogger;
+    }
+
+    internal HostBridgeClient(
+        McpCallLogger callLogger,
+        string instancesDirectory,
+        Func<InstanceDiscoveryRecord, string> probeHostProcess = null,
+        TimeSpan? connectTimeout = null)
+        : this(callLogger)
+    {
+        _instancesDirectory = instancesDirectory;
+        _probeHostProcess = probeHostProcess;
+        _connectTimeout = connectTimeout;
     }
 
     public static string McpServerVersion
