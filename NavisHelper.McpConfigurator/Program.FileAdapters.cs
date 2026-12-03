@@ -7,7 +7,7 @@ namespace NavisHelper.McpConfigurator;
 
 internal static partial class Program
 {
-    private interface IMcpClientAdapter
+    internal interface IMcpClientAdapter
     {
         string Id { get; }
         DetectionResult Detect();
@@ -15,11 +15,11 @@ internal static partial class Program
         ConfigureResult Remove(bool dryRun);
     }
 
-    private sealed record DetectionResult(string Status, string Detail, string? ConfigPath = null);
+    internal sealed record DetectionResult(string Status, string Detail, string? ConfigPath = null);
 
-    private sealed record ConfigureResult(string Status, string Detail, string? BackupPath = null);
+    internal sealed record ConfigureResult(string Status, string Detail, string? BackupPath = null);
 
-    private abstract class FileAdapter : IMcpClientAdapter
+    internal abstract class FileAdapter : IMcpClientAdapter
     {
         protected FileAdapter(string id, string displayName, string configPath, string clientRootPath)
         {
@@ -96,7 +96,7 @@ internal static partial class Program
         }
     }
 
-    private sealed class GenericMcpServersJsonAdapter : FileAdapter
+    internal sealed class GenericMcpServersJsonAdapter : FileAdapter
     {
         public GenericMcpServersJsonAdapter(string id, string displayName, string configPath, string clientRootPath)
             : base(id, displayName, configPath, clientRootPath)
@@ -108,8 +108,9 @@ internal static partial class Program
             var root = ReadJsonObject(ConfigPath);
             var servers = EnsureObject(root, "mcpServers");
             var server = EnsureObject(servers, ServerName);
+            EnsureLocalTransport(server, "stdio");
+            EnsureArray(server, "args");
             server["command"] = mcpServerPath;
-            server["args"] = new JsonArray();
             WriteJson(ConfigPath, root);
         }
 
@@ -125,7 +126,7 @@ internal static partial class Program
         }
     }
 
-    private sealed class OpenCodeJsonAdapter : FileAdapter
+    internal sealed class OpenCodeJsonAdapter : FileAdapter
     {
         public OpenCodeJsonAdapter(string configPath, string clientRootPath)
             : base("opencode", "opencode", configPath, clientRootPath)
@@ -138,9 +139,14 @@ internal static partial class Program
             root["$schema"] ??= "https://opencode.ai/config.json";
             var mcp = EnsureObject(root, "mcp");
             var server = EnsureObject(mcp, ServerName);
-            server["type"] = "local";
-            server["command"] = new JsonArray(mcpServerPath);
-            server["enabled"] = true;
+            EnsureLocalTransport(server, "local");
+            var command = EnsureArray(server, "command");
+            server["type"] ??= "local";
+            if (command.Count == 0)
+                command.Add(mcpServerPath);
+            else
+                command[0] = mcpServerPath;
+            server["enabled"] ??= true;
             WriteJson(ConfigPath, root);
         }
 
@@ -156,7 +162,7 @@ internal static partial class Program
         }
     }
 
-    private sealed class ZCodeCliJsonAdapter : FileAdapter
+    internal sealed class ZCodeCliJsonAdapter : FileAdapter
     {
         public ZCodeCliJsonAdapter(string id, string displayName, string configPath, string clientRootPath)
             : base(id, displayName, configPath, clientRootPath)
@@ -181,7 +187,7 @@ internal static partial class Program
         }
     }
 
-    private sealed class CodexTomlAdapter : FileAdapter
+    internal sealed class CodexTomlAdapter : FileAdapter
     {
         public CodexTomlAdapter(string configPath, string clientRootPath)
             : base("codex", "Codex", configPath, clientRootPath)

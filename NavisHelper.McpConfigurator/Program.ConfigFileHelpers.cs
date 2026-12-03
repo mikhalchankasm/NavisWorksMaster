@@ -37,6 +37,26 @@ internal static partial class Program
         return created;
     }
 
+    internal static JsonArray EnsureArray(JsonObject root, string propertyName)
+    {
+        if (root[propertyName] is JsonArray existing)
+            return existing;
+
+        if (root[propertyName] != null)
+            throw new InvalidDataException("Client configuration property '" + propertyName + "' must be a JSON array.");
+
+        var created = new JsonArray();
+        root[propertyName] = created;
+        return created;
+    }
+
+    internal static void EnsureLocalTransport(JsonObject server, string expectedType)
+    {
+        if (server["url"] != null || (server["type"] != null && (server["type"] is not JsonValue value ||
+            !value.TryGetValue<string>(out var type) || !string.Equals(type, expectedType, StringComparison.OrdinalIgnoreCase))))
+            throw new InvalidDataException("Existing MCP server '" + ServerName + "' does not use '" + expectedType + "' transport.");
+    }
+
     private static void WriteJson(string path, JsonObject root)
     {
         WriteTextAtomic(path, root.ToJsonString(JsonOptions) + Environment.NewLine);

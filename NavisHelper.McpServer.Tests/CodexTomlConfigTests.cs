@@ -140,4 +140,27 @@ public sealed class CodexTomlConfigTests
         const string remaining = "# other\r\n[mcp_servers.other]\r\ncommand = 'keep' # note\r\n";
         Assert.Equal(remaining, Remove("[mcp_servers.navishelper]\r\ncommand = 'old' # own\r\n" + remaining));
     }
+
+    [Theory]
+    [InlineData("[mcp_servers.navishelper]\ncommand = 'old' # keep\nargs = ['--read-only', '--tools=core']\nstartup_timeout_sec = 30\n[mcp_servers.navishelper.env]\nNAVISHELPER_MCP_TOOLS = 'core'\n")]
+    [InlineData("[mcp_servers]\nnavishelper = { command = 'old', args = ['--read-only'], env = { NAVISHELPER_MCP_TOOLS = 'core' } }\n")]
+    [InlineData("[mcp_servers]\nnavishelper.command = 'old'\nnavishelper.args = ['--read-only']\nnavishelper.env.NAVISHELPER_MCP_TOOLS = 'core'\n")]
+    public void Configure_PreservesArgsEnvAndOtherServerSettings(string text)
+    {
+        const string newExe = @"C:\New\NavisHelper.McpServer.exe";
+        var result = CodexTomlConfig.Configure(text, newExe);
+        var server = CodexTomlConfig.ReadServer(result)!;
+        Assert.Equal(newExe, server["command"]);
+        Assert.Equal("--read-only", ((TomlArray)server["args"])[0]);
+        Assert.Equal("core", ((TomlTable)server["env"])["NAVISHELPER_MCP_TOOLS"]);
+        if (text.Contains("# keep")) Assert.Contains("# keep", result);
+        if (text.Contains("startup_timeout_sec")) Assert.Equal(30L, server["startup_timeout_sec"]);
+        Assert.Equal(result, CodexTomlConfig.Configure(result, newExe));
+    }
+
+    [Theory]
+    [InlineData("[mcp_servers.navishelper]\ncommand = 'old'\nargs = '--read-only'\n")]
+    [InlineData("[mcp_servers.navishelper]\nurl = 'https://example.com'\n")]
+    public void Configure_RejectsNonArrayArgsAndRemoteUrl(string text) =>
+        Assert.Throws<InvalidDataException>(() => CodexTomlConfig.Configure(text, "new"));
 }
