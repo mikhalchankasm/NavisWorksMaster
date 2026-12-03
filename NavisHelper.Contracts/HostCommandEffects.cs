@@ -94,6 +94,8 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.CreateSearchSet, true },
                 { HostCommandNames.SelectionSetsManage, true },
                 { HostCommandNames.SelectionSetsReorder, true },
+                { HostCommandNames.SelectionSetsSnapshotExport, false },
+                { HostCommandNames.SelectionSetsSnapshotImport, true },
                 { HostCommandNames.ActivateSavedViewpoint, false },
                 { HostCommandNames.SelectItems, false },
                 { HostCommandNames.HideUnselected, false },

@@ -355,6 +355,16 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<SavedViewpointsSnapshotImportResponse>(HostCommandNames.SavedViewpointsSnapshotImport, request, cancellationToken, target, timeoutMs);
     }
 
+    public Task<SelectionSetsSnapshotExportResponse> SelectionSetsSnapshotExportAsync(SelectionSetsSnapshotExportRequest request, CancellationToken cancellationToken, HostTargetOptions target = null, int timeoutMs = 600000)
+    {
+        return CallHostAsync<SelectionSetsSnapshotExportResponse>(HostCommandNames.SelectionSetsSnapshotExport, request, cancellationToken, target, timeoutMs);
+    }
+
+    public Task<SelectionSetsSnapshotImportResponse> SelectionSetsSnapshotImportAsync(SelectionSetsSnapshotImportRequest request, CancellationToken cancellationToken, HostTargetOptions target = null, int timeoutMs = 600000)
+    {
+        return CallHostAsync<SelectionSetsSnapshotImportResponse>(HostCommandNames.SelectionSetsSnapshotImport, request, cancellationToken, target, timeoutMs);
+    }
+
     public Task<ClashRunBatchResponse> ClashRunBatchAsync(ClashRunBatchRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<ClashRunBatchResponse>(HostCommandNames.ClashRunBatch, request, cancellationToken, target);

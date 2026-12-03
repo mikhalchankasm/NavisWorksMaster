@@ -85,6 +85,8 @@ select_selection_set
 create_search_set
 selection_sets_manage
 selection_sets_reorder
+selection_sets_snapshot_export
+selection_sets_snapshot_import
 activate_saved_viewpoint
 select_items
 hide_unselected

@@ -480,12 +480,13 @@ namespace NavisHelper.Agent.Services
             existingIndex = FindChildViewpointIndex(targetFolder, node.Name);
 
             SavedViewpoint inserted;
+            var sectioningApplied = false;
             if ((hasSectioning || hasRedlines || hasResolvedOverrides) && canUseActiveView)
             {
                 inserted = CreateRichViewpoint(
                     document, targetFolder, parentFolderPath, node.Name, viewpoint,
                     scaledClipPlanes, redlinesJson, resolvedHidden, resolvedMaterials,
-                    response, ref viewTouched);
+                    fullTargetPath, response, ref viewTouched, out sectioningApplied);
             }
             else
             {
@@ -499,7 +500,7 @@ namespace NavisHelper.Agent.Services
             if (inserted == null)
             {
                 response.FailedViewpointCount++;
-                AddPreview(response, node, fullTargetPath, "failed", hasSectioning, hasRedlines, hasResolvedOverrides, "Created viewpoint could not be located.", previewLimit);
+                AddPreview(response, node, fullTargetPath, "failed", sectioningApplied, hasRedlines, hasResolvedOverrides, "Created viewpoint could not be located.", previewLimit);
                 return;
             }
 
@@ -524,11 +525,11 @@ namespace NavisHelper.Agent.Services
             if (includeComments && node.Comments != null && node.Comments.Count > 0)
                 response.CommentsAppliedCount += ApplyComments(document, inserted, node.Comments);
 
-            if (hasSectioning && canUseActiveView) response.SectioningAppliedCount++;
+            if (sectioningApplied) response.SectioningAppliedCount++;
             if (hasRedlines && canUseActiveView) response.RedlinesAppliedCount++;
             if (hasResolvedOverrides && canUseActiveView) response.OverridesAppliedViewpointCount++;
 
-            AddPreview(response, node, fullTargetPath, action, hasSectioning, hasRedlines, hasResolvedOverrides, null, previewLimit);
+            AddPreview(response, node, fullTargetPath, action, sectioningApplied, hasRedlines, hasResolvedOverrides, null, previewLimit);
         }
 
         private static SavedViewpoint CreateRichViewpoint(
@@ -541,16 +542,25 @@ namespace NavisHelper.Agent.Services
             string redlinesJson,
             List<ModelItem> resolvedHidden,
             List<Tuple<ModelItem, SavedViewpointTransferMaterialOverride>> resolvedMaterials,
+            string fullTargetPath,
             SavedViewpointsSnapshotImportResponse response,
-            ref bool viewTouched)
+            ref bool viewTouched,
+            out bool sectioningApplied)
         {
+            sectioningApplied = false;
             document.CurrentViewpoint.CopyFrom(viewpoint);
             viewTouched = true;
 
             if (!string.IsNullOrWhiteSpace(clipPlanesJson))
-                document.ActiveView.TrySetClippingPlanes(clipPlanesJson);
+            {
+                sectioningApplied = document.ActiveView.TrySetClippingPlanes(clipPlanesJson);
+                if (!sectioningApplied)
+                    AddWarning(response.Warnings, "Target Navisworks rejected clipping planes for viewpoint '" + fullTargetPath + "'.");
+            }
             else
+            {
                 TrySafe(() => document.ActiveView.TrySetClippingPlanes(DisabledClipPlanesJson));
+            }
 
             if (!string.IsNullOrWhiteSpace(redlinesJson))
                 RedlineJsonSanitizer.SetSupportedRedlines(document.ActiveView, redlinesJson, response.Warnings);
@@ -571,6 +581,7 @@ namespace NavisHelper.Agent.Services
 
             var newlyHidden = new List<ModelItem>();
             var coloredItems = new List<ModelItem>();
+            var priorMaterials = new List<Tuple<ModelItem, Color, double?>>();
             try
             {
                 if (hasHidden)
@@ -588,13 +599,15 @@ namespace NavisHelper.Agent.Services
                 {
                     foreach (var entry in resolvedMaterials)
                     {
-                        var single = new[] { entry.Item1 };
+                        var item = entry.Item1;
+                        CapturePriorTemporaryMaterial(item, priorMaterials);
+                        var single = new[] { item };
                         var spec = entry.Item2;
                         if (spec.HasColor)
                             document.Models.OverrideTemporaryColor(single, new Color(spec.ColorR, spec.ColorG, spec.ColorB));
                         if (spec.Transparency.HasValue)
                             document.Models.OverrideTemporaryTransparency(single, spec.Transparency.Value);
-                        coloredItems.Add(entry.Item1);
+                        coloredItems.Add(item);
                     }
                 }
 
@@ -609,9 +622,43 @@ namespace NavisHelper.Agent.Services
             finally
             {
                 if (coloredItems.Count > 0)
+                {
                     TrySafe(() => document.Models.ResetTemporaryMaterials(coloredItems));
+                    foreach (var prior in priorMaterials)
+                    {
+                        var single = new[] { prior.Item1 };
+                        if (prior.Item2 != null)
+                            TrySafe(() => document.Models.OverrideTemporaryColor(single, prior.Item2));
+                        if (prior.Item3.HasValue)
+                            TrySafe(() => document.Models.OverrideTemporaryTransparency(single, prior.Item3.Value));
+                    }
+                }
                 if (newlyHidden.Count > 0)
                     TrySafe(() => document.Models.SetHidden(newlyHidden, false));
+            }
+        }
+
+        private static void CapturePriorTemporaryMaterial(ModelItem item, List<Tuple<ModelItem, Color, double?>> priorMaterials)
+        {
+            if (item == null || !item.HasGeometry)
+                return;
+            try
+            {
+                var geom = item.Geometry;
+                if (geom == null)
+                    return;
+                Color priorColor = null;
+                if (geom.ActiveColor != null && (geom.PermanentColor == null || !geom.ActiveColor.Equals(geom.PermanentColor)))
+                    priorColor = geom.ActiveColor;
+                double? priorTransp = null;
+                if (Math.Abs(geom.ActiveTransparency - geom.PermanentTransparency) > 1e-6)
+                    priorTransp = geom.ActiveTransparency;
+                if (priorColor != null || priorTransp.HasValue)
+                    priorMaterials.Add(Tuple.Create(item, priorColor, priorTransp));
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("SavedViewpointTransferService: failed to capture prior temporary material: " + ex.Message);
             }
         }
 
@@ -727,7 +774,7 @@ namespace NavisHelper.Agent.Services
                 AddWarning(warnings, "Viewpoint '" + relPath + "' overrides exceeded maxOverrideItemsPerViewpoint (" + maxOverrides + ") and were truncated.");
         }
 
-        private static TransferItemIndex<ModelItem> BuildTargetItemIndex(Document document)
+        internal static TransferItemIndex<ModelItem> BuildTargetItemIndex(Document document)
         {
             var index = new TransferItemIndex<ModelItem>();
             if (document == null || document.Models == null)
@@ -771,7 +818,7 @@ namespace NavisHelper.Agent.Services
             return index;
         }
 
-        private static TransferModelItemRef BuildModelItemRef(ModelItem item, Dictionary<ModelItem, string> pathCache)
+        internal static TransferModelItemRef BuildModelItemRef(ModelItem item, Dictionary<ModelItem, string> pathCache)
         {
             return new TransferModelItemRef
             {
@@ -1037,7 +1084,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static void ReadComments(SavedItem item, List<SavedViewpointTransferComment> target)
+        internal static void ReadComments(SavedItem item, List<SavedViewpointTransferComment> target)
         {
             if (item == null || item.Comments == null)
                 return;
@@ -1088,7 +1135,7 @@ namespace NavisHelper.Agent.Services
             return added;
         }
 
-        private static Comment CreateComment(string body, CommentStatus status, string author)
+        internal static Comment CreateComment(string body, CommentStatus status, string author)
         {
             if (!string.IsNullOrWhiteSpace(author) && CommentAuthorCtor != null)
             {
@@ -1186,7 +1233,7 @@ namespace NavisHelper.Agent.Services
                 .LastOrDefault(v => string.Equals(v.DisplayName, name, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static double ResolveUnitScale(string sourceUnits, Units targetUnits, List<string> warnings)
+        internal static double ResolveUnitScale(string sourceUnits, Units targetUnits, List<string> warnings)
         {
             if (string.IsNullOrWhiteSpace(sourceUnits))
                 return 1.0;
@@ -1202,7 +1249,7 @@ namespace NavisHelper.Agent.Services
             return factor;
         }
 
-        private static string FormatDocumentUnits(Units units)
+        internal static string FormatDocumentUnits(Units units)
         {
             switch (units)
             {

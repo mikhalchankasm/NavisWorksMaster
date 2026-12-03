@@ -118,14 +118,14 @@ namespace NavisHelper.Agent.Contracts
             AddKey(_byName, candidate.Name, candidate);
         }
 
-        public TransferItemResolution<T> Resolve(TransferModelItemRef reference)
+        public TransferItemResolution<T> Resolve(TransferModelItemRef reference, bool includeElementId = true)
         {
             if (reference == null)
                 return NotFound(0);
 
             if (TryResolveExact(_byGuid, reference.InstanceGuid, reference, TransferItemMatchKinds.Guid, out var byGuid))
                 return byGuid;
-            if (TryResolveExact(_byElementId, reference.ElementId, reference, TransferItemMatchKinds.ElementId, out var byId))
+            if (includeElementId && TryResolveExact(_byElementId, reference.ElementId, reference, TransferItemMatchKinds.ElementId, out var byId))
                 return byId;
             if (TryResolveExact(_byPath, reference.Path, reference, TransferItemMatchKinds.Path, out var byPath))
                 return byPath;
