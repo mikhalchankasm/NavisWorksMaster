@@ -727,7 +727,7 @@ namespace NavisHelper.Agent.Services
                 AddWarning(warnings, "Viewpoint '" + relPath + "' overrides exceeded maxOverrideItemsPerViewpoint (" + maxOverrides + ") and were truncated.");
         }
 
-        private static TransferItemIndex<ModelItem> BuildTargetItemIndex(Document document)
+        internal static TransferItemIndex<ModelItem> BuildTargetItemIndex(Document document)
         {
             var index = new TransferItemIndex<ModelItem>();
             if (document == null || document.Models == null)
@@ -771,7 +771,7 @@ namespace NavisHelper.Agent.Services
             return index;
         }
 
-        private static TransferModelItemRef BuildModelItemRef(ModelItem item, Dictionary<ModelItem, string> pathCache)
+        internal static TransferModelItemRef BuildModelItemRef(ModelItem item, Dictionary<ModelItem, string> pathCache)
         {
             return new TransferModelItemRef
             {
@@ -1037,7 +1037,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static void ReadComments(SavedItem item, List<SavedViewpointTransferComment> target)
+        internal static void ReadComments(SavedItem item, List<SavedViewpointTransferComment> target)
         {
             if (item == null || item.Comments == null)
                 return;
@@ -1088,7 +1088,7 @@ namespace NavisHelper.Agent.Services
             return added;
         }
 
-        private static Comment CreateComment(string body, CommentStatus status, string author)
+        internal static Comment CreateComment(string body, CommentStatus status, string author)
         {
             if (!string.IsNullOrWhiteSpace(author) && CommentAuthorCtor != null)
             {
@@ -1186,7 +1186,7 @@ namespace NavisHelper.Agent.Services
                 .LastOrDefault(v => string.Equals(v.DisplayName, name, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static double ResolveUnitScale(string sourceUnits, Units targetUnits, List<string> warnings)
+        internal static double ResolveUnitScale(string sourceUnits, Units targetUnits, List<string> warnings)
         {
             if (string.IsNullOrWhiteSpace(sourceUnits))
                 return 1.0;
@@ -1202,7 +1202,7 @@ namespace NavisHelper.Agent.Services
             return factor;
         }
 
-        private static string FormatDocumentUnits(Units units)
+        internal static string FormatDocumentUnits(Units units)
         {
             switch (units)
             {

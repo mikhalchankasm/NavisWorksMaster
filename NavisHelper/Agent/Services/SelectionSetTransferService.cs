@@ -1,0 +1,1189 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Autodesk.Navisworks.Api;
+using Autodesk.Navisworks.Api.DocumentParts;
+using NavisHelper.Agent.Contracts;
+using NavisHelper.Core;
+
+namespace NavisHelper.Agent.Services
+{
+    internal sealed class SelectionSetTransferService
+    {
+        public SelectionSetsSnapshotExportResponse ExportSnapshot(Document document, SelectionSetsSnapshotExportRequest request)
+        {
+            if (document == null)
+                throw new ArgumentNullException(nameof(document));
+            request = request ?? new SelectionSetsSnapshotExportRequest();
+            if (document.SelectionSets == null || document.SelectionSets.RootItem == null)
+                throw new AgentCommandException(ErrorCodes.SelectionSetNotFound, "The source document has no selection sets.");
+
+            var includeSearchSets = request.IncludeSearchSets.GetValueOrDefault(true);
+            var includeSelectionSets = request.IncludeSelectionSets.GetValueOrDefault(true);
+            var includeComments = request.IncludeComments.GetValueOrDefault(true);
+            var detectIdConditions = request.DetectIdConditions.GetValueOrDefault(true);
+            var maxExplicit = Math.Max(1, Math.Min(
+                SelectionSetTransferConstants.HardMaxExplicitItemsPerSet,
+                request.MaxExplicitItemsPerSet.GetValueOrDefault(SelectionSetTransferConstants.DefaultMaxExplicitItemsPerSet)));
+
+            var folderFilter = SavedViewpointTransferHelper.NormalizeRelativePath(request.FolderPath);
+            GroupItem startGroup = document.SelectionSets.RootItem;
+            if (!string.IsNullOrEmpty(folderFilter))
+            {
+                startGroup = FindGroupByPath(document.SelectionSets.RootItem, folderFilter);
+                if (startGroup == null)
+                    throw new AgentCommandException(ErrorCodes.SelectionSetNotFound, "Source selection sets folder was not found: " + folderFilter);
+            }
+
+            var hasFilter = (request.SetNames != null && request.SetNames.Count > 0) ||
+                !string.IsNullOrWhiteSpace(request.NamePrefix) ||
+                !includeSearchSets || !includeSelectionSets;
+
+            var response = new SelectionSetsSnapshotExportResponse
+            {
+                SourceDocument = document.FileName ?? string.Empty,
+                Package = new SelectionSetTransferPackage
+                {
+                    CreatedAtUtc = DateTime.UtcNow,
+                    SourceDocument = document.FileName ?? string.Empty,
+                    SourceUnits = SavedViewpointTransferService.FormatDocumentUnits(document.Units),
+                },
+            };
+
+            var pathCache = new Dictionary<ModelItem, string>();
+            var rootItems = new HashSet<ModelItem>(
+                document.Models.Cast<Model>().Where(m => m != null && m.RootItem != null).Select(m => m.RootItem));
+            var processedCount = 0;
+
+            CollectExportNodes(
+                document, startGroup, string.Empty, hasFilter,
+                request.SetNames, request.NamePrefix,
+                includeSearchSets, includeSelectionSets, includeComments, detectIdConditions,
+                maxExplicit, pathCache, rootItems, response, ref processedCount);
+
+            response.Package.FolderCount = response.FolderCount;
+            response.Package.SearchSetCount = response.SearchSetCount;
+            response.Package.SelectionSetCount = response.SelectionSetCount;
+            return response;
+        }
+
+        public SelectionSetsSnapshotImportResponse ImportSnapshot(Document document, SelectionSetsSnapshotImportRequest request)
+        {
+            if (document == null)
+                throw new ArgumentNullException(nameof(document));
+            request = request ?? new SelectionSetsSnapshotImportRequest();
+            if (document.SelectionSets == null || document.SelectionSets.RootItem == null)
+                throw new AgentCommandException(ErrorCodes.SelectionSetNotFound, "The target document has no selection sets collection.");
+
+            var validationError = SelectionSetTransferHelper.ValidatePackage(request.Package);
+            if (!string.IsNullOrEmpty(validationError))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, validationError);
+
+            var conflictPolicy = SavedViewpointTransferHelper.NormalizeConflictPolicy(request.ConflictPolicy);
+            if (conflictPolicy == null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "conflictPolicy must be skip, overwrite, or duplicate.");
+
+            var remapIdMode = SelectionSetTransferHelper.NormalizeRemapIdMode(request.RemapIdMode);
+            if (remapIdMode == null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "remapIdMode must be auto, warn, or off.");
+
+            var apply = request.Apply == true;
+            var includeComments = request.IncludeComments.GetValueOrDefault(true);
+            var previewLimit = Math.Max(1, Math.Min(
+                SelectionSetTransferConstants.MaxPreviewLimit,
+                request.PreviewLimit.GetValueOrDefault(SelectionSetTransferConstants.DefaultPreviewLimit)));
+            var targetFolderPath = SavedViewpointTransferHelper.NormalizeRelativePath(request.TargetFolderPath);
+
+            var response = new SelectionSetsSnapshotImportResponse
+            {
+                Apply = apply,
+                Applied = false,
+                TargetDocument = document.FileName ?? string.Empty,
+                TargetFolderPath = targetFolderPath,
+                ConflictPolicy = conflictPolicy,
+                RemapIdMode = remapIdMode,
+            };
+
+            var unitScale = SavedViewpointTransferService.ResolveUnitScale(request.Package.SourceUnits, document.Units, response.Warnings);
+            var nodes = request.Package.Nodes ?? new List<SelectionSetTransferNode>();
+            var needsItemIndex = nodes.Any(n => NeedsTargetItemIndex(n, remapIdMode));
+            TransferItemIndex<ModelItem> itemIndex = needsItemIndex
+                ? SavedViewpointTransferService.BuildTargetItemIndex(document)
+                : null;
+
+            if (apply && !string.IsNullOrEmpty(targetFolderPath))
+            {
+                ResolveOrCreateFolder(document.SelectionSets, targetFolderPath, true, out var createdCount);
+                response.CreatedFolderCount += createdCount;
+            }
+
+            var deferredScopes = new List<Tuple<SelectionSet, string, List<string>>>();
+            var total = nodes.Count;
+            for (var i = 0; i < total; i++)
+            {
+                ThrowIfCancelled("selection sets transfer import");
+                HostRequestDeadline.Current?.ReportProgress(i + 1, total);
+
+                var node = nodes[i];
+                if (node == null)
+                    continue;
+
+                var fullTargetPath = SavedViewpointTransferHelper.CombinePath(targetFolderPath, node.RelativePath);
+                if (string.Equals(node.Type, "folder", StringComparison.OrdinalIgnoreCase))
+                {
+                    response.PlannedFolderCount++;
+                    var exists = FindGroupByPath(document.SelectionSets.RootItem, fullTargetPath) != null;
+                    var action = exists ? "reuse_folder" : "create_folder";
+                    if (apply && !exists)
+                    {
+                        var createdFolder = ResolveOrCreateFolder(document.SelectionSets, fullTargetPath, true, out var createdCount);
+                        response.CreatedFolderCount += createdCount;
+                        if (includeComments && createdFolder != null && node.Comments != null && node.Comments.Count > 0)
+                            response.CommentsAppliedCount += ApplyComments(document, createdFolder, node.Comments);
+                    }
+                    AddPreview(response, node, fullTargetPath, action, 0, 0, 0, 0, 0, null, previewLimit);
+                    continue;
+                }
+
+                if (string.Equals(node.Type, "search_set", StringComparison.OrdinalIgnoreCase))
+                {
+                    response.PlannedSearchSetCount++;
+                    ImportSearchSet(
+                        document, node, targetFolderPath, fullTargetPath, conflictPolicy, remapIdMode,
+                        apply, includeComments, unitScale, itemIndex, previewLimit, deferredScopes, response);
+                }
+                else if (string.Equals(node.Type, "selection_set", StringComparison.OrdinalIgnoreCase))
+                {
+                    response.PlannedSelectionSetCount++;
+                    ImportStaticSelectionSet(
+                        document, node, targetFolderPath, fullTargetPath, conflictPolicy,
+                        apply, includeComments, itemIndex, previewLimit, response);
+                }
+            }
+
+            if (apply && deferredScopes.Count > 0)
+                ResolveDeferredSelectionSetScopes(document, targetFolderPath, deferredScopes, response);
+
+            response.Applied = apply;
+            response.Changed = apply
+                ? (bool?)(response.CreatedFolderCount > 0 || response.CreatedSearchSetCount > 0 || response.CreatedSelectionSetCount > 0 || response.OverwrittenSetCount > 0)
+                : null;
+            response.Message = apply
+                ? string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Transferred {0} Search Set(s), {1} Selection Set(s), {2} overwritten, {3} skipped, {4} folder(s). {5} ID condition(s) auto-remapped, {6} item(s) need manual remap.",
+                    response.CreatedSearchSetCount,
+                    response.CreatedSelectionSetCount,
+                    response.OverwrittenSetCount,
+                    response.SkippedSetCount,
+                    response.CreatedFolderCount,
+                    response.IdConditionsRemappedCount,
+                    response.TotalNeedsRemapCount)
+                : string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Dry-run only (apply=false): planned {0} Search Set(s), {1} Selection Set(s), {2} folder(s). {3} ID condition(s) would remap, {4} item(s) need manual remap.",
+                    response.PlannedSearchSetCount,
+                    response.PlannedSelectionSetCount,
+                    response.PlannedFolderCount,
+                    response.IdConditionsRemappedCount,
+                    response.TotalNeedsRemapCount);
+            return response;
+        }
+
+        private bool CollectExportNodes(
+            Document document,
+            GroupItem group,
+            string parentRelPath,
+            bool hasFilter,
+            ICollection<string> setNames,
+            string namePrefix,
+            bool includeSearchSets,
+            bool includeSelectionSets,
+            bool includeComments,
+            bool detectIdConditions,
+            int maxExplicit,
+            Dictionary<ModelItem, string> pathCache,
+            HashSet<ModelItem> rootItems,
+            SelectionSetsSnapshotExportResponse response,
+            ref int processedCount)
+        {
+            var matchedAny = false;
+            foreach (SavedItem child in group.Children)
+            {
+                ThrowIfCancelled("selection sets snapshot export");
+                if (child is GroupItem folder)
+                {
+                    var name = folder.DisplayName ?? string.Empty;
+                    var relPath = SavedViewpointTransferHelper.CombinePath(parentRelPath, name);
+                    var folderNode = new SelectionSetTransferNode
+                    {
+                        Type = "folder",
+                        Name = name,
+                        RelativeFolderPath = parentRelPath,
+                        RelativePath = relPath,
+                    };
+                    if (includeComments)
+                        SavedViewpointTransferService.ReadComments(folder, folderNode.Comments);
+
+                    var insertIndex = response.Package.Nodes.Count;
+                    if (!hasFilter)
+                    {
+                        response.Package.Nodes.Add(folderNode);
+                        response.FolderCount++;
+                    }
+
+                    var childMatched = CollectExportNodes(
+                        document, folder, relPath, hasFilter, setNames, namePrefix,
+                        includeSearchSets, includeSelectionSets, includeComments, detectIdConditions,
+                        maxExplicit, pathCache, rootItems, response, ref processedCount);
+
+                    if (hasFilter && childMatched)
+                    {
+                        response.Package.Nodes.Insert(insertIndex, folderNode);
+                        response.FolderCount++;
+                        matchedAny = true;
+                    }
+                    else if (!hasFilter)
+                    {
+                        matchedAny = true;
+                    }
+                }
+                else if (child is SelectionSet set)
+                {
+                    var isSearch = set.HasSearch;
+                    if (isSearch && !includeSearchSets)
+                        continue;
+                    if (!isSearch && !includeSelectionSets)
+                        continue;
+
+                    var name = set.DisplayName ?? string.Empty;
+                    var relPath = SavedViewpointTransferHelper.CombinePath(parentRelPath, name);
+                    if (!SavedViewpointTransferHelper.MatchesViewpointFilter(name, relPath, setNames, namePrefix))
+                        continue;
+
+                    processedCount++;
+                    HostRequestDeadline.Current?.ReportProgress(processedCount, 0);
+
+                    var node = isSearch
+                        ? BuildExportSearchSetNode(document, set, name, parentRelPath, relPath, detectIdConditions, pathCache, rootItems, response)
+                        : BuildExportSelectionSetNode(set, name, parentRelPath, relPath, maxExplicit, pathCache, response);
+
+                    if (includeComments)
+                        SavedViewpointTransferService.ReadComments(set, node.Comments);
+
+                    response.Package.Nodes.Add(node);
+                    if (isSearch) response.SearchSetCount++;
+                    else response.SelectionSetCount++;
+                    matchedAny = true;
+                }
+            }
+
+            return matchedAny;
+        }
+
+        private static SelectionSetTransferNode BuildExportSearchSetNode(
+            Document document,
+            SelectionSet set,
+            string name,
+            string parentRelPath,
+            string relPath,
+            bool detectIdConditions,
+            Dictionary<ModelItem, string> pathCache,
+            HashSet<ModelItem> rootItems,
+            SelectionSetsSnapshotExportResponse response)
+        {
+            var search = set.Search;
+            var def = new TransferSearchDefinition
+            {
+                Locations = search.Locations.ToString(),
+                PruneBelowMatch = search.PruneBelowMatch,
+            };
+
+            ExtractSearchScope(document, search.Selection, pathCache, rootItems, def);
+
+            foreach (SearchCondition cond in search.SearchConditions)
+            {
+                if (cond == null)
+                    continue;
+                var catName = cond.CategoryCombinedName?.Name ?? string.Empty;
+                var catDisp = cond.CategoryCombinedName?.DisplayName ?? string.Empty;
+                var propName = cond.PropertyCombinedName?.Name ?? string.Empty;
+                var propDisp = cond.PropertyCombinedName?.DisplayName ?? string.Empty;
+                var comp = cond.Comparison.ToString();
+                var isId = detectIdConditions && SelectionSetTransferHelper.IsIdLikeCondition(catName, catDisp, propName, propDisp, comp);
+
+                var dto = new TransferSearchCondition
+                {
+                    CategoryName = catName,
+                    CategoryDisplayName = catDisp,
+                    PropertyName = propName,
+                    PropertyDisplayName = propDisp,
+                    Options = (int)cond.Options,
+                    Comparison = comp,
+                    Value = ReadVariantData(cond.Value),
+                    IsIdCondition = isId,
+                };
+
+                if (isId)
+                {
+                    var anchor = TryCaptureIdConditionAnchor(document, cond, pathCache);
+                    if (anchor != null)
+                    {
+                        dto.IdAnchor = anchor;
+                        response.IdConditionAnchorCount++;
+                    }
+                }
+
+                def.Conditions.Add(dto);
+            }
+
+            return new SelectionSetTransferNode
+            {
+                Type = "search_set",
+                Name = name,
+                RelativeFolderPath = parentRelPath,
+                RelativePath = relPath,
+                Search = def,
+            };
+        }
+
+        private static SelectionSetTransferNode BuildExportSelectionSetNode(
+            SelectionSet set,
+            string name,
+            string parentRelPath,
+            string relPath,
+            int maxExplicit,
+            Dictionary<ModelItem, string> pathCache,
+            SelectionSetsSnapshotExportResponse response)
+        {
+            var node = new SelectionSetTransferNode
+            {
+                Type = "selection_set",
+                Name = name,
+                RelativeFolderPath = parentRelPath,
+                RelativePath = relPath,
+            };
+
+            if (set.HasExplicitModelItems && set.ExplicitModelItems != null)
+            {
+                foreach (ModelItem item in set.ExplicitModelItems)
+                {
+                    if (node.ExplicitItems.Count >= maxExplicit)
+                    {
+                        node.ExplicitItemsTruncated = true;
+                        AddWarning(response.Warnings, "Selection Set '" + relPath + "' exceeded maxExplicitItemsPerSet (" + maxExplicit + ") and was truncated.");
+                        break;
+                    }
+                    node.ExplicitItems.Add(SavedViewpointTransferService.BuildModelItemRef(item, pathCache));
+                }
+            }
+
+            return node;
+        }
+
+        private static void ExtractSearchScope(
+            Document document,
+            Selection selection,
+            Dictionary<ModelItem, string> pathCache,
+            HashSet<ModelItem> rootItems,
+            TransferSearchDefinition def)
+        {
+            if (selection == null || selection.IsClear)
+            {
+                def.ScopeKind = SelectionSetTransferConstants.ScopeAll;
+                return;
+            }
+
+            if (selection.HasSelectionSources && selection.SelectionSources.Count > 0)
+            {
+                var setPaths = new List<string>();
+                foreach (SelectionSource src in selection.SelectionSources)
+                {
+                    var resolved = document.SelectionSets.ResolveSelectionSource(src);
+                    if (resolved is SelectionSet refSet)
+                        setPaths.Add(BuildSavedItemPath(refSet));
+                }
+                if (setPaths.Count > 0)
+                {
+                    def.ScopeKind = SelectionSetTransferConstants.ScopeSelectionSets;
+                    def.ScopeSetPaths.AddRange(setPaths);
+                    return;
+                }
+            }
+
+            if (selection.HasExplicitSelection && selection.ExplicitSelection.Count > 0)
+            {
+                var explicitList = selection.ExplicitSelection.Cast<ModelItem>().ToList();
+                var isAllRoots = rootItems.Count > 0 && explicitList.Count == rootItems.Count && explicitList.All(rootItems.Contains);
+                if (!isAllRoots)
+                {
+                    def.ScopeKind = SelectionSetTransferConstants.ScopeExplicit;
+                    foreach (var item in explicitList)
+                        def.ScopeItems.Add(SavedViewpointTransferService.BuildModelItemRef(item, pathCache));
+                    return;
+                }
+            }
+
+            def.ScopeKind = SelectionSetTransferConstants.ScopeAll;
+        }
+
+        private static void ImportSearchSet(
+            Document document,
+            SelectionSetTransferNode node,
+            string targetFolderPath,
+            string fullTargetPath,
+            string conflictPolicy,
+            string remapIdMode,
+            bool apply,
+            bool includeComments,
+            double unitScale,
+            TransferItemIndex<ModelItem> itemIndex,
+            int previewLimit,
+            List<Tuple<SelectionSet, string, List<string>>> deferredScopes,
+            SelectionSetsSnapshotImportResponse response)
+        {
+            var parentFolderPath = SavedViewpointTransferHelper.CombinePath(targetFolderPath, node.RelativeFolderPath);
+            var existingFolder = FindGroupByPath(document.SelectionSets.RootItem, parentFolderPath);
+            var existingIndex = existingFolder != null ? FindChildSetIndex(existingFolder, node.Name) : -1;
+            var hasConflict = existingIndex >= 0;
+
+            if (hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictSkip)
+            {
+                response.SkippedSetCount++;
+                AddPreview(response, node, fullTargetPath, "skip", node.Search?.Conditions?.Count ?? 0, 0, 0, 0, 0, "Skipped: set already exists.", previewLimit);
+                return;
+            }
+
+            if (node.Search == null)
+            {
+                response.FailedSetCount++;
+                AddWarning(response.Warnings, "Search Set '" + fullTargetPath + "' is missing Search definition.");
+                AddPreview(response, node, fullTargetPath, "failed", 0, 0, 0, 0, 0, "Missing Search definition.", previewLimit);
+                return;
+            }
+
+            var search = new Search
+            {
+                PruneBelowMatch = node.Search.PruneBelowMatch,
+                Locations = Enum.TryParse(node.Search.Locations, true, out SearchLocations locs) ? locs : SearchLocations.DescendantsAndSelf,
+            };
+
+            var remappedInSet = 0;
+            var needsRemapInSet = 0;
+            var condList = node.Search.Conditions ?? new List<TransferSearchCondition>();
+            for (var cIdx = 0; cIdx < condList.Count; cIdx++)
+            {
+                var c = condList[cIdx];
+                if (c == null)
+                    continue;
+                var built = BuildSearchCondition(c, unitScale);
+                if (c.IsIdCondition && remapIdMode != SelectionSetTransferConstants.RemapIdOff)
+                {
+                    built = EvaluateOrRemapIdCondition(
+                        document, built, c, fullTargetPath, cIdx, remapIdMode, itemIndex,
+                        response, ref remappedInSet, ref needsRemapInSet);
+                }
+                search.SearchConditions.Add(built);
+            }
+
+            var deferredSetPaths = ApplySearchScope(document, search, node.Search, targetFolderPath, fullTargetPath, itemIndex, response, ref needsRemapInSet);
+
+            var action = hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictOverwrite ? "overwrite" : "create";
+            if (!apply)
+            {
+                AddPreview(response, node, fullTargetPath, action, condList.Count, 0, 0, remappedInSet, needsRemapInSet, null, previewLimit);
+                return;
+            }
+
+            var targetFolder = ResolveOrCreateFolder(document.SelectionSets, parentFolderPath, true, out var createdFolders);
+            response.CreatedFolderCount += createdFolders;
+            var newSet = new SelectionSet(search) { DisplayName = node.Name };
+            var inserted = InsertOrReplaceSelectionSet(document.SelectionSets, targetFolder, newSet, conflictPolicy, out var overwritten);
+            if (overwritten) response.OverwrittenSetCount++;
+            else response.CreatedSearchSetCount++;
+
+            if (inserted != null)
+            {
+                if (includeComments && node.Comments != null && node.Comments.Count > 0)
+                    response.CommentsAppliedCount += ApplyComments(document, inserted, node.Comments);
+                if (deferredSetPaths != null && deferredSetPaths.Count > 0)
+                    deferredScopes.Add(Tuple.Create(inserted, fullTargetPath, deferredSetPaths));
+            }
+
+            AddPreview(response, node, fullTargetPath, action, condList.Count, 0, 0, remappedInSet, needsRemapInSet, null, previewLimit);
+        }
+
+        private static void ImportStaticSelectionSet(
+            Document document,
+            SelectionSetTransferNode node,
+            string targetFolderPath,
+            string fullTargetPath,
+            string conflictPolicy,
+            bool apply,
+            bool includeComments,
+            TransferItemIndex<ModelItem> itemIndex,
+            int previewLimit,
+            SelectionSetsSnapshotImportResponse response)
+        {
+            var parentFolderPath = SavedViewpointTransferHelper.CombinePath(targetFolderPath, node.RelativeFolderPath);
+            var existingFolder = FindGroupByPath(document.SelectionSets.RootItem, parentFolderPath);
+            var existingIndex = existingFolder != null ? FindChildSetIndex(existingFolder, node.Name) : -1;
+            var hasConflict = existingIndex >= 0;
+
+            if (hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictSkip)
+            {
+                response.SkippedSetCount++;
+                AddPreview(response, node, fullTargetPath, "skip", 0, node.ExplicitItems?.Count ?? 0, 0, 0, 0, "Skipped: set already exists.", previewLimit);
+                return;
+            }
+
+            var explicitRefs = node.ExplicitItems ?? new List<TransferModelItemRef>();
+            var matchedItems = new ModelItemCollection();
+            var seen = new HashSet<ModelItem>();
+            var needsRemapInSet = 0;
+
+            if (itemIndex != null)
+            {
+                foreach (var itemRef in explicitRefs)
+                {
+                    var res = itemIndex.Resolve(itemRef);
+                    response.ItemMatchStats.Record(res.MatchKind);
+                    if (res.Matched && res.MatchedItem != null)
+                    {
+                        if (seen.Add(res.MatchedItem))
+                            matchedItems.Add(res.MatchedItem);
+                    }
+                    else
+                    {
+                        needsRemapInSet++;
+                        RecordNeedsRemap(response, fullTargetPath, "selection_set_item", itemRef, res.MatchKind, res.CandidateCount);
+                    }
+                }
+            }
+
+            var action = hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictOverwrite ? "overwrite" : "create";
+            string warning = needsRemapInSet > 0
+                ? string.Format(CultureInfo.InvariantCulture, "{0} of {1} item(s) could not be matched and need manual remap.", needsRemapInSet, explicitRefs.Count)
+                : null;
+            if (!apply)
+            {
+                AddPreview(response, node, fullTargetPath, action, 0, explicitRefs.Count, matchedItems.Count, 0, needsRemapInSet, warning, previewLimit);
+                return;
+            }
+
+            var targetFolder = ResolveOrCreateFolder(document.SelectionSets, parentFolderPath, true, out var createdFolders);
+            response.CreatedFolderCount += createdFolders;
+
+            var newSet = new SelectionSet { DisplayName = node.Name };
+            if (matchedItems.Count > 0)
+                newSet.ExplicitModelItems.AddRange(matchedItems);
+
+            var inserted = InsertOrReplaceSelectionSet(document.SelectionSets, targetFolder, newSet, conflictPolicy, out var overwritten);
+            if (overwritten) response.OverwrittenSetCount++;
+            else response.CreatedSelectionSetCount++;
+
+            if (inserted != null && includeComments && node.Comments != null && node.Comments.Count > 0)
+                response.CommentsAppliedCount += ApplyComments(document, inserted, node.Comments);
+
+            AddPreview(response, node, fullTargetPath, action, 0, explicitRefs.Count, matchedItems.Count, 0, needsRemapInSet, warning, previewLimit);
+        }
+
+        private static SearchCondition EvaluateOrRemapIdCondition(
+            Document document,
+            SearchCondition original,
+            TransferSearchCondition dto,
+            string fullTargetPath,
+            int condIndex,
+            string remapIdMode,
+            TransferItemIndex<ModelItem> itemIndex,
+            SelectionSetsSnapshotImportResponse response,
+            ref int remappedInSet,
+            ref int needsRemapInSet)
+        {
+            if (ConditionMatchesAny(document, original))
+            {
+                response.IdConditionsKeptCount++;
+                return original;
+            }
+
+            var propLabel = string.IsNullOrWhiteSpace(dto.PropertyDisplayName) ? dto.PropertyName : dto.PropertyDisplayName;
+            var oldText = FormatVariantDisplay(dto.Value);
+
+            if (dto.IdAnchor == null || itemIndex == null)
+            {
+                needsRemapInSet++;
+                RecordNeedsRemap(response, fullTargetPath, "search_id_condition[" + condIndex + "]:" + propLabel,
+                    new TransferModelItemRef { ElementId = oldText }, TransferItemMatchKinds.NotFound, 0);
+                return original;
+            }
+
+            var res = itemIndex.Resolve(dto.IdAnchor);
+            response.ItemMatchStats.Record(res.MatchKind);
+            if (!res.Matched || res.MatchedItem == null)
+            {
+                needsRemapInSet++;
+                RecordNeedsRemap(response, fullTargetPath, "search_id_condition[" + condIndex + "]:" + propLabel,
+                    dto.IdAnchor, res.MatchKind, res.CandidateCount);
+                return original;
+            }
+
+            var targetProp = FindMatchingProperty(res.MatchedItem, dto);
+            if (targetProp == null || targetProp.Value == null)
+            {
+                needsRemapInSet++;
+                RecordNeedsRemap(response, fullTargetPath, "search_id_condition[" + condIndex + "]:" + propLabel,
+                    dto.IdAnchor, "property_missing_on_target", 1);
+                return original;
+            }
+
+            var newText = targetProp.Value.IsDisplayString ? targetProp.Value.ToDisplayString() : targetProp.Value.ToString();
+            var applyRemap = remapIdMode == SelectionSetTransferConstants.RemapIdAuto;
+            RecordIdRemap(response, new SelectionSetIdRemapRecord
+            {
+                SetPath = fullTargetPath,
+                ConditionIndex = condIndex,
+                PropertyDisplayName = propLabel,
+                OldValue = oldText,
+                NewValue = newText,
+                MatchKind = res.MatchKind,
+                MatchedItemName = res.MatchedName,
+                MatchedItemPath = res.MatchedPath,
+                Applied = applyRemap,
+            });
+
+            if (applyRemap)
+            {
+                response.IdConditionsRemappedCount++;
+                remappedInSet++;
+                var remappedValue = CoerceTargetVariant(targetProp.Value, original.Value);
+                return new SearchCondition(
+                    original.CategoryCombinedName,
+                    original.PropertyCombinedName,
+                    original.Options,
+                    original.Comparison,
+                    remappedValue);
+            }
+
+            needsRemapInSet++;
+            RecordNeedsRemap(response, fullTargetPath, "search_id_condition[" + condIndex + "]:" + propLabel + " (suggested=" + newText + ")",
+                dto.IdAnchor, "id_changed_candidate_found", 1);
+            return original;
+        }
+
+        private static List<string> ApplySearchScope(
+            Document document,
+            Search search,
+            TransferSearchDefinition def,
+            string targetFolderPath,
+            string fullTargetPath,
+            TransferItemIndex<ModelItem> itemIndex,
+            SelectionSetsSnapshotImportResponse response,
+            ref int needsRemapInSet)
+        {
+            if (string.Equals(def.ScopeKind, SelectionSetTransferConstants.ScopeExplicit, StringComparison.OrdinalIgnoreCase) &&
+                def.ScopeItems != null && def.ScopeItems.Count > 0 && itemIndex != null)
+            {
+                var scopeItems = new ModelItemCollection();
+                foreach (var itemRef in def.ScopeItems)
+                {
+                    var res = itemIndex.Resolve(itemRef);
+                    response.ItemMatchStats.Record(res.MatchKind);
+                    if (res.Matched && res.MatchedItem != null)
+                        scopeItems.Add(res.MatchedItem);
+                    else
+                    {
+                        needsRemapInSet++;
+                        RecordNeedsRemap(response, fullTargetPath, "search_scope_item", itemRef, res.MatchKind, res.CandidateCount);
+                    }
+                }
+                if (scopeItems.Count > 0)
+                    search.Selection.CopyFrom(scopeItems);
+                else
+                    search.Selection.SelectAll();
+                return null;
+            }
+
+            if (string.Equals(def.ScopeKind, SelectionSetTransferConstants.ScopeSelectionSets, StringComparison.OrdinalIgnoreCase) &&
+                def.ScopeSetPaths != null && def.ScopeSetPaths.Count > 0)
+            {
+                var sources = new SelectionSourceCollection();
+                var unresolved = new List<string>();
+                foreach (var rawPath in def.ScopeSetPaths)
+                {
+                    var found = FindSelectionSetByPath(document.SelectionSets.RootItem, SavedViewpointTransferHelper.CombinePath(targetFolderPath, rawPath))
+                        ?? FindSelectionSetByPath(document.SelectionSets.RootItem, SavedViewpointTransferHelper.NormalizeRelativePath(rawPath));
+                    if (found != null)
+                        sources.Add(document.SelectionSets.CreateSelectionSource(found));
+                    else
+                        unresolved.Add(rawPath);
+                }
+                if (sources.Count > 0 && unresolved.Count == 0)
+                {
+                    search.Selection.CopyFrom(sources);
+                    return null;
+                }
+                search.Selection.SelectAll();
+                return def.ScopeSetPaths;
+            }
+
+            search.Selection.SelectAll();
+            return null;
+        }
+
+        private static void ResolveDeferredSelectionSetScopes(
+            Document document,
+            string targetFolderPath,
+            List<Tuple<SelectionSet, string, List<string>>> deferredScopes,
+            SelectionSetsSnapshotImportResponse response)
+        {
+            foreach (var entry in deferredScopes)
+            {
+                var targetSet = entry.Item1;
+                var fullPath = entry.Item2;
+                var paths = entry.Item3;
+                var sources = new SelectionSourceCollection();
+                foreach (var rawPath in paths)
+                {
+                    var found = FindSelectionSetByPath(document.SelectionSets.RootItem, SavedViewpointTransferHelper.CombinePath(targetFolderPath, rawPath))
+                        ?? FindSelectionSetByPath(document.SelectionSets.RootItem, SavedViewpointTransferHelper.NormalizeRelativePath(rawPath));
+                    if (found != null)
+                        sources.Add(document.SelectionSets.CreateSelectionSource(found));
+                    else
+                        AddWarning(response.Warnings, "Search Set '" + fullPath + "' scope reference '" + rawPath + "' was not found in target.");
+                }
+                if (sources.Count > 0 && targetSet.Parent != null)
+                {
+                    var copy = targetSet.CreateCopy() as SelectionSet;
+                    if (copy != null && copy.HasSearch)
+                    {
+                        copy.Search.Selection.CopyFrom(sources);
+                        var idx = targetSet.Parent.Children.IndexOf(targetSet);
+                        if (idx >= 0)
+                            document.SelectionSets.ReplaceWithCopy(targetSet.Parent, idx, copy);
+                    }
+                }
+            }
+        }
+
+        private static SearchCondition BuildSearchCondition(TransferSearchCondition dto, double unitScale)
+        {
+            var cat = BuildNamedConstant(dto.CategoryName, dto.CategoryDisplayName);
+            var prop = BuildNamedConstant(dto.PropertyName, dto.PropertyDisplayName);
+            var opts = (SearchConditionOptions)dto.Options;
+            var comp = Enum.TryParse(dto.Comparison, true, out SearchConditionComparison parsed)
+                ? parsed
+                : SearchConditionComparison.Equal;
+            var val = BuildVariantData(dto.Value, unitScale);
+            return new SearchCondition(cat, prop, opts, comp, val);
+        }
+
+        private static NamedConstant BuildNamedConstant(string name, string displayName)
+        {
+            var n = name ?? string.Empty;
+            var d = displayName ?? string.Empty;
+            if (!string.IsNullOrEmpty(n) && !string.IsNullOrEmpty(d))
+                return new NamedConstant(n, d);
+            if (!string.IsNullOrEmpty(n))
+                return new NamedConstant(n);
+            return new NamedConstant(d, d);
+        }
+
+        private static TransferVariantData ReadVariantData(VariantData data)
+        {
+            if (data == null || data.DataType == VariantDataType.None)
+                return new TransferVariantData { DataType = VariantDataType.None.ToString() };
+
+            var dto = new TransferVariantData { DataType = data.DataType.ToString() };
+            switch (data.DataType)
+            {
+                case VariantDataType.DisplayString: dto.StringValue = data.ToDisplayString(); break;
+                case VariantDataType.IdentifierString: dto.StringValue = data.ToIdentifierString(); break;
+                case VariantDataType.Boolean: dto.BoolValue = data.ToBoolean(); break;
+                case VariantDataType.Int32: dto.Int64Value = data.ToInt32(); break;
+                case VariantDataType.Double: dto.DoubleValue = data.ToDouble(); break;
+                case VariantDataType.DoubleLength: dto.DoubleValue = data.ToDoubleLength(); break;
+                case VariantDataType.DoubleArea: dto.DoubleValue = data.ToDoubleArea(); break;
+                case VariantDataType.DoubleVolume: dto.DoubleValue = data.ToDoubleVolume(); break;
+                case VariantDataType.DoubleAngle: dto.DoubleValue = data.ToDoubleAngle(); break;
+                case VariantDataType.DateTime: dto.DateTimeUtc = data.ToDateTime().ToUniversalTime(); break;
+                case VariantDataType.NamedConstant:
+                    var nc = data.ToNamedConstant();
+                    dto.NamedConstantName = nc?.Name ?? string.Empty;
+                    dto.NamedConstantDisplayName = nc?.DisplayName ?? string.Empty;
+                    break;
+                case VariantDataType.Point3D:
+                    var p3 = data.ToPoint3D();
+                    dto.PointX = p3.X; dto.PointY = p3.Y; dto.PointZ = p3.Z;
+                    break;
+                case VariantDataType.Point2D:
+                    var p2 = data.ToPoint2D();
+                    dto.PointX = p2.X; dto.PointY = p2.Y;
+                    break;
+                default:
+                    ReadExtendedVariantData(data, dto);
+                    break;
+            }
+            return dto;
+        }
+
+        private static void ReadExtendedVariantData(VariantData data, TransferVariantData dto)
+        {
+            var typeName = data.DataType.ToString();
+            if (string.Equals(typeName, "Int64", StringComparison.Ordinal))
+            {
+                var m = typeof(VariantData).GetMethod("ToInt64", Type.EmptyTypes);
+                if (m != null) { dto.Int64Value = Convert.ToInt64(m.Invoke(data, null), CultureInfo.InvariantCulture); return; }
+            }
+            else if (string.Equals(typeName, "Nat32", StringComparison.Ordinal))
+            {
+                var m = typeof(VariantData).GetMethod("ToNat32", Type.EmptyTypes);
+                if (m != null) { dto.UInt64Value = Convert.ToUInt64(m.Invoke(data, null), CultureInfo.InvariantCulture); return; }
+            }
+            else if (string.Equals(typeName, "Nat64", StringComparison.Ordinal))
+            {
+                var m = typeof(VariantData).GetMethod("ToNat64", Type.EmptyTypes);
+                if (m != null) { dto.UInt64Value = Convert.ToUInt64(m.Invoke(data, null), CultureInfo.InvariantCulture); return; }
+            }
+            dto.StringValue = data.ToString();
+        }
+
+        private static VariantData BuildVariantData(TransferVariantData dto, double scale)
+        {
+            if (dto == null || string.IsNullOrWhiteSpace(dto.DataType))
+                return VariantData.FromNone();
+
+            var rawType = dto.DataType.Trim();
+            if (string.Equals(rawType, "Int64", StringComparison.OrdinalIgnoreCase))
+            {
+                var m = typeof(VariantData).GetMethod("FromInt64", new[] { typeof(long) });
+                var v = dto.Int64Value.GetValueOrDefault();
+                return m != null ? (VariantData)m.Invoke(null, new object[] { v }) : VariantData.FromInt32((int)v);
+            }
+            if (string.Equals(rawType, "Nat32", StringComparison.OrdinalIgnoreCase))
+            {
+                var m = typeof(VariantData).GetMethod("FromNat32", new[] { typeof(uint) });
+                var v = (uint)dto.UInt64Value.GetValueOrDefault();
+                return m != null ? (VariantData)m.Invoke(null, new object[] { v }) : VariantData.FromInt32((int)v);
+            }
+            if (string.Equals(rawType, "Nat64", StringComparison.OrdinalIgnoreCase))
+            {
+                var m = typeof(VariantData).GetMethod("FromNat64", new[] { typeof(ulong) });
+                var v = dto.UInt64Value.GetValueOrDefault();
+                return m != null ? (VariantData)m.Invoke(null, new object[] { v }) : VariantData.FromDisplayString(v.ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (!Enum.TryParse(rawType, true, out VariantDataType dataType) || dataType == VariantDataType.None)
+                return VariantData.FromNone();
+
+            switch (dataType)
+            {
+                case VariantDataType.DisplayString: return VariantData.FromDisplayString(dto.StringValue ?? string.Empty);
+                case VariantDataType.IdentifierString: return VariantData.FromIdentifierString(dto.StringValue ?? string.Empty);
+                case VariantDataType.Boolean: return VariantData.FromBoolean(dto.BoolValue.GetValueOrDefault());
+                case VariantDataType.Int32: return VariantData.FromInt32((int)dto.Int64Value.GetValueOrDefault());
+                case VariantDataType.Double: return VariantData.FromDouble(dto.DoubleValue.GetValueOrDefault());
+                case VariantDataType.DoubleLength: return VariantData.FromDoubleLength(dto.DoubleValue.GetValueOrDefault() * scale);
+                case VariantDataType.DoubleArea: return VariantData.FromDoubleArea(dto.DoubleValue.GetValueOrDefault() * scale * scale);
+                case VariantDataType.DoubleVolume: return VariantData.FromDoubleVolume(dto.DoubleValue.GetValueOrDefault() * scale * scale * scale);
+                case VariantDataType.DoubleAngle: return VariantData.FromDoubleAngle(dto.DoubleValue.GetValueOrDefault());
+                case VariantDataType.DateTime: return VariantData.FromDateTime(dto.DateTimeUtc.GetValueOrDefault(DateTime.UtcNow));
+                case VariantDataType.NamedConstant: return VariantData.FromNamedConstant(BuildNamedConstant(dto.NamedConstantName, dto.NamedConstantDisplayName));
+                case VariantDataType.Point3D: return VariantData.FromPoint3D(dto.PointX.GetValueOrDefault() * scale, dto.PointY.GetValueOrDefault() * scale, dto.PointZ.GetValueOrDefault() * scale);
+                case VariantDataType.Point2D: return VariantData.FromPoint2D(dto.PointX.GetValueOrDefault() * scale, dto.PointY.GetValueOrDefault() * scale);
+                default: return VariantData.FromDisplayString(dto.StringValue ?? string.Empty);
+            }
+        }
+
+        private static VariantData CoerceTargetVariant(VariantData targetValue, VariantData originalConditionValue)
+        {
+            if (originalConditionValue != null && originalConditionValue.DataType == VariantDataType.DisplayString && targetValue.DataType != VariantDataType.DisplayString)
+                return VariantData.FromDisplayString(targetValue.IsDisplayString ? targetValue.ToDisplayString() : targetValue.ToString());
+            return targetValue;
+        }
+
+        private static TransferModelItemRef TryCaptureIdConditionAnchor(Document document, SearchCondition cond, Dictionary<ModelItem, string> pathCache)
+        {
+            try
+            {
+                var probe = new Search { Locations = SearchLocations.DescendantsAndSelf };
+                probe.Selection.SelectAll();
+                probe.SearchConditions.Add(cond);
+                var first = probe.FindFirst(document, false);
+                return first == null ? null : SavedViewpointTransferService.BuildModelItemRef(first, pathCache);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static bool ConditionMatchesAny(Document document, SearchCondition cond)
+        {
+            try
+            {
+                var probe = new Search { Locations = SearchLocations.DescendantsAndSelf };
+                probe.Selection.SelectAll();
+                probe.SearchConditions.Add(cond);
+                return probe.FindFirst(document, false) != null;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static DataProperty FindMatchingProperty(ModelItem item, TransferSearchCondition dto)
+        {
+            if (item == null || item.PropertyCategories == null)
+                return null;
+            var cats = item.PropertyCategories;
+            if (!string.IsNullOrWhiteSpace(dto.CategoryName) && !string.IsNullOrWhiteSpace(dto.PropertyName))
+            {
+                var byInternal = cats.FindPropertyByName(dto.CategoryName, dto.PropertyName);
+                if (byInternal != null)
+                    return byInternal;
+            }
+            if (!string.IsNullOrWhiteSpace(dto.CategoryDisplayName) && !string.IsNullOrWhiteSpace(dto.PropertyDisplayName))
+            {
+                var byDisplay = cats.FindPropertyByDisplayName(dto.CategoryDisplayName, dto.PropertyDisplayName);
+                if (byDisplay != null)
+                    return byDisplay;
+            }
+            return null;
+        }
+
+        private static bool NeedsTargetItemIndex(SelectionSetTransferNode node, string remapIdMode)
+        {
+            if (node == null)
+                return false;
+            if (string.Equals(node.Type, "selection_set", StringComparison.OrdinalIgnoreCase) &&
+                node.ExplicitItems != null && node.ExplicitItems.Count > 0)
+            {
+                return true;
+            }
+            if (string.Equals(node.Type, "search_set", StringComparison.OrdinalIgnoreCase) && node.Search != null)
+            {
+                if (string.Equals(node.Search.ScopeKind, SelectionSetTransferConstants.ScopeExplicit, StringComparison.OrdinalIgnoreCase) &&
+                    node.Search.ScopeItems != null && node.Search.ScopeItems.Count > 0)
+                {
+                    return true;
+                }
+                if (remapIdMode != SelectionSetTransferConstants.RemapIdOff &&
+                    node.Search.Conditions != null &&
+                    node.Search.Conditions.Any(c => c != null && c.IsIdCondition && c.IdAnchor != null))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static SelectionSet InsertOrReplaceSelectionSet(
+            DocumentSelectionSets selectionSets,
+            GroupItem folder,
+            SelectionSet newSet,
+            string conflictPolicy,
+            out bool overwritten)
+        {
+            overwritten = false;
+            var existingIndex = FindChildSetIndex(folder, newSet.DisplayName);
+            if (existingIndex >= 0 && conflictPolicy == SavedViewpointTransferConstants.ConflictOverwrite)
+            {
+                selectionSets.ReplaceWithCopy(folder, existingIndex, newSet);
+                overwritten = true;
+                return folder.Children[existingIndex] as SelectionSet;
+            }
+            selectionSets.InsertCopy(folder, folder.Children.Count, newSet);
+            return folder.Children.OfType<SelectionSet>().LastOrDefault(s => string.Equals(s.DisplayName, newSet.DisplayName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static GroupItem FindGroupByPath(GroupItem root, string normalizedPath)
+        {
+            if (root == null) return null;
+            if (string.IsNullOrEmpty(normalizedPath)) return root;
+            GroupItem current = root;
+            foreach (var segment in normalizedPath.Split('/'))
+            {
+                var next = current.Children.OfType<GroupItem>().FirstOrDefault(g => string.Equals(g.DisplayName, segment, StringComparison.OrdinalIgnoreCase));
+                if (next == null) return null;
+                current = next;
+            }
+            return current;
+        }
+
+        private static SelectionSet FindSelectionSetByPath(GroupItem root, string normalizedPath)
+        {
+            if (root == null || string.IsNullOrEmpty(normalizedPath)) return null;
+            var parts = normalizedPath.Split('/');
+            GroupItem current = root;
+            for (var i = 0; i < parts.Length - 1; i++)
+            {
+                current = current.Children.OfType<GroupItem>().FirstOrDefault(g => string.Equals(g.DisplayName, parts[i], StringComparison.OrdinalIgnoreCase));
+                if (current == null) return null;
+            }
+            return current.Children.OfType<SelectionSet>().FirstOrDefault(s => string.Equals(s.DisplayName, parts[parts.Length - 1], StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static GroupItem ResolveOrCreateFolder(DocumentSelectionSets selectionSets, string normalizedPath, bool createMissing, out int createdCount)
+        {
+            createdCount = 0;
+            GroupItem current = selectionSets.RootItem;
+            if (string.IsNullOrEmpty(normalizedPath))
+                return current;
+
+            foreach (var segment in normalizedPath.Split('/'))
+            {
+                var next = current.Children.OfType<GroupItem>().FirstOrDefault(g => string.Equals(g.DisplayName, segment, StringComparison.OrdinalIgnoreCase));
+                if (next == null)
+                {
+                    if (!createMissing) return null;
+                    var folder = new FolderItem { DisplayName = segment };
+                    selectionSets.InsertCopy(current, current.Children.Count, folder);
+                    createdCount++;
+                    next = current.Children.OfType<GroupItem>().LastOrDefault(g => string.Equals(g.DisplayName, segment, StringComparison.OrdinalIgnoreCase));
+                    if (next == null)
+                        throw new AgentCommandException(ErrorCodes.CommandFailed, "Failed to create selection sets folder: " + segment);
+                }
+                current = next;
+            }
+            return current;
+        }
+
+        private static int FindChildSetIndex(GroupItem folder, string name)
+        {
+            if (folder == null) return -1;
+            for (var i = 0; i < folder.Children.Count; i++)
+            {
+                if (folder.Children[i] is SelectionSet s && string.Equals(s.DisplayName, name, StringComparison.OrdinalIgnoreCase))
+                    return i;
+            }
+            return -1;
+        }
+
+        private static string BuildSavedItemPath(SavedItem item)
+        {
+            var stack = new Stack<string>();
+            var cursor = item;
+            while (cursor != null && cursor.Parent != null)
+            {
+                stack.Push(cursor.DisplayName ?? string.Empty);
+                cursor = cursor.Parent;
+            }
+            return string.Join("/", stack.ToArray());
+        }
+
+        private static int ApplyComments(Document document, SavedItem item, List<SavedViewpointTransferComment> comments)
+        {
+            var added = 0;
+            foreach (var c in comments)
+            {
+                if (c == null) continue;
+                if (!Enum.TryParse(c.Status, true, out CommentStatus status))
+                    status = CommentStatus.New;
+                document.SelectionSets.AddComment(item, SavedViewpointTransferService.CreateComment(c.Body ?? string.Empty, status, c.Author));
+                added++;
+            }
+            return added;
+        }
+
+        private static string FormatVariantDisplay(TransferVariantData val)
+        {
+            if (val == null) return string.Empty;
+            if (!string.IsNullOrEmpty(val.StringValue)) return val.StringValue;
+            if (val.Int64Value.HasValue) return val.Int64Value.Value.ToString(CultureInfo.InvariantCulture);
+            if (val.UInt64Value.HasValue) return val.UInt64Value.Value.ToString(CultureInfo.InvariantCulture);
+            if (val.DoubleValue.HasValue) return val.DoubleValue.Value.ToString("G", CultureInfo.InvariantCulture);
+            if (!string.IsNullOrEmpty(val.NamedConstantDisplayName)) return val.NamedConstantDisplayName;
+            return val.NamedConstantName ?? string.Empty;
+        }
+
+        private static void RecordIdRemap(SelectionSetsSnapshotImportResponse response, SelectionSetIdRemapRecord record)
+        {
+            response.TotalRemappedItemsCount++;
+            if (response.RemappedItems.Count >= SelectionSetTransferConstants.MaxRemapEntries)
+            {
+                response.RemappedItemsTruncated = true;
+                return;
+            }
+            response.RemappedItems.Add(record);
+        }
+
+        private static void RecordNeedsRemap(
+            SelectionSetsSnapshotImportResponse response,
+            string ownerPath,
+            string context,
+            TransferModelItemRef itemRef,
+            string reason,
+            int candidateCount)
+        {
+            response.TotalNeedsRemapCount++;
+            if (response.NeedsRemap.Count >= SelectionSetTransferConstants.MaxRemapEntries)
+            {
+                response.NeedsRemapTruncated = true;
+                return;
+            }
+            response.NeedsRemap.Add(new TransferItemRemapWarning
+            {
+                OwnerPath = ownerPath,
+                Context = context,
+                Reason = reason,
+                SourceGuid = itemRef?.InstanceGuid,
+                SourceElementId = itemRef?.ElementId,
+                SourcePath = itemRef?.Path,
+                SourceName = itemRef?.Name,
+                CandidateCount = candidateCount,
+            });
+        }
+
+        private static void AddPreview(
+            SelectionSetsSnapshotImportResponse response,
+            SelectionSetTransferNode node,
+            string targetPath,
+            string action,
+            int condCount,
+            int explicitCount,
+            int matchedExplicitCount,
+            int remappedIdCount,
+            int needsRemapCount,
+            string warning,
+            int previewLimit)
+        {
+            if (response.Preview.Count >= previewLimit)
+            {
+                response.PreviewTruncated = true;
+                return;
+            }
+            response.Preview.Add(new SelectionSetTransferItemOutcome
+            {
+                Type = node.Type,
+                Name = node.Name,
+                SourcePath = node.RelativePath,
+                TargetPath = targetPath,
+                Action = action,
+                ConditionCount = condCount,
+                ExplicitItemCount = explicitCount,
+                MatchedExplicitItemCount = matchedExplicitCount,
+                RemappedIdConditionCount = remappedIdCount,
+                NeedsRemapCount = needsRemapCount,
+                Warning = warning,
+            });
+        }
+
+        private static void AddWarning(List<string> warnings, string message)
+        {
+            if (warnings != null && !string.IsNullOrWhiteSpace(message) && !warnings.Contains(message))
+                warnings.Add(message);
+        }
+
+        private static void ThrowIfCancelled(string stage)
+        {
+            var deadline = HostRequestDeadline.Current;
+            if (deadline == null || !deadline.ShouldStop)
+                return;
+            if (deadline.IsCancelled)
+                throw new AgentCommandException(ErrorCodes.OperationCancelled, stage + " was cancelled.");
+            throw new AgentCommandException(ErrorCodes.RequestTimeout, stage + " exceeded the host time budget.");
+        }
+    }
+}

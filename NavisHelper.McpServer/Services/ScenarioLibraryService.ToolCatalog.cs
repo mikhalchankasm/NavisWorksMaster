@@ -58,6 +58,7 @@ internal sealed partial class ScenarioLibraryService
             ["clash_tests_export"] = CreateToolDescriptor(typeof(NavisworksClashTransferTools), nameof(NavisworksClashTransferTools.ClashTestsExport), 1, false, true, Array.Empty<string>()),
             ["clash_batchtest_import"] = CreateToolDescriptor(typeof(NavisworksClashTransferTools), nameof(NavisworksClashTransferTools.ClashBatchtestImport), 1, true, false, new[] { "inputPath" }),
             ["transfer_saved_viewpoints"] = CreateToolDescriptor(typeof(NavisworksTransferTools), nameof(NavisworksTransferTools.TransferSavedViewpoints), 1, true, true, Array.Empty<string>()),
+            ["transfer_selection_sets"] = CreateToolDescriptor(typeof(NavisworksTransferTools), nameof(NavisworksTransferTools.TransferSelectionSets), 1, true, true, Array.Empty<string>()),
             ["clash_run_batch"] = CreateToolDescriptor(typeof(NavisworksClashSetTools), nameof(NavisworksClashSetTools.ClashRunBatch), 1, true, false, Array.Empty<string>()),
             ["select_by_search"] = CreateToolDescriptor(typeof(NavisworksScenarioWorkflowTools), nameof(NavisworksScenarioWorkflowTools.SelectBySearch), 1, false, false, new[] { "conditions" }),
             ["clash_report_status"] = CreateToolDescriptor(typeof(NavisworksClashReportTools), nameof(NavisworksClashReportTools.ClashReportStatus), 1, false, false, Array.Empty<string>()),

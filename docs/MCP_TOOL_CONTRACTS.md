@@ -248,6 +248,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `start_save_document` | Document, Files | Yes | Yes | No |
 | `start_subtree_names_dump` | Files, LocalState | Yes | Yes | No |
 | `transfer_saved_viewpoints` | Document, Files | Yes | Yes | Yes |
+| `transfer_selection_sets` | Document, Files | Yes | Yes | Yes |
 | `unhide_selected` | View | Yes | Yes | Yes |
 | `viewpoint_animation` | View, Document | Yes | Yes | Yes |
 | `viewpoint_animation_export` | View, Files | Yes | Yes | Yes |
@@ -342,8 +343,10 @@ a new truncation flag appears on a contract without being documented.
 | `responseTruncated` | `last_operation_status` | the command completed but its response had to be reduced to fit the named-pipe frame |
 | `groupsTruncated`, `pairsTruncated`, `candidatePairsTruncated`, `plannedTestsTruncated`, `analysisTruncated`, `classificationTruncated`, `rootItemsTruncated` | clash planning, grouping and root listings | fewer groups, pairs, planned tests or roots than the operation found |
 | `overridesTruncated` | `transfer_saved_viewpoints` (`SavedViewpointTransferNode`) | a viewpoint's visibility/appearance overrides exceeded `maxOverrideItemsPerViewpoint` and the remaining items were not exported |
-| `needsRemapTruncated` | `transfer_saved_viewpoints` | more override items failed exact/name matching than the 200-entry `needsRemap` cap; `totalNeedsRemapCount` and `overrideMatchStats` report all unmatched/ambiguous items |
-| `previewTruncated` | `transfer_saved_viewpoints` | more folders/viewpoints were planned or transferred than `previewLimit`; counters still cover the entire transfer |
+| `explicitItemsTruncated` | `transfer_selection_sets` (`SelectionSetTransferNode`) | a static Selection Set exceeded `maxExplicitItemsPerSet` and the remaining explicit items were not exported |
+| `remappedItemsTruncated` | `transfer_selection_sets` | more ID conditions were auto-remapped or flagged with a candidate than the 200-entry `remappedItems` cap; `totalRemappedItemsCount` and `idConditionsRemappedCount` report all remaps |
+| `needsRemapTruncated` | `transfer_saved_viewpoints`, `transfer_selection_sets` | more items/conditions failed exact/name matching than the 200-entry `needsRemap` cap; `totalNeedsRemapCount` and match stats report all unmatched/ambiguous entries |
+| `previewTruncated` | `transfer_saved_viewpoints`, `transfer_selection_sets` | more folders/viewpoints/sets were planned or transferred than `previewLimit`; counters still cover the entire transfer |
 
 `selection_copy_names` and `selection_property_report` accept `offset` (default 0; negative values are a schema violation) and return `offset`, `nextOffset` and `budgetTruncated`. An offset at or beyond the selection returns an empty page. `truncated` (names) and `itemsTruncated` (report) mean `nextOffset` is present. Report `itemIndex` is the 1-based absolute selection position. An item that `rowLimit` would cut after the first item of a page is left out of that page and starts the next one, so following `nextOffset` never returns a row twice; a page whose only item is cut by `rowLimit` keeps its rows and moves past it with `rowsTruncated=true`, so following `nextOffset` always ends (raise `rowLimit` or narrow the filters to get its other rows). `selection_export_properties` keeps its existing limits and all rows within them, without offset or byte paging.
 
@@ -390,11 +393,12 @@ contract cannot skip that description.
 | `CommentsTruncated` | `ClashResultSummary` |
 | `DeadlineTruncated` | `ExportSubtreeBoundingBoxesResponse`, `SelectedItemsTreeResponse`, `SelectionExportBoundingBoxesResponse`, `SubtreeSelectionStats` |
 | `DepthTruncated` | `SelectedItemsTreeResponse` |
+| `ExplicitItemsTruncated` | `SelectionSetTransferNode` |
 | `GroupResultsTruncated` | `ClashGroupCustomResponse` |
 | `GroupsTruncated` | `ClashGroupByRulesResponse`, `ClashGroupResultsResponse`, `FindDuplicateGeometryResponse`, `SelectionColorByPropertyResponse` |
 | `ItemsTruncated` | `ExportSubtreeBoundingBoxesResponse`, `ItemPropertiesHandleResult`, `ModelColorSchemeResponse`, `SelectionColorByPropertyResponse`, `SelectionDistinctPropertyValuesResponse`, `SelectionExportBoundingBoxesResponse`, `SelectionExportPropertiesResponse`, `SelectionPropertyReportResponse`, `SubtreeSelectionStats` |
 | `MissingPathsTruncated` | `CreateSelectionSetFromPathsResponse` |
-| `NeedsRemapTruncated` | `SavedViewpointsSnapshotImportResponse`, `TransferSavedViewpointsResponse` |
+| `NeedsRemapTruncated` | `SavedViewpointsSnapshotImportResponse`, `SelectionSetsSnapshotImportResponse`, `TransferSavedViewpointsResponse`, `TransferSelectionSetsResponse` |
 | `OverridesTruncated` | `SavedViewpointTransferNode` |
 | `PairsTruncated` | `ClashRootMatrixResponse` |
 | `PlannedTestsTruncated` | `ClashCreateMatrixFromSelectionResponse` |
@@ -402,9 +406,10 @@ contract cannot skip that description.
 | `PreservedUnclassifiedPreviewTruncated` | `IsolateByBoxResponse` |
 | `PreviewItemNamesTruncated` | `SelectionViewpointClusterInfo` |
 | `PreviewRowsTruncated` | `ClashClusterSummary` |
-| `PreviewTruncated` | `ClashBboxPairPlanResponse`, `FindItemsMatch`, `SavedViewpointsSnapshotImportResponse`, `TransferSavedViewpointsResponse` |
+| `PreviewTruncated` | `ClashBboxPairPlanResponse`, `FindItemsMatch`, `SavedViewpointsSnapshotImportResponse`, `SelectionSetsSnapshotImportResponse`, `TransferSavedViewpointsResponse`, `TransferSelectionSetsResponse` |
 | `PreviousTestsPreviewTruncated` | `ClashCreateMatrixFromSelectionResponse` |
 | `PropertiesTruncated` | `ItemPropertiesHandleResult`, `ModelColorSchemeItemFacts`, `SelectionExportPropertiesResponse`, `SelectionPropertyReportResponse` |
+| `RemappedItemsTruncated` | `SelectionSetsSnapshotImportResponse`, `TransferSelectionSetsResponse` |
 | `ResponseTruncated` | `LastOperationStatusResponse` |
 | `ResultsTruncated` | `ClashGroupByProximityResponse`, `ClashGroupByRulesResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashZoneExportResponse`, `FindItemsByBboxResponse` |
 | `RootItemsTruncated` | `ClashBboxPairPlanResponse` |

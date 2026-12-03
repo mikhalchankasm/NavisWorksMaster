@@ -150,6 +150,133 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         return result;
     }
 
+    [McpServerTool]
+    [Description("Fast structured transfer of Search Sets and Selection Sets (folders, full SearchConditions with OR-groups/scope, explicit items, comments, and automatic ID->name remapping when IDs change between files) between two open Navisworks instances or via a portable navishelper_selection_sets_v1 JSON package. Dry-run by default; pass apply=true to mutate target or write exportPath.")]
+    [ToolCapabilities(ToolEffects.Document | ToolEffects.Files, RequiresHost = true, RequiresDocument = true)]
+    public async Task<TransferSelectionSetsResponse> TransferSelectionSets(
+        [Description("Source Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON export.")] string sourceInstanceId = "",
+        [Description("Target Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON import.")] string targetInstanceId = "",
+        [Description("Optional absolute JSON path to write a navishelper_selection_sets_v1 snapshot.")] string exportPath = "",
+        [Description("Optional absolute JSON path of a navishelper_selection_sets_v1 snapshot to import.")] string importPath = "",
+        [Description("Optional source folder path under Sets to transfer. Empty transfers the entire tree.")] string folderPath = "",
+        [Description("Optional exact set names or relative paths to transfer (union with namePrefix).")] List<string> setNames = null,
+        [Description("Optional set name prefix filter.")] string namePrefix = "",
+        [Description("Optional target parent folder path under Sets. Empty imports into root.")] string targetFolderPath = "",
+        [Description("Existing target set conflict policy: skip, overwrite, or duplicate. Default is skip.")] string conflictPolicy = SavedViewpointTransferConstants.ConflictSkip,
+        [Description("How to handle Search Set conditions referencing IDs that changed in target: auto (remap via GUID/path/unique name), warn (keep original + report candidate), or off. Default is auto.")] string remapIdMode = SelectionSetTransferConstants.RemapIdAuto,
+        [Description("Include Search Sets. Default is true.")] bool includeSearchSets = true,
+        [Description("Include static Selection Sets (explicit item sets). Default is true.")] bool includeSelectionSets = true,
+        [Description("Include folder and set comments. Default is true.")] bool includeComments = true,
+        [Description("Capture source item anchors for ID-based Search Set conditions to enable automatic ID->name remapping. Default is true.")] bool detectIdConditions = true,
+        [Description("Maximum explicit items captured per static Selection Set. Default is 5000, maximum is 50000.")] int maxExplicitItemsPerSet = SelectionSetTransferConstants.DefaultMaxExplicitItemsPerSet,
+        [Description("Overwrite exportPath if it already exists. Default is false.")] bool overwriteExistingExport = false,
+        [Description("Maximum planned/transferred items returned in preview. Default is 200, maximum is 1000.")] int previewLimit = SelectionSetTransferConstants.DefaultPreviewLimit,
+        [Description("False previews and evaluates ID/item remapping without mutating target or writing exportPath; true executes transfer/export. Default is false.")] bool apply = false,
+        [Description("Optional source Navisworks version when sourceInstanceId is empty.")] string sourceNavisworksVersion = "",
+        [Description("Optional target Navisworks version when targetInstanceId is empty.")] string targetNavisworksVersion = "",
+        CancellationToken cancellationToken = default)
+    {
+        var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath);
+        var normalizedConflict = SavedViewpointTransferHelper.NormalizeConflictPolicy(conflictPolicy);
+        if (normalizedConflict == null)
+            throw new ArgumentException("conflictPolicy must be skip, overwrite, or duplicate.", nameof(conflictPolicy));
+        var normalizedRemap = SelectionSetTransferHelper.NormalizeRemapIdMode(remapIdMode);
+        if (normalizedRemap == null)
+            throw new ArgumentException("remapIdMode must be auto, warn, or off.", nameof(remapIdMode));
+
+        var result = new TransferSelectionSetsResponse
+        {
+            Mode = mode,
+            Apply = apply,
+            SourceInstanceId = sourceInstanceId?.Trim() ?? string.Empty,
+            TargetInstanceId = targetInstanceId?.Trim() ?? string.Empty,
+            TargetFolderPath = SavedViewpointTransferHelper.NormalizeRelativePath(targetFolderPath),
+            ConflictPolicy = normalizedConflict,
+            RemapIdMode = normalizedRemap,
+        };
+
+        SelectionSetTransferPackage package;
+        if (mode == "import_json")
+        {
+            var resolvedImport = ResolveFullPath(importPath, nameof(importPath));
+            package = ReadSelectionSetPackage(resolvedImport);
+            result.ImportPath = resolvedImport;
+            result.SourceDocument = package.SourceDocument ?? string.Empty;
+            result.ExportedFolderCount = package.FolderCount;
+            result.ExportedSearchSetCount = package.SearchSetCount;
+            result.ExportedSelectionSetCount = package.SelectionSetCount;
+        }
+        else
+        {
+            var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
+            var exportResponse = await _hostBridgeClient.SelectionSetsSnapshotExportAsync(
+                new SelectionSetsSnapshotExportRequest
+                {
+                    FolderPath = folderPath,
+                    SetNames = setNames ?? new List<string>(),
+                    NamePrefix = namePrefix,
+                    IncludeSearchSets = includeSearchSets,
+                    IncludeSelectionSets = includeSelectionSets,
+                    IncludeComments = includeComments,
+                    DetectIdConditions = detectIdConditions,
+                    MaxExplicitItemsPerSet = maxExplicitItemsPerSet,
+                },
+                cancellationToken,
+                sourceTarget,
+                TransferHostTimeoutMs).ConfigureAwait(false);
+
+            package = exportResponse.Package;
+            result.SourceDocument = exportResponse.SourceDocument ?? string.Empty;
+            result.ExportedFolderCount = exportResponse.FolderCount;
+            result.ExportedSearchSetCount = exportResponse.SearchSetCount;
+            result.ExportedSelectionSetCount = exportResponse.SelectionSetCount;
+            result.IdConditionAnchorCount = exportResponse.IdConditionAnchorCount;
+            MergeWarnings(result.Warnings, exportResponse.Warnings);
+
+            if (!string.IsNullOrWhiteSpace(exportPath))
+            {
+                var resolvedExport = ResolveFullPath(exportPath, nameof(exportPath));
+                result.ExportPath = resolvedExport;
+                if (apply)
+                {
+                    var written = WriteJsonPackage(resolvedExport, package, overwriteExistingExport);
+                    result.ExportWritten = true;
+                    result.ExportBytesWritten = written.BytesWritten;
+                    result.ExportSha256 = written.Sha256;
+                }
+            }
+        }
+
+        if (mode == "export_json")
+        {
+            result.Applied = apply && result.ExportWritten;
+            result.Changed = apply ? (bool?)result.ExportWritten : null;
+            result.Message = apply
+                ? $"Exported {result.ExportedSearchSetCount} Search Set(s), {result.ExportedSelectionSetCount} Selection Set(s), and {result.ExportedFolderCount} folder(s) to '{result.ExportPath}'."
+                : $"Dry-run only (apply=false): collected {result.ExportedSearchSetCount} Search Set(s), {result.ExportedSelectionSetCount} Selection Set(s), and {result.ExportedFolderCount} folder(s). Pass apply=true to write '{result.ExportPath}'.";
+            return result;
+        }
+
+        var targetHost = CreateTarget(targetInstanceId, targetNavisworksVersion);
+        var importResponse = await _hostBridgeClient.SelectionSetsSnapshotImportAsync(
+            new SelectionSetsSnapshotImportRequest
+            {
+                Package = package,
+                TargetFolderPath = targetFolderPath,
+                ConflictPolicy = normalizedConflict,
+                RemapIdMode = normalizedRemap,
+                IncludeComments = includeComments,
+                Apply = apply,
+                PreviewLimit = previewLimit,
+            },
+            cancellationToken,
+            targetHost,
+            TransferHostTimeoutMs).ConfigureAwait(false);
+
+        CopySelectionSetImportOutcome(result, importResponse);
+        return result;
+    }
+
     internal static string ResolveTransferMode(string sourceInstanceId, string targetInstanceId, string exportPath, string importPath)
     {
         var hasSource = !string.IsNullOrWhiteSpace(sourceInstanceId);
@@ -198,7 +325,26 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         return package;
     }
 
-    internal static (long BytesWritten, string Sha256) WriteTransferPackage(string fullPath, SavedViewpointTransferPackage package, bool overwrite)
+    internal static SelectionSetTransferPackage ReadSelectionSetPackage(string fullPath)
+    {
+        var info = new FileInfo(fullPath);
+        if (!info.Exists)
+            throw new FileNotFoundException("Selection set transfer package JSON file was not found: " + fullPath, fullPath);
+        if (info.Length > MaxImportFileBytes)
+            throw new InvalidOperationException($"Transfer package exceeds maximum supported size ({MaxImportFileBytes / (1024 * 1024)} MB).");
+
+        var json = File.ReadAllText(fullPath, Encoding.UTF8);
+        var package = JsonSerializer.Deserialize<SelectionSetTransferPackage>(json, PackageJsonOptions);
+        var error = SelectionSetTransferHelper.ValidatePackage(package);
+        if (!string.IsNullOrEmpty(error))
+            throw new InvalidOperationException(error);
+        return package;
+    }
+
+    internal static (long BytesWritten, string Sha256) WriteTransferPackage(string fullPath, SavedViewpointTransferPackage package, bool overwrite) =>
+        WriteJsonPackage(fullPath, package, overwrite);
+
+    internal static (long BytesWritten, string Sha256) WriteJsonPackage<T>(string fullPath, T package, bool overwrite)
     {
         if (File.Exists(fullPath) && !overwrite)
             throw new IOException("Export file already exists. Pass overwriteExistingExport=true or choose another exportPath.");
@@ -229,6 +375,35 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         using var sha = SHA256.Create();
         var hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", string.Empty).ToLowerInvariant();
         return (bytes.LongLength, hash);
+    }
+
+    private static void CopySelectionSetImportOutcome(TransferSelectionSetsResponse target, SelectionSetsSnapshotImportResponse import)
+    {
+        if (import == null)
+            return;
+        target.Applied = import.Applied;
+        target.Changed = import.Changed;
+        target.TargetDocument = import.TargetDocument ?? string.Empty;
+        target.CreatedFolderCount = import.CreatedFolderCount;
+        target.CreatedSearchSetCount = import.CreatedSearchSetCount;
+        target.CreatedSelectionSetCount = import.CreatedSelectionSetCount;
+        target.OverwrittenSetCount = import.OverwrittenSetCount;
+        target.SkippedSetCount = import.SkippedSetCount;
+        target.FailedSetCount = import.FailedSetCount;
+        target.CommentsAppliedCount = import.CommentsAppliedCount;
+        target.IdConditionsKeptCount = import.IdConditionsKeptCount;
+        target.IdConditionsRemappedCount = import.IdConditionsRemappedCount;
+        target.ItemMatchStats = import.ItemMatchStats ?? new TransferItemMatchStats();
+        target.TotalRemappedItemsCount = import.TotalRemappedItemsCount;
+        target.RemappedItemsTruncated = import.RemappedItemsTruncated;
+        target.RemappedItems = import.RemappedItems ?? new List<SelectionSetIdRemapRecord>();
+        target.TotalNeedsRemapCount = import.TotalNeedsRemapCount;
+        target.NeedsRemapTruncated = import.NeedsRemapTruncated;
+        target.NeedsRemap = import.NeedsRemap ?? new List<TransferItemRemapWarning>();
+        target.PreviewTruncated = import.PreviewTruncated;
+        target.Preview = import.Preview ?? new List<SelectionSetTransferItemOutcome>();
+        MergeWarnings(target.Warnings, import.Warnings);
+        target.Message = import.Message;
     }
 
     private static string ResolveFullPath(string rawPath, string paramName)

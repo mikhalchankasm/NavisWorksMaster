@@ -451,6 +451,18 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<SelectionSetsReorderRequest>,
             (document, request) => _commandService.SelectionSetsReorder(document, request));
 
+        router.Register<SelectionSetsSnapshotExportRequest>(
+            HostCommandNames.SelectionSetsSnapshotExport,
+            true,
+            DeserializePayload<SelectionSetsSnapshotExportRequest>,
+            (document, request) => _selectionSetTransferService.ExportSnapshot(document, request));
+
+        router.Register<SelectionSetsSnapshotImportRequest>(
+            HostCommandNames.SelectionSetsSnapshotImport,
+            true,
+            DeserializePayload<SelectionSetsSnapshotImportRequest>,
+            (document, request) => _selectionSetTransferService.ImportSnapshot(document, request));
+
         router.Register<ActivateSavedViewpointRequest>(
             HostCommandNames.ActivateSavedViewpoint,
             true,

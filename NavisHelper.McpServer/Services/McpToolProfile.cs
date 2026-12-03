@@ -118,6 +118,7 @@ internal static class McpToolProfile
                 "selection_sets_build_viewpoints",
                 "selection_sets_manage",
                 "selection_sets_reorder",
+                "transfer_selection_sets",
             },
 
             ["viewpoints"] = new[]

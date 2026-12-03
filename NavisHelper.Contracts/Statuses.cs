@@ -103,6 +103,8 @@ namespace NavisHelper.Agent.Contracts
         public const string CreateSearchSet = "create_search_set";
         public const string SelectionSetsManage = "selection_sets_manage";
         public const string SelectionSetsReorder = "selection_sets_reorder";
+        public const string SelectionSetsSnapshotExport = "selection_sets_snapshot_export";
+        public const string SelectionSetsSnapshotImport = "selection_sets_snapshot_import";
         public const string ActivateSavedViewpoint = "activate_saved_viewpoint";
         public const string SelectItems = "select_items";
         public const string HideUnselected = "hide_unselected";
