@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -15,6 +16,16 @@ namespace NavisHelper.Agent.Contracts
     public static class VerifiedFileArtifactWriter
     {
         public static VerifiedFileArtifact WriteUtf8(string absolutePath, string content, bool overwriteExisting)
+        {
+            return WriteUtf8(absolutePath, content, overwriteExisting, null, null);
+        }
+
+        internal static VerifiedFileArtifact WriteUtf8(
+            string absolutePath,
+            string content,
+            bool overwriteExisting,
+            Action<string> beforeVerify,
+            Action<string> deleteBackup)
         {
             if (string.IsNullOrWhiteSpace(absolutePath))
                 throw new ArgumentException("An absolute output path is required.", nameof(absolutePath));
@@ -32,15 +43,29 @@ namespace NavisHelper.Agent.Contracts
             if (File.Exists(path) && !overwriteExisting)
                 throw new IOException("Output file already exists: " + path);
 
+            VerifiedFileArtifact artifact;
             try
             {
                 var bytes = new UTF8Encoding(false).GetBytes(content ?? string.Empty);
+                var expectedHash = ComputeSha256(bytes);
                 using (var stream = new FileStream(partialPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     ownsPartial = true;
                     stream.Write(bytes, 0, bytes.Length);
                     stream.Flush(true);
                 }
+
+                if (beforeVerify != null)
+                    beforeVerify(partialPath);
+
+                var partialInfo = new FileInfo(partialPath);
+                if (!partialInfo.Exists || partialInfo.Length != bytes.LongLength)
+                    throw new IOException("Output artifact verification failed for " + path + ".");
+                byte[] actualHash;
+                using (var read = new FileStream(partialPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    actualHash = ComputeSha256(read);
+                if (!actualHash.SequenceEqual(expectedHash))
+                    throw new IOException("Output artifact hash verification failed for " + path + ".");
 
                 if (File.Exists(path))
                 {
@@ -56,23 +81,12 @@ namespace NavisHelper.Agent.Contracts
                 }
                 ownsPartial = false;
 
-                var info = new FileInfo(path);
-                if (!info.Exists || info.Length != bytes.LongLength)
-                    throw new IOException("Output artifact verification failed for " + path + ".");
-                using (var read = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-                using (var sha = SHA256.Create())
+                artifact = new VerifiedFileArtifact
                 {
-                    var hash = sha.ComputeHash(read);
-                    var artifact = new VerifiedFileArtifact
-                    {
-                        OutputPath = path,
-                        BytesWritten = info.Length,
-                        Sha256 = ToHex(hash),
-                    };
-                    if (!string.IsNullOrWhiteSpace(backupPath) && File.Exists(backupPath))
-                        File.Delete(backupPath);
-                    return artifact;
-                }
+                    OutputPath = path,
+                    BytesWritten = partialInfo.Length,
+                    Sha256 = ToHex(actualHash),
+                };
             }
             catch (Exception writeError)
             {
@@ -94,6 +108,23 @@ namespace NavisHelper.Agent.Contracts
                 }
                 throw;
             }
+
+            if (!string.IsNullOrWhiteSpace(backupPath))
+                TryDelete(backupPath, deleteBackup);
+
+            return artifact;
+        }
+
+        private static byte[] ComputeSha256(byte[] bytes)
+        {
+            using (var sha = SHA256.Create())
+                return sha.ComputeHash(bytes);
+        }
+
+        private static byte[] ComputeSha256(Stream stream)
+        {
+            using (var sha = SHA256.Create())
+                return sha.ComputeHash(stream);
         }
 
         private static string ToHex(byte[] bytes)
@@ -107,12 +138,17 @@ namespace NavisHelper.Agent.Contracts
             return builder.ToString();
         }
 
-        private static void TryDelete(string path)
+        private static void TryDelete(string path, Action<string> deleteAction = null)
         {
             try
             {
                 if (File.Exists(path))
-                    File.Delete(path);
+                {
+                    if (deleteAction != null)
+                        deleteAction(path);
+                    else
+                        File.Delete(path);
+                }
             }
             catch
             {
