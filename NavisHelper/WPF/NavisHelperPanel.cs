@@ -95,6 +95,7 @@ namespace NavisHelper.WPF
         private readonly SelectionGatingController _selectionGating;
         private readonly PanelLocalizationBindings _panelLocalizationBindings;
         private bool _isDisposed;
+        private bool _isTornDown;
 
         private Action<int> _selectColorsSegment;
         private Action<int> _selectViewsSegment;
@@ -557,6 +558,10 @@ namespace NavisHelper.WPF
 
         private void OnPanelLoaded(object sender, RoutedEventArgs e)
         {
+            if (_isDisposed)
+                return;
+
+            _isTornDown = false;
             Current = this;
             _panelLocalizationBindings.Attach();
             _settingsTabBuilder?.ResumeAfterLoad();
@@ -592,6 +597,14 @@ namespace NavisHelper.WPF
 
         private void OnPanelUnloaded(object sender, RoutedEventArgs e)
         {
+            Teardown();
+        }
+
+        private void Teardown()
+        {
+            if (_isTornDown)
+                return;
+
             AIColorOperationCoordinator.Current.CancelCurrent();
             _settingsTabBuilder?.CancelPendingOperations();
             _panelLocalizationBindings.Detach();
@@ -608,6 +621,7 @@ namespace NavisHelper.WPF
             {
                 DetachClashUiDocumentEvents();
                 ClearClashPairIsolationForLifecycle();
+                _isTornDown = true;
             }
             finally
             {
@@ -636,16 +650,22 @@ namespace NavisHelper.WPF
             if (_isDisposed)
                 return;
 
-            AIColorOperationCoordinator.Current.CancelCurrent();
-            _settingsTabBuilder?.Dispose();
-            _fbxLevelExportSection?.Dispose();
-            _settingsTabBuilder = null;
-            Loaded -= OnPanelLoaded;
-            Unloaded -= OnPanelUnloaded;
-            _panelLocalizationBindings.Dispose();
-            if (ReferenceEquals(Current, this))
-                Current = null;
-            _isDisposed = true;
+            try
+            {
+                Teardown();
+            }
+            finally
+            {
+                _settingsTabBuilder?.Dispose();
+                _fbxLevelExportSection?.Dispose();
+                _settingsTabBuilder = null;
+                Loaded -= OnPanelLoaded;
+                Unloaded -= OnPanelUnloaded;
+                _panelLocalizationBindings.Dispose();
+                if (ReferenceEquals(Current, this))
+                    Current = null;
+                _isDisposed = true;
+            }
         }
 
         private void StopPanelDebounceTimers()

@@ -30,15 +30,32 @@ namespace NavisHelper
 
         public override void DestroyControlPane(Control pane)
         {
-            if (pane is ElementHost host)
+            try
             {
-                IDisposable child = host.Child as IDisposable;
-                host.Child = null;
-                child?.Dispose();
-                host.Dispose();
+                if (pane is ElementHost host)
+                {
+                    IDisposable child = host.Child as IDisposable;
+                    try
+                    {
+                        host.Child = null;
+                    }
+                    finally
+                    {
+                        try
+                        {
+                            child?.Dispose();
+                        }
+                        finally
+                        {
+                            host.Dispose();
+                        }
+                    }
+                }
             }
-
-            NavisHelper.Agent.AgentRuntime.RestoreBackgroundControl();
+            finally
+            {
+                NavisHelper.Agent.AgentRuntime.RestoreBackgroundControl();
+            }
         }
     }
 }
