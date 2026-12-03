@@ -94,6 +94,8 @@ namespace NavisHelper.Agent.Contracts
         public const string ListSavedViewpoints = "list_saved_viewpoints";
         public const string SavedViewpointsExport = "saved_viewpoints_export";
         public const string SavedViewpointsImport = "saved_viewpoints_import";
+        public const string SavedViewpointsSnapshotExport = "saved_viewpoints_snapshot_export";
+        public const string SavedViewpointsSnapshotImport = "saved_viewpoints_snapshot_import";
         public const string SavedViewpointsManage = "saved_viewpoints_manage";
         public const string SavedViewpointsReorder = "saved_viewpoints_reorder";
         public const string ListSelectionSets = "list_selection_sets";

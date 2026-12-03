@@ -76,6 +76,8 @@ current_viewpoint_info
 list_saved_viewpoints
 saved_viewpoints_export
 saved_viewpoints_import
+saved_viewpoints_snapshot_export
+saved_viewpoints_snapshot_import
 saved_viewpoints_manage
 saved_viewpoints_reorder
 list_selection_sets

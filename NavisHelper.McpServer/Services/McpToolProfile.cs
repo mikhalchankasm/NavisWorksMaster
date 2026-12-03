@@ -126,6 +126,7 @@ internal static class McpToolProfile
                 "saved_viewpoints_import",
                 "saved_viewpoints_manage",
                 "saved_viewpoints_reorder",
+                "transfer_saved_viewpoints",
             },
 
             ["markup"] = new[]

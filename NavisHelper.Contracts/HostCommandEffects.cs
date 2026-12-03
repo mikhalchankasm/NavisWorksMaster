@@ -85,6 +85,8 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.ListSavedViewpoints, false },
                 { HostCommandNames.SavedViewpointsExport, true },
                 { HostCommandNames.SavedViewpointsImport, true },
+                { HostCommandNames.SavedViewpointsSnapshotExport, false },
+                { HostCommandNames.SavedViewpointsSnapshotImport, true },
                 { HostCommandNames.SavedViewpointsManage, true },
                 { HostCommandNames.SavedViewpointsReorder, true },
                 { HostCommandNames.ListSelectionSets, false },

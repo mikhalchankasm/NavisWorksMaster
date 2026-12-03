@@ -71,6 +71,7 @@ namespace NavisHelper.Agent.Host
         private readonly PathSelectionSetService _pathSelectionSetService;
         private readonly SubtreeBoundingBoxExportService _subtreeBoundingBoxExportService;
         private readonly MeasureMinDistanceService _measureMinDistanceService;
+        private readonly SavedViewpointTransferService _savedViewpointTransferService = new SavedViewpointTransferService();
         private readonly CommandRouter _commandRouter;
         private readonly object _operationHistorySync = new object();
         private readonly Dictionary<string, OperationRecord> _operationHistory = new Dictionary<string, OperationRecord>(StringComparer.OrdinalIgnoreCase);
