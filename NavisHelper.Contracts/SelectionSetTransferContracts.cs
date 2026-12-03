@@ -304,6 +304,18 @@ namespace NavisHelper.Agent.Contracts
             return null;
         }
 
+        public static string RebaseScopePath(string fullSetPath, string sourceFolderFilter)
+        {
+            var normalizedSet = SavedViewpointTransferHelper.NormalizeRelativePath(fullSetPath);
+            var normalizedFolder = SavedViewpointTransferHelper.NormalizeRelativePath(sourceFolderFilter);
+            if (string.IsNullOrEmpty(normalizedFolder) || string.IsNullOrEmpty(normalizedSet))
+                return normalizedSet;
+            var prefix = normalizedFolder + "/";
+            if (normalizedSet.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return normalizedSet.Substring(prefix.Length);
+            return normalizedSet;
+        }
+
         private static bool MatchesIdToken(string value)
         {
             if (string.IsNullOrWhiteSpace(value))

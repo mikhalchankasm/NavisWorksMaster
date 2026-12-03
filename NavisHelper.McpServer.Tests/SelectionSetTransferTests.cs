@@ -116,10 +116,59 @@ public sealed class SelectionSetTransferTests
             var badPath = Path.Combine(tempDir, "bad.json");
             File.WriteAllText(badPath, "{\"Schema\":\"wrong_v1\",\"Version\":1,\"Nodes\":[]}");
             Assert.Throws<InvalidOperationException>(() => NavisworksTransferTools.ReadSelectionSetPackage(badPath));
+
+            var emptyObjPath = Path.Combine(tempDir, "empty.json");
+            File.WriteAllText(emptyObjPath, "{}");
+            Assert.Throws<InvalidOperationException>(() => NavisworksTransferTools.ReadSelectionSetPackage(emptyObjPath));
+            Assert.Throws<InvalidOperationException>(() => NavisworksTransferTools.ReadTransferPackage(emptyObjPath));
         }
         finally
         {
             try { Directory.Delete(tempDir, true); } catch { }
         }
+    }
+
+    [Fact]
+    public void RebaseScopePath_StripsExportedSourceFolderPrefixOnly()
+    {
+        Assert.Equal("Base", SelectionSetTransferHelper.RebaseScopePath("F/Base", "F"));
+        Assert.Equal("Sub/Base", SelectionSetTransferHelper.RebaseScopePath("F/Sub/Base", "F"));
+        Assert.Equal("Other/Base", SelectionSetTransferHelper.RebaseScopePath("Other/Base", "F"));
+        Assert.Equal("F/Base", SelectionSetTransferHelper.RebaseScopePath("F/Base", ""));
+    }
+
+    [Fact]
+    public void TransferItemIndex_AnchorLookupExcludesReusedElementId()
+    {
+        var index = new TransferItemIndex<string>();
+        index.Add(new TransferItemCandidate<string>
+        {
+            InstanceGuid = "99999999-0000-0000-0000-000000000001",
+            ElementId = "42",
+            Path = "Model/Walls/UnrelatedWall",
+            Name = "UnrelatedWall",
+            Item = "wrong-reused-id-item",
+        });
+        index.Add(new TransferItemCandidate<string>
+        {
+            InstanceGuid = "99999999-0000-0000-0000-000000000002",
+            ElementId = "77",
+            Path = "Model/Piping/PIPE-100",
+            Name = "PIPE-100",
+            Item = "real-target-pipe",
+        });
+
+        var anchor = new TransferModelItemRef
+        {
+            InstanceGuid = "11111111-0000-0000-0000-000000000000",
+            ElementId = "42",
+            Path = "Model/Piping/PIPE-100",
+            Name = "PIPE-100",
+        };
+
+        var res = index.Resolve(anchor, includeElementId: false);
+        Assert.True(res.Matched);
+        Assert.Equal(TransferItemMatchKinds.Path, res.MatchKind);
+        Assert.Equal("real-target-pipe", res.MatchedItem);
     }
 }

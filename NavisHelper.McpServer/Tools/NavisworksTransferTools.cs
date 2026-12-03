@@ -309,36 +309,52 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             "(3) importPath (optionally with targetInstanceId) to import a JSON package.");
     }
 
-    internal static SavedViewpointTransferPackage ReadTransferPackage(string fullPath)
+    internal static SavedViewpointTransferPackage ReadTransferPackage(string fullPath) =>
+        ReadJsonPackage<SavedViewpointTransferPackage>(
+            fullPath,
+            SavedViewpointTransferHelper.ValidatePackage,
+            "Transfer package");
+
+    internal static SelectionSetTransferPackage ReadSelectionSetPackage(string fullPath) =>
+        ReadJsonPackage<SelectionSetTransferPackage>(
+            fullPath,
+            SelectionSetTransferHelper.ValidatePackage,
+            "Selection set transfer package");
+
+    private static T ReadJsonPackage<T>(string fullPath, Func<T, string> validator, string label)
     {
         var info = new FileInfo(fullPath);
         if (!info.Exists)
-            throw new FileNotFoundException("Transfer package JSON file was not found: " + fullPath, fullPath);
+            throw new FileNotFoundException(label + " JSON file was not found: " + fullPath, fullPath);
         if (info.Length > MaxImportFileBytes)
-            throw new InvalidOperationException($"Transfer package exceeds maximum supported size ({MaxImportFileBytes / (1024 * 1024)} MB).");
+            throw new InvalidOperationException($"{label} exceeds maximum supported size ({MaxImportFileBytes / (1024 * 1024)} MB).");
 
         var json = File.ReadAllText(fullPath, Encoding.UTF8);
-        var package = JsonSerializer.Deserialize<SavedViewpointTransferPackage>(json, PackageJsonOptions);
-        var error = SavedViewpointTransferHelper.ValidatePackage(package);
+        ValidateRequiredPackageJsonFields(json, label);
+        var package = JsonSerializer.Deserialize<T>(json, PackageJsonOptions);
+        var error = validator(package);
         if (!string.IsNullOrEmpty(error))
             throw new InvalidOperationException(error);
         return package;
     }
 
-    internal static SelectionSetTransferPackage ReadSelectionSetPackage(string fullPath)
+    private static void ValidateRequiredPackageJsonFields(string json, string label)
     {
-        var info = new FileInfo(fullPath);
-        if (!info.Exists)
-            throw new FileNotFoundException("Selection set transfer package JSON file was not found: " + fullPath, fullPath);
-        if (info.Length > MaxImportFileBytes)
-            throw new InvalidOperationException($"Transfer package exceeds maximum supported size ({MaxImportFileBytes / (1024 * 1024)} MB).");
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException(label + " JSON root must be an object.");
 
-        var json = File.ReadAllText(fullPath, Encoding.UTF8);
-        var package = JsonSerializer.Deserialize<SelectionSetTransferPackage>(json, PackageJsonOptions);
-        var error = SelectionSetTransferHelper.ValidatePackage(package);
-        if (!string.IsNullOrEmpty(error))
-            throw new InvalidOperationException(error);
-        return package;
+        var hasSchema = false;
+        var hasVersion = false;
+        var hasNodes = false;
+        foreach (var prop in doc.RootElement.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, "schema", StringComparison.OrdinalIgnoreCase)) hasSchema = true;
+            else if (string.Equals(prop.Name, "version", StringComparison.OrdinalIgnoreCase)) hasVersion = true;
+            else if (string.Equals(prop.Name, "nodes", StringComparison.OrdinalIgnoreCase)) hasNodes = true;
+        }
+        if (!hasSchema || !hasVersion || !hasNodes)
+            throw new InvalidOperationException(label + " JSON must explicitly declare 'schema', 'version', and 'nodes'.");
     }
 
     internal static (long BytesWritten, string Sha256) WriteTransferPackage(string fullPath, SavedViewpointTransferPackage package, bool overwrite) =>
@@ -349,12 +365,15 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         if (File.Exists(fullPath) && !overwrite)
             throw new IOException("Export file already exists. Pass overwriteExistingExport=true or choose another exportPath.");
 
+        var json = JsonSerializer.Serialize(package, PackageJsonOptions);
+        var bytes = new UTF8Encoding(false).GetBytes(json);
+        if (bytes.LongLength > MaxImportFileBytes)
+            throw new InvalidOperationException($"Serialized transfer package ({bytes.LongLength / (1024 * 1024)} MB) exceeds the {MaxImportFileBytes / (1024 * 1024)} MB limit. Narrow folderPath or reduce maxOverrideItemsPerViewpoint/maxExplicitItemsPerSet.");
+
         var directory = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrWhiteSpace(directory))
             Directory.CreateDirectory(directory);
 
-        var json = JsonSerializer.Serialize(package, PackageJsonOptions);
-        var bytes = new UTF8Encoding(false).GetBytes(json);
         var tempPath = fullPath + ".partial." + Guid.NewGuid().ToString("N");
         try
         {
