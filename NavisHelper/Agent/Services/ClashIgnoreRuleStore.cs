@@ -25,17 +25,34 @@ namespace NavisHelper.Agent.Services
                 var body = comment == null ? string.Empty : comment.Body ?? string.Empty;
                 if (!body.StartsWith(PayloadPrefix, StringComparison.Ordinal))
                     continue;
-                try
-                {
-                    return JsonConvert.DeserializeObject<List<ClashIgnoreRule>>(body.Substring(PayloadPrefix.Length))
-                        ?? new List<ClashIgnoreRule>();
-                }
-                catch
-                {
-                    return new List<ClashIgnoreRule>();
-                }
+
+                return ParsePayload(body.Substring(PayloadPrefix.Length));
             }
             return new List<ClashIgnoreRule>();
+        }
+
+        private static List<ClashIgnoreRule> ParsePayload(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                throw new AgentCommandException(ErrorCodes.CommandFailed, "Saved Clash ignore rules payload is empty or corrupt.");
+
+            List<ClashIgnoreRule> parsed;
+            try
+            {
+                parsed = JsonConvert.DeserializeObject<List<ClashIgnoreRule>>(json);
+            }
+            catch (JsonException ex)
+            {
+                throw new AgentCommandException(ErrorCodes.CommandFailed, "Saved Clash ignore rules payload could not be parsed: " + ex.Message);
+            }
+
+            if (parsed == null)
+                throw new AgentCommandException(ErrorCodes.CommandFailed, "Saved Clash ignore rules payload is corrupt (null list).");
+
+            if (parsed.Any(rule => rule == null))
+                throw new AgentCommandException(ErrorCodes.CommandFailed, "Saved Clash ignore rules payload contains a null rule entry.");
+
+            return parsed;
         }
 
         public static void Save(Document document, IList<ClashIgnoreRule> rules)

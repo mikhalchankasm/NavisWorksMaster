@@ -105,8 +105,6 @@ namespace NavisHelper.Agent.Services
 
             if (Directory.Exists(outputDirectory) && apply && request.Overwrite != true && !append && Directory.EnumerateFileSystemEntries(outputDirectory).Any())
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "Output directory already exists and is not empty. Pass overwrite=true or choose another outputDirectory.");
-            if (Directory.Exists(outputDirectory) && apply && request.Overwrite == true)
-                ClearClashReportOutputDirectory(outputDirectory);
 
             ClashReportOperationState operation = null;
             if (apply)
@@ -261,6 +259,8 @@ namespace NavisHelper.Agent.Services
             }
 
             UpdateClashReportOperationBatchScope(operation, rows.Count);
+            if (Directory.Exists(outputDirectory) && request.Overwrite == true)
+                ClearClashReportOutputDirectory(outputDirectory);
             Directory.CreateDirectory(outputDirectory);
             EnsureClashReportOutputMarker(outputDirectory);
             var imagesDirectory = artifactPaths.ImagesDirectory;
@@ -270,13 +270,16 @@ namespace NavisHelper.Agent.Services
             if (!string.IsNullOrWhiteSpace(originalState.Warning))
                 response.Warnings.Add(originalState.Warning);
 
+            ClashPreviewManager preview = null;
+            try
+            {
             ClashSavedViewpointTarget targetViewpointFolder = null;
             if (createViewpoints)
             {
                 targetViewpointFolder = ClashSavedViewpointCreationService.ResolveTargetFolder(document, folderName, out _);
             }
 
-            var preview = new ClashPreviewManager
+            preview = new ClashPreviewManager
             {
                 OffsetMm = offsetMm,
                 ContextTransparency = contextTransparency,
@@ -434,19 +437,35 @@ namespace NavisHelper.Agent.Services
                     UpdateClashReportOperationProgress(operation, response);
                 }
             }
-
-            try
-            {
-                preview.ResetOverrides();
-                var warning = ClashDocumentStateService.RestoreAll(document, originalState, "clash report generation");
-                if (!string.IsNullOrWhiteSpace(warning))
-                    response.Warnings.Add(warning);
             }
-            catch (Exception ex)
+            finally
             {
-                var warning = "Could not fully restore Navisworks view/selection/clipping after clash report generation: " + ex.Message;
-                response.Warnings.Add(warning);
-                Logger.Error(warning, "ClashMcp");
+                if (preview != null)
+                {
+                    try
+                    {
+                        preview.ResetOverrides();
+                    }
+                    catch (Exception ex)
+                    {
+                        var warning = "Could not reset clash preview overrides after clash report generation: " + ex.Message;
+                        response.Warnings.Add(warning);
+                        Logger.Error(warning, "ClashMcp");
+                    }
+                }
+
+                try
+                {
+                    var warning = ClashDocumentStateService.RestoreAll(document, originalState, "clash report generation");
+                    if (!string.IsNullOrWhiteSpace(warning))
+                        response.Warnings.Add(warning);
+                }
+                catch (Exception ex)
+                {
+                    var warning = "Could not fully restore Navisworks view/selection/clipping after clash report generation: " + ex.Message;
+                    response.Warnings.Add(warning);
+                    Logger.Error(warning, "ClashMcp");
+                }
             }
 
             var cancelled = IsClashReportCancellationRequested(operation) && response.Items.Count < rows.Count;
