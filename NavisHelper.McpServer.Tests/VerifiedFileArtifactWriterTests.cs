@@ -115,6 +115,104 @@ public sealed class VerifiedFileArtifactWriterTests
         Assert.Equal(full.CalculatedOutputPath, preview.CalculatedOutputPath);
     }
 
+    [Fact]
+    public void WriteUtf8_BackupDeleteFailureDoesNotRollBackVerifiedWrite()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "plan.json");
+            File.WriteAllText(path, "original");
+            string capturedBackupPath = null;
+
+            var result = VerifiedFileArtifactWriter.WriteUtf8(
+                path,
+                "replacement",
+                overwriteExisting: true,
+                beforeVerify: null,
+                deleteBackup: backup =>
+                {
+                    capturedBackupPath = backup;
+                    using var lockHandle = new FileStream(backup, FileMode.Open, FileAccess.Read, FileShare.None);
+                    if (OperatingSystem.IsWindows())
+                        File.Delete(backup);
+                    throw new IOException("Simulated backup delete failure.");
+                });
+
+            Assert.Equal("replacement", File.ReadAllText(path));
+            Assert.Equal(
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes("replacement"))),
+                result.Sha256,
+                ignoreCase: true);
+            Assert.NotNull(capturedBackupPath);
+            Assert.True(File.Exists(capturedBackupPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void WriteUtf8_HashMismatchOfSameLengthDoesNotOverwriteOrLeavePartial()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "plan.json");
+            File.WriteAllText(path, "original");
+            var beforeVerifyCalled = false;
+
+            var error = Assert.Throws<IOException>(() => VerifiedFileArtifactWriter.WriteUtf8(
+                path,
+                "replacement",
+                overwriteExisting: true,
+                beforeVerify: stagedPath =>
+                {
+                    beforeVerifyCalled = true;
+                    File.WriteAllText(stagedPath, "corrupted!!");
+                },
+                deleteBackup: null));
+
+            Assert.True(beforeVerifyCalled);
+            Assert.Contains("hash verification failed", error.Message, StringComparison.Ordinal);
+            Assert.Equal("original", File.ReadAllText(path));
+            Assert.Single(Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    public void WriteUtf8_HashMismatchOnNewFileAllowsRetryWithoutOverwrite()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "plan.json");
+            var error = Assert.Throws<IOException>(() => VerifiedFileArtifactWriter.WriteUtf8(
+                path,
+                "replacement",
+                overwriteExisting: false,
+                beforeVerify: stagedPath => File.WriteAllText(stagedPath, "corrupted!!"),
+                deleteBackup: null));
+
+            Assert.Contains("hash verification failed", error.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(path));
+            Assert.Empty(Directory.GetFiles(directory));
+
+            var retried = VerifiedFileArtifactWriter.WriteUtf8(path, "replacement", overwriteExisting: false);
+            Assert.Equal("replacement", File.ReadAllText(retried.OutputPath));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
     private static string CreateTempDirectory()
     {
         var path = Path.Combine(Path.GetTempPath(), "NavisHelperTests", Guid.NewGuid().ToString("N"));
