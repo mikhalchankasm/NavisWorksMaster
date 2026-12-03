@@ -397,6 +397,18 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<SavedViewpointsImportRequest>,
             (document, request) => _commandService.SavedViewpointsImport(document, request));
 
+        router.Register<SavedViewpointsSnapshotExportRequest>(
+            HostCommandNames.SavedViewpointsSnapshotExport,
+            true,
+            DeserializePayload<SavedViewpointsSnapshotExportRequest>,
+            (document, request) => _savedViewpointTransferService.ExportSnapshot(document, request));
+
+        router.Register<SavedViewpointsSnapshotImportRequest>(
+            HostCommandNames.SavedViewpointsSnapshotImport,
+            true,
+            DeserializePayload<SavedViewpointsSnapshotImportRequest>,
+            (document, request) => _savedViewpointTransferService.ImportSnapshot(document, request));
+
         router.Register<SavedViewpointsManageRequest>(
             HostCommandNames.SavedViewpointsManage,
             true,

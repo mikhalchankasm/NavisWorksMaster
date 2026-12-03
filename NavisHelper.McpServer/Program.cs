@@ -87,6 +87,7 @@ builder.Services
     .WithTools<NavisworksClashSetTools>()
     .WithTools<NavisworksClashOneVsRestTools>()
     .WithTools<NavisworksClashTransferTools>()
+    .WithTools<NavisworksTransferTools>()
     .WithTools<NavisworksScenarioTools>();
 
 var host = builder.Build();
