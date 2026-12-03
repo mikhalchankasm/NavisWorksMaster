@@ -50,22 +50,14 @@ Structural ratchets:
   `[Plugin]` attribute or be referenced from another compiled source file.
   `scripts/check_navishelper_compile.py` enforces this reachability guard.
 
-External Claude Code review. Before release prep, before risky
-parser/diagnostic/UX changes, and whenever the user asks for an external review,
-run a mandatory read-only Claude Code review. Prefer the installed Codex slash
-command `/claude-review`.
+External Claude Code review (before release prep, risky changes, or when asked; prefer `/claude-review`):
 
-- Prefer the repository wrapper `scripts/review/claude-review.ps1` when it exists. It keeps the review tool-less and avoids accidentally using `ANTHROPIC_API_KEY` instead of the local Claude Code subscription/session.
-- If invoking Claude manually without the wrapper, collect the necessary repository context first and pipe that plain text bundle to Claude. Do not ask Claude to inspect the workspace itself.
-- The review must be tool-less:
-  `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/review/claude-review.ps1`
+- Prefer `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/review/claude-review.ps1` (tool-less, subscription login). Without the wrapper, pipe collected context via stdin; never let Claude inspect the workspace.
 - Do not use `ANTHROPIC_API_KEY`.
-- Do not pass `--bare`; local Claude Code is expected to work through the user's subscription/session.
+- Do not pass `--bare` or a low `--max-budget-usd`.
 - Do not allow Claude to edit files, run tools/commands, commit, push, publish, or perform release actions.
-- Do not set a low `--max-budget-usd`; Claude Code may reject even short prompts.
-- If Claude requests or implies a tool call, treat the external review as failed and continue with a Codex-only review.
-- Treat Claude's output as review input. Apply fixes yourself after evaluating findings.
-- Reverse direction, when Claude is the lead: `scripts/review/codex-review.ps1 -Base origin/main`. It pipes a locally built diff to Codex -- Codex inspects no workspace, runs no command and reaches no network; findings applied by the lead.
+- If Claude implies a tool call, treat the review as failed and fall back to Codex. Evaluate findings and apply fixes yourself.
+- Reverse direction: `scripts/review/codex-review.ps1 -Base origin/main` (tool-less diff to Codex, no workspace/network access).
 
 Documentation language policy:
 
@@ -106,6 +98,7 @@ background:
 | plugin/MCP architecture, Navisworks API gotchas, redline JSON, projection | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | MCP tool input/output fields | [docs/MCP_TOOL_CONTRACTS.md](docs/MCP_TOOL_CONTRACTS.md) |
 | how an MCP client should drive the tools | [docs/MCP_CLIENT_GUIDE.md](docs/MCP_CLIENT_GUIDE.md) |
+| PR review gate, `@codex review`, curator scripts | [docs/REVIEW_POLICY.md](docs/REVIEW_POLICY.md) |
 
 ## 3. Running a task
 
@@ -154,7 +147,8 @@ exactly one document; if you find the same fact in two, delete one and link it.
 
 ## 6. Roles
 
-The owner assigns the lead and accepts the result. External agents are read-only
-unless the owner names them executors, each on its own task branch.
-Executors run only through the launcher in [EXTERNAL_EXECUTORS.md](docs/EXTERNAL_EXECUTORS.md).
-A same-account review of one's own work is a report, not an approval.
+- The owner assigns the lead and accepts the result. Never bypass branch protection.
+- **Curator** owns the brief, coordination, independent checks (L0/L2/acceptance), GitHub PR/merge, and live Navisworks/MCP work.
+- **Codex (`codex`)** is the default executor for bounded tasks (code, tests, docs, review fixes) via `python -m scripts.external_worktree_executor` in an isolated worktree and `CODEX_HOME` ([EXTERNAL_EXECUTORS.md](docs/EXTERNAL_EXECUTORS.md)) — no MCP, no Navisworks, no merge authority.
+- **Pre-PR & PR review:** run `scripts.curator.pre_pr_check` + Codex advisor (`codex-plan` or `codex-review.ps1`) before opening a PR; merge code PRs only on green CI + clean `@codex review` via `scripts.curator.pr_merge` ([REVIEW_POLICY.md](docs/REVIEW_POLICY.md)). Service PRs use `scripts.curator.service_pr`.
+- A same-account review of one's own work is a report, not an approval.
