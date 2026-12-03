@@ -26,11 +26,11 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Fast structured transfer of Saved Viewpoints (folders, cameras, sectioning/clip planes, redlines, comments, and optional hide/color overrides with GUID->ElementId->path->name remapping) between two open Navisworks instances or via a portable navishelper_viewpoints_v1 JSON package. Dry-run by default; pass apply=true to mutate target or write exportPath.")]
+    [Description("Fast structured transfer of Saved Viewpoints (folders, cameras, sectioning/clip planes, redlines, comments, and optional hide/color overrides with GUID->ElementId->path->name remapping) between two open Navisworks instances, from a closed .nwd/.nwf/.nwc file via hidden AutomationRunner (sourceFilePath), or via a portable navishelper_viewpoints_v1 JSON package. Dry-run by default; pass apply=true to mutate target or write exportPath.")]
     [ToolCapabilities(ToolEffects.Document | ToolEffects.Files, RequiresHost = true, RequiresDocument = true)]
     public async Task<TransferSavedViewpointsResponse> TransferSavedViewpoints(
         [Description("Source Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON export.")] string sourceInstanceId = "",
-        [Description("Target Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON import.")] string targetInstanceId = "",
+        [Description("Target Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer, hidden-file, or JSON import.")] string targetInstanceId = "",
         [Description("Optional absolute JSON path to write a full navishelper_viewpoints_v1 snapshot (export-only or side-car copy during transfer).")] string exportPath = "",
         [Description("Optional absolute JSON path of a navishelper_viewpoints_v1 snapshot to import into targetInstanceId (or active host).")] string importPath = "",
         [Description("Optional source folder path under Saved Viewpoints to transfer. Empty transfers the entire tree.")] string folderPath = "",
@@ -46,11 +46,12 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         [Description("Overwrite exportPath if it already exists. Default is false.")] bool overwriteExistingExport = false,
         [Description("Maximum planned/transferred items returned in preview. Default is 200, maximum is 1000.")] int previewLimit = SavedViewpointTransferConstants.DefaultPreviewLimit,
         [Description("False previews and resolves overrides without mutating target or writing exportPath; true executes transfer/export. Default is false.")] bool apply = false,
-        [Description("Optional source Navisworks version when sourceInstanceId is empty.")] string sourceNavisworksVersion = "",
+        [Description("Optional source Navisworks version when sourceInstanceId is empty or reading sourceFilePath.")] string sourceNavisworksVersion = "",
         [Description("Optional target Navisworks version when targetInstanceId is empty.")] string targetNavisworksVersion = "",
+        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read in hidden headless mode (mutually exclusive with sourceInstanceId and importPath).")] string sourceFilePath = "",
         CancellationToken cancellationToken = default)
     {
-        var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath);
+        var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath, sourceFilePath);
         var normalizedConflict = SavedViewpointTransferHelper.NormalizeConflictPolicy(conflictPolicy);
         if (normalizedConflict == null)
             throw new ArgumentException("conflictPolicy must be skip, overwrite, or duplicate.", nameof(conflictPolicy));
@@ -77,24 +78,35 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         }
         else
         {
-            var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
-            var exportResponse = await _hostBridgeClient.SavedViewpointsSnapshotExportAsync(
-                new SavedViewpointsSnapshotExportRequest
-                {
-                    FolderPath = folderPath,
-                    ViewpointNames = viewpointNames ?? new List<string>(),
-                    NamePrefix = namePrefix,
-                    IncludeSectioning = includeSectioning,
-                    IncludeRedlines = includeRedlines,
-                    IncludeComments = includeComments,
-                    IncludeOverrides = includeOverrides,
-                    MaxOverrideItemsPerViewpoint = maxOverrideItemsPerViewpoint,
-                },
-                cancellationToken,
-                sourceTarget,
-                TransferHostTimeoutMs).ConfigureAwait(false);
+            var exportRequest = new SavedViewpointsSnapshotExportRequest
+            {
+                FolderPath = folderPath,
+                ViewpointNames = viewpointNames ?? new List<string>(),
+                NamePrefix = namePrefix,
+                IncludeSectioning = includeSectioning,
+                IncludeRedlines = includeRedlines,
+                IncludeComments = includeComments,
+                IncludeOverrides = includeOverrides,
+                MaxOverrideItemsPerViewpoint = maxOverrideItemsPerViewpoint,
+            };
+            SavedViewpointsSnapshotExportResponse exportResponse;
+            if (mode == "file_to_instance" || mode == "file_to_json")
+            {
+                var bundle = await HiddenFileTransferRunner.ExportFromFileAsync(
+                    sourceFilePath,
+                    new HiddenTransferExportRequest { ExportViewpoints = true, ViewpointsRequest = exportRequest },
+                    sourceNavisworksVersion, targetNavisworksVersion, 0, cancellationToken).ConfigureAwait(false);
+                MergeWarnings(result.Warnings, bundle.Warnings);
+                exportResponse = bundle.Viewpoints ?? throw new InvalidOperationException("Hidden file export did not return a viewpoints snapshot.");
+            }
+            else
+            {
+                var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
+                exportResponse = await _hostBridgeClient.SavedViewpointsSnapshotExportAsync(
+                    exportRequest, cancellationToken, sourceTarget, TransferHostTimeoutMs).ConfigureAwait(false);
+            }
 
-            package = exportResponse.Package;
+            package = exportResponse.Package ?? throw new InvalidOperationException("Viewpoints export returned an empty package.");
             result.SourceDocument = exportResponse.SourceDocument ?? string.Empty;
             result.ExportedFolderCount = exportResponse.FolderCount;
             result.ExportedViewpointCount = exportResponse.ViewpointCount;
@@ -118,7 +130,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             }
         }
 
-        if (mode == "export_json")
+        if (mode == "export_json" || mode == "file_to_json")
         {
             result.Applied = apply && result.ExportWritten;
             result.Changed = apply ? (bool?)result.ExportWritten : null;
@@ -151,11 +163,11 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Fast structured transfer of Search Sets and Selection Sets (folders, full SearchConditions with OR-groups/scope, explicit items, comments, and automatic ID->name remapping when IDs change between files) between two open Navisworks instances or via a portable navishelper_selection_sets_v1 JSON package. Dry-run by default; pass apply=true to mutate target or write exportPath.")]
+    [Description("Fast structured transfer of Search Sets and Selection Sets (folders, full SearchConditions with OR-groups/scope, explicit items, comments, and automatic ID->name remapping when IDs change between files) between two open Navisworks instances, from a closed .nwd/.nwf/.nwc file via hidden AutomationRunner (sourceFilePath), or via a portable navishelper_selection_sets_v1 JSON package. Dry-run by default; pass apply=true to mutate target or write exportPath.")]
     [ToolCapabilities(ToolEffects.Document | ToolEffects.Files, RequiresHost = true, RequiresDocument = true)]
     public async Task<TransferSelectionSetsResponse> TransferSelectionSets(
         [Description("Source Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON export.")] string sourceInstanceId = "",
-        [Description("Target Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON import.")] string targetInstanceId = "",
+        [Description("Target Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer, hidden-file, or JSON import.")] string targetInstanceId = "",
         [Description("Optional absolute JSON path to write a navishelper_selection_sets_v1 snapshot.")] string exportPath = "",
         [Description("Optional absolute JSON path of a navishelper_selection_sets_v1 snapshot to import.")] string importPath = "",
         [Description("Optional source folder path under Sets to transfer. Empty transfers the entire tree.")] string folderPath = "",
@@ -172,11 +184,12 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         [Description("Overwrite exportPath if it already exists. Default is false.")] bool overwriteExistingExport = false,
         [Description("Maximum planned/transferred items returned in preview. Default is 200, maximum is 1000.")] int previewLimit = SelectionSetTransferConstants.DefaultPreviewLimit,
         [Description("False previews and evaluates ID/item remapping without mutating target or writing exportPath; true executes transfer/export. Default is false.")] bool apply = false,
-        [Description("Optional source Navisworks version when sourceInstanceId is empty.")] string sourceNavisworksVersion = "",
+        [Description("Optional source Navisworks version when sourceInstanceId is empty or reading sourceFilePath.")] string sourceNavisworksVersion = "",
         [Description("Optional target Navisworks version when targetInstanceId is empty.")] string targetNavisworksVersion = "",
+        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read in hidden headless mode (mutually exclusive with sourceInstanceId and importPath).")] string sourceFilePath = "",
         CancellationToken cancellationToken = default)
     {
-        var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath);
+        var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath, sourceFilePath);
         var normalizedConflict = SavedViewpointTransferHelper.NormalizeConflictPolicy(conflictPolicy);
         if (normalizedConflict == null)
             throw new ArgumentException("conflictPolicy must be skip, overwrite, or duplicate.", nameof(conflictPolicy));
@@ -208,24 +221,35 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         }
         else
         {
-            var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
-            var exportResponse = await _hostBridgeClient.SelectionSetsSnapshotExportAsync(
-                new SelectionSetsSnapshotExportRequest
-                {
-                    FolderPath = folderPath,
-                    SetNames = setNames ?? new List<string>(),
-                    NamePrefix = namePrefix,
-                    IncludeSearchSets = includeSearchSets,
-                    IncludeSelectionSets = includeSelectionSets,
-                    IncludeComments = includeComments,
-                    DetectIdConditions = detectIdConditions,
-                    MaxExplicitItemsPerSet = maxExplicitItemsPerSet,
-                },
-                cancellationToken,
-                sourceTarget,
-                TransferHostTimeoutMs).ConfigureAwait(false);
+            var exportRequest = new SelectionSetsSnapshotExportRequest
+            {
+                FolderPath = folderPath,
+                SetNames = setNames ?? new List<string>(),
+                NamePrefix = namePrefix,
+                IncludeSearchSets = includeSearchSets,
+                IncludeSelectionSets = includeSelectionSets,
+                IncludeComments = includeComments,
+                DetectIdConditions = detectIdConditions,
+                MaxExplicitItemsPerSet = maxExplicitItemsPerSet,
+            };
+            SelectionSetsSnapshotExportResponse exportResponse;
+            if (mode == "file_to_instance" || mode == "file_to_json")
+            {
+                var bundle = await HiddenFileTransferRunner.ExportFromFileAsync(
+                    sourceFilePath,
+                    new HiddenTransferExportRequest { ExportSelectionSets = true, SelectionSetsRequest = exportRequest },
+                    sourceNavisworksVersion, targetNavisworksVersion, 0, cancellationToken).ConfigureAwait(false);
+                MergeWarnings(result.Warnings, bundle.Warnings);
+                exportResponse = bundle.SelectionSets ?? throw new InvalidOperationException("Hidden file export did not return a selection sets snapshot.");
+            }
+            else
+            {
+                var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
+                exportResponse = await _hostBridgeClient.SelectionSetsSnapshotExportAsync(
+                    exportRequest, cancellationToken, sourceTarget, TransferHostTimeoutMs).ConfigureAwait(false);
+            }
 
-            package = exportResponse.Package;
+            package = exportResponse.Package ?? throw new InvalidOperationException("Selection sets export returned an empty package.");
             result.SourceDocument = exportResponse.SourceDocument ?? string.Empty;
             result.ExportedFolderCount = exportResponse.FolderCount;
             result.ExportedSearchSetCount = exportResponse.SearchSetCount;
@@ -247,7 +271,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             }
         }
 
-        if (mode == "export_json")
+        if (mode == "export_json" || mode == "file_to_json")
         {
             result.Applied = apply && result.ExportWritten;
             result.Changed = apply ? (bool?)result.ExportWritten : null;
@@ -278,11 +302,11 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Fast structured transfer of Clash Detective test definitions (test type, tolerance, composite/priority/assignee settings, ignore rules, comments, Selection Set bindings, and explicit item selections with GUID->ElementId->path->name remapping) between two open Navisworks instances or via a portable navishelper_clash_tests_v1 JSON package. Automatically transfers referenced Search/Selection Sets first when autoTransferReferencedSets=true. Dry-run by default; pass apply=true to mutate target or write exportPath.")]
+    [Description("Fast structured transfer of Clash Detective test definitions (test type, tolerance, composite/priority/assignee settings, ignore rules, comments, Selection Set bindings, and explicit item selections with GUID->ElementId->path->name remapping) between two open Navisworks instances, from a closed .nwd/.nwf/.nwc file via hidden AutomationRunner (sourceFilePath), or via a portable navishelper_clash_tests_v1 JSON package. Automatically transfers referenced Search/Selection Sets first when autoTransferReferencedSets=true. Dry-run by default; pass apply=true to mutate target or write exportPath.")]
     [ToolCapabilities(ToolEffects.Document | ToolEffects.Files, RequiresHost = true, RequiresDocument = true)]
     public Task<TransferClashTestsResponse> TransferClashTests(
         [Description("Source Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON export.")] string sourceInstanceId = "",
-        [Description("Target Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON import.")] string targetInstanceId = "",
+        [Description("Target Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer, hidden-file, or JSON import.")] string targetInstanceId = "",
         [Description("Optional absolute JSON path to write a navishelper_clash_tests_v1 snapshot (including referenced sets when autoTransferReferencedSets=true).")] string exportPath = "",
         [Description("Optional absolute JSON path of a navishelper_clash_tests_v1 snapshot to import.")] string importPath = "",
         [Description("Optional exact clash test names to transfer (union with namePrefix). Empty transfers all tests.")] List<string> testNames = null,
@@ -296,8 +320,9 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         [Description("Overwrite exportPath if it already exists. Default is false.")] bool overwriteExistingExport = false,
         [Description("Maximum planned/transferred tests returned in preview. Default is 200, maximum is 1000.")] int previewLimit = ClashTestTransferSnapshotConstants.DefaultPreviewLimit,
         [Description("False previews and resolves set/item bindings without mutating target or writing exportPath; true executes transfer/export. Default is false.")] bool apply = false,
-        [Description("Optional source Navisworks version when sourceInstanceId is empty.")] string sourceNavisworksVersion = "",
+        [Description("Optional source Navisworks version when sourceInstanceId is empty or reading sourceFilePath.")] string sourceNavisworksVersion = "",
         [Description("Optional target Navisworks version when targetInstanceId is empty.")] string targetNavisworksVersion = "",
+        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read in hidden headless mode (mutually exclusive with sourceInstanceId and importPath).")] string sourceFilePath = "",
         CancellationToken cancellationToken = default)
     {
         return TransferClashTestsInternalAsync(
@@ -305,6 +330,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             targetInstanceId,
             exportPath,
             importPath,
+            sourceFilePath,
             testNames,
             namePrefix,
             conflictPolicy,
@@ -320,15 +346,16 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             targetNavisworksVersion,
             plannedAvailableSetPathsOverride: null,
             remappedSetPathsOverride: null,
+            preExported: null,
             cancellationToken);
     }
 
     [McpServerTool]
-    [Description("Unified fast cross-instance transfer orchestrator that transfers Search/Selection Sets, Clash Tests, and Saved Viewpoints between two open Navisworks instances in strict dependency order (selection_sets -> clash_tests -> viewpoints) with automatic ID->name remapping. Dry-run by default; pass apply=true to mutate target.")]
+    [Description("Unified fast cross-instance transfer orchestrator that transfers Search/Selection Sets, Clash Tests, and Saved Viewpoints between two open Navisworks instances or from a closed .nwd/.nwf/.nwc file (opened once in hidden headless mode via sourceFilePath) in strict dependency order (selection_sets -> clash_tests -> viewpoints) with automatic ID->name remapping. Dry-run by default; pass apply=true to mutate target.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public async Task<TransferProjectDataResponse> TransferProjectData(
-        [Description("Source Navisworks instance_id from list_navisworks_hosts.")] string sourceInstanceId,
-        [Description("Target Navisworks instance_id from list_navisworks_hosts.")] string targetInstanceId,
+        [Description("Source Navisworks instance_id from list_navisworks_hosts (mutually exclusive with sourceFilePath).")] string sourceInstanceId = "",
+        [Description("Target Navisworks instance_id from list_navisworks_hosts (required when sourceInstanceId is set; optional for active host when using sourceFilePath).")] string targetInstanceId = "",
         [Description("Optional categories to transfer: selection_sets, clash_tests, viewpoints. Empty transfers all three in dependency order.")] List<string> include = null,
         [Description("Existing target item conflict policy: skip, overwrite, or duplicate. Default is skip.")] string conflictPolicy = SavedViewpointTransferConstants.ConflictSkip,
         [Description("How to handle Search Set ID conditions that changed in target: auto, warn, or off. Default is auto.")] string remapIdMode = SelectionSetTransferConstants.RemapIdAuto,
@@ -339,12 +366,20 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         [Description("False previews all requested stages without mutating target; true executes transfer in dependency order. Default is false.")] bool apply = false,
         [Description("Optional source Navisworks version.")] string sourceNavisworksVersion = "",
         [Description("Optional target Navisworks version.")] string targetNavisworksVersion = "",
+        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read once in hidden headless mode (mutually exclusive with sourceInstanceId).")] string sourceFilePath = "",
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(sourceInstanceId) || string.IsNullOrWhiteSpace(targetInstanceId))
-            throw new ArgumentException("Both sourceInstanceId and targetInstanceId are required for transfer_project_data.");
-        if (string.Equals(sourceInstanceId.Trim(), targetInstanceId.Trim(), StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("sourceInstanceId and targetInstanceId must refer to two different Navisworks instances.");
+        var hasSourceInstance = !string.IsNullOrWhiteSpace(sourceInstanceId);
+        var hasSourceFile = !string.IsNullOrWhiteSpace(sourceFilePath);
+        if (hasSourceInstance == hasSourceFile)
+            throw new ArgumentException("Specify exactly one of sourceInstanceId or sourceFilePath for transfer_project_data.");
+        if (hasSourceInstance)
+        {
+            if (string.IsNullOrWhiteSpace(targetInstanceId))
+                throw new ArgumentException("targetInstanceId is required when transferring between two open Navisworks instances.");
+            if (string.Equals(sourceInstanceId.Trim(), targetInstanceId.Trim(), StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("sourceInstanceId and targetInstanceId must refer to two different Navisworks instances.");
+        }
 
         var order = ClashTestTransferSnapshotHelper.ResolveProjectDataOrder(include);
         if (order == null || order.Count == 0)
@@ -357,13 +392,51 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         if (normalizedRemap == null)
             throw new ArgumentException("remapIdMode must be auto, warn, or off.", nameof(remapIdMode));
 
+        var pinnedTargetId = targetInstanceId?.Trim() ?? string.Empty;
+        var fallbackVersion = targetNavisworksVersion;
+        if (string.IsNullOrEmpty(pinnedTargetId))
+        {
+            var hostStatus = await _hostBridgeClient.HostStatusAsync(
+                new HostStatusRequest(), cancellationToken, CreateTarget(string.Empty, targetNavisworksVersion)).ConfigureAwait(false);
+            if (hostStatus == null || string.IsNullOrWhiteSpace(hostStatus.InstanceId))
+                throw new InvalidOperationException("Could not pin target Navisworks instance for transfer_project_data; pass targetInstanceId explicitly.");
+            pinnedTargetId = hostStatus.InstanceId.Trim();
+            if (string.IsNullOrWhiteSpace(fallbackVersion) && !string.IsNullOrWhiteSpace(hostStatus.NavisworksVersion))
+                fallbackVersion = hostStatus.NavisworksVersion.Trim();
+        }
+
         var response = new TransferProjectDataResponse
         {
+            Mode = hasSourceFile ? "file_to_instance" : "instance_to_instance",
             Apply = apply,
-            SourceInstanceId = sourceInstanceId.Trim(),
-            TargetInstanceId = targetInstanceId.Trim(),
+            SourceInstanceId = sourceInstanceId?.Trim() ?? string.Empty,
+            SourceFilePath = hasSourceFile ? HiddenFileTransferRunner.ValidateSourceFilePath(sourceFilePath) : string.Empty,
+            TargetInstanceId = pinnedTargetId,
             ExecutedOrder = order,
         };
+
+        HiddenTransferExportBundle hiddenBundle = null;
+        if (hasSourceFile)
+        {
+            var wantsSets = order.Contains("selection_sets");
+            var wantsClashes = order.Contains("clash_tests");
+            var wantsVps = order.Contains("viewpoints");
+            hiddenBundle = await HiddenFileTransferRunner.ExportFromFileAsync(
+                response.SourceFilePath,
+                new HiddenTransferExportRequest
+                {
+                    ExportSelectionSets = wantsSets,
+                    SelectionSetsRequest = wantsSets ? new SelectionSetsSnapshotExportRequest { IncludeComments = includeComments } : null,
+                    ExportClashTests = wantsClashes,
+                    ClashTestsRequest = wantsClashes ? new ClashTestsSnapshotExportRequest { IncludeComments = includeComments } : null,
+                    AutoExportReferencedSets = wantsClashes && !wantsSets && autoTransferReferencedSets,
+                    ReferencedSetsIncludeComments = includeComments,
+                    ExportViewpoints = wantsVps,
+                    ViewpointsRequest = wantsVps ? new SavedViewpointsSnapshotExportRequest { IncludeComments = includeComments, IncludeOverrides = includeViewpointOverrides } : null,
+                },
+                sourceNavisworksVersion, fallbackVersion, 0, cancellationToken).ConfigureAwait(false);
+            MergeWarnings(response.Warnings, hiddenBundle.Warnings);
+        }
 
         List<string> plannedAvailableSets = null;
         Dictionary<string, string> remappedSetPaths = null;
@@ -374,9 +447,11 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             cancellationToken.ThrowIfCancellationRequested();
             if (stage == "selection_sets")
             {
-                response.SelectionSets = await TransferSelectionSets(
+                response.SelectionSets = hiddenBundle != null
+                    ? await ImportPreExportedSelectionSetsAsync(hiddenBundle.SelectionSets, pinnedTargetId, targetNavisworksVersion, targetFolderPath, normalizedConflict, normalizedRemap, includeComments, apply, cancellationToken).ConfigureAwait(false)
+                    : await TransferSelectionSets(
                     sourceInstanceId: sourceInstanceId,
-                    targetInstanceId: targetInstanceId,
+                    targetInstanceId: pinnedTargetId,
                     targetFolderPath: targetFolderPath,
                     conflictPolicy: normalizedConflict,
                     remapIdMode: normalizedRemap,
@@ -398,9 +473,10 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             {
                 response.ClashTests = await TransferClashTestsInternalAsync(
                     sourceInstanceId: sourceInstanceId,
-                    targetInstanceId: targetInstanceId,
+                    targetInstanceId: pinnedTargetId,
                     exportPath: string.Empty,
                     importPath: string.Empty,
+                    sourceFilePath: response.SourceFilePath,
                     testNames: null,
                     namePrefix: string.Empty,
                     conflictPolicy: normalizedConflict,
@@ -416,14 +492,17 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                     targetNavisworksVersion: targetNavisworksVersion,
                     plannedAvailableSetPathsOverride: plannedAvailableSets,
                     remappedSetPathsOverride: remappedSetPaths,
+                    preExported: hiddenBundle?.ClashTests,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 MergeWarnings(response.Warnings, response.ClashTests.Warnings);
             }
             else if (stage == "viewpoints")
             {
-                response.Viewpoints = await TransferSavedViewpoints(
+                response.Viewpoints = hiddenBundle != null
+                    ? await ImportPreExportedViewpointsAsync(hiddenBundle.Viewpoints, pinnedTargetId, targetNavisworksVersion, targetFolderPath, normalizedConflict, includeComments, includeViewpointOverrides, apply, cancellationToken).ConfigureAwait(false)
+                    : await TransferSavedViewpoints(
                     sourceInstanceId: sourceInstanceId,
-                    targetInstanceId: targetInstanceId,
+                    targetInstanceId: pinnedTargetId,
                     targetFolderPath: targetFolderPath,
                     conflictPolicy: normalizedConflict,
                     includeComments: includeComments,
@@ -442,9 +521,67 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             || (response.Viewpoints?.Changed == true);
         response.Changed = apply ? (bool?)anyChanged : null;
         response.Message = apply
-            ? $"Completed project data transfer in order [{string.Join(" -> ", order)}]."
-            : $"Dry-run only (apply=false): planned project data transfer in order [{string.Join(" -> ", order)}]. Pass apply=true to apply.";
+            ? $"Completed project data transfer ({response.Mode}) in order [{string.Join(" -> ", order)}]."
+            : $"Dry-run only (apply=false): planned project data transfer ({response.Mode}) in order [{string.Join(" -> ", order)}]. Pass apply=true to apply.";
         return response;
+    }
+
+    private async Task<TransferSelectionSetsResponse> ImportPreExportedSelectionSetsAsync(
+        SelectionSetsSnapshotExportResponse exported, string targetInstanceId, string targetNavisworksVersion,
+        string targetFolderPath, string conflictPolicy, string remapIdMode, bool includeComments, bool apply, CancellationToken cancellationToken)
+    {
+        if (exported?.Package == null)
+            throw new InvalidOperationException("Hidden file export did not return a selection sets snapshot.");
+        var result = new TransferSelectionSetsResponse
+        {
+            Mode = "file_to_instance", Apply = apply, TargetInstanceId = targetInstanceId,
+            SourceDocument = exported.SourceDocument ?? string.Empty,
+            TargetFolderPath = SavedViewpointTransferHelper.NormalizeRelativePath(targetFolderPath),
+            ConflictPolicy = conflictPolicy, RemapIdMode = remapIdMode,
+            ExportedFolderCount = exported.FolderCount, ExportedSearchSetCount = exported.SearchSetCount,
+            ExportedSelectionSetCount = exported.SelectionSetCount, IdConditionAnchorCount = exported.IdConditionAnchorCount,
+        };
+        MergeWarnings(result.Warnings, exported.Warnings);
+        var importResponse = await _hostBridgeClient.SelectionSetsSnapshotImportAsync(
+            new SelectionSetsSnapshotImportRequest
+            {
+                Package = exported.Package, TargetFolderPath = targetFolderPath, ConflictPolicy = conflictPolicy,
+                RemapIdMode = remapIdMode, IncludeComments = includeComments, Apply = apply,
+                PreviewLimit = SelectionSetTransferConstants.MaxPreviewLimit,
+            },
+            cancellationToken, CreateTarget(targetInstanceId, targetNavisworksVersion), TransferHostTimeoutMs).ConfigureAwait(false);
+        CopySelectionSetImportOutcome(result, importResponse);
+        return result;
+    }
+
+    private async Task<TransferSavedViewpointsResponse> ImportPreExportedViewpointsAsync(
+        SavedViewpointsSnapshotExportResponse exported, string targetInstanceId, string targetNavisworksVersion,
+        string targetFolderPath, string conflictPolicy, bool includeComments, bool includeOverrides, bool apply, CancellationToken cancellationToken)
+    {
+        if (exported?.Package == null)
+            throw new InvalidOperationException("Hidden file export did not return a viewpoints snapshot.");
+        var result = new TransferSavedViewpointsResponse
+        {
+            Mode = "file_to_instance", Apply = apply, TargetInstanceId = targetInstanceId,
+            SourceDocument = exported.SourceDocument ?? string.Empty,
+            TargetFolderPath = SavedViewpointTransferHelper.NormalizeRelativePath(targetFolderPath),
+            ConflictPolicy = conflictPolicy,
+            ExportedFolderCount = exported.FolderCount, ExportedViewpointCount = exported.ViewpointCount,
+            ViewpointsWithSectioning = exported.ViewpointsWithSectioning, ViewpointsWithRedlines = exported.ViewpointsWithRedlines,
+            ViewpointsWithComments = exported.ViewpointsWithComments, ViewpointsWithOverrides = exported.ViewpointsWithOverrides,
+        };
+        MergeWarnings(result.Warnings, exported.Warnings);
+        var importResponse = await _hostBridgeClient.SavedViewpointsSnapshotImportAsync(
+            new SavedViewpointsSnapshotImportRequest
+            {
+                Package = exported.Package, TargetFolderPath = targetFolderPath, ConflictPolicy = conflictPolicy,
+                IncludeSectioning = true, IncludeRedlines = true, IncludeComments = includeComments,
+                IncludeOverrides = includeOverrides, Apply = apply,
+                PreviewLimit = SavedViewpointTransferConstants.DefaultPreviewLimit,
+            },
+            cancellationToken, CreateTarget(targetInstanceId, targetNavisworksVersion), TransferHostTimeoutMs).ConfigureAwait(false);
+        CopyImportOutcome(result, importResponse);
+        return result;
     }
 
     private async Task<TransferClashTestsResponse> TransferClashTestsInternalAsync(
@@ -452,6 +589,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         string targetInstanceId,
         string exportPath,
         string importPath,
+        string sourceFilePath,
         List<string> testNames,
         string namePrefix,
         string conflictPolicy,
@@ -467,9 +605,10 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         string targetNavisworksVersion,
         List<string> plannedAvailableSetPathsOverride,
         Dictionary<string, string> remappedSetPathsOverride,
+        ClashTestsSnapshotExportResponse preExported,
         CancellationToken cancellationToken)
     {
-        var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath);
+        var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath, sourceFilePath);
         var normalizedConflict = SavedViewpointTransferHelper.NormalizeConflictPolicy(conflictPolicy);
         if (normalizedConflict == null)
             throw new ArgumentException("conflictPolicy must be skip, overwrite, or duplicate.", nameof(conflictPolicy));
@@ -500,33 +639,55 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         }
         else
         {
-            var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
-            var exportResponse = await _hostBridgeClient.ClashTestsSnapshotExportAsync(
-                new ClashTestsSnapshotExportRequest
+            ClashTestsSnapshotExportResponse exportResponse;
+            var isHiddenFile = mode == "file_to_instance" || mode == "file_to_json";
+            if (preExported != null)
+            {
+                exportResponse = preExported;
+            }
+            else
+            {
+                var exportRequest = new ClashTestsSnapshotExportRequest
                 {
                     TestNames = testNames ?? new List<string>(),
                     NamePrefix = namePrefix,
                     IncludeComments = includeComments,
                     MaxExplicitItemsPerSide = maxExplicitItemsPerSide,
-                },
-                cancellationToken,
-                sourceTarget,
-                TransferHostTimeoutMs).ConfigureAwait(false);
+                };
+                if (isHiddenFile)
+                {
+                    var bundle = await HiddenFileTransferRunner.ExportFromFileAsync(
+                        sourceFilePath,
+                        new HiddenTransferExportRequest
+                        {
+                            ExportClashTests = true,
+                            ClashTestsRequest = exportRequest,
+                            AutoExportReferencedSets = autoTransferReferencedSets,
+                            ReferencedSetsIncludeComments = includeComments,
+                        },
+                        sourceNavisworksVersion, targetNavisworksVersion, 0, cancellationToken).ConfigureAwait(false);
+                    MergeWarnings(result.Warnings, bundle.Warnings);
+                    exportResponse = bundle.ClashTests ?? throw new InvalidOperationException("Hidden file export did not return a clash tests snapshot.");
+                }
+                else
+                {
+                    var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
+                    exportResponse = await _hostBridgeClient.ClashTestsSnapshotExportAsync(
+                        exportRequest, cancellationToken, sourceTarget, TransferHostTimeoutMs).ConfigureAwait(false);
+                }
+            }
 
-            package = exportResponse.Package;
+            package = exportResponse.Package ?? throw new InvalidOperationException("Clash tests export returned an empty package.");
             result.SourceDocument = exportResponse.SourceDocument ?? string.Empty;
             result.ExportedTestCount = exportResponse.TestCount;
             result.ReferencedSetCount = exportResponse.ReferencedSetCount;
             MergeWarnings(result.Warnings, exportResponse.Warnings);
 
-            if (autoTransferReferencedSets && package.ReferencedSetPaths != null && package.ReferencedSetPaths.Count > 0)
+            if (!isHiddenFile && preExported == null && autoTransferReferencedSets && package.ReferencedSetPaths != null && package.ReferencedSetPaths.Count > 0)
             {
+                var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
                 package.ReferencedSetsPackage = await ExportReferencedSetsWithClosureAsync(
-                    sourceTarget,
-                    package.ReferencedSetPaths,
-                    includeComments,
-                    result.Warnings,
-                    cancellationToken).ConfigureAwait(false);
+                    sourceTarget, package.ReferencedSetPaths, includeComments, result.Warnings, cancellationToken).ConfigureAwait(false);
             }
 
             if (!string.IsNullOrWhiteSpace(exportPath))
@@ -543,7 +704,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             }
         }
 
-        if (mode == "export_json")
+        if (mode == "export_json" || mode == "file_to_json")
         {
             result.Applied = apply && result.ExportWritten;
             result.Changed = apply ? (bool?)result.ExportWritten : null;
@@ -797,12 +958,22 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         return paths;
     }
 
-    internal static string ResolveTransferMode(string sourceInstanceId, string targetInstanceId, string exportPath, string importPath)
+    internal static string ResolveTransferMode(string sourceInstanceId, string targetInstanceId, string exportPath, string importPath, string sourceFilePath = "")
     {
         var hasSource = !string.IsNullOrWhiteSpace(sourceInstanceId);
+        var hasSourceFile = !string.IsNullOrWhiteSpace(sourceFilePath);
         var hasTarget = !string.IsNullOrWhiteSpace(targetInstanceId);
         var hasExport = !string.IsNullOrWhiteSpace(exportPath);
         var hasImport = !string.IsNullOrWhiteSpace(importPath);
+
+        if (hasSourceFile)
+        {
+            if (hasSource)
+                throw new ArgumentException("Specify either sourceInstanceId or sourceFilePath, not both.");
+            if (hasImport)
+                throw new ArgumentException("Specify either sourceFilePath or importPath, not both.");
+            return hasExport && !hasTarget ? "file_to_json" : "file_to_instance";
+        }
 
         if (hasImport)
         {
@@ -825,8 +996,9 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
 
         throw new ArgumentException(
             "Specify one transfer mode: (1) sourceInstanceId + targetInstanceId for fast instance-to-instance transfer, " +
-            "(2) exportPath (optionally with sourceInstanceId) to export a JSON package, or " +
-            "(3) importPath (optionally with targetInstanceId) to import a JSON package.");
+            "(2) sourceFilePath (optionally with targetInstanceId or exportPath) to read a closed .nwd/.nwf/.nwc in hidden mode, " +
+            "(3) exportPath (optionally with sourceInstanceId) to export a JSON package, or " +
+            "(4) importPath (optionally with targetInstanceId) to import a JSON package.");
     }
 
     internal static SavedViewpointTransferPackage ReadTransferPackage(string fullPath) =>
