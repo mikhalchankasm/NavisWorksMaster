@@ -120,6 +120,7 @@ namespace NavisHelper.Agent.Services
 
             var deferredScopes = new List<Tuple<SelectionSet, string, List<string>>>();
             var createdSetsBySourcePath = new Dictionary<string, SelectionSet>(StringComparer.OrdinalIgnoreCase);
+            var plannedTargetPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var runtimePropertyCache = new Dictionary<string, Tuple<NamedConstant, NamedConstant>>(StringComparer.OrdinalIgnoreCase);
             var packageSetPaths = new HashSet<string>(
                 nodes.Where(n => n != null && !string.Equals(n.Type, "folder", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(n.RelativePath))
@@ -158,14 +159,14 @@ namespace NavisHelper.Agent.Services
                     ImportSearchSet(
                         document, node, targetFolderPath, fullTargetPath, conflictPolicy, remapIdMode,
                         apply, includeComments, unitScale, itemIndex, runtimePropertyCache, previewLimit,
-                        packageSetPaths, createdSetsBySourcePath, deferredScopes, response);
+                        packageSetPaths, plannedTargetPaths, createdSetsBySourcePath, deferredScopes, response);
                 }
                 else if (string.Equals(node.Type, "selection_set", StringComparison.OrdinalIgnoreCase))
                 {
                     response.PlannedSelectionSetCount++;
                     ImportStaticSelectionSet(
                         document, node, targetFolderPath, fullTargetPath, conflictPolicy,
-                        apply, includeComments, itemIndex, previewLimit, createdSetsBySourcePath, response);
+                        apply, includeComments, itemIndex, previewLimit, plannedTargetPaths, createdSetsBySourcePath, response);
                 }
             }
 
@@ -493,6 +494,7 @@ namespace NavisHelper.Agent.Services
             Dictionary<string, Tuple<NamedConstant, NamedConstant>> runtimePropertyCache,
             int previewLimit,
             HashSet<string> packageSetPaths,
+            HashSet<string> plannedTargetPaths,
             Dictionary<string, SelectionSet> createdSetsBySourcePath,
             List<Tuple<SelectionSet, string, List<string>>> deferredScopes,
             SelectionSetsSnapshotImportResponse response)
@@ -500,20 +502,28 @@ namespace NavisHelper.Agent.Services
             var parentFolderPath = SavedViewpointTransferHelper.CombinePath(targetFolderPath, node.RelativeFolderPath);
             var existingFolder = FindGroupByPath(document.SelectionSets.RootItem, parentFolderPath);
             var existingIndex = existingFolder != null ? FindChildSetIndex(existingFolder, node.Name) : -1;
-            var hasConflict = existingIndex >= 0;
+            var hasConflict = existingIndex >= 0 || plannedTargetPaths.Contains(fullTargetPath);
+            var normRel = SavedViewpointTransferHelper.NormalizeRelativePath(node.RelativePath);
 
             if (hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictSkip)
             {
                 response.SkippedSetCount++;
+                if (!string.IsNullOrEmpty(normRel))
+                    response.TransferredSetPaths[normRel] = fullTargetPath;
                 AddPreview(response, node, fullTargetPath, "skip", node.Search?.Conditions?.Count ?? 0, 0, 0, 0, 0, "Skipped: set already exists.", previewLimit);
                 return;
             }
 
+            var actualName = hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictDuplicate
+                ? ResolveUniqueChildSetName(existingFolder, parentFolderPath, node.Name, plannedTargetPaths)
+                : node.Name;
+            var actualTargetPath = SavedViewpointTransferHelper.CombinePath(parentFolderPath, actualName);
+
             if (node.Search == null)
             {
                 response.FailedSetCount++;
-                AddWarning(response.Warnings, "Search Set '" + fullTargetPath + "' is missing Search definition.");
-                AddPreview(response, node, fullTargetPath, "failed", 0, 0, 0, 0, 0, "Missing Search definition.", previewLimit);
+                AddWarning(response.Warnings, "Search Set '" + actualTargetPath + "' is missing Search definition.");
+                AddPreview(response, node, actualTargetPath, "failed", 0, 0, 0, 0, 0, "Missing Search definition.", previewLimit);
                 return;
             }
 
@@ -531,46 +541,48 @@ namespace NavisHelper.Agent.Services
                 var c = condList[cIdx];
                 if (c == null)
                     continue;
-                var built = BuildSearchCondition(document, c, unitScale, runtimePropertyCache, fullTargetPath, response.Warnings);
+                var built = BuildSearchCondition(document, c, unitScale, runtimePropertyCache, actualTargetPath, response.Warnings);
                 if (c.IsIdCondition && remapIdMode != SelectionSetTransferConstants.RemapIdOff)
                 {
                     built = EvaluateOrRemapIdCondition(
-                        document, built, c, fullTargetPath, cIdx, remapIdMode, itemIndex,
+                        document, built, c, actualTargetPath, cIdx, remapIdMode, itemIndex,
                         response, ref remappedInSet, ref needsRemapInSet);
                 }
                 search.SearchConditions.Add(built);
             }
 
             var deferredSetPaths = ApplySearchScope(
-                document, search, node.Search, targetFolderPath, fullTargetPath, conflictPolicy,
+                document, search, node.Search, targetFolderPath, actualTargetPath, conflictPolicy,
                 packageSetPaths, createdSetsBySourcePath, itemIndex, response, ref needsRemapInSet);
 
             var action = hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictOverwrite ? "overwrite" : "create";
+            plannedTargetPaths.Add(actualTargetPath);
+            if (!string.IsNullOrEmpty(normRel))
+                response.TransferredSetPaths[normRel] = actualTargetPath;
             if (!apply)
             {
-                AddPreview(response, node, fullTargetPath, action, condList.Count, 0, 0, remappedInSet, needsRemapInSet, null, previewLimit);
+                AddPreview(response, node, actualTargetPath, action, condList.Count, 0, 0, remappedInSet, needsRemapInSet, null, previewLimit);
                 return;
             }
 
             var targetFolder = ResolveOrCreateFolder(document.SelectionSets, parentFolderPath, true, out var createdFolders);
             response.CreatedFolderCount += createdFolders;
-            var newSet = new SelectionSet(search) { DisplayName = node.Name };
+            var newSet = new SelectionSet(search) { DisplayName = actualName };
             var inserted = InsertOrReplaceSelectionSet(document.SelectionSets, targetFolder, newSet, conflictPolicy, out var overwritten);
             if (overwritten) response.OverwrittenSetCount++;
             else response.CreatedSearchSetCount++;
 
             if (inserted != null)
             {
-                var normRel = SavedViewpointTransferHelper.NormalizeRelativePath(node.RelativePath);
                 if (!string.IsNullOrEmpty(normRel))
                     createdSetsBySourcePath[normRel] = inserted;
                 if (includeComments && node.Comments != null && node.Comments.Count > 0)
                     response.CommentsAppliedCount += ApplyComments(document, inserted, node.Comments);
                 if (deferredSetPaths != null && deferredSetPaths.Count > 0)
-                    deferredScopes.Add(Tuple.Create(inserted, fullTargetPath, deferredSetPaths));
+                    deferredScopes.Add(Tuple.Create(inserted, actualTargetPath, deferredSetPaths));
             }
 
-            AddPreview(response, node, fullTargetPath, action, condList.Count, 0, 0, remappedInSet, needsRemapInSet, null, previewLimit);
+            AddPreview(response, node, actualTargetPath, action, condList.Count, 0, 0, remappedInSet, needsRemapInSet, null, previewLimit);
         }
 
         private static void ImportStaticSelectionSet(
@@ -583,20 +595,29 @@ namespace NavisHelper.Agent.Services
             bool includeComments,
             TransferItemIndex<ModelItem> itemIndex,
             int previewLimit,
+            HashSet<string> plannedTargetPaths,
             Dictionary<string, SelectionSet> createdSetsBySourcePath,
             SelectionSetsSnapshotImportResponse response)
         {
             var parentFolderPath = SavedViewpointTransferHelper.CombinePath(targetFolderPath, node.RelativeFolderPath);
             var existingFolder = FindGroupByPath(document.SelectionSets.RootItem, parentFolderPath);
             var existingIndex = existingFolder != null ? FindChildSetIndex(existingFolder, node.Name) : -1;
-            var hasConflict = existingIndex >= 0;
+            var hasConflict = existingIndex >= 0 || plannedTargetPaths.Contains(fullTargetPath);
+            var normRel = SavedViewpointTransferHelper.NormalizeRelativePath(node.RelativePath);
 
             if (hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictSkip)
             {
                 response.SkippedSetCount++;
+                if (!string.IsNullOrEmpty(normRel))
+                    response.TransferredSetPaths[normRel] = fullTargetPath;
                 AddPreview(response, node, fullTargetPath, "skip", 0, node.ExplicitItems?.Count ?? 0, 0, 0, 0, "Skipped: set already exists.", previewLimit);
                 return;
             }
+
+            var actualName = hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictDuplicate
+                ? ResolveUniqueChildSetName(existingFolder, parentFolderPath, node.Name, plannedTargetPaths)
+                : node.Name;
+            var actualTargetPath = SavedViewpointTransferHelper.CombinePath(parentFolderPath, actualName);
 
             var explicitRefs = node.ExplicitItems ?? new List<TransferModelItemRef>();
             var matchedItems = new ModelItemCollection();
@@ -617,7 +638,7 @@ namespace NavisHelper.Agent.Services
                     else
                     {
                         needsRemapInSet++;
-                        RecordNeedsRemap(response, fullTargetPath, "selection_set_item", itemRef, res.MatchKind, res.CandidateCount);
+                        RecordNeedsRemap(response, actualTargetPath, "selection_set_item", itemRef, res.MatchKind, res.CandidateCount);
                     }
                 }
             }
@@ -626,16 +647,19 @@ namespace NavisHelper.Agent.Services
             string warning = needsRemapInSet > 0
                 ? string.Format(CultureInfo.InvariantCulture, "{0} of {1} item(s) could not be matched and need manual remap.", needsRemapInSet, explicitRefs.Count)
                 : null;
+            plannedTargetPaths.Add(actualTargetPath);
+            if (!string.IsNullOrEmpty(normRel))
+                response.TransferredSetPaths[normRel] = actualTargetPath;
             if (!apply)
             {
-                AddPreview(response, node, fullTargetPath, action, 0, explicitRefs.Count, matchedItems.Count, 0, needsRemapInSet, warning, previewLimit);
+                AddPreview(response, node, actualTargetPath, action, 0, explicitRefs.Count, matchedItems.Count, 0, needsRemapInSet, warning, previewLimit);
                 return;
             }
 
             var targetFolder = ResolveOrCreateFolder(document.SelectionSets, parentFolderPath, true, out var createdFolders);
             response.CreatedFolderCount += createdFolders;
 
-            var newSet = new SelectionSet { DisplayName = node.Name };
+            var newSet = new SelectionSet { DisplayName = actualName };
             if (matchedItems.Count > 0)
                 newSet.ExplicitModelItems.AddRange(matchedItems);
 
@@ -645,14 +669,46 @@ namespace NavisHelper.Agent.Services
 
             if (inserted != null)
             {
-                var normRel = SavedViewpointTransferHelper.NormalizeRelativePath(node.RelativePath);
                 if (!string.IsNullOrEmpty(normRel))
                     createdSetsBySourcePath[normRel] = inserted;
                 if (includeComments && node.Comments != null && node.Comments.Count > 0)
                     response.CommentsAppliedCount += ApplyComments(document, inserted, node.Comments);
             }
 
-            AddPreview(response, node, fullTargetPath, action, 0, explicitRefs.Count, matchedItems.Count, 0, needsRemapInSet, warning, previewLimit);
+            AddPreview(response, node, actualTargetPath, action, 0, explicitRefs.Count, matchedItems.Count, 0, needsRemapInSet, warning, previewLimit);
+        }
+
+        private static string ResolveUniqueChildSetName(
+            GroupItem existingFolder,
+            string parentFolderPath,
+            string baseName,
+            HashSet<string> plannedTargetPaths)
+        {
+            var siblings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (existingFolder != null)
+            {
+                foreach (var child in existingFolder.Children.OfType<SelectionSet>())
+                {
+                    if (!string.IsNullOrWhiteSpace(child.DisplayName))
+                        siblings.Add(child.DisplayName.Trim());
+                }
+            }
+            var prefix = string.IsNullOrEmpty(parentFolderPath) ? string.Empty : parentFolderPath + "/";
+            foreach (var planned in plannedTargetPaths)
+            {
+                if (string.IsNullOrEmpty(prefix))
+                {
+                    if (!planned.Contains("/"))
+                        siblings.Add(planned);
+                }
+                else if (planned.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    var rest = planned.Substring(prefix.Length);
+                    if (!rest.Contains("/"))
+                        siblings.Add(rest);
+                }
+            }
+            return SelectionSetTransferHelper.ResolveDuplicateSetName(baseName, siblings);
         }
 
         private static SearchCondition EvaluateOrRemapIdCondition(

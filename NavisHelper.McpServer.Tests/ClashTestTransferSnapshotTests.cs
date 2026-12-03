@@ -78,6 +78,8 @@ public sealed class ClashTestTransferSnapshotTests
 
         Assert.Equal("HVAC vs Beams (3)", ClashTestTransferSnapshotHelper.ResolveDuplicateTestName("HVAC vs Beams", existing));
         Assert.Equal("New Test", ClashTestTransferSnapshotHelper.ResolveDuplicateTestName("New Test", existing));
+        Assert.Equal("HVAC vs Beams (3)", SelectionSetTransferHelper.ResolveDuplicateSetName("HVAC vs Beams", existing));
+        Assert.Equal("New Set", SelectionSetTransferHelper.ResolveDuplicateSetName("New Set", existing));
     }
 
     [Fact]

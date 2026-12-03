@@ -392,13 +392,6 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                 if (!apply)
                 {
                     plannedAvailableSets = CollectPlannedAvailableSetPaths(response.SelectionSets, package: null);
-                    if (response.SelectionSets.PreviewTruncated)
-                    {
-                        MergeWarnings(response.Warnings, new[]
-                        {
-                            "Selection Sets dry-run preview exceeded the 1000-item preview limit; Clash Tests dry-run may report sets beyond the preview cap as missing until apply=true.",
-                        });
-                    }
                 }
             }
             else if (stage == "clash_tests")
@@ -706,7 +699,22 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
     private static Dictionary<string, string> CollectRemappedSetPaths(TransferSelectionSetsResponse setsTransfer)
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (setsTransfer?.Preview == null)
+        if (setsTransfer == null)
+            return map;
+
+        if (setsTransfer.TransferredSetPaths != null && setsTransfer.TransferredSetPaths.Count > 0)
+        {
+            foreach (var kv in setsTransfer.TransferredSetPaths)
+            {
+                var src = SavedViewpointTransferHelper.NormalizeRelativePath(kv.Key);
+                var dst = SavedViewpointTransferHelper.NormalizeRelativePath(kv.Value);
+                if (!string.IsNullOrEmpty(src) && !string.IsNullOrEmpty(dst) && !string.Equals(src, dst, StringComparison.OrdinalIgnoreCase))
+                    map[src] = dst;
+            }
+            return map;
+        }
+
+        if (setsTransfer.Preview == null)
             return map;
 
         foreach (var item in setsTransfer.Preview)
@@ -729,6 +737,19 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         var paths = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var failedSourcePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (setsTransfer?.TransferredSetPaths != null && setsTransfer.TransferredSetPaths.Count > 0)
+        {
+            foreach (var kv in setsTransfer.TransferredSetPaths)
+            {
+                var src = SavedViewpointTransferHelper.NormalizeRelativePath(kv.Key);
+                var dst = SavedViewpointTransferHelper.NormalizeRelativePath(kv.Value);
+                if (!string.IsNullOrEmpty(dst) && seen.Add(dst))
+                    paths.Add(dst);
+                if (!string.IsNullOrEmpty(src) && seen.Add(src))
+                    paths.Add(src);
+            }
+        }
 
         if (setsTransfer?.Preview != null)
         {
@@ -929,6 +950,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         target.NeedsRemap = import.NeedsRemap ?? new List<TransferItemRemapWarning>();
         target.PreviewTruncated = import.PreviewTruncated;
         target.Preview = import.Preview ?? new List<SelectionSetTransferItemOutcome>();
+        target.TransferredSetPaths = import.TransferredSetPaths ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         MergeWarnings(target.Warnings, import.Warnings);
         target.Message = import.Message;
     }

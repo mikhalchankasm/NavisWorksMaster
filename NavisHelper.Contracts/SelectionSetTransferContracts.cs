@@ -179,6 +179,7 @@ namespace NavisHelper.Agent.Contracts
         public List<TransferItemRemapWarning> NeedsRemap { get; set; } = new List<TransferItemRemapWarning>();
         public bool PreviewTruncated { get; set; }
         public List<SelectionSetTransferItemOutcome> Preview { get; set; } = new List<SelectionSetTransferItemOutcome>();
+        public Dictionary<string, string> TransferredSetPaths { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public List<string> Warnings { get; set; } = new List<string>();
         public string Message { get; set; }
     }
@@ -223,6 +224,7 @@ namespace NavisHelper.Agent.Contracts
         public List<TransferItemRemapWarning> NeedsRemap { get; set; } = new List<TransferItemRemapWarning>();
         public bool PreviewTruncated { get; set; }
         public List<SelectionSetTransferItemOutcome> Preview { get; set; } = new List<SelectionSetTransferItemOutcome>();
+        public Dictionary<string, string> TransferredSetPaths { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public List<string> Warnings { get; set; } = new List<string>();
         public string Message { get; set; }
     }
@@ -263,6 +265,20 @@ namespace NavisHelper.Agent.Contracts
                 return normalized;
             }
             return null;
+        }
+
+        public static string ResolveDuplicateSetName(string baseName, ICollection<string> existingSiblingNames)
+        {
+            var clean = string.IsNullOrWhiteSpace(baseName) ? "Transferred Set" : baseName.Trim();
+            if (existingSiblingNames == null || !existingSiblingNames.Contains(clean))
+                return clean;
+            for (var n = 2; n < 10000; n++)
+            {
+                var candidate = clean + " (" + n + ")";
+                if (!existingSiblingNames.Contains(candidate))
+                    return candidate;
+            }
+            return clean + " (" + Guid.NewGuid().ToString("N").Substring(0, 6) + ")";
         }
 
         public static bool IsIdLikeCondition(
