@@ -70,10 +70,13 @@ namespace NavisHelper.Agent.Services
             var matchDepth = NormalizeFindItemsMatchDepth(request.MatchDepth);
             var countOnly = request.CountOnly.GetValueOrDefault(false);
             var allowBroadQuery = request.AllowBroadQuery.GetValueOrDefault(false);
+            foreach (var candidateSearch in searches)
+            {
+                var broadQueryError = FindItemsBroadQueryPolicy.DescribeBroadQueryError(candidateSearch, countOnly, allowBroadQuery);
+                if (broadQueryError != null)
+                    throw new AgentCommandException(ErrorCodes.TooHeavy, broadQueryError);
+            }
             var primarySearch = searches.FirstOrDefault();
-            var broadQueryError = FindItemsBroadQueryPolicy.DescribeBroadQueryError(primarySearch, countOnly, allowBroadQuery);
-            if (broadQueryError != null)
-                throw new AgentCommandException(ErrorCodes.TooHeavy, broadQueryError);
             var primaryConditionCount = primarySearch?.Conditions?.Count ?? 0;
             var primaryOrBranchCount = primarySearch?.Conditions == null || primarySearch.Conditions.Count == 0
                 ? 0
@@ -121,6 +124,9 @@ namespace NavisHelper.Agent.Services
             var countOnlyMatches = new List<ModelItem>();
             foreach (var search in searches)
             {
+                var deadline = HostRequestDeadline.Current;
+                if (deadline != null && deadline.IsCancelled)
+                    throw new AgentCommandException(ErrorCodes.OperationCancelled, "find_items was cancelled before starting the next search.");
                 EnsureCanStartNextSearch(requestStarted, nextSearchDeadlineMs);
 
                 bool searchMatchHasChildren;
@@ -128,6 +134,8 @@ namespace NavisHelper.Agent.Services
                 var result = FindSingle(
                     document, search, previewLimit, sessionStore, countOnly,
                     out searchMatchHasChildren, out searchMatches);
+                if (deadline != null && deadline.IsCancelled)
+                    throw new AgentCommandException(ErrorCodes.OperationCancelled, "find_items was cancelled.");
                 anyMatchHasChildren |= searchMatchHasChildren;
                 if (countOnly && searchMatches != null)
                     countOnlyMatches.AddRange(searchMatches);
@@ -566,7 +574,7 @@ namespace NavisHelper.Agent.Services
                             response.Warnings.Add(
                                 "No depth-0 match for '" + name + "' (in a single .nwd file, appended models live at depth 1). " +
                                 "Found " + deeperMatches.Count.ToString(CultureInfo.InvariantCulture) +
-                                " match(es) at depth 1; re-run with modelFilesOnly=true or rootsOnly=false.");
+                                " match(es) at depth 1; re-run with modelFilesOnly=true and omit maxDepth (or set maxDepth=1 / rootsOnly=false).");
                         }
                     }
                     if (result.Suggestions.Count == 0 &&

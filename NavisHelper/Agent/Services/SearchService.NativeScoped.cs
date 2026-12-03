@@ -63,6 +63,13 @@ namespace NavisHelper.Agent.Services
                     // Falling back to the manual traversal here would spend the
                     // budget a second time, so this fails the call the same way
                     // the manual path does.
+                    var deadline = HostRequestDeadline.Current;
+                    if (deadline != null && deadline.IsCancelled)
+                    {
+                        found.Clear();
+                        throw new AgentCommandException(ErrorCodes.OperationCancelled, "find_items (scope=" + scope + ") was cancelled.");
+                    }
+
                     if (FindItemsNativeScopedPolicy.ExceedsTraversalBudget(started.ElapsedMilliseconds))
                     {
                         Logger.Info(
@@ -85,6 +92,13 @@ namespace NavisHelper.Agent.Services
 
                     foreach (ModelItem item in nativeSearch.FindAll(document, false))
                         found.Add(item);
+
+                    var postDeadline = HostRequestDeadline.Current;
+                    if (postDeadline != null && postDeadline.IsCancelled)
+                    {
+                        found.Clear();
+                        throw new AgentCommandException(ErrorCodes.OperationCancelled, "find_items (scope=" + scope + ") was cancelled.");
+                    }
 
                     completedVariants++;
                 }

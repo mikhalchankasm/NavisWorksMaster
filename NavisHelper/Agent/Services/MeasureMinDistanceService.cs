@@ -137,7 +137,9 @@ namespace NavisHelper.Agent.Services
                 var seedB = rankedB.Take(MeasureMinDistanceRules.SeedCandidateCount).ToList();
 
                 MinimumClearanceResult seedResult;
-                if (clash.TryCalculateMinimumClearance(ToCollection(seedA), ToCollection(seedB), useCenterlines, out seedResult) &&
+                var seedFound = clash.TryCalculateMinimumClearance(ToCollection(seedA), ToCollection(seedB), useCenterlines, out seedResult);
+                CheckStopRequested("measure_min_distance seed clearance");
+                if (seedFound &&
                     seedResult != null &&
                     seedResult.ClosestPointOnSelection1 != null &&
                     seedResult.ClosestPointOnSelection2 != null)
@@ -177,6 +179,7 @@ namespace NavisHelper.Agent.Services
                 var measureA = activeA.Count == geomA.Count && !request.MaxSearchRadiusMm.HasValue ? itemsA : ToCollection(activeA);
                 var measureB = activeB.Count == geomB.Count && !request.MaxSearchRadiusMm.HasValue ? itemsB : ToCollection(activeB);
                 found = clash.TryCalculateMinimumClearance(measureA, measureB, useCenterlines, out clearanceResult);
+                CheckStopRequested("measure_min_distance clearance");
             }
 
             if (!found || clearanceResult == null ||
@@ -403,25 +406,7 @@ namespace NavisHelper.Agent.Services
                     " geometry-item limit. Narrow the selection, use export_subtree_bounding_boxes / find_items_by_bbox and measure 1:1, or run a Clash Detective clearance test.");
             }
 
-            BoundingBoxInfo boxInfo = null;
-            try
-            {
-                var box = node.BoundingBox();
-                if (box != null && !box.IsEmpty)
-                {
-                    boxInfo = new BoundingBoxInfo
-                    {
-                        Min = ToPoint3Info(box.Min),
-                        Max = ToPoint3Info(box.Max),
-                    };
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Warn("MeasureMinDistanceService: failed to read leaf bbox: " + ex.Message);
-            }
-
-            result.Add(new GeometryCandidate(node, boxInfo));
+            result.Add(new GeometryCandidate(node));
         }
 
         private static List<GeometryCandidate> FilterByBboxDistance(
@@ -432,7 +417,7 @@ namespace NavisHelper.Agent.Services
             var kept = new List<GeometryCandidate>();
             foreach (var candidate in candidates)
             {
-                var dist = MeasureMinDistanceRules.ComputeBboxMinDistanceDocUnits(candidate.Box, oppositeBox);
+                var dist = MeasureMinDistanceRules.ComputeBboxMinDistanceDocUnits(candidate.GetBox(), oppositeBox);
                 if (!dist.HasValue || dist.Value <= maxRadiusDoc + 1e-6)
                     kept.Add(candidate);
             }
@@ -446,7 +431,7 @@ namespace NavisHelper.Agent.Services
             var ranked = new List<RankedGeometryCandidate>(candidates.Count);
             foreach (var candidate in candidates)
             {
-                var dist = MeasureMinDistanceRules.ComputeBboxMinDistanceDocUnits(candidate.Box, oppositeBox);
+                var dist = MeasureMinDistanceRules.ComputeBboxMinDistanceDocUnits(candidate.GetBox(), oppositeBox);
                 ranked.Add(new RankedGeometryCandidate(candidate, dist.GetValueOrDefault(0.0)));
             }
             ranked.Sort((left, right) => left.BboxDistanceToOpposite.CompareTo(right.BboxDistanceToOpposite));
@@ -461,18 +446,32 @@ namespace NavisHelper.Agent.Services
             var pointBox = new BoundingBoxInfo { Min = point, Max = point };
             BoundingBoxInfo bestBox = null;
             var bestDist = double.PositiveInfinity;
+            var bestVolume = double.PositiveInfinity;
             foreach (var candidate in candidates)
             {
-                var dist = MeasureMinDistanceRules.ComputeBboxMinDistanceDocUnits(candidate.Box, pointBox);
-                if (dist.HasValue && dist.Value < bestDist)
+                var box = candidate.GetBox();
+                var dist = MeasureMinDistanceRules.ComputeBboxMinDistanceDocUnits(box, pointBox);
+                if (!dist.HasValue)
+                    continue;
+                var volume = ComputeBoxVolume(box);
+                if (dist.Value < bestDist - 1e-9 ||
+                    (Math.Abs(dist.Value - bestDist) <= 1e-9 && volume < bestVolume))
                 {
                     bestDist = dist.Value;
-                    bestBox = candidate.Box;
-                    if (bestDist <= 1e-9)
-                        break;
+                    bestVolume = volume;
+                    bestBox = box;
                 }
             }
             return bestBox;
+        }
+
+        private static double ComputeBoxVolume(BoundingBoxInfo box)
+        {
+            if (box == null || box.Min == null || box.Max == null)
+                return double.PositiveInfinity;
+            return Math.Max(0, box.Max.X - box.Min.X) *
+                   Math.Max(0, box.Max.Y - box.Min.Y) *
+                   Math.Max(0, box.Max.Z - box.Min.Z);
         }
 
         private static ModelItemCollection ToCollection(IEnumerable<GeometryCandidate> candidates)
@@ -505,14 +504,39 @@ namespace NavisHelper.Agent.Services
 
         private sealed class GeometryCandidate
         {
-            public GeometryCandidate(ModelItem item, BoundingBoxInfo box)
+            private bool _boxLoaded;
+            private BoundingBoxInfo _box;
+
+            public GeometryCandidate(ModelItem item)
             {
                 Item = item;
-                Box = box;
             }
 
             public ModelItem Item { get; }
-            public BoundingBoxInfo Box { get; }
+
+            public BoundingBoxInfo GetBox()
+            {
+                if (_boxLoaded)
+                    return _box;
+                _boxLoaded = true;
+                try
+                {
+                    var box = Item.BoundingBox();
+                    if (box != null && !box.IsEmpty)
+                    {
+                        _box = new BoundingBoxInfo
+                        {
+                            Min = ToPoint3Info(box.Min),
+                            Max = ToPoint3Info(box.Max),
+                        };
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn("MeasureMinDistanceService: failed to read leaf bbox: " + ex.Message);
+                }
+                return _box;
+            }
         }
 
         private sealed class RankedGeometryCandidate

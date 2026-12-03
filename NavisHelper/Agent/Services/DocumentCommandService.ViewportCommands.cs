@@ -163,6 +163,7 @@ namespace NavisHelper.Agent.Services
                 if (captureOverrides)
                 {
                     ModelItemCollection highlightedItems = null;
+                    var temporaryOverrideApplied = false;
                     try
                     {
                         if (highlightSelection)
@@ -176,6 +177,7 @@ namespace NavisHelper.Agent.Services
                                 document.Models.OverrideTemporaryColor(
                                     highlightedItems,
                                     new Color(highlightRgb[0], highlightRgb[1], highlightRgb[2]));
+                                temporaryOverrideApplied = true;
                             }
                             else
                             {
@@ -193,7 +195,7 @@ namespace NavisHelper.Agent.Services
                     }
                     finally
                     {
-                        if (highlightedItems != null && highlightedItems.Count > 0)
+                        if (temporaryOverrideApplied && highlightedItems != null && highlightedItems.Count > 0)
                         {
                             document.Models.ResetTemporaryMaterials(highlightedItems);
                             document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
