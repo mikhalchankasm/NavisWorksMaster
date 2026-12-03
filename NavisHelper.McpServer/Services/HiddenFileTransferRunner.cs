@@ -176,7 +176,15 @@ internal static class HiddenFileTransferRunner
 
             if (!process.Start())
                 throw new InvalidOperationException("Automation runner did not start for hidden file transfer.");
-            runnerJob.Assign(process);
+            try
+            {
+                runnerJob.Assign(process);
+            }
+            catch
+            {
+                TerminateProcessSafely(process);
+                throw;
+            }
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeout));
