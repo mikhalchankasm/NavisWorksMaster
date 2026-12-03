@@ -91,6 +91,17 @@ public sealed class ClashTestTransferSnapshotTests
         {
             ReferencedSetsPackage = new SelectionSetTransferPackage { Schema = "wrong_sets_schema" },
         }));
+        Assert.NotNull(ClashTestTransferSnapshotHelper.ValidatePackage(new ClashTestTransferSnapshotPackage
+        {
+            Tests = new List<ClashTestTransferSnapshotItem>
+            {
+                new()
+                {
+                    Name = "Bad side kind",
+                    SideA = new ClashTestTransferSideSnapshot { Kind = "selection_set" },
+                },
+            },
+        }));
 
         Assert.Null(ClashTestTransferSnapshotHelper.ValidatePackage(new ClashTestTransferSnapshotPackage
         {

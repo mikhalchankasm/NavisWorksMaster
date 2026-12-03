@@ -319,6 +319,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             sourceNavisworksVersion,
             targetNavisworksVersion,
             plannedAvailableSetPathsOverride: null,
+            remappedSetPathsOverride: null,
             cancellationToken);
     }
 
@@ -365,6 +366,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         };
 
         List<string> plannedAvailableSets = null;
+        Dictionary<string, string> remappedSetPaths = null;
         var executedSets = false;
 
         foreach (var stage in order)
@@ -386,8 +388,18 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 executedSets = true;
                 MergeWarnings(response.Warnings, response.SelectionSets.Warnings);
+                remappedSetPaths = CollectRemappedSetPaths(response.SelectionSets);
                 if (!apply)
-                    plannedAvailableSets = CollectPlannedAvailableSetPaths(response.SelectionSets);
+                {
+                    plannedAvailableSets = CollectPlannedAvailableSetPaths(response.SelectionSets, package: null);
+                    if (response.SelectionSets.PreviewTruncated)
+                    {
+                        MergeWarnings(response.Warnings, new[]
+                        {
+                            "Selection Sets dry-run preview exceeded the 1000-item preview limit; Clash Tests dry-run may report sets beyond the preview cap as missing until apply=true.",
+                        });
+                    }
+                }
             }
             else if (stage == "clash_tests")
             {
@@ -410,6 +422,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                     sourceNavisworksVersion: sourceNavisworksVersion,
                     targetNavisworksVersion: targetNavisworksVersion,
                     plannedAvailableSetPathsOverride: plannedAvailableSets,
+                    remappedSetPathsOverride: remappedSetPaths,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 MergeWarnings(response.Warnings, response.ClashTests.Warnings);
             }
@@ -460,6 +473,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         string sourceNavisworksVersion,
         string targetNavisworksVersion,
         List<string> plannedAvailableSetPathsOverride,
+        Dictionary<string, string> remappedSetPathsOverride,
         CancellationToken cancellationToken)
     {
         var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath);
@@ -550,6 +564,9 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         var plannedAvailableSetPaths = plannedAvailableSetPathsOverride != null
             ? new List<string>(plannedAvailableSetPathsOverride)
             : new List<string>();
+        var remappedSetPaths = remappedSetPathsOverride != null
+            ? new Dictionary<string, string>(remappedSetPathsOverride, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         if (autoTransferReferencedSets && package.ReferencedSetsPackage != null && package.ReferencedSetsPackage.Nodes != null && package.ReferencedSetsPackage.Nodes.Count > 0)
         {
@@ -586,9 +603,12 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             result.ReferencedSetsTransfer = setsTransfer;
             MergeWarnings(result.Warnings, setsTransfer.Warnings);
 
+            foreach (var kv in CollectRemappedSetPaths(setsTransfer))
+                remappedSetPaths[kv.Key] = kv.Value;
+
             if (!apply)
             {
-                foreach (var planned in CollectPlannedAvailableSetPaths(setsTransfer))
+                foreach (var planned in CollectPlannedAvailableSetPaths(setsTransfer, package.ReferencedSetsPackage))
                 {
                     if (!plannedAvailableSetPaths.Contains(planned, StringComparer.OrdinalIgnoreCase))
                         plannedAvailableSetPaths.Add(planned);
@@ -602,6 +622,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                 Package = package,
                 TargetSetFolderPath = targetSetFolderPath,
                 PlannedAvailableSetPaths = plannedAvailableSetPaths,
+                RemappedSetPaths = remappedSetPaths,
                 ConflictPolicy = normalizedConflict,
                 IncludeComments = includeComments,
                 Apply = apply,
@@ -624,6 +645,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         List<string> warnings,
         CancellationToken cancellationToken)
     {
+        const int maxPasses = 16;
         var needed = new HashSet<string>(
             initialSetPaths
                 .Select(SavedViewpointTransferHelper.NormalizeRelativePath)
@@ -631,7 +653,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             StringComparer.OrdinalIgnoreCase);
 
         SelectionSetTransferPackage latestPackage = null;
-        for (var pass = 0; pass < 5 && needed.Count > 0; pass++)
+        var missingTransitive = new List<string>();
+        for (var pass = 0; pass < maxPasses && needed.Count > 0; pass++)
         {
             var export = await _hostBridgeClient.SelectionSetsSnapshotExportAsync(
                 new SelectionSetsSnapshotExportRequest
@@ -649,7 +672,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             latestPackage = export.Package;
             MergeWarnings(warnings, export.Warnings);
 
-            var addedTransitive = false;
+            missingTransitive.Clear();
             if (latestPackage?.Nodes != null)
             {
                 foreach (var node in latestPackage.Nodes)
@@ -660,24 +683,31 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                     {
                         var norm = SavedViewpointTransferHelper.NormalizeRelativePath(raw);
                         if (!string.IsNullOrEmpty(norm) && needed.Add(norm))
-                            addedTransitive = true;
+                            missingTransitive.Add(norm);
                     }
                 }
             }
 
-            if (!addedTransitive)
+            if (missingTransitive.Count == 0)
                 break;
+        }
+
+        if (missingTransitive.Count > 0)
+        {
+            MergeWarnings(warnings, new[]
+            {
+                $"Transitive referenced Selection Set dependency chain exceeded {maxPasses} passes; {missingTransitive.Count} scope set(s) were not auto-exported (first: '{missingTransitive[0]}').",
+            });
         }
 
         return latestPackage;
     }
 
-    private static List<string> CollectPlannedAvailableSetPaths(TransferSelectionSetsResponse setsTransfer)
+    private static Dictionary<string, string> CollectRemappedSetPaths(TransferSelectionSetsResponse setsTransfer)
     {
-        var paths = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (setsTransfer?.Preview == null)
-            return paths;
+            return map;
 
         foreach (var item in setsTransfer.Preview)
         {
@@ -686,12 +716,62 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             if (string.Equals(item.Action, "failed", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            var targetPath = SavedViewpointTransferHelper.NormalizeRelativePath(item.TargetPath);
-            if (!string.IsNullOrEmpty(targetPath) && seen.Add(targetPath))
-                paths.Add(targetPath);
-            var sourcePath = SavedViewpointTransferHelper.NormalizeRelativePath(item.SourcePath);
-            if (!string.IsNullOrEmpty(sourcePath) && seen.Add(sourcePath))
-                paths.Add(sourcePath);
+            var src = SavedViewpointTransferHelper.NormalizeRelativePath(item.SourcePath);
+            var dst = SavedViewpointTransferHelper.NormalizeRelativePath(item.TargetPath);
+            if (!string.IsNullOrEmpty(src) && !string.IsNullOrEmpty(dst) && !string.Equals(src, dst, StringComparison.OrdinalIgnoreCase))
+                map[src] = dst;
+        }
+        return map;
+    }
+
+    private static List<string> CollectPlannedAvailableSetPaths(TransferSelectionSetsResponse setsTransfer, SelectionSetTransferPackage package)
+    {
+        var paths = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var failedSourcePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (setsTransfer?.Preview != null)
+        {
+            foreach (var item in setsTransfer.Preview)
+            {
+                if (item == null || string.Equals(item.Type, "folder", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (string.Equals(item.Action, "failed", StringComparison.OrdinalIgnoreCase))
+                {
+                    var failedSrc = SavedViewpointTransferHelper.NormalizeRelativePath(item.SourcePath);
+                    if (!string.IsNullOrEmpty(failedSrc))
+                        failedSourcePaths.Add(failedSrc);
+                    continue;
+                }
+
+                var targetPath = SavedViewpointTransferHelper.NormalizeRelativePath(item.TargetPath);
+                if (!string.IsNullOrEmpty(targetPath) && seen.Add(targetPath))
+                    paths.Add(targetPath);
+                var sourcePath = SavedViewpointTransferHelper.NormalizeRelativePath(item.SourcePath);
+                if (!string.IsNullOrEmpty(sourcePath) && seen.Add(sourcePath))
+                    paths.Add(sourcePath);
+            }
+        }
+
+        if (package?.Nodes != null)
+        {
+            var targetPrefix = SavedViewpointTransferHelper.NormalizeRelativePath(setsTransfer?.TargetFolderPath);
+            foreach (var node in package.Nodes)
+            {
+                if (node == null || string.Equals(node.Type, "folder", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var rel = SavedViewpointTransferHelper.NormalizeRelativePath(node.RelativePath);
+                if (string.IsNullOrEmpty(rel) || failedSourcePaths.Contains(rel))
+                    continue;
+                if (seen.Add(rel))
+                    paths.Add(rel);
+                if (!string.IsNullOrEmpty(targetPrefix))
+                {
+                    var rebased = SavedViewpointTransferHelper.CombinePath(targetPrefix, rel);
+                    if (!string.IsNullOrEmpty(rebased) && seen.Add(rebased))
+                        paths.Add(rebased);
+                }
+            }
         }
         return paths;
     }

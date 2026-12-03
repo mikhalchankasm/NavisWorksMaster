@@ -56,6 +56,9 @@ namespace NavisHelper.Agent.Services
                 response.Package.Tests.Add(item);
             }
 
+            foreach (var w in response.Warnings)
+                AddWarning(response.Package.Warnings, w);
+
             var refPaths = ClashTestTransferSnapshotHelper.CollectReferencedSetPaths(response.Package.Tests);
             response.Package.ReferencedSetPaths = refPaths;
             response.Package.TestCount = response.Package.Tests.Count;
@@ -103,9 +106,10 @@ namespace NavisHelper.Agent.Services
                 ? SavedViewpointTransferService.BuildTargetItemIndex(document)
                 : null;
 
-            var existingTests = ClashApiCompat.GetClashTests(clash).Where(t => t != null).ToList();
             var existingNames = new HashSet<string>(
-                existingTests.Select(t => t.DisplayName ?? string.Empty),
+                ClashApiCompat.GetClashTests(clash)
+                    .Where(t => t != null)
+                    .Select(t => t.DisplayName ?? string.Empty),
                 StringComparer.OrdinalIgnoreCase);
             var missingSetTracker = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var plannedAvailableSets = !apply && request.PlannedAvailableSetPaths != null && request.PlannedAvailableSetPaths.Count > 0
@@ -114,6 +118,21 @@ namespace NavisHelper.Agent.Services
                         .Select(SavedViewpointTransferHelper.NormalizeRelativePath)
                         .Where(p => !string.IsNullOrEmpty(p)),
                     StringComparer.OrdinalIgnoreCase)
+                : null;
+            var remappedSetPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (request.RemappedSetPaths != null)
+            {
+                foreach (var kv in request.RemappedSetPaths)
+                {
+                    var src = SavedViewpointTransferHelper.NormalizeRelativePath(kv.Key);
+                    var dst = SavedViewpointTransferHelper.NormalizeRelativePath(kv.Value);
+                    if (!string.IsNullOrEmpty(src) && !string.IsNullOrEmpty(dst))
+                        remappedSetPaths[src] = dst;
+                }
+            }
+
+            List<string> availableBaseIgnoreRules = !apply && tests.Any(t => t?.EnabledIgnoreRuleNames != null && t.EnabledIgnoreRuleNames.Count > 0)
+                ? LoadAvailableIgnoreRuleNames(document)
                 : null;
 
             for (var i = 0; i < tests.Count; i++)
@@ -126,8 +145,9 @@ namespace NavisHelper.Agent.Services
                     continue;
                 response.PlannedTestCount++;
                 ImportSingleTest(
-                    document, clash, dto, targetSetFolderPath, plannedAvailableSets, conflictPolicy, apply, includeComments,
-                    itemIndex, existingTests, existingNames, missingSetTracker, previewLimit, response);
+                    document, clash, dto, targetSetFolderPath, plannedAvailableSets, remappedSetPaths, availableBaseIgnoreRules,
+                    conflictPolicy, apply, includeComments,
+                    itemIndex, existingNames, missingSetTracker, previewLimit, response);
             }
 
             response.Applied = apply;
@@ -267,19 +287,19 @@ namespace NavisHelper.Agent.Services
             ClashTestTransferSnapshotItem dto,
             string targetSetFolderPath,
             HashSet<string> plannedAvailableSets,
+            Dictionary<string, string> remappedSetPaths,
+            List<string> availableBaseIgnoreRules,
             string conflictPolicy,
             bool apply,
             bool includeComments,
             TransferItemIndex<ModelItem> itemIndex,
-            List<ClashTest> existingTests,
             HashSet<string> existingNames,
             HashSet<string> missingSetTracker,
             int previewLimit,
             ClashTestsSnapshotImportResponse response)
         {
             var baseName = string.IsNullOrWhiteSpace(dto.Name) ? "Transferred Clash Test" : dto.Name.Trim();
-            var previous = existingTests.FirstOrDefault(t => string.Equals(t.DisplayName, baseName, StringComparison.OrdinalIgnoreCase));
-            var hasConflict = previous != null;
+            var hasConflict = existingNames.Contains(baseName);
 
             if (hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictSkip)
             {
@@ -294,37 +314,47 @@ namespace NavisHelper.Agent.Services
 
             var missingInTest = 0;
             var needsRemapInTest = 0;
-            var sideA = ResolveSide(document, dto.SideA, targetName, "side_a", targetSetFolderPath, plannedAvailableSets, itemIndex, missingSetTracker, response, ref missingInTest, ref needsRemapInTest);
-            var sideB = ResolveSide(document, dto.SideB, targetName, "side_b", targetSetFolderPath, plannedAvailableSets, itemIndex, missingSetTracker, response, ref missingInTest, ref needsRemapInTest);
+            var hadTruncatedSide = false;
+            var sideA = ResolveSide(document, dto.SideA, targetName, "side_a", targetSetFolderPath, plannedAvailableSets, remappedSetPaths, itemIndex, missingSetTracker, response, ref missingInTest, ref needsRemapInTest, ref hadTruncatedSide);
+            var sideB = ResolveSide(document, dto.SideB, targetName, "side_b", targetSetFolderPath, plannedAvailableSets, remappedSetPaths, itemIndex, missingSetTracker, response, ref missingInTest, ref needsRemapInTest, ref hadTruncatedSide);
 
             var action = hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictOverwrite ? "overwrite" : "create";
-            string warning = null;
+            var warningParts = new List<string>();
             if (missingInTest > 0 || needsRemapInTest > 0)
             {
-                warning = string.Format(
+                warningParts.Add(string.Format(
                     CultureInfo.InvariantCulture,
                     "{0} missing set reference(s), {1} explicit item(s) need manual remap.",
-                    missingInTest, needsRemapInTest);
+                    missingInTest, needsRemapInTest));
             }
+            if (hadTruncatedSide)
+                warningParts.Add("Source explicit item selection was truncated during export.");
+            var warning = warningParts.Count > 0 ? string.Join(" ", warningParts) : null;
 
             if (!apply)
             {
+                var plannedRules = CountDryRunIgnoreRules(availableBaseIgnoreRules, dto.EnabledIgnoreRuleNames, targetName, response.Warnings);
                 existingNames.Add(targetName);
-                AddPreview(response, dto, targetName, action, missingInTest, needsRemapInTest, dto.EnabledIgnoreRuleNames?.Count ?? 0, warning, previewLimit);
+                AddPreview(response, dto, targetName, action, missingInTest, needsRemapInTest, plannedRules, warning, previewLimit);
                 return;
             }
 
             try
             {
-                var previousCopy = previous == null ? null : previous.CreateCopy() as ClashTest;
-                var creationName = hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictOverwrite
+                var isOverwrite = hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictOverwrite;
+                var previous = isOverwrite
+                    ? ClashApiCompat.GetClashTests(clash)
+                        .FirstOrDefault(t => t != null && string.Equals(t.DisplayName, targetName, StringComparison.OrdinalIgnoreCase))
+                    : null;
+                var previousCopy = previous != null ? previous.CreateCopy() as ClashTest : null;
+                var creationName = isOverwrite
                     ? targetName + " [replacement " + Guid.NewGuid().ToString("N").Substring(0, 8) + "]"
                     : targetName;
 
                 var test = BuildClashTest(document, creationName, dto, sideA, sideB, includeComments, response.Warnings, out var ignoreRulesApplied, out var commentsAdded);
                 ClashApiCompat.AddClashTestCopy(clash.TestsData, test);
 
-                if (hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictOverwrite)
+                if (isOverwrite)
                 {
                     try
                     {
@@ -356,8 +386,6 @@ namespace NavisHelper.Agent.Services
                 }
 
                 response.CommentsAppliedCount += commentsAdded;
-                existingTests.Clear();
-                existingTests.AddRange(ClashApiCompat.GetClashTests(clash).Where(t => t != null));
                 existingNames.Add(targetName);
                 AddPreview(response, dto, targetName, action, missingInTest, needsRemapInTest, ignoreRulesApplied, warning, previewLimit);
             }
@@ -383,14 +411,16 @@ namespace NavisHelper.Agent.Services
             string sidePrefix,
             string targetSetFolderPath,
             HashSet<string> plannedAvailableSets,
+            Dictionary<string, string> remappedSetPaths,
             TransferItemIndex<ModelItem> itemIndex,
             HashSet<string> missingSetTracker,
             ClashTestsSnapshotImportResponse response,
             ref int missingInTest,
-            ref int needsRemapInTest)
+            ref int needsRemapInTest,
+            ref bool hadTruncatedSide)
         {
             var binding = new ResolvedSideBinding();
-            if (side == null || string.Equals(side.Kind, ClashTestTransferSnapshotConstants.SideKindEmpty, StringComparison.OrdinalIgnoreCase))
+            if (side == null || string.IsNullOrWhiteSpace(side.Kind) || string.Equals(side.Kind, ClashTestTransferSnapshotConstants.SideKindEmpty, StringComparison.OrdinalIgnoreCase))
                 return binding;
 
             if (string.Equals(side.Kind, ClashTestTransferSnapshotConstants.SideKindSelectionSets, StringComparison.OrdinalIgnoreCase))
@@ -400,12 +430,18 @@ namespace NavisHelper.Agent.Services
                 {
                     var norm = SavedViewpointTransferHelper.NormalizeRelativePath(rawPath);
                     if (string.IsNullOrEmpty(norm)) continue;
+                    string mappedPath = null;
+                    if (remappedSetPaths != null)
+                        remappedSetPaths.TryGetValue(norm, out mappedPath);
                     var rebased = !string.IsNullOrEmpty(targetSetFolderPath)
                         ? SavedViewpointTransferHelper.CombinePath(targetSetFolderPath, norm)
                         : null;
-                    var found = (!string.IsNullOrEmpty(rebased)
-                        ? SelectionSetTransferService.FindSelectionSetByPath(document.SelectionSets.RootItem, rebased)
+                    var found = (!string.IsNullOrEmpty(mappedPath)
+                        ? SelectionSetTransferService.FindSelectionSetByPath(document.SelectionSets.RootItem, mappedPath)
                         : null)
+                        ?? (!string.IsNullOrEmpty(rebased)
+                            ? SelectionSetTransferService.FindSelectionSetByPath(document.SelectionSets.RootItem, rebased)
+                            : null)
                         ?? SelectionSetTransferService.FindSelectionSetByPath(document.SelectionSets.RootItem, norm);
 
                     if (found != null)
@@ -413,7 +449,9 @@ namespace NavisHelper.Agent.Services
                         sources.Add(document.SelectionSets.CreateSelectionSource(found));
                     }
                     else if (plannedAvailableSets != null &&
-                        ((!string.IsNullOrEmpty(rebased) && plannedAvailableSets.Contains(rebased)) || plannedAvailableSets.Contains(norm)))
+                        ((!string.IsNullOrEmpty(mappedPath) && plannedAvailableSets.Contains(mappedPath)) ||
+                         (!string.IsNullOrEmpty(rebased) && plannedAvailableSets.Contains(rebased)) ||
+                         plannedAvailableSets.Contains(norm)))
                     {
                         // Dry-run: referenced set is planned for transfer before clash import.
                     }
@@ -434,6 +472,11 @@ namespace NavisHelper.Agent.Services
 
             if (string.Equals(side.Kind, ClashTestTransferSnapshotConstants.SideKindExplicit, StringComparison.OrdinalIgnoreCase))
             {
+                if (side.ExplicitItemsTruncated)
+                {
+                    hadTruncatedSide = true;
+                    AddWarning(response.Warnings, "Clash Test '" + testName + "' " + sidePrefix + " explicit selection was truncated during export; imported selection is incomplete.");
+                }
                 var items = new ModelItemCollection();
                 var seen = new HashSet<ModelItem>();
                 foreach (var itemRef in side.ExplicitItems ?? new List<TransferModelItemRef>())
@@ -458,7 +501,7 @@ namespace NavisHelper.Agent.Services
                 return binding;
             }
 
-            return binding;
+            throw new InvalidOperationException("Unsupported clash side kind '" + side.Kind + "' on test '" + testName + "'.");
         }
 
         private static ClashTest BuildClashTest(
@@ -566,6 +609,48 @@ namespace NavisHelper.Agent.Services
                 AddWarning(warnings, "Clash Test '" + testName + "': could not apply ignore rules: " + ex.Message);
             }
             return applied;
+        }
+
+        private static List<string> LoadAvailableIgnoreRuleNames(Document document)
+        {
+            var names = new List<string>();
+            try
+            {
+                var probe = new ClashTest();
+                LcClClashRules.LoadBaseRuleSet(probe.IgnoreRules, document.State);
+                foreach (Rule rule in probe.IgnoreRules)
+                {
+                    if (rule != null && !string.IsNullOrWhiteSpace(rule.DisplayName))
+                        names.Add(rule.DisplayName.Trim());
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("ClashTestTransferSnapshotService: failed to probe base ignore rules: " + ex.Message);
+            }
+            return names;
+        }
+
+        private static int CountDryRunIgnoreRules(List<string> availableBaseRules, List<string> enabledNames, string testName, List<string> warnings)
+        {
+            if (enabledNames == null || enabledNames.Count == 0)
+                return 0;
+            if (availableBaseRules == null)
+                return 0;
+
+            var matched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var wanted in enabledNames)
+            {
+                var hit = availableBaseRules.FirstOrDefault(r => string.Equals(r, wanted, StringComparison.OrdinalIgnoreCase))
+                    ?? (ClashNativeIgnoreRuleService.IsSameFileRule(wanted)
+                        ? availableBaseRules.FirstOrDefault(r => ClashNativeIgnoreRuleService.IsSameFileRule(r))
+                        : null);
+                if (hit != null)
+                    matched.Add(hit);
+                else
+                    AddWarning(warnings, "Clash Test '" + testName + "': ignore rule '" + wanted + "' is not available in target.");
+            }
+            return matched.Count;
         }
 
         private static int ReadPriority(ClashTest test)

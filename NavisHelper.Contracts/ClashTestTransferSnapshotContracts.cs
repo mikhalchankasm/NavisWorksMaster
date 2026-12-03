@@ -80,6 +80,7 @@ namespace NavisHelper.Agent.Contracts
         public ClashTestTransferSnapshotPackage Package { get; set; }
         public string TargetSetFolderPath { get; set; }
         public List<string> PlannedAvailableSetPaths { get; set; } = new List<string>();
+        public Dictionary<string, string> RemappedSetPaths { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public string ConflictPolicy { get; set; }
         public bool? IncludeComments { get; set; }
         public bool? Apply { get; set; }
@@ -188,6 +189,15 @@ namespace NavisHelper.Agent.Contracts
                 return "Unsupported clash test transfer version " + package.Version + ". Expected " + ClashTestTransferSnapshotConstants.Version + ".";
             if (package.Tests == null)
                 return "Clash test transfer package tests collection is missing.";
+            for (var i = 0; i < package.Tests.Count; i++)
+            {
+                var test = package.Tests[i];
+                if (test == null) continue;
+                var sideAError = ValidateSideKind(test.SideA, test.Name, "sideA");
+                if (sideAError != null) return sideAError;
+                var sideBError = ValidateSideKind(test.SideB, test.Name, "sideB");
+                if (sideBError != null) return sideBError;
+            }
             if (package.ReferencedSetsPackage != null)
             {
                 var setsError = SelectionSetTransferHelper.ValidatePackage(package.ReferencedSetsPackage);
@@ -195,6 +205,20 @@ namespace NavisHelper.Agent.Contracts
                     return "Embedded referencedSetsPackage is invalid: " + setsError;
             }
             return null;
+        }
+
+        private static string ValidateSideKind(ClashTestTransferSideSnapshot side, string testName, string sideField)
+        {
+            if (side == null || string.IsNullOrWhiteSpace(side.Kind))
+                return null;
+            var kind = side.Kind.Trim();
+            if (string.Equals(kind, ClashTestTransferSnapshotConstants.SideKindEmpty, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(kind, ClashTestTransferSnapshotConstants.SideKindSelectionSets, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(kind, ClashTestTransferSnapshotConstants.SideKindExplicit, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+            return "Clash test '" + (testName ?? string.Empty) + "' has unsupported " + sideField + ".kind '" + kind + "'. Expected 'selection_sets', 'explicit', or 'empty'.";
         }
 
         public static List<string> CollectReferencedSetPaths(IEnumerable<ClashTestTransferSnapshotItem> tests)
