@@ -11,8 +11,9 @@ internal static class ZCodeConfig
         var before = root.ToJsonString();
         var servers = Program.EnsureObject(Program.EnsureObject(root, "mcp"), "servers");
         var server = Program.EnsureObject(servers, ServerName);
+        Program.EnsureLocalTransport(server, "stdio");
+        Program.EnsureArray(server, "args");
         server["command"] = mcpServerPath;
-        server["args"] = new JsonArray();
         return root.ToJsonString() != before;
     }
 
