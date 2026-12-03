@@ -159,7 +159,7 @@ namespace NavisHelper.Core
             return MmToDocUnits(doc, mm);
         }
 
-        /// <summary>Конвертирует миллиметры в единицы указанного документа.</summary>
+        /// <summary>Converts millimeters to the units of the specified document.</summary>
         public static double MmToDocUnits(Document document, double mm)
         {
             if (document == null)

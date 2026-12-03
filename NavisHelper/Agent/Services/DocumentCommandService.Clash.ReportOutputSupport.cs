@@ -145,15 +145,10 @@ namespace NavisHelper.Agent.Services
 
         private static double? DocUnitsToMm(double? value)
         {
-            return DocUnitsToMm(Application.ActiveDocument, value);
-        }
-
-        private static double? DocUnitsToMm(Document document, double? value)
-        {
             if (!value.HasValue)
                 return null;
 
-            return DocUnitsToMm(document, value.Value);
+            return DocUnitsToMm(Application.ActiveDocument, value.Value);
         }
 
         private static double DocUnitsToMm(double value)
