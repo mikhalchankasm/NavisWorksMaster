@@ -96,21 +96,9 @@ public sealed class ConfiguratorFileSafetyTests : IDisposable
         const string oldExe = @"C:\Old\NavisHelper.McpServer.exe", newExe = @"C:\New\NavisHelper.McpServer.exe";
         var rootDir = Path.Combine(_directory, client); Directory.CreateDirectory(rootDir);
         var path = Path.Combine(rootDir, client == "codex" ? "config.toml" : "config.json");
-        Configurator.IMcpClientAdapter adapter = client switch
-        {
-            "opencode" => new Configurator.OpenCodeJsonAdapter(path, rootDir),
-            "zcode" => new Configurator.ZCodeCliJsonAdapter(client, client, path, rootDir),
-            "codex" => new Configurator.CodexTomlAdapter(path, rootDir),
-            _ => new Configurator.GenericMcpServersJsonAdapter(client, client, path, rootDir)
-        };
+        Configurator.IMcpClientAdapter adapter = client switch { "opencode" => new Configurator.OpenCodeJsonAdapter(path, rootDir), "zcode" => new Configurator.ZCodeCliJsonAdapter(client, client, path, rootDir), "codex" => new Configurator.CodexTomlAdapter(path, rootDir), _ => new Configurator.GenericMcpServersJsonAdapter(client, client, path, rootDir) };
         var entry = new JsonObject { ["command"] = oldExe, ["args"] = new JsonArray("--read-only"), ["env"] = new JsonObject { ["KEY"] = "VAL" } };
-        File.WriteAllText(path, client switch
-        {
-            "codex" => $"[mcp_servers.navishelper]\ncommand = '{oldExe}'\nargs = ['--read-only']\n[mcp_servers.navishelper.env]\nKEY = 'VAL'\n",
-            "opencode" => new JsonObject { ["mcp"] = new JsonObject { ["navishelper"] = new JsonObject { ["type"] = "local", ["command"] = new JsonArray(oldExe, "--read-only"), ["enabled"] = false, ["env"] = new JsonObject { ["KEY"] = "VAL" } } } }.ToJsonString(),
-            "zcode" => new JsonObject { ["mcp"] = new JsonObject { ["servers"] = new JsonObject { ["navishelper"] = entry } } }.ToJsonString(),
-            _ => new JsonObject { ["mcpServers"] = new JsonObject { ["navishelper"] = entry } }.ToJsonString()
-        });
+        File.WriteAllText(path, client switch { "codex" => $"[mcp_servers.navishelper]\ncommand = '{oldExe}'\nargs = ['--read-only']\n[mcp_servers.navishelper.env]\nKEY = 'VAL'\n", "opencode" => new JsonObject { ["mcp"] = new JsonObject { ["navishelper"] = new JsonObject { ["type"] = "local", ["command"] = new JsonArray(oldExe, "--read-only"), ["enabled"] = false, ["env"] = new JsonObject { ["KEY"] = "VAL" } } } }.ToJsonString(), "zcode" => new JsonObject { ["mcp"] = new JsonObject { ["servers"] = new JsonObject { ["navishelper"] = entry } } }.ToJsonString(), _ => new JsonObject { ["mcpServers"] = new JsonObject { ["navishelper"] = entry } }.ToJsonString() });
         Assert.Equal("configured", adapter.Configure(newExe, false, false).Status);
         Assert.Equal(client == "opencode" ? "disabled" : "configured", ClientConfigurationReader.Read(client, path).Status);
         if (client == "codex") { var t = CodexTomlConfig.ReadServer(File.ReadAllText(path))!; Assert.Equal((newExe, "--read-only", "VAL"), (t["command"], ((Tomlyn.Model.TomlArray)t["args"])[0], ((Tomlyn.Model.TomlTable)t["env"])["KEY"])); return; }
@@ -120,13 +108,16 @@ public sealed class ConfiguratorFileSafetyTests : IDisposable
         if (client == "opencode") { File.WriteAllText(path, "{\"mcp\":{\"navishelper\":{\"type\":\"remote\",\"url\":\"https://example.com\"}}}"); Assert.Throws<InvalidDataException>(() => adapter.Configure(newExe, false, false)); }
     }
 
-    [Fact]
-    public void ClaudeCodeCliAdapter_PreservesArgsEnvAndRestoresOnAddFailure()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ClaudeCodeCliAdapter_PreservesArgsEnvAndRestoresOnAddFailure(bool supportsStdin)
     {
         var cfg = Path.Combine(_directory, ".claude.json");
-        File.WriteAllText(cfg, "{\"mcpServers\":{\"navishelper\":{\"type\":\"stdio\",\"command\":\"C:\\\\Old.exe\",\"args\":[\"--read-only\"],\"env\":{\"KEY\":\"VAL\"}}}}");
+        File.WriteAllText(cfg, "{\"mcpServers\":{\"navishelper\":{\"type\":\"stdio\",\"command\":\"C:\\\\Old.exe\",\"args\":[\"--read-only\"],\"env\":{\"KEY\":\"VAL%TEMP%\"}}}}");
         var adapter = new Configurator.ClaudeCodeCliAdapter(cfg, _ => "claude.cmd", (_, args, stdin) =>
         {
+            if (args.Contains("--help")) return new(0, supportsStdin ? "or - to read it from stdin" : "Add an MCP server");
             var root = Configurator.ReadJsonObject(cfg);
             if (args.Contains("remove")) { root["mcpServers"]!.AsObject().Remove("navishelper"); File.WriteAllText(cfg, root.ToJsonString()); return new(0, ""); }
             Assert.True(args.Contains("add-json") && args[^1] == "-");
@@ -135,11 +126,13 @@ public sealed class ConfiguratorFileSafetyTests : IDisposable
             if ((string)entry["command"]! == @"C:\Throw.exe") { root["mcpServers"]!["navishelper"] = entry; File.WriteAllText(cfg, root.ToJsonString()); throw new InvalidOperationException("crash"); }
             root["mcpServers"]!["navishelper"] = entry; File.WriteAllText(cfg, root.ToJsonString()); return new(0, "");
         });
-        foreach (var (target, status, cmd) in new[] { (@"C:\Fail.exe", "failed", @"C:\Old.exe"), (@"C:\Throw.exe", "failed", @"C:\Old.exe"), (@"C:\New.exe", "configured", @"C:\New.exe") })
+        foreach (var (target, status, cmd) in supportsStdin
+            ? new[] { (@"C:\Fail.exe", "failed", @"C:\Old.exe"), (@"C:\Throw.exe", "failed", @"C:\Old.exe"), (@"C:\New.exe", "configured", @"C:\New.exe") }
+            : new[] { (@"C:\New.exe", "configured", @"C:\New.exe") })
         {
             Assert.Equal(status, adapter.Configure(target, false, false).Status);
             var node = Configurator.ReadJsonObject(cfg)["mcpServers"]!["navishelper"]!;
-            Assert.Equal((cmd, "--read-only", "VAL"), ((string)node["command"], (string)node["args"]![0], (string)node["env"]!["KEY"]));
+            Assert.Equal((cmd, "--read-only", "VAL%TEMP%"), ((string)node["command"], (string)node["args"]![0], (string)node["env"]!["KEY"]));
         }
         var bin = Path.Combine(_directory, "npm"); Directory.CreateDirectory(bin);
         var noExt = Path.Combine(bin, "claude"); File.WriteAllText(noExt, "#!/bin/sh\n");

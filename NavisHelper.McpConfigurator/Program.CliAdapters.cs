@@ -101,40 +101,57 @@ internal static partial class Program
             var existing = ReadUserServer(_configPath, throwOnError: true);
             if (existing != null)
             {
-                try { EnsureLocalTransport(existing, "stdio"); }
+                try { EnsureLocalTransport(existing, "stdio"); if (existing["args"] != null && existing["args"] is not JsonArray) throw new InvalidDataException("Client configuration property 'args' must be a JSON array."); }
                 catch (InvalidDataException ex) { return new ConfigureResult("failed", ex.Message); }
                 if (existing["command"] is JsonValue cv && cv.TryGetValue<string>(out var cur) && string.Equals(cur, mcpServerPath, StringComparison.Ordinal))
                     return new ConfigureResult("configured", DisplayName + " accepted MCP server '" + ServerName + "'.");
             }
-
             var removeArgs = BuildRemoveArguments().ToList();
-            var addJsonArgs = new[] { "mcp", "add-json", "--scope", "user", ServerName, "-" };
-            if (dryRun) return new ConfigureResult("dry-run", $"Would run: {command} {string.Join(" ", removeArgs.Select(QuoteForDisplay))}; then {command} {string.Join(" ", addJsonArgs.Select(QuoteForDisplay))}");
+            if (dryRun) return new ConfigureResult("dry-run", $"Would configure {DisplayName} MCP server '{ServerName}' via {command}.");
+
+            bool useStdin;
+            try
+            {
+                var help = _runProcess(command, new[] { "mcp", "add-json", "--help" }, null);
+                useStdin = help.ExitCode == 0 && help.Output.Contains("stdin", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+            {
+                return new ConfigureResult("failed", DisplayName + " CLI failed: " + ex.Message);
+            }
+            if (existing != null && !useStdin)
+            {
+                var root = ReadJsonObject(_configPath);
+                EnsureObject(root, "mcpServers")[ServerName]!.AsObject()["command"] = mcpServerPath;
+                WriteJson(_configPath, root);
+                return new ConfigureResult("configured", DisplayName + " accepted MCP server '" + ServerName + "'.");
+            }
 
             var updated = existing == null
                 ? new JsonObject { ["type"] = "stdio", ["command"] = mcpServerPath, ["args"] = new JsonArray() }
                 : (JsonObject)existing.DeepClone();
             updated["command"] = mcpServerPath;
+            var addArgs = useStdin ? new[] { "mcp", "add-json", "--scope", "user", ServerName, "-" } : BuildAddArguments(mcpServerPath).ToArray();
             string error;
             try
             {
                 var removeResult = _runProcess(command, removeArgs, null);
                 if (removeResult.ExitCode == -1 || (removeResult.ExitCode != 0 && existing != null && ReadUserServer(_configPath, false) != null))
                 {
-                    if (removeResult.ExitCode == -1 && existing != null) TryRestore(command, removeArgs, addJsonArgs, existing, updated);
+                    if (removeResult.ExitCode == -1 && existing != null) TryRestore(command, removeArgs, existing, updated);
                     return new ConfigureResult("failed", DisplayName + " CLI remove failed: " + removeResult.Output);
                 }
-                var result = _runProcess(command, addJsonArgs, updated.ToJsonString());
+                var result = _runProcess(command, addArgs, useStdin ? updated.ToJsonString() : null);
                 if (result.ExitCode == 0) return new ConfigureResult("configured", DisplayName + " accepted MCP server '" + ServerName + "'.");
                 error = result.Output;
             }
             catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException)) { error = ex.Message; }
             if (existing == null) return new ConfigureResult("failed", DisplayName + " CLI failed: " + error);
-            var restored = TryRestore(command, removeArgs, addJsonArgs, existing, updated);
+            var restored = TryRestore(command, removeArgs, existing, updated);
             return new ConfigureResult("failed", DisplayName + " CLI failed" + (restored ? " (restored previous entry): " : " (could not restore previous entry): ") + error);
         }
 
-        private bool TryRestore(string command, List<string> removeArgs, string[] addJsonArgs, JsonObject previous, JsonObject attempted)
+        private bool TryRestore(string command, List<string> removeArgs, JsonObject previous, JsonObject attempted)
         {
             var current = ReadUserServer(_configPath, false);
             if (current != null && JsonNode.DeepEquals(current, previous)) return true;
@@ -142,7 +159,8 @@ internal static partial class Program
             try
             {
                 if (current != null) _runProcess(command, removeArgs, null);
-                if (_runProcess(command, addJsonArgs, previous.ToJsonString()).ExitCode == 0 && JsonNode.DeepEquals(ReadUserServer(_configPath, false), previous)) return true;
+                if (_runProcess(command, new[] { "mcp", "add-json", "--scope", "user", ServerName, "-" }, previous.ToJsonString()).ExitCode == 0 &&
+                    JsonNode.DeepEquals(ReadUserServer(_configPath, false), previous)) return true;
             }
             catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException)) { }
             try

@@ -131,20 +131,16 @@ internal static class CodexTomlConfig
                 var last = navisInline.Items.LastOrDefault();
                 var anchor = last?.Comma ?? (SyntaxNode?)last?.KeyValue?.Value;
                 var start = anchor != null ? anchor.Span.Offset + anchor.Span.Length : (navisInline.OpenBrace ?? throw UnsafeLayout()).Span.Offset + 1;
-                var end = anchor != null ? start : (navisInline.CloseBrace ?? throw UnsafeLayout()).Span.Offset;
-                edits.Add((start, end, anchor != null ? (last!.Comma != null ? " " : ", ") + joined : " " + joined + " "));
-            }
-            else if (navisTable != null || dottedAnchor != null)
-            {
-                var prefix = navisTable == null ? dottedAnchor!.Value.Prefix : string.Empty;
-                var eol = navisTable == null ? dottedAnchor!.Value.Item.EndOfLineToken : navisTable.Items.LastOrDefault()?.EndOfLineToken ?? navisTable.EndOfLineToken;
-                var pos = eol != null ? eol.Span.Offset + eol.Span.Length : body.Length;
-                edits.Add((pos, pos, (eol == null ? newline : string.Empty) + string.Join(newline, missing.Select(e => prefix + e)) + newline));
+                edits.Add((start, anchor != null ? start : (navisInline.CloseBrace ?? throw UnsafeLayout()).Span.Offset,
+                    anchor != null ? (last!.Comma != null ? " " : ", ") + joined : " " + joined + " "));
             }
             else
             {
-                var sep = body.Length == 0 || body.EndsWith('\n') ? "" : newline;
-                edits.Add((body.Length, body.Length, sep + "[mcp_servers.navishelper]" + newline + string.Join(newline, missing) + newline));
+                var prefix = navisTable == null && dottedAnchor != null ? dottedAnchor.Value.Prefix : string.Empty;
+                var eol = navisTable != null ? navisTable.Items.LastOrDefault()?.EndOfLineToken ?? navisTable.EndOfLineToken : dottedAnchor?.Item.EndOfLineToken;
+                var pos = eol != null ? eol.Span.Offset + eol.Span.Length : body.Length;
+                var hdr = navisTable == null && dottedAnchor == null ? (body.Length == 0 || body.EndsWith('\n') ? "" : newline) + "[mcp_servers.navishelper]" + newline : eol == null ? newline : string.Empty;
+                edits.Add((pos, pos, hdr + string.Join(newline, missing.Select(e => prefix + e)) + newline));
             }
         }
         var edited = new StringBuilder(body);
@@ -166,11 +162,8 @@ internal static class CodexTomlConfig
         if (!Equivalent(before, after)) throw UnsafeLayout();
     }
 
-    private static string FormatTomlValue(object value)
-    {
-        var serialized = TomlSerializer.Serialize(new TomlTable { ["v"] = value }).TrimEnd('\r', '\n');
-        return serialized.StartsWith("v = ", StringComparison.Ordinal) ? serialized.Substring(4) : throw UnsafeLayout();
-    }
+    private static string FormatTomlValue(object value) =>
+        TomlSerializer.Serialize(new TomlTable { ["v"] = value }).TrimEnd('\r', '\n') is var s && s.StartsWith("v = ", StringComparison.Ordinal) ? s.Substring(4) : throw UnsafeLayout();
 
     private static TomlTable Parse(string text)
     {
