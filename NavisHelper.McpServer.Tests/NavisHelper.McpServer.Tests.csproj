@@ -29,6 +29,8 @@
              Link="AutomationRunner\DatasmithExportArguments.cs" />
     <Compile Include="..\NavisHelper.AutomationRunner\NwdCopyArguments.cs"
              Link="AutomationRunner\NwdCopyArguments.cs" />
+    <Compile Include="..\NavisHelper.AutomationRunner\TransferExportArguments.cs"
+             Link="AutomationRunner\TransferExportArguments.cs" />
     <Compile Include="..\NavisHelper.AutomationRunner\RunnerResult.cs"
              Link="AutomationRunner\RunnerResult.cs" />
     <Compile Include="..\NavisHelper.AutomationRunner\NavisworksProcessSelection.cs"
