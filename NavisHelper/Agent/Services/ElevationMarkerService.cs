@@ -345,23 +345,19 @@ namespace NavisHelper.Agent.Services
 
         private static double DocumentUnitsToMm(Document document, double value)
         {
-            var units = document == null ? Units.Meters : document.Units;
-            switch (units)
+            if (document == null)
+                throw new ArgumentNullException(nameof(document));
+
+            var units = document.Units;
+            try
             {
-                case Units.Centimeters: return value * 10.0;
-                case Units.Meters: return value * 1000.0;
-                case Units.Kilometers: return value * 1000000.0;
-                case Units.Inches: return value * 25.4;
-                case Units.Feet: return value * 304.8;
-                case Units.Yards: return value * 914.4;
-                case Units.Miles: return value * 1609344.0;
-                case Units.Millimeters: return value;
-                case Units.Micrometers: return value * 0.001;
-                case Units.Mils: return value * 0.0254;
-                case Units.Microinches: return value * 0.0000254;
-                default:
-                    throw new InvalidOperationException(
-                        "Не поддерживаются единицы документа: " + units + ".");
+                return ClashToleranceUnitConverter.ToMillimeters(value, units.ToString());
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                throw new InvalidOperationException(
+                    "Не поддерживаются единицы документа: " + units + ".",
+                    ex);
             }
         }
 

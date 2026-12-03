@@ -148,31 +148,20 @@ namespace NavisHelper.Agent.Services
             if (!value.HasValue)
                 return null;
 
-            return DocUnitsToMm(value.Value);
+            return DocUnitsToMm(Application.ActiveDocument, value.Value);
         }
 
         private static double DocUnitsToMm(double value)
         {
-            try
-            {
-                var units = Application.ActiveDocument.Units;
-                switch (units)
-                {
-                    case Units.Centimeters: return value * 10.0;
-                    case Units.Meters: return value * 1000.0;
-                    case Units.Kilometers: return value * 1000000.0;
-                    case Units.Inches: return value * 25.4;
-                    case Units.Feet: return value * 304.8;
-                    case Units.Yards: return value * 914.4;
-                    case Units.Miles: return value * 1609344.0;
-                    case Units.Millimeters: return value;
-                    default: return value * 1000.0;
-                }
-            }
-            catch
-            {
-                return value * 1000.0;
-            }
+            return DocUnitsToMm(Application.ActiveDocument, value);
+        }
+
+        private static double DocUnitsToMm(Document document, double value)
+        {
+            if (document == null)
+                throw new InvalidOperationException("No active Navisworks document is available for unit conversion.");
+
+            return ClashToleranceUnitConverter.ToMillimeters(value, document.Units.ToString());
         }
 
         private static Autodesk.Navisworks.Api.Color ParseReportColor(string text, Autodesk.Navisworks.Api.Color fallback, string name)

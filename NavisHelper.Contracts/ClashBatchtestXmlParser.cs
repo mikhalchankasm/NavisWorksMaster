@@ -62,7 +62,7 @@ namespace NavisHelper.Agent.Contracts
 
             var units = Attribute(batchtest, "units") ?? Attribute(root, "units") ?? "mm";
             double unitToMm;
-            if (!TryGetUnitToMillimeters(units, out unitToMm))
+            if (!ClashToleranceUnitConverter.TryGetUnitScaleToMillimeters(units, out unitToMm))
                 throw new ClashTransferParseException(ClashTransferParseErrorCodes.UnsupportedSchema, "Unsupported batchtest units: " + units);
 
             var plan = new ClashTestTransferPlan
@@ -250,25 +250,6 @@ namespace NavisHelper.Agent.Contracts
         private static bool NameIs(XElement element, string name)
         {
             return element != null && string.Equals(element.Name.LocalName, name, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool TryGetUnitToMillimeters(string units, out double factor)
-        {
-            switch ((units ?? string.Empty).Trim().ToLowerInvariant())
-            {
-                case "m": factor = 1000; return true;
-                case "cm": factor = 10; return true;
-                case "mm": factor = 1; return true;
-                case "ft": factor = 304.8; return true;
-                case "in": factor = 25.4; return true;
-                case "yrd": factor = 914.4; return true;
-                case "km": factor = 1000000; return true;
-                case "mi": factor = 1609344; return true;
-                case "um": factor = 0.001; return true;
-                case "mils": factor = 0.0254; return true;
-                case "uin": factor = 0.0000254; return true;
-                default: factor = 0; return false;
-            }
         }
     }
 }

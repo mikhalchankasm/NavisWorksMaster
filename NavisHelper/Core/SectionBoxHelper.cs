@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using Autodesk.Navisworks.Api;
+using NavisHelper.Agent.Contracts;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Application = Autodesk.Navisworks.Api.Application;
@@ -151,29 +152,20 @@ namespace NavisHelper.Core
         /// <summary>Конвертирует миллиметры в единицы модели документа.</summary>
         public static double MmToDocUnits(double mm)
         {
-            try
-            {
-                var doc = Application.ActiveDocument;
-                if (doc == null) return mm / 1000.0;
-                var units = doc.Units;
-                switch (units)
-                {
-                    case Units.Centimeters: return mm / 10.0;
-                    case Units.Meters: return mm / 1000.0;
-                    case Units.Kilometers: return mm / 1000000.0;
-                    case Units.Inches: return mm / 25.4;
-                    case Units.Feet: return mm / 304.8;
-                    case Units.Yards: return mm / 914.4;
-                    case Units.Miles: return mm / 1609344.0;
-                    case Units.Millimeters: return mm;
-                    default: return mm / 1000.0; // fallback метры
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.Error("Failed to read document units for section-box conversion: " + ex.Message, "SectionBox");
-                return mm / 1000.0;
-            }
+            var doc = Application.ActiveDocument;
+            if (doc == null)
+                throw new InvalidOperationException("No active Navisworks document is available for unit conversion.");
+
+            return MmToDocUnits(doc, mm);
+        }
+
+        /// <summary>Converts millimeters to the units of the specified document.</summary>
+        public static double MmToDocUnits(Document document, double mm)
+        {
+            if (document == null)
+                throw new ArgumentNullException(nameof(document));
+
+            return ClashToleranceUnitConverter.FromMillimeters(mm, document.Units.ToString());
         }
 
         private static void ExpandViaClippingPlanes(double offsetMm)
