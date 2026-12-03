@@ -7,6 +7,7 @@ namespace NavisHelper.Agent.Host
     internal sealed partial class AgentHostService
     {
         private readonly ClashTestTransferExporterService _clashTransferExporterService = new ClashTestTransferExporterService();
+        private readonly ClashTestTransferSnapshotService _clashTransferSnapshotService = new ClashTestTransferSnapshotService();
         private ClashBatchtestImportService _clashBatchtestImportService;
 
         private void RegisterClashTransferCommands(CommandRouter router)
@@ -22,6 +23,18 @@ namespace NavisHelper.Agent.Host
                 true,
                 DeserializePayload<ClashBatchtestImportRequest>,
                 (document, request) => ImportClashBatchtest(document, request));
+
+            router.Register<ClashTestsSnapshotExportRequest>(
+                HostCommandNames.ClashTestsSnapshotExport,
+                true,
+                DeserializePayload<ClashTestsSnapshotExportRequest>,
+                (document, request) => _clashTransferSnapshotService.ExportSnapshot(document, request));
+
+            router.Register<ClashTestsSnapshotImportRequest>(
+                HostCommandNames.ClashTestsSnapshotImport,
+                true,
+                DeserializePayload<ClashTestsSnapshotImportRequest>,
+                (document, request) => _clashTransferSnapshotService.ImportSnapshot(document, request));
         }
 
         private ClashBatchtestImportResponse ImportClashBatchtest(Document document, ClashBatchtestImportRequest request)

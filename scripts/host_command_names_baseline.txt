@@ -63,6 +63,8 @@ clash_tests_from_sets
 clash_one_vs_rest
 clash_tests_export
 clash_batchtest_import
+clash_tests_snapshot_export
+clash_tests_snapshot_import
 clash_run_batch
 clash_run_resume
 clash_run_status

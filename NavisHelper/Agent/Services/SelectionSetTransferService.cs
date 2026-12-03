@@ -1241,7 +1241,7 @@ namespace NavisHelper.Agent.Services
             return current;
         }
 
-        private static SelectionSet FindSelectionSetByPath(GroupItem root, string normalizedPath)
+        internal static SelectionSet FindSelectionSetByPath(GroupItem root, string normalizedPath)
         {
             if (root == null || string.IsNullOrEmpty(normalizedPath)) return null;
             var parts = normalizedPath.Split('/');
@@ -1290,7 +1290,7 @@ namespace NavisHelper.Agent.Services
             return -1;
         }
 
-        private static string BuildSavedItemPath(SavedItem item)
+        internal static string BuildSavedItemPath(SavedItem item)
         {
             var stack = new Stack<string>();
             var cursor = item;
