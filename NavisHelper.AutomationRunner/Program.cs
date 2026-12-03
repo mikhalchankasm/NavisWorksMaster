@@ -87,19 +87,16 @@ namespace NavisHelper.AutomationRunner
                 Fail(result, RunnerExitCodes.BadArguments, "--output already exists; use --overwrite to replace it.");
                 return;
             }
-            if (transfer != null)
-            {
-                string staleError = parsed.OutputPath + ".error.txt";
-                if (File.Exists(staleError))
-                {
-                    try { File.Delete(staleError); }
-                    catch (IOException) { }
-                    catch (UnauthorizedAccessException) { }
-                }
-            }
 
             var before = new FileInfo(parsed.OutputPath);
             DateTime? writeUtcBeforeExport = before.Exists ? before.LastWriteTimeUtc : (DateTime?)null;
+            DateTime? errorWriteUtcBeforeExport = null;
+            if (transfer != null)
+            {
+                var beforeError = new FileInfo(parsed.OutputPath + ".error.txt");
+                if (beforeError.Exists)
+                    errorWriteUtcBeforeExport = beforeError.LastWriteTimeUtc;
+            }
             ResolveEventHandler resolve = (sender, eventArgs) =>
             {
                 string name = new AssemblyName(eventArgs.Name).Name;
@@ -190,7 +187,7 @@ namespace NavisHelper.AutomationRunner
             else
             {
                 string label = transfer != null ? "NavisHelper.TransferExport" : (copy == null ? "Datasmith exporter" : "PublishNwd");
-                string pluginDetail = transfer != null ? ReadPluginErrorSidecar(parsed.OutputPath + ".error.txt") : null;
+                string pluginDetail = transfer != null ? ReadFreshPluginErrorSidecar(parsed.OutputPath + ".error.txt", errorWriteUtcBeforeExport) : null;
                 string message = result.ExporterReturnCode != 0
                     ? label + " returned " + result.ExporterReturnCode + "."
                     : output.Exists
@@ -202,11 +199,14 @@ namespace NavisHelper.AutomationRunner
             }
         }
 
-        private static string ReadPluginErrorSidecar(string errorPath)
+        private static string ReadFreshPluginErrorSidecar(string errorPath, DateTime? previousWriteUtc)
         {
             try
             {
-                if (!File.Exists(errorPath))
+                var info = new FileInfo(errorPath);
+                if (!info.Exists)
+                    return null;
+                if (previousWriteUtc.HasValue && info.LastWriteTimeUtc <= previousWriteUtc.Value)
                     return null;
                 var text = File.ReadAllText(errorPath, System.Text.Encoding.UTF8)?.Trim();
                 if (string.IsNullOrEmpty(text))

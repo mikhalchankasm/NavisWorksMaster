@@ -189,6 +189,9 @@ internal static class HiddenFileTransferRunner
             try
             {
                 await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+                // Release any descendant holding stdout/stderr before awaiting final drain.
+                runnerJob.Dispose();
+                await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {

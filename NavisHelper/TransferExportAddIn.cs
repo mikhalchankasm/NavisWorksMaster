@@ -27,6 +27,8 @@ namespace NavisHelper
 
                 var requestPath = parameters[0]?.Trim();
                 outputPath = parameters[1]?.Trim();
+                var overwrite = parameters.Length >= 3 &&
+                    string.Equals(parameters[2]?.Trim(), "overwrite", StringComparison.OrdinalIgnoreCase);
                 if (string.IsNullOrWhiteSpace(requestPath) || !Path.IsPathRooted(requestPath) || !File.Exists(requestPath))
                     throw new AgentCommandException(ErrorCodes.SchemaViolation, "TransferExport request file was not found: " + requestPath);
                 if (string.IsNullOrWhiteSpace(outputPath) || !Path.IsPathRooted(outputPath))
@@ -78,7 +80,7 @@ namespace NavisHelper
                     bundle.Viewpoints = vpService.ExportSnapshot(document, request.ViewpointsRequest ?? new SavedViewpointsSnapshotExportRequest());
                 }
 
-                WriteAtomicJson(outputPath, bundle);
+                WriteAtomicJson(outputPath, bundle, overwrite);
                 return 0;
             }
             catch (Exception ex)
@@ -153,7 +155,7 @@ namespace NavisHelper
             return latest;
         }
 
-        private static void WriteAtomicJson(string outputPath, HiddenTransferExportBundle bundle)
+        private static void WriteAtomicJson(string outputPath, HiddenTransferExportBundle bundle, bool overwrite)
         {
             var dir = Path.GetDirectoryName(outputPath);
             if (!string.IsNullOrWhiteSpace(dir))
@@ -168,7 +170,7 @@ namespace NavisHelper
             try
             {
                 File.WriteAllBytes(tempPath, bytes);
-                if (File.Exists(outputPath))
+                if (overwrite && File.Exists(outputPath))
                     File.Replace(tempPath, outputPath, null);
                 else
                     File.Move(tempPath, outputPath);

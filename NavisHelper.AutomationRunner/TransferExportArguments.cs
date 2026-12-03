@@ -81,7 +81,9 @@ namespace NavisHelper.AutomationRunner
             };
         }
 
-        public string[] ToPluginParameters() => new[] { RequestPath, OutputPath };
+        public string[] ToPluginParameters() => Overwrite
+            ? new[] { RequestPath, OutputPath, "overwrite" }
+            : new[] { RequestPath, OutputPath };
 
         public string[] ToCommandLine()
         {

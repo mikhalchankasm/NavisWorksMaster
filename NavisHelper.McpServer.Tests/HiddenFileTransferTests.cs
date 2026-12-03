@@ -29,7 +29,7 @@ public sealed class HiddenFileTransferTests
         Assert.Equal(@"C:\Temp\output.json", parsed.OutputPath);
         Assert.True(parsed.Overwrite);
         Assert.Equal(jobName, parsed.JobName);
-        Assert.Equal(new[] { @"C:\Temp\request.json", @"C:\Temp\output.json" }, parsed.ToPluginParameters());
+        Assert.Equal(new[] { @"C:\Temp\request.json", @"C:\Temp\output.json", "overwrite" }, parsed.ToPluginParameters());
 
         // Reject non-transfer job name
         var badJob = HiddenFileTransferRunner.BuildRunnerArguments(

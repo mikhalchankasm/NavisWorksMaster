@@ -132,50 +132,44 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             {
                 exportResponse = preExported;
             }
-            else if (mode == "file_to_instance" || mode == "file_to_json")
-            {
-                var bundle = await HiddenFileTransferRunner.ExportFromFileAsync(
-                    sourceFilePath,
-                    new HiddenTransferExportRequest
-                    {
-                        ExportViewpoints = true,
-                        ViewpointsRequest = new SavedViewpointsSnapshotExportRequest
-                        {
-                            FolderPath = folderPath,
-                            ViewpointNames = viewpointNames ?? new List<string>(),
-                            NamePrefix = namePrefix,
-                            IncludeSectioning = includeSectioning,
-                            IncludeRedlines = includeRedlines,
-                            IncludeComments = includeComments,
-                            IncludeOverrides = includeOverrides,
-                            MaxOverrideItemsPerViewpoint = maxOverrideItemsPerViewpoint,
-                        },
-                    },
-                    sourceNavisworksVersion,
-                    targetNavisworksVersion,
-                    timeoutSeconds: 0,
-                    cancellationToken).ConfigureAwait(false);
-                MergeWarnings(result.Warnings, bundle.Warnings);
-                exportResponse = bundle.Viewpoints ?? throw new InvalidOperationException("Hidden file export did not return a viewpoints snapshot.");
-            }
             else
             {
-                var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
-                exportResponse = await _hostBridgeClient.SavedViewpointsSnapshotExportAsync(
-                    new SavedViewpointsSnapshotExportRequest
-                    {
-                        FolderPath = folderPath,
-                        ViewpointNames = viewpointNames ?? new List<string>(),
-                        NamePrefix = namePrefix,
-                        IncludeSectioning = includeSectioning,
-                        IncludeRedlines = includeRedlines,
-                        IncludeComments = includeComments,
-                        IncludeOverrides = includeOverrides,
-                        MaxOverrideItemsPerViewpoint = maxOverrideItemsPerViewpoint,
-                    },
-                    cancellationToken,
-                    sourceTarget,
-                    TransferHostTimeoutMs).ConfigureAwait(false);
+                var exportRequest = new SavedViewpointsSnapshotExportRequest
+                {
+                    FolderPath = folderPath,
+                    ViewpointNames = viewpointNames ?? new List<string>(),
+                    NamePrefix = namePrefix,
+                    IncludeSectioning = includeSectioning,
+                    IncludeRedlines = includeRedlines,
+                    IncludeComments = includeComments,
+                    IncludeOverrides = includeOverrides,
+                    MaxOverrideItemsPerViewpoint = maxOverrideItemsPerViewpoint,
+                };
+                if (mode == "file_to_instance" || mode == "file_to_json")
+                {
+                    var bundle = await HiddenFileTransferRunner.ExportFromFileAsync(
+                        sourceFilePath,
+                        new HiddenTransferExportRequest
+                        {
+                            ExportViewpoints = true,
+                            ViewpointsRequest = exportRequest,
+                        },
+                        sourceNavisworksVersion,
+                        targetNavisworksVersion,
+                        timeoutSeconds: 0,
+                        cancellationToken).ConfigureAwait(false);
+                    MergeWarnings(result.Warnings, bundle.Warnings);
+                    exportResponse = bundle.Viewpoints ?? throw new InvalidOperationException("Hidden file export did not return a viewpoints snapshot.");
+                }
+                else
+                {
+                    var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
+                    exportResponse = await _hostBridgeClient.SavedViewpointsSnapshotExportAsync(
+                        exportRequest,
+                        cancellationToken,
+                        sourceTarget,
+                        TransferHostTimeoutMs).ConfigureAwait(false);
+                }
             }
 
             package = exportResponse.Package ?? throw new InvalidOperationException("Viewpoints export returned an empty package.");
@@ -349,50 +343,44 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             {
                 exportResponse = preExported;
             }
-            else if (mode == "file_to_instance" || mode == "file_to_json")
-            {
-                var bundle = await HiddenFileTransferRunner.ExportFromFileAsync(
-                    sourceFilePath,
-                    new HiddenTransferExportRequest
-                    {
-                        ExportSelectionSets = true,
-                        SelectionSetsRequest = new SelectionSetsSnapshotExportRequest
-                        {
-                            FolderPath = folderPath,
-                            SetNames = setNames ?? new List<string>(),
-                            NamePrefix = namePrefix,
-                            IncludeSearchSets = includeSearchSets,
-                            IncludeSelectionSets = includeSelectionSets,
-                            IncludeComments = includeComments,
-                            DetectIdConditions = detectIdConditions,
-                            MaxExplicitItemsPerSet = maxExplicitItemsPerSet,
-                        },
-                    },
-                    sourceNavisworksVersion,
-                    targetNavisworksVersion,
-                    timeoutSeconds: 0,
-                    cancellationToken).ConfigureAwait(false);
-                MergeWarnings(result.Warnings, bundle.Warnings);
-                exportResponse = bundle.SelectionSets ?? throw new InvalidOperationException("Hidden file export did not return a selection sets snapshot.");
-            }
             else
             {
-                var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
-                exportResponse = await _hostBridgeClient.SelectionSetsSnapshotExportAsync(
-                    new SelectionSetsSnapshotExportRequest
-                    {
-                        FolderPath = folderPath,
-                        SetNames = setNames ?? new List<string>(),
-                        NamePrefix = namePrefix,
-                        IncludeSearchSets = includeSearchSets,
-                        IncludeSelectionSets = includeSelectionSets,
-                        IncludeComments = includeComments,
-                        DetectIdConditions = detectIdConditions,
-                        MaxExplicitItemsPerSet = maxExplicitItemsPerSet,
-                    },
-                    cancellationToken,
-                    sourceTarget,
-                    TransferHostTimeoutMs).ConfigureAwait(false);
+                var exportRequest = new SelectionSetsSnapshotExportRequest
+                {
+                    FolderPath = folderPath,
+                    SetNames = setNames ?? new List<string>(),
+                    NamePrefix = namePrefix,
+                    IncludeSearchSets = includeSearchSets,
+                    IncludeSelectionSets = includeSelectionSets,
+                    IncludeComments = includeComments,
+                    DetectIdConditions = detectIdConditions,
+                    MaxExplicitItemsPerSet = maxExplicitItemsPerSet,
+                };
+                if (mode == "file_to_instance" || mode == "file_to_json")
+                {
+                    var bundle = await HiddenFileTransferRunner.ExportFromFileAsync(
+                        sourceFilePath,
+                        new HiddenTransferExportRequest
+                        {
+                            ExportSelectionSets = true,
+                            SelectionSetsRequest = exportRequest,
+                        },
+                        sourceNavisworksVersion,
+                        targetNavisworksVersion,
+                        timeoutSeconds: 0,
+                        cancellationToken).ConfigureAwait(false);
+                    MergeWarnings(result.Warnings, bundle.Warnings);
+                    exportResponse = bundle.SelectionSets ?? throw new InvalidOperationException("Hidden file export did not return a selection sets snapshot.");
+                }
+                else
+                {
+                    var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
+                    exportResponse = await _hostBridgeClient.SelectionSetsSnapshotExportAsync(
+                        exportRequest,
+                        cancellationToken,
+                        sourceTarget,
+                        TransferHostTimeoutMs).ConfigureAwait(false);
+                }
             }
 
             package = exportResponse.Package ?? throw new InvalidOperationException("Selection sets export returned an empty package.");
@@ -540,13 +528,28 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         if (normalizedRemap == null)
             throw new ArgumentException("remapIdMode must be auto, warn, or off.", nameof(remapIdMode));
 
+        var pinnedTargetInstanceId = targetInstanceId?.Trim() ?? string.Empty;
+        var resolvedFallbackVersion = targetNavisworksVersion;
+        if (string.IsNullOrEmpty(pinnedTargetInstanceId))
+        {
+            var hostStatus = await _hostBridgeClient.HostStatusAsync(
+                new HostStatusRequest(),
+                cancellationToken,
+                CreateTarget(string.Empty, targetNavisworksVersion)).ConfigureAwait(false);
+            if (hostStatus == null || string.IsNullOrWhiteSpace(hostStatus.InstanceId))
+                throw new InvalidOperationException("Could not pin target Navisworks instance for transfer_project_data; pass targetInstanceId explicitly.");
+            pinnedTargetInstanceId = hostStatus.InstanceId.Trim();
+            if (string.IsNullOrWhiteSpace(resolvedFallbackVersion) && !string.IsNullOrWhiteSpace(hostStatus.NavisworksVersion))
+                resolvedFallbackVersion = hostStatus.NavisworksVersion.Trim();
+        }
+
         var response = new TransferProjectDataResponse
         {
             Mode = hasSourceFile ? "file_to_instance" : "instance_to_instance",
             Apply = apply,
             SourceInstanceId = sourceInstanceId?.Trim() ?? string.Empty,
             SourceFilePath = hasSourceFile ? HiddenFileTransferRunner.ValidateSourceFilePath(sourceFilePath) : string.Empty,
-            TargetInstanceId = targetInstanceId?.Trim() ?? string.Empty,
+            TargetInstanceId = pinnedTargetInstanceId,
             ExecutedOrder = order,
         };
 
@@ -572,7 +575,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                         : null,
                 },
                 sourceNavisworksVersion,
-                targetNavisworksVersion,
+                resolvedFallbackVersion,
                 timeoutSeconds: 0,
                 cancellationToken).ConfigureAwait(false);
             MergeWarnings(response.Warnings, hiddenBundle.Warnings);
@@ -589,7 +592,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             {
                 response.SelectionSets = await TransferSelectionSetsInternalAsync(
                     sourceInstanceId: sourceInstanceId,
-                    targetInstanceId: targetInstanceId,
+                    targetInstanceId: pinnedTargetInstanceId,
                     exportPath: string.Empty,
                     importPath: string.Empty,
                     sourceFilePath: response.SourceFilePath,
@@ -623,7 +626,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             {
                 response.ClashTests = await TransferClashTestsInternalAsync(
                     sourceInstanceId: sourceInstanceId,
-                    targetInstanceId: targetInstanceId,
+                    targetInstanceId: pinnedTargetInstanceId,
                     exportPath: string.Empty,
                     importPath: string.Empty,
                     sourceFilePath: response.SourceFilePath,
@@ -650,7 +653,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             {
                 response.Viewpoints = await TransferSavedViewpointsInternalAsync(
                     sourceInstanceId: sourceInstanceId,
-                    targetInstanceId: targetInstanceId,
+                    targetInstanceId: pinnedTargetInstanceId,
                     exportPath: string.Empty,
                     importPath: string.Empty,
                     sourceFilePath: response.SourceFilePath,
@@ -747,44 +750,42 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             {
                 exportResponse = preExported;
             }
-            else if (isHiddenFile)
-            {
-                var bundle = await HiddenFileTransferRunner.ExportFromFileAsync(
-                    sourceFilePath,
-                    new HiddenTransferExportRequest
-                    {
-                        ExportClashTests = true,
-                        ClashTestsRequest = new ClashTestsSnapshotExportRequest
-                        {
-                            TestNames = testNames ?? new List<string>(),
-                            NamePrefix = namePrefix,
-                            IncludeComments = includeComments,
-                            MaxExplicitItemsPerSide = maxExplicitItemsPerSide,
-                        },
-                        AutoExportReferencedSets = autoTransferReferencedSets,
-                        ReferencedSetsIncludeComments = includeComments,
-                    },
-                    sourceNavisworksVersion,
-                    targetNavisworksVersion,
-                    timeoutSeconds: 0,
-                    cancellationToken).ConfigureAwait(false);
-                MergeWarnings(result.Warnings, bundle.Warnings);
-                exportResponse = bundle.ClashTests ?? throw new InvalidOperationException("Hidden file export did not return a clash tests snapshot.");
-            }
             else
             {
-                var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
-                exportResponse = await _hostBridgeClient.ClashTestsSnapshotExportAsync(
-                    new ClashTestsSnapshotExportRequest
-                    {
-                        TestNames = testNames ?? new List<string>(),
-                        NamePrefix = namePrefix,
-                        IncludeComments = includeComments,
-                        MaxExplicitItemsPerSide = maxExplicitItemsPerSide,
-                    },
-                    cancellationToken,
-                    sourceTarget,
-                    TransferHostTimeoutMs).ConfigureAwait(false);
+                var exportRequest = new ClashTestsSnapshotExportRequest
+                {
+                    TestNames = testNames ?? new List<string>(),
+                    NamePrefix = namePrefix,
+                    IncludeComments = includeComments,
+                    MaxExplicitItemsPerSide = maxExplicitItemsPerSide,
+                };
+                if (isHiddenFile)
+                {
+                    var bundle = await HiddenFileTransferRunner.ExportFromFileAsync(
+                        sourceFilePath,
+                        new HiddenTransferExportRequest
+                        {
+                            ExportClashTests = true,
+                            ClashTestsRequest = exportRequest,
+                            AutoExportReferencedSets = autoTransferReferencedSets,
+                            ReferencedSetsIncludeComments = includeComments,
+                        },
+                        sourceNavisworksVersion,
+                        targetNavisworksVersion,
+                        timeoutSeconds: 0,
+                        cancellationToken).ConfigureAwait(false);
+                    MergeWarnings(result.Warnings, bundle.Warnings);
+                    exportResponse = bundle.ClashTests ?? throw new InvalidOperationException("Hidden file export did not return a clash tests snapshot.");
+                }
+                else
+                {
+                    var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
+                    exportResponse = await _hostBridgeClient.ClashTestsSnapshotExportAsync(
+                        exportRequest,
+                        cancellationToken,
+                        sourceTarget,
+                        TransferHostTimeoutMs).ConfigureAwait(false);
+                }
             }
 
             package = exportResponse.Package ?? throw new InvalidOperationException("Clash tests export returned an empty package.");
