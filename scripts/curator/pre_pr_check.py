@@ -1,0 +1,238 @@
+"""Read-only checks on a branch/worktree base-to-working-tree diff before a PR."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess
+
+
+_CS_TOKENS = re.compile(
+    r'//[^\r\n]*|/\*.*?\*/|'
+    r'(?P<raw_quotes>"{3,})(?P<raw_text>.*?)(?P=raw_quotes)|'
+    r'@"(?:[^"]|"")*"|"(?:\\.|[^"\\])*"|'
+    r"'(?:\\.|[^'\\])*'|[A-Za-z_]\w*|\S",
+    re.DOTALL,
+)
+_CS_ESCAPE = re.compile(r"\\(u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|x[0-9a-fA-F]{1,4}|.)")
+_ESCAPES = dict(zip('abfnrtv0', '\a\b\f\n\r\t\v\0'))
+
+
+def _unescape(match):
+    value = match[1]
+    if value[0] in 'uUx' and len(value) > 1:
+        return chr(int(value[1:], 16))
+    return _ESCAPES.get(value, value)
+
+
+def _literal(token):
+    text, raw_text = token
+    if raw_text is not None:
+        return raw_text
+    if text.startswith('@"'):
+        return text[2:-1].replace('""', '"')
+    if text.startswith('"'):
+        return _CS_ESCAPE.sub(_unescape, text[1:-1])
+    return None
+
+
+def _description_literals(source):
+    tokens = [
+        (match[0], match['raw_text'])
+        for match in _CS_TOKENS.finditer(source)
+        if not match[0].startswith(('//', '/*'))
+    ]
+    literals = []
+    for index, (token, _) in enumerate(tokens):
+        if token != 'Description' or index + 1 >= len(tokens):
+            continue
+        if tokens[index + 1][0] != '(':
+            continue
+        cursor = index + 2
+        parts = []
+        while cursor < len(tokens):
+            value = _literal(tokens[cursor])
+            if value is None:
+                break
+            parts.append(value)
+            cursor += 1
+            if cursor < len(tokens) and tokens[cursor][0] == '+':
+                cursor += 1
+                continue
+            if cursor < len(tokens) and tokens[cursor][0] == ')':
+                literals.append(''.join(parts))
+            break
+    return literals
+
+
+class GitError(RuntimeError):
+    pass
+
+
+def _git(worktree, *args, allowed=(0,), input=None):
+    result = subprocess.run(
+        ['git', '--no-optional-locks', *args], cwd=worktree,
+        capture_output=True, encoding='utf-8', errors='surrogateescape', input=input,
+    )
+    if result.returncode not in allowed:
+        raise GitError(result.stderr.strip() or f'git exited {result.returncode}')
+    return result
+
+
+def _numstat(output):
+    entries = []
+    records = iter(output.split('\0'))
+    for record in records:
+        if record:
+            added, removed, path = record.split('\t', 2)
+            if not path:
+                next(records)
+                path = next(records)
+            lines = sum(int(value) for value in (added, removed) if value != '-')
+            entries.append((path, lines))
+    return entries
+
+
+def _check_whitespace(worktree, args):
+    result = _git(worktree, *args, allowed=(0, 1, 2, 3))
+    if result.stdout:
+        print(result.stdout.rstrip())
+    return bool(result.stdout) or result.returncode in (2, 3)
+
+
+def _size_changes(worktree, base_sha, options, changed, untracked):
+    records = iter(_git(worktree, 'diff', *options, '--raw', '--no-abbrev',
+                        '--diff-filter=AD', '-z', base_sha, '--').stdout.split('\0'))
+    deleted, added = {}, list(filter(None, untracked.split('\0')))
+    for record in records:
+        if not record:
+            continue
+        old_mode, new_mode, old_blob, _, status = record.split()
+        path = next(records)
+        if status == 'D' and old_mode != ':160000':
+            deleted.setdefault(old_blob, []).append(path)
+        elif status == 'A' and new_mode != '160000':
+            added.append(path)
+    counts = changed.copy()
+    for path in added:
+        if not deleted:
+            break
+        current_path = worktree / path
+        if current_path.is_symlink():
+            blob = _git(worktree, 'hash-object', '--stdin',
+                        input=os.readlink(current_path)).stdout.strip()
+        else:
+            blob = _git(worktree, 'hash-object', '--', path).stdout.strip()
+        matches = deleted.get(blob)
+        if matches:
+            counts.pop(matches.pop())
+            counts[path] = 0
+            if not matches:
+                del deleted[blob]
+    return counts
+
+
+def _static_checks(worktree, base, findings, size_exception=None, new_code=False):
+    base_tip = _git(worktree, 'rev-parse', '--verify', '--end-of-options',
+                    base + '^{commit}').stdout.strip()
+    base_sha = _git(worktree, 'merge-base', base_tip, 'HEAD').stdout.strip()
+    options = ['--no-ext-diff', '--no-textconv', '--no-renames']
+    tracked = _numstat(_git(worktree, 'diff', *options, '--numstat', '-z',
+                            base_sha, '--').stdout)
+    if _check_whitespace(worktree, ['diff', *options, '--check', base_sha, '--']):
+        findings.append('DIFF_CHECK')
+
+    untracked_result = _git(worktree, 'ls-files', '--others', '--exclude-standard', '-z')
+    if untracked_result.stderr:
+        raise GitError(untracked_result.stderr.strip())
+    untracked = untracked_result.stdout
+    changed = dict(tracked)
+    for path in filter(None, untracked.split('\0')):
+        args = ['diff', '--no-index', *options]
+        stats = _numstat(_git(worktree, *args, '--numstat', '-z', '--',
+                              os.devnull, path, allowed=(0, 1)).stdout)
+        changed[path] = sum(lines for _, lines in stats)
+        if _check_whitespace(worktree, [*args, '--check', '--', os.devnull, path]):
+            if 'DIFF_CHECK' not in findings:
+                findings.append('DIFF_CHECK')
+
+    size_changes = _size_changes(worktree, base_sha, options, changed, untracked)
+    lines = sum(size_changes.values())
+    if size_exception:
+        max_files, max_lines = 20, 900
+        print(f'SIZE_EXCEPTION {size_exception}')
+    elif new_code:
+        max_files, max_lines = 5, 800
+    else:
+        max_files, max_lines = 10, 400
+    if len(size_changes) > max_files or lines > max_lines:
+        findings.append(f'DIFF_TOO_LARGE {len(size_changes)} files {lines} lines')
+
+    tracked_paths = {path for path, _ in tracked}
+    before, after = [], []
+    for path in sorted(changed):
+        if not (path.startswith('NavisHelper.McpServer/') and path.endswith('.cs')):
+            continue
+        if path in tracked_paths:
+            exists = _git(worktree, 'cat-file', '-e', f'{base_sha}:{path}', allowed=(0, 128))
+            if exists.returncode == 0:
+                before += [(path, text) for text in
+                           _description_literals(_git(worktree, 'show', f'{base_sha}:{path}').stdout)]
+        current_path = worktree / path
+        if current_path.exists():
+            after += _description_literals(current_path.read_text(encoding='utf-8-sig'))
+    words = lambda text: {word for word in re.findall(r'\w+', text.casefold())
+                          if not word.isdigit()}
+    after_words = [words(text) for text in after]
+    for path in sorted({path for path, text in before
+                        if not any(words(text) <= kept for kept in after_words)}):
+        findings.append(f'DESCRIPTION_SHRUNK {path}')
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--worktree', required=True, type=Path)
+    parser.add_argument('--base', default='origin/main')
+    parser.add_argument('--static-only', action='store_true')
+    parser.add_argument('--new-code', action='store_true',
+                        help='AGENTS.md section 3 new self-contained code limit (800 lines / 5 files)')
+    parser.add_argument('--size-exception', metavar='REASON',
+                        help='state reason for allowing up to 900 lines / 20 files')
+    parser.add_argument('--allow-description-removal', metavar='REASON',
+                        help='owner-approved description removal with the stated reason')
+    args = parser.parse_args(argv)
+    if args.size_exception is not None and not args.size_exception.strip():
+        parser.error('--size-exception needs the reason that goes into the PR')
+    if args.allow_description_removal is not None and not args.allow_description_removal.strip():
+        parser.error('--allow-description-removal needs the owner-approved reason')
+    findings = []
+    try:
+        _static_checks(args.worktree.resolve(), args.base, findings, args.size_exception, args.new_code)
+    except (GitError, OSError, ValueError) as error:
+        findings.append(f'STATIC_FAILED {error}')
+
+    if args.allow_description_removal is not None:
+        print(f'DESCRIPTION_REMOVAL_ALLOWED {args.allow_description_removal}')
+        findings = [item for item in findings if not item.startswith('DESCRIPTION_SHRUNK ')]
+
+    if not args.static_only:
+        try:
+            result = subprocess.run(
+                ['dotnet', 'test', 'NavisHelper.McpServer.Tests/NavisHelper.McpServer.Tests.csproj', '-c', 'Release', '-m:1'],
+                cwd=args.worktree, capture_output=True, encoding='utf-8', errors='replace',
+            )
+            for output in (result.stdout, result.stderr):
+                if output:
+                    print(output.rstrip())
+            if result.returncode:
+                findings.append('L0_FAILED')
+        except OSError as error:
+            findings.append(f'L0_FAILED {error}')
+
+    print('NOT_READY ' + ' '.join(' '.join(item.split()) for item in findings)
+          if findings else 'READY')
+    return 1 if findings else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
