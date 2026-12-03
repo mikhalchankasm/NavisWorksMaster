@@ -164,10 +164,12 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class TransferProjectDataResponse
     {
+        public string Mode { get; set; }
         public bool Apply { get; set; }
         public bool Applied { get; set; }
         public bool? Changed { get; set; }
         public string SourceInstanceId { get; set; }
+        public string SourceFilePath { get; set; }
         public string TargetInstanceId { get; set; }
         public List<string> ExecutedOrder { get; set; } = new List<string>();
         public TransferSelectionSetsResponse SelectionSets { get; set; }
