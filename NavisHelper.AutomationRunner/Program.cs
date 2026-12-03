@@ -40,12 +40,19 @@ namespace NavisHelper.AutomationRunner
         {
             string error;
             NwdCopyArguments copy = null;
+            TransferExportArguments transfer = null;
             DatasmithExportArguments parsed;
             if (args != null && args.Length > 0 && args[0] == "nwd-copy")
             {
                 copy = NwdCopyArguments.Parse(args, out error);
                 parsed = copy == null ? null : new DatasmithExportArguments { NavisworksDirectory = copy.NavisworksDirectory,
                     SourcePath = copy.SourcePath, OutputPath = copy.OutputPath, JobName = copy.JobName };
+            }
+            else if (args != null && args.Length > 0 && args[0] == TransferExportArguments.CommandName)
+            {
+                transfer = TransferExportArguments.Parse(args, out error);
+                parsed = transfer == null ? null : new DatasmithExportArguments { NavisworksDirectory = transfer.NavisworksDirectory,
+                    SourcePath = transfer.SourcePath, OutputPath = transfer.OutputPath, Overwrite = transfer.Overwrite, JobName = transfer.JobName };
             }
             else
             {
@@ -70,6 +77,11 @@ namespace NavisHelper.AutomationRunner
                 Fail(result, RunnerExitCodes.BadArguments, "--source file does not exist: " + parsed.SourcePath);
                 return;
             }
+            if (transfer != null && !File.Exists(transfer.RequestPath))
+            {
+                Fail(result, RunnerExitCodes.BadArguments, "--request file does not exist: " + transfer.RequestPath);
+                return;
+            }
             if (File.Exists(parsed.OutputPath) && !parsed.Overwrite)
             {
                 Fail(result, RunnerExitCodes.BadArguments, "--output already exists; use --overwrite to replace it.");
@@ -78,6 +90,13 @@ namespace NavisHelper.AutomationRunner
 
             var before = new FileInfo(parsed.OutputPath);
             DateTime? writeUtcBeforeExport = before.Exists ? before.LastWriteTimeUtc : (DateTime?)null;
+            DateTime? errorWriteUtcBeforeExport = null;
+            if (transfer != null)
+            {
+                var beforeError = new FileInfo(parsed.OutputPath + ".error.txt");
+                if (beforeError.Exists)
+                    errorWriteUtcBeforeExport = beforeError.LastWriteTimeUtc;
+            }
             ResolveEventHandler resolve = (sender, eventArgs) =>
             {
                 string name = new AssemblyName(eventArgs.Name).Name;
@@ -130,9 +149,14 @@ namespace NavisHelper.AutomationRunner
                                 " failed: " + copyError.GetBaseException().Message);
                         }
                     }
+                    string pluginId = transfer != null
+                        ? TransferExportArguments.PluginId
+                        : (copy != null ? NwdCopyArguments.PublishPluginId : DatasmithExporter.PluginId);
+                    string[] pluginArgs = transfer != null
+                        ? transfer.ToPluginParameters()
+                        : (copy != null ? copy.ToPublishParameters() : parsed.ToExporterParameters());
                     result.ExporterReturnCode = (int)type.GetMethod("ExecuteAddInPlugin", new[] { typeof(string), typeof(string[]) })
-                        .Invoke(application, new object[] { copy == null ? DatasmithExporter.PluginId : NwdCopyArguments.PublishPluginId,
-                            copy == null ? parsed.ToExporterParameters() : copy.ToPublishParameters() });
+                        .Invoke(application, new object[] { pluginId, pluginArgs });
                 }
                 finally
                 {
@@ -162,12 +186,35 @@ namespace NavisHelper.AutomationRunner
             }
             else
             {
-                Fail(result, RunnerExitCodes.ExportFailed, result.ExporterReturnCode != 0
-                    ? (copy == null ? "Datasmith exporter" : "PublishNwd") + " returned " + result.ExporterReturnCode + "."
+                string label = transfer != null ? "NavisHelper.TransferExport" : (copy == null ? "Datasmith exporter" : "PublishNwd");
+                string pluginDetail = transfer != null ? ReadFreshPluginErrorSidecar(parsed.OutputPath + ".error.txt", errorWriteUtcBeforeExport) : null;
+                string message = result.ExporterReturnCode != 0
+                    ? label + " returned " + result.ExporterReturnCode + "."
                     : output.Exists
-                        ? "Datasmith exporter did not rewrite the output file; it still holds an earlier export."
-                        : (copy == null ? "Datasmith exporter" : "PublishNwd") + " did not create the output file.");
+                        ? label + " did not rewrite the output file; it still holds an earlier export."
+                        : label + " did not create the output file.";
+                if (!string.IsNullOrWhiteSpace(pluginDetail))
+                    message += " " + pluginDetail;
+                Fail(result, RunnerExitCodes.ExportFailed, message);
             }
+        }
+
+        private static string ReadFreshPluginErrorSidecar(string errorPath, DateTime? previousWriteUtc)
+        {
+            try
+            {
+                var info = new FileInfo(errorPath);
+                if (!info.Exists)
+                    return null;
+                if (previousWriteUtc.HasValue && info.LastWriteTimeUtc <= previousWriteUtc.Value)
+                    return null;
+                var text = File.ReadAllText(errorPath, System.Text.Encoding.UTF8)?.Trim();
+                if (string.IsNullOrEmpty(text))
+                    return null;
+                return text.Length > 2000 ? text.Substring(0, 2000) : text;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
         }
 
         private static void RunFallback(NwdCopyArguments copy)
