@@ -17,6 +17,7 @@ namespace NavisHelper.Agent.Contracts
         public const string RemapIdWarn = "warn";
         public const string RemapIdOff = "off";
         public const string ScopeAll = "all";
+        public const string ScopeEmpty = "empty";
         public const string ScopeExplicit = "explicit";
         public const string ScopeSelectionSets = "selection_sets";
     }

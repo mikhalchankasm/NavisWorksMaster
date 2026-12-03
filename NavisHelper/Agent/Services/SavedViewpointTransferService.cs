@@ -656,9 +656,9 @@ namespace NavisHelper.Agent.Services
                 if (priorColor != null || priorTransp.HasValue)
                     priorMaterials.Add(Tuple.Create(item, priorColor, priorTransp));
             }
-            catch
+            catch (Exception ex)
             {
-                // Geometry appearance readback is best-effort.
+                Logger.Warn("SavedViewpointTransferService: failed to capture prior temporary material: " + ex.Message);
             }
         }
 

@@ -120,6 +120,7 @@ namespace NavisHelper.Agent.Services
 
             var deferredScopes = new List<Tuple<SelectionSet, string, List<string>>>();
             var createdSetsBySourcePath = new Dictionary<string, SelectionSet>(StringComparer.OrdinalIgnoreCase);
+            var runtimePropertyCache = new Dictionary<string, Tuple<NamedConstant, NamedConstant>>(StringComparer.OrdinalIgnoreCase);
             var packageSetPaths = new HashSet<string>(
                 nodes.Where(n => n != null && !string.Equals(n.Type, "folder", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(n.RelativePath))
                      .Select(n => SavedViewpointTransferHelper.NormalizeRelativePath(n.RelativePath)),
@@ -156,7 +157,7 @@ namespace NavisHelper.Agent.Services
                     response.PlannedSearchSetCount++;
                     ImportSearchSet(
                         document, node, targetFolderPath, fullTargetPath, conflictPolicy, remapIdMode,
-                        apply, includeComments, unitScale, itemIndex, previewLimit,
+                        apply, includeComments, unitScale, itemIndex, runtimePropertyCache, previewLimit,
                         packageSetPaths, createdSetsBySourcePath, deferredScopes, response);
                 }
                 else if (string.Equals(node.Type, "selection_set", StringComparison.OrdinalIgnoreCase))
@@ -308,7 +309,7 @@ namespace NavisHelper.Agent.Services
                 PruneBelowMatch = search.PruneBelowMatch,
             };
 
-            ExtractSearchScope(document, search.Selection, sourceFolderFilter, pathCache, rootItems, def);
+            ExtractSearchScope(document, search.Selection, sourceFolderFilter, relPath, pathCache, rootItems, def, response.Warnings);
 
             foreach (SearchCondition cond in search.SearchConditions)
             {
@@ -394,29 +395,53 @@ namespace NavisHelper.Agent.Services
             Document document,
             Selection selection,
             string sourceFolderFilter,
+            string ownerRelPath,
             Dictionary<ModelItem, string> pathCache,
             HashSet<ModelItem> rootItems,
-            TransferSearchDefinition def)
+            TransferSearchDefinition def,
+            List<string> warnings)
         {
             if (selection == null || selection.IsClear)
             {
-                def.ScopeKind = SelectionSetTransferConstants.ScopeAll;
+                def.ScopeKind = SelectionSetTransferConstants.ScopeEmpty;
                 return;
             }
 
             if (selection.HasSelectionSources && selection.SelectionSources.Count > 0)
             {
                 var setPaths = new List<string>();
+                var sawFolderOrSetSource = false;
+                var hadUnresolvedSource = false;
                 foreach (SelectionSource src in selection.SelectionSources)
                 {
                     var resolved = document.SelectionSets.ResolveSelectionSource(src);
                     if (resolved is SelectionSet refSet)
+                    {
+                        sawFolderOrSetSource = true;
                         setPaths.Add(SelectionSetTransferHelper.RebaseScopePath(BuildSavedItemPath(refSet), sourceFolderFilter));
+                    }
+                    else if (resolved is GroupItem folderGroup)
+                    {
+                        sawFolderOrSetSource = true;
+                        CollectChildSelectionSetPaths(folderGroup, sourceFolderFilter, setPaths);
+                    }
+                    else
+                    {
+                        hadUnresolvedSource = true;
+                    }
                 }
                 if (setPaths.Count > 0)
                 {
                     def.ScopeKind = SelectionSetTransferConstants.ScopeSelectionSets;
-                    def.ScopeSetPaths.AddRange(setPaths);
+                    def.ScopeSetPaths.AddRange(setPaths.Distinct(StringComparer.OrdinalIgnoreCase));
+                    if (hadUnresolvedSource)
+                        AddWarning(warnings, "Search Set '" + ownerRelPath + "' had an unsupported SelectionSource alongside set/folder references.");
+                    return;
+                }
+                if (sawFolderOrSetSource)
+                {
+                    def.ScopeKind = SelectionSetTransferConstants.ScopeEmpty;
+                    AddWarning(warnings, "Search Set '" + ownerRelPath + "' referenced an empty Sets folder; preserved as an empty scope.");
                     return;
                 }
             }
@@ -432,9 +457,26 @@ namespace NavisHelper.Agent.Services
                         def.ScopeItems.Add(SavedViewpointTransferService.BuildModelItemRef(item, pathCache));
                     return;
                 }
+                def.ScopeKind = SelectionSetTransferConstants.ScopeAll;
+                return;
             }
 
-            def.ScopeKind = SelectionSetTransferConstants.ScopeAll;
+            def.ScopeKind = selection.HasSelectionSources
+                ? SelectionSetTransferConstants.ScopeAll
+                : SelectionSetTransferConstants.ScopeEmpty;
+        }
+
+        private static void CollectChildSelectionSetPaths(GroupItem group, string sourceFolderFilter, List<string> targetPaths)
+        {
+            if (group == null)
+                return;
+            foreach (SavedItem child in group.Children)
+            {
+                if (child is SelectionSet childSet)
+                    targetPaths.Add(SelectionSetTransferHelper.RebaseScopePath(BuildSavedItemPath(childSet), sourceFolderFilter));
+                else if (child is GroupItem childGroup)
+                    CollectChildSelectionSetPaths(childGroup, sourceFolderFilter, targetPaths);
+            }
         }
 
         private static void ImportSearchSet(
@@ -448,6 +490,7 @@ namespace NavisHelper.Agent.Services
             bool includeComments,
             double unitScale,
             TransferItemIndex<ModelItem> itemIndex,
+            Dictionary<string, Tuple<NamedConstant, NamedConstant>> runtimePropertyCache,
             int previewLimit,
             HashSet<string> packageSetPaths,
             Dictionary<string, SelectionSet> createdSetsBySourcePath,
@@ -488,7 +531,7 @@ namespace NavisHelper.Agent.Services
                 var c = condList[cIdx];
                 if (c == null)
                     continue;
-                var built = BuildSearchCondition(c, unitScale);
+                var built = BuildSearchCondition(document, c, unitScale, runtimePropertyCache, fullTargetPath, response.Warnings);
                 if (c.IsIdCondition && remapIdMode != SelectionSetTransferConstants.RemapIdOff)
                 {
                     built = EvaluateOrRemapIdCondition(
@@ -625,29 +668,50 @@ namespace NavisHelper.Agent.Services
             ref int needsRemapInSet)
         {
             var originalMatches = FindConditionMatches(document, original);
-            if (originalMatches.Count > 0 && (dto.IdAnchor == null || MatchesAnchorIdentity(originalMatches, dto.IdAnchor)))
-            {
-                response.IdConditionsKeptCount++;
-                return original;
-            }
-
             var propLabel = string.IsNullOrWhiteSpace(dto.PropertyDisplayName) ? dto.PropertyName : dto.PropertyDisplayName;
             var oldText = FormatVariantDisplay(dto.Value);
 
-            if (dto.IdAnchor == null || itemIndex == null)
+            if (dto.IdAnchor == null)
             {
+                if (originalMatches.Count > 0)
+                {
+                    response.IdConditionsKeptCount++;
+                    return original;
+                }
                 needsRemapInSet++;
                 RecordNeedsRemap(response, fullTargetPath, "search_id_condition[" + condIndex + "]:" + propLabel,
                     new TransferModelItemRef { ElementId = oldText }, TransferItemMatchKinds.NotFound, 0);
                 return original;
             }
 
-            // Exclude potentially changed/reused ElementId when locating the anchor: strictly GUID -> Path -> unique Name.
-            var res = itemIndex.Resolve(dto.IdAnchor, includeElementId: false);
-            response.ItemMatchStats.Record(res.MatchKind);
-            if (!res.Matched || res.MatchedItem == null)
+            if (itemIndex == null)
             {
-                // If original ID matched something else and anchor cannot be found, report as needing manual remap.
+                needsRemapInSet++;
+                RecordNeedsRemap(response, fullTargetPath, "search_id_condition[" + condIndex + "]:" + propLabel,
+                    dto.IdAnchor, TransferItemMatchKinds.NotFound, 0);
+                return original;
+            }
+
+            // Resolve the intended anchor FIRST (excluding potentially reused ElementId: strictly GUID -> Path -> unique Name).
+            var res = itemIndex.Resolve(dto.IdAnchor, includeElementId: false);
+            if (res.Matched && res.MatchedItem != null)
+            {
+                if (originalMatches.Contains(res.MatchedItem))
+                {
+                    response.IdConditionsKeptCount++;
+                    return original;
+                }
+                response.ItemMatchStats.Record(res.MatchKind);
+            }
+            else
+            {
+                // Keep original only when it matches by exact GUID or exact Path (never a weak non-unique name).
+                if (originalMatches.Count > 0 && MatchesStrongAnchorIdentity(originalMatches, dto.IdAnchor))
+                {
+                    response.IdConditionsKeptCount++;
+                    return original;
+                }
+                response.ItemMatchStats.Record(res.MatchKind);
                 needsRemapInSet++;
                 var reason = originalMatches.Count > 0 ? "reused_id_anchor_not_found" : res.MatchKind;
                 RecordNeedsRemap(response, fullTargetPath, "search_id_condition[" + condIndex + "]:" + propLabel,
@@ -711,6 +775,12 @@ namespace NavisHelper.Agent.Services
             SelectionSetsSnapshotImportResponse response,
             ref int needsRemapInSet)
         {
+            if (string.Equals(def.ScopeKind, SelectionSetTransferConstants.ScopeEmpty, StringComparison.OrdinalIgnoreCase))
+            {
+                search.Selection.Clear();
+                return null;
+            }
+
             if (string.Equals(def.ScopeKind, SelectionSetTransferConstants.ScopeExplicit, StringComparison.OrdinalIgnoreCase) &&
                 def.ScopeItems != null && def.ScopeItems.Count > 0)
             {
@@ -827,16 +897,82 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static SearchCondition BuildSearchCondition(TransferSearchCondition dto, double unitScale)
+        private static SearchCondition BuildSearchCondition(
+            Document document,
+            TransferSearchCondition dto,
+            double unitScale,
+            Dictionary<string, Tuple<NamedConstant, NamedConstant>> runtimePropertyCache,
+            string ownerPath,
+            List<string> warnings)
         {
             var cat = BuildNamedConstant(dto.CategoryName, dto.CategoryDisplayName);
             var prop = BuildNamedConstant(dto.PropertyName, dto.PropertyDisplayName);
+            var needsRuntimeBinding = !SearchSetRuntimeBindingHelper.IsRoundTrippableInternalName(dto.CategoryName) ||
+                (!string.IsNullOrEmpty(dto.PropertyDisplayName) && !SearchSetRuntimeBindingHelper.IsRoundTrippableInternalName(dto.PropertyName));
+            if (needsRuntimeBinding && !string.IsNullOrWhiteSpace(dto.CategoryDisplayName))
+            {
+                var rebound = ResolveRuntimeCombinedNames(document, dto.CategoryDisplayName, dto.PropertyDisplayName, runtimePropertyCache);
+                if (rebound != null)
+                {
+                    cat = rebound.Item1 ?? cat;
+                    prop = rebound.Item2 ?? prop;
+                }
+                else
+                {
+                    AddWarning(warnings, "Search Set '" + ownerPath + "' could not rebind non-round-trippable property '" + dto.CategoryDisplayName + "/" + (dto.PropertyDisplayName ?? string.Empty) + "' in target.");
+                }
+            }
+
             var opts = (SearchConditionOptions)dto.Options;
             var comp = Enum.TryParse(dto.Comparison, true, out SearchConditionComparison parsed)
                 ? parsed
                 : SearchConditionComparison.Equal;
             var val = BuildVariantData(dto.Value, unitScale);
             return new SearchCondition(cat, prop, opts, comp, val);
+        }
+
+        private static Tuple<NamedConstant, NamedConstant> ResolveRuntimeCombinedNames(
+            Document document,
+            string categoryDisplayName,
+            string propertyDisplayName,
+            Dictionary<string, Tuple<NamedConstant, NamedConstant>> cache)
+        {
+            var key = (categoryDisplayName ?? string.Empty) + "\u001f" + (propertyDisplayName ?? string.Empty);
+            if (cache != null && cache.TryGetValue(key, out var cached))
+                return cached;
+
+            Tuple<NamedConstant, NamedConstant> found = null;
+            if (document != null && document.Models != null)
+            {
+                var visited = 0;
+                foreach (ModelItem item in document.Models.RootItemDescendantsAndSelf)
+                {
+                    visited++;
+                    if ((visited & 1023) == 0)
+                        ThrowIfCancelled("rebinding runtime property names");
+                    var cats = item.PropertyCategories;
+                    if (cats == null)
+                        continue;
+                    var catObj = cats.FindCategoryByDisplayName(categoryDisplayName);
+                    if (catObj == null)
+                        continue;
+                    if (string.IsNullOrWhiteSpace(propertyDisplayName))
+                    {
+                        found = Tuple.Create(catObj.CombinedName, (NamedConstant)null);
+                        break;
+                    }
+                    var propObj = catObj.Properties?.FindPropertyByDisplayName(propertyDisplayName);
+                    if (propObj != null)
+                    {
+                        found = Tuple.Create(catObj.CombinedName, propObj.CombinedName);
+                        break;
+                    }
+                }
+            }
+
+            if (cache != null)
+                cache[key] = found;
+            return found;
         }
 
         private static NamedConstant BuildNamedConstant(string name, string displayName)
@@ -1001,14 +1137,14 @@ namespace NavisHelper.Agent.Services
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Best-effort probe.
+                Logger.Warn("SelectionSetTransferService: condition match probe failed: " + ex.Message);
             }
             return result;
         }
 
-        private static bool MatchesAnchorIdentity(List<ModelItem> matches, TransferModelItemRef anchor)
+        private static bool MatchesStrongAnchorIdentity(List<ModelItem> matches, TransferModelItemRef anchor)
         {
             if (anchor == null)
                 return true;
@@ -1021,9 +1157,6 @@ namespace NavisHelper.Agent.Services
                     return true;
                 if (!string.IsNullOrWhiteSpace(anchor.Path) &&
                     string.Equals(itemRef.Path, anchor.Path, StringComparison.OrdinalIgnoreCase))
-                    return true;
-                if (!string.IsNullOrWhiteSpace(anchor.Name) &&
-                    string.Equals(itemRef.Name, anchor.Name, StringComparison.OrdinalIgnoreCase))
                     return true;
             }
             return false;
