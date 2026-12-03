@@ -81,6 +81,8 @@ namespace NavisHelper.Agent.Contracts
         public const string ClashOneVsRest = "clash_one_vs_rest";
         public const string ClashTestsExport = "clash_tests_export";
         public const string ClashBatchtestImport = "clash_batchtest_import";
+        public const string ClashTestsSnapshotExport = "clash_tests_snapshot_export";
+        public const string ClashTestsSnapshotImport = "clash_tests_snapshot_import";
         public const string ClashRunBatch = "clash_run_batch";
         public const string ClashRunResume = "clash_run_resume";
         public const string ClashRunStatus = "clash_run_status";

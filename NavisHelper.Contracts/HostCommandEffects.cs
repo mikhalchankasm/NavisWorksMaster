@@ -72,6 +72,8 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.ClashOneVsRest, true },
                 { HostCommandNames.ClashTestsExport, true },
                 { HostCommandNames.ClashBatchtestImport, true },
+                { HostCommandNames.ClashTestsSnapshotExport, false },
+                { HostCommandNames.ClashTestsSnapshotImport, true },
                 { HostCommandNames.ClashRunBatch, true },
                 { HostCommandNames.ClashRunResume, true },
                 { HostCommandNames.ClashRunStatus, false },

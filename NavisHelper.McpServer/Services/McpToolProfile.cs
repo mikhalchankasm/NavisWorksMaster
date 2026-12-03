@@ -203,6 +203,7 @@ internal static class McpToolProfile
                 "clash_tests_export",
                 "clash_tests_from_sets",
                 "clash_ungroup",
+                "transfer_clash_tests",
             },
 
             ["scenarios"] = new[]
@@ -231,6 +232,7 @@ internal static class McpToolProfile
                 "start_fbx_export",
                 "start_navisworks",
                 "start_save_document",
+                "transfer_project_data",
             },
         };
 

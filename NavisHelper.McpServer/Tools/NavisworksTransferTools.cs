@@ -277,6 +277,526 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         return result;
     }
 
+    [McpServerTool]
+    [Description("Fast structured transfer of Clash Detective test definitions (test type, tolerance, composite/priority/assignee settings, ignore rules, comments, Selection Set bindings, and explicit item selections with GUID->ElementId->path->name remapping) between two open Navisworks instances or via a portable navishelper_clash_tests_v1 JSON package. Automatically transfers referenced Search/Selection Sets first when autoTransferReferencedSets=true. Dry-run by default; pass apply=true to mutate target or write exportPath.")]
+    [ToolCapabilities(ToolEffects.Document | ToolEffects.Files, RequiresHost = true, RequiresDocument = true)]
+    public Task<TransferClashTestsResponse> TransferClashTests(
+        [Description("Source Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON export.")] string sourceInstanceId = "",
+        [Description("Target Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON import.")] string targetInstanceId = "",
+        [Description("Optional absolute JSON path to write a navishelper_clash_tests_v1 snapshot (including referenced sets when autoTransferReferencedSets=true).")] string exportPath = "",
+        [Description("Optional absolute JSON path of a navishelper_clash_tests_v1 snapshot to import.")] string importPath = "",
+        [Description("Optional exact clash test names to transfer (union with namePrefix). Empty transfers all tests.")] List<string> testNames = null,
+        [Description("Optional clash test name prefix filter.")] string namePrefix = "",
+        [Description("Existing target clash test conflict policy: skip, overwrite, or duplicate. Default is skip.")] string conflictPolicy = SavedViewpointTransferConstants.ConflictSkip,
+        [Description("Automatically export/transfer referenced Search and Selection Sets (including transitive scope sets) before importing clash tests. Default is true.")] bool autoTransferReferencedSets = true,
+        [Description("Optional target folder path under Sets where referenced sets are placed or looked up.")] string targetSetFolderPath = "",
+        [Description("ID remapping mode for auto-transferred Search Sets: auto, warn, or off. Default is auto.")] string remapIdMode = SelectionSetTransferConstants.RemapIdAuto,
+        [Description("Include clash test comments. Default is true.")] bool includeComments = true,
+        [Description("Maximum explicit model items captured per clash side when a side uses explicit items instead of sets. Default is 5000, maximum is 50000.")] int maxExplicitItemsPerSide = ClashTestTransferSnapshotConstants.DefaultMaxExplicitItemsPerSide,
+        [Description("Overwrite exportPath if it already exists. Default is false.")] bool overwriteExistingExport = false,
+        [Description("Maximum planned/transferred tests returned in preview. Default is 200, maximum is 1000.")] int previewLimit = ClashTestTransferSnapshotConstants.DefaultPreviewLimit,
+        [Description("False previews and resolves set/item bindings without mutating target or writing exportPath; true executes transfer/export. Default is false.")] bool apply = false,
+        [Description("Optional source Navisworks version when sourceInstanceId is empty.")] string sourceNavisworksVersion = "",
+        [Description("Optional target Navisworks version when targetInstanceId is empty.")] string targetNavisworksVersion = "",
+        CancellationToken cancellationToken = default)
+    {
+        return TransferClashTestsInternalAsync(
+            sourceInstanceId,
+            targetInstanceId,
+            exportPath,
+            importPath,
+            testNames,
+            namePrefix,
+            conflictPolicy,
+            autoTransferReferencedSets,
+            targetSetFolderPath,
+            remapIdMode,
+            includeComments,
+            maxExplicitItemsPerSide,
+            overwriteExistingExport,
+            previewLimit,
+            apply,
+            sourceNavisworksVersion,
+            targetNavisworksVersion,
+            plannedAvailableSetPathsOverride: null,
+            remappedSetPathsOverride: null,
+            cancellationToken);
+    }
+
+    [McpServerTool]
+    [Description("Unified fast cross-instance transfer orchestrator that transfers Search/Selection Sets, Clash Tests, and Saved Viewpoints between two open Navisworks instances in strict dependency order (selection_sets -> clash_tests -> viewpoints) with automatic ID->name remapping. Dry-run by default; pass apply=true to mutate target.")]
+    [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
+    public async Task<TransferProjectDataResponse> TransferProjectData(
+        [Description("Source Navisworks instance_id from list_navisworks_hosts.")] string sourceInstanceId,
+        [Description("Target Navisworks instance_id from list_navisworks_hosts.")] string targetInstanceId,
+        [Description("Optional categories to transfer: selection_sets, clash_tests, viewpoints. Empty transfers all three in dependency order.")] List<string> include = null,
+        [Description("Existing target item conflict policy: skip, overwrite, or duplicate. Default is skip.")] string conflictPolicy = SavedViewpointTransferConstants.ConflictSkip,
+        [Description("How to handle Search Set ID conditions that changed in target: auto, warn, or off. Default is auto.")] string remapIdMode = SelectionSetTransferConstants.RemapIdAuto,
+        [Description("Auto-transfer referenced sets when clash_tests is requested without selection_sets. Default is true.")] bool autoTransferReferencedSets = true,
+        [Description("Optional target parent folder path for transferred sets and viewpoints. Empty imports into root.")] string targetFolderPath = "",
+        [Description("Include comments across sets, clash tests, and viewpoints. Default is true.")] bool includeComments = true,
+        [Description("Include viewpoint visibility/appearance overrides. Default is true.")] bool includeViewpointOverrides = true,
+        [Description("False previews all requested stages without mutating target; true executes transfer in dependency order. Default is false.")] bool apply = false,
+        [Description("Optional source Navisworks version.")] string sourceNavisworksVersion = "",
+        [Description("Optional target Navisworks version.")] string targetNavisworksVersion = "",
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sourceInstanceId) || string.IsNullOrWhiteSpace(targetInstanceId))
+            throw new ArgumentException("Both sourceInstanceId and targetInstanceId are required for transfer_project_data.");
+        if (string.Equals(sourceInstanceId.Trim(), targetInstanceId.Trim(), StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("sourceInstanceId and targetInstanceId must refer to two different Navisworks instances.");
+
+        var order = ClashTestTransferSnapshotHelper.ResolveProjectDataOrder(include);
+        if (order == null || order.Count == 0)
+            throw new ArgumentException("include entries must be selection_sets (sets), clash_tests (clash), or viewpoints (saved_viewpoints).", nameof(include));
+
+        var normalizedConflict = SavedViewpointTransferHelper.NormalizeConflictPolicy(conflictPolicy);
+        if (normalizedConflict == null)
+            throw new ArgumentException("conflictPolicy must be skip, overwrite, or duplicate.", nameof(conflictPolicy));
+        var normalizedRemap = SelectionSetTransferHelper.NormalizeRemapIdMode(remapIdMode);
+        if (normalizedRemap == null)
+            throw new ArgumentException("remapIdMode must be auto, warn, or off.", nameof(remapIdMode));
+
+        var response = new TransferProjectDataResponse
+        {
+            Apply = apply,
+            SourceInstanceId = sourceInstanceId.Trim(),
+            TargetInstanceId = targetInstanceId.Trim(),
+            ExecutedOrder = order,
+        };
+
+        List<string> plannedAvailableSets = null;
+        Dictionary<string, string> remappedSetPaths = null;
+        var executedSets = false;
+
+        foreach (var stage in order)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (stage == "selection_sets")
+            {
+                response.SelectionSets = await TransferSelectionSets(
+                    sourceInstanceId: sourceInstanceId,
+                    targetInstanceId: targetInstanceId,
+                    targetFolderPath: targetFolderPath,
+                    conflictPolicy: normalizedConflict,
+                    remapIdMode: normalizedRemap,
+                    includeComments: includeComments,
+                    previewLimit: SelectionSetTransferConstants.MaxPreviewLimit,
+                    apply: apply,
+                    sourceNavisworksVersion: sourceNavisworksVersion,
+                    targetNavisworksVersion: targetNavisworksVersion,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                executedSets = true;
+                MergeWarnings(response.Warnings, response.SelectionSets.Warnings);
+                remappedSetPaths = CollectRemappedSetPaths(response.SelectionSets);
+                if (!apply)
+                {
+                    plannedAvailableSets = CollectPlannedAvailableSetPaths(response.SelectionSets, package: null);
+                }
+            }
+            else if (stage == "clash_tests")
+            {
+                response.ClashTests = await TransferClashTestsInternalAsync(
+                    sourceInstanceId: sourceInstanceId,
+                    targetInstanceId: targetInstanceId,
+                    exportPath: string.Empty,
+                    importPath: string.Empty,
+                    testNames: null,
+                    namePrefix: string.Empty,
+                    conflictPolicy: normalizedConflict,
+                    autoTransferReferencedSets: !executedSets && autoTransferReferencedSets,
+                    targetSetFolderPath: targetFolderPath,
+                    remapIdMode: normalizedRemap,
+                    includeComments: includeComments,
+                    maxExplicitItemsPerSide: ClashTestTransferSnapshotConstants.DefaultMaxExplicitItemsPerSide,
+                    overwriteExistingExport: false,
+                    previewLimit: ClashTestTransferSnapshotConstants.DefaultPreviewLimit,
+                    apply: apply,
+                    sourceNavisworksVersion: sourceNavisworksVersion,
+                    targetNavisworksVersion: targetNavisworksVersion,
+                    plannedAvailableSetPathsOverride: plannedAvailableSets,
+                    remappedSetPathsOverride: remappedSetPaths,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                MergeWarnings(response.Warnings, response.ClashTests.Warnings);
+            }
+            else if (stage == "viewpoints")
+            {
+                response.Viewpoints = await TransferSavedViewpoints(
+                    sourceInstanceId: sourceInstanceId,
+                    targetInstanceId: targetInstanceId,
+                    targetFolderPath: targetFolderPath,
+                    conflictPolicy: normalizedConflict,
+                    includeComments: includeComments,
+                    includeOverrides: includeViewpointOverrides,
+                    apply: apply,
+                    sourceNavisworksVersion: sourceNavisworksVersion,
+                    targetNavisworksVersion: targetNavisworksVersion,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                MergeWarnings(response.Warnings, response.Viewpoints.Warnings);
+            }
+        }
+
+        response.Applied = apply;
+        var anyChanged = (response.SelectionSets?.Changed == true)
+            || (response.ClashTests?.Changed == true)
+            || (response.Viewpoints?.Changed == true);
+        response.Changed = apply ? (bool?)anyChanged : null;
+        response.Message = apply
+            ? $"Completed project data transfer in order [{string.Join(" -> ", order)}]."
+            : $"Dry-run only (apply=false): planned project data transfer in order [{string.Join(" -> ", order)}]. Pass apply=true to apply.";
+        return response;
+    }
+
+    private async Task<TransferClashTestsResponse> TransferClashTestsInternalAsync(
+        string sourceInstanceId,
+        string targetInstanceId,
+        string exportPath,
+        string importPath,
+        List<string> testNames,
+        string namePrefix,
+        string conflictPolicy,
+        bool autoTransferReferencedSets,
+        string targetSetFolderPath,
+        string remapIdMode,
+        bool includeComments,
+        int maxExplicitItemsPerSide,
+        bool overwriteExistingExport,
+        int previewLimit,
+        bool apply,
+        string sourceNavisworksVersion,
+        string targetNavisworksVersion,
+        List<string> plannedAvailableSetPathsOverride,
+        Dictionary<string, string> remappedSetPathsOverride,
+        CancellationToken cancellationToken)
+    {
+        var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath);
+        var normalizedConflict = SavedViewpointTransferHelper.NormalizeConflictPolicy(conflictPolicy);
+        if (normalizedConflict == null)
+            throw new ArgumentException("conflictPolicy must be skip, overwrite, or duplicate.", nameof(conflictPolicy));
+        var normalizedRemap = SelectionSetTransferHelper.NormalizeRemapIdMode(remapIdMode);
+        if (normalizedRemap == null)
+            throw new ArgumentException("remapIdMode must be auto, warn, or off.", nameof(remapIdMode));
+
+        var result = new TransferClashTestsResponse
+        {
+            Mode = mode,
+            Apply = apply,
+            SourceInstanceId = sourceInstanceId?.Trim() ?? string.Empty,
+            TargetInstanceId = targetInstanceId?.Trim() ?? string.Empty,
+            ConflictPolicy = normalizedConflict,
+            AutoTransferReferencedSets = autoTransferReferencedSets,
+        };
+
+        ClashTestTransferSnapshotPackage package;
+        if (mode == "import_json")
+        {
+            var resolvedImport = ResolveFullPath(importPath, nameof(importPath));
+            package = ReadClashTestPackage(resolvedImport);
+            result.ImportPath = resolvedImport;
+            result.SourceDocument = package.SourceDocument ?? string.Empty;
+            result.ExportedTestCount = package.Tests?.Count ?? 0;
+            result.ReferencedSetCount = package.ReferencedSetPaths?.Count ?? 0;
+            MergeWarnings(result.Warnings, package.Warnings);
+        }
+        else
+        {
+            var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
+            var exportResponse = await _hostBridgeClient.ClashTestsSnapshotExportAsync(
+                new ClashTestsSnapshotExportRequest
+                {
+                    TestNames = testNames ?? new List<string>(),
+                    NamePrefix = namePrefix,
+                    IncludeComments = includeComments,
+                    MaxExplicitItemsPerSide = maxExplicitItemsPerSide,
+                },
+                cancellationToken,
+                sourceTarget,
+                TransferHostTimeoutMs).ConfigureAwait(false);
+
+            package = exportResponse.Package;
+            result.SourceDocument = exportResponse.SourceDocument ?? string.Empty;
+            result.ExportedTestCount = exportResponse.TestCount;
+            result.ReferencedSetCount = exportResponse.ReferencedSetCount;
+            MergeWarnings(result.Warnings, exportResponse.Warnings);
+
+            if (autoTransferReferencedSets && package.ReferencedSetPaths != null && package.ReferencedSetPaths.Count > 0)
+            {
+                package.ReferencedSetsPackage = await ExportReferencedSetsWithClosureAsync(
+                    sourceTarget,
+                    package.ReferencedSetPaths,
+                    includeComments,
+                    result.Warnings,
+                    cancellationToken).ConfigureAwait(false);
+            }
+
+            if (!string.IsNullOrWhiteSpace(exportPath))
+            {
+                var resolvedExport = ResolveFullPath(exportPath, nameof(exportPath));
+                result.ExportPath = resolvedExport;
+                if (apply)
+                {
+                    var written = WriteJsonPackage(resolvedExport, package, overwriteExistingExport);
+                    result.ExportWritten = true;
+                    result.ExportBytesWritten = written.BytesWritten;
+                    result.ExportSha256 = written.Sha256;
+                }
+            }
+        }
+
+        if (mode == "export_json")
+        {
+            result.Applied = apply && result.ExportWritten;
+            result.Changed = apply ? (bool?)result.ExportWritten : null;
+            result.Message = apply
+                ? $"Exported {result.ExportedTestCount} Clash Test(s) (with {result.ReferencedSetCount} referenced set path(s)) to '{result.ExportPath}'."
+                : $"Dry-run only (apply=false): collected {result.ExportedTestCount} Clash Test(s) ({result.ReferencedSetCount} referenced set path(s)). Pass apply=true to write '{result.ExportPath}'.";
+            return result;
+        }
+
+        var targetHost = CreateTarget(targetInstanceId, targetNavisworksVersion);
+        var plannedAvailableSetPaths = plannedAvailableSetPathsOverride != null
+            ? new List<string>(plannedAvailableSetPathsOverride)
+            : new List<string>();
+        var remappedSetPaths = remappedSetPathsOverride != null
+            ? new Dictionary<string, string>(remappedSetPathsOverride, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        if (autoTransferReferencedSets && package.ReferencedSetsPackage != null && package.ReferencedSetsPackage.Nodes != null && package.ReferencedSetsPackage.Nodes.Count > 0)
+        {
+            var setsImport = await _hostBridgeClient.SelectionSetsSnapshotImportAsync(
+                new SelectionSetsSnapshotImportRequest
+                {
+                    Package = package.ReferencedSetsPackage,
+                    TargetFolderPath = targetSetFolderPath,
+                    ConflictPolicy = SavedViewpointTransferConstants.ConflictSkip,
+                    RemapIdMode = normalizedRemap,
+                    IncludeComments = includeComments,
+                    Apply = apply,
+                    PreviewLimit = SelectionSetTransferConstants.MaxPreviewLimit,
+                },
+                cancellationToken,
+                targetHost,
+                TransferHostTimeoutMs).ConfigureAwait(false);
+
+            var setsTransfer = new TransferSelectionSetsResponse
+            {
+                Mode = mode,
+                Apply = apply,
+                SourceInstanceId = result.SourceInstanceId,
+                TargetInstanceId = result.TargetInstanceId,
+                SourceDocument = package.ReferencedSetsPackage.SourceDocument ?? string.Empty,
+                TargetFolderPath = SavedViewpointTransferHelper.NormalizeRelativePath(targetSetFolderPath),
+                ConflictPolicy = SavedViewpointTransferConstants.ConflictSkip,
+                RemapIdMode = normalizedRemap,
+                ExportedFolderCount = package.ReferencedSetsPackage.FolderCount,
+                ExportedSearchSetCount = package.ReferencedSetsPackage.SearchSetCount,
+                ExportedSelectionSetCount = package.ReferencedSetsPackage.SelectionSetCount,
+            };
+            CopySelectionSetImportOutcome(setsTransfer, setsImport);
+            result.ReferencedSetsTransfer = setsTransfer;
+            MergeWarnings(result.Warnings, setsTransfer.Warnings);
+
+            foreach (var kv in CollectRemappedSetPaths(setsTransfer))
+                remappedSetPaths[kv.Key] = kv.Value;
+
+            if (!apply)
+            {
+                foreach (var planned in CollectPlannedAvailableSetPaths(setsTransfer, package.ReferencedSetsPackage))
+                {
+                    if (!plannedAvailableSetPaths.Contains(planned, StringComparer.OrdinalIgnoreCase))
+                        plannedAvailableSetPaths.Add(planned);
+                }
+            }
+        }
+
+        var importResponse = await _hostBridgeClient.ClashTestsSnapshotImportAsync(
+            new ClashTestsSnapshotImportRequest
+            {
+                Package = package,
+                TargetSetFolderPath = targetSetFolderPath,
+                PlannedAvailableSetPaths = plannedAvailableSetPaths,
+                RemappedSetPaths = remappedSetPaths,
+                ConflictPolicy = normalizedConflict,
+                IncludeComments = includeComments,
+                Apply = apply,
+                PreviewLimit = previewLimit,
+            },
+            cancellationToken,
+            targetHost,
+            TransferHostTimeoutMs).ConfigureAwait(false);
+
+        CopyClashTestImportOutcome(result, importResponse);
+        if (result.ReferencedSetsTransfer?.Changed == true && apply)
+            result.Changed = true;
+        return result;
+    }
+
+    private async Task<SelectionSetTransferPackage> ExportReferencedSetsWithClosureAsync(
+        HostTargetOptions sourceTarget,
+        List<string> initialSetPaths,
+        bool includeComments,
+        List<string> warnings,
+        CancellationToken cancellationToken)
+    {
+        const int maxPasses = 16;
+        var needed = new HashSet<string>(
+            initialSetPaths
+                .Select(SavedViewpointTransferHelper.NormalizeRelativePath)
+                .Where(p => !string.IsNullOrEmpty(p)),
+            StringComparer.OrdinalIgnoreCase);
+
+        SelectionSetTransferPackage latestPackage = null;
+        var missingTransitive = new List<string>();
+        for (var pass = 0; pass < maxPasses && needed.Count > 0; pass++)
+        {
+            var export = await _hostBridgeClient.SelectionSetsSnapshotExportAsync(
+                new SelectionSetsSnapshotExportRequest
+                {
+                    SetNames = needed.ToList(),
+                    IncludeSearchSets = true,
+                    IncludeSelectionSets = true,
+                    IncludeComments = includeComments,
+                    DetectIdConditions = true,
+                },
+                cancellationToken,
+                sourceTarget,
+                TransferHostTimeoutMs).ConfigureAwait(false);
+
+            latestPackage = export.Package;
+            MergeWarnings(warnings, export.Warnings);
+
+            missingTransitive.Clear();
+            if (latestPackage?.Nodes != null)
+            {
+                foreach (var node in latestPackage.Nodes)
+                {
+                    var scopePaths = node?.Search?.ScopeSetPaths;
+                    if (scopePaths == null) continue;
+                    foreach (var raw in scopePaths)
+                    {
+                        var norm = SavedViewpointTransferHelper.NormalizeRelativePath(raw);
+                        if (!string.IsNullOrEmpty(norm) && needed.Add(norm))
+                            missingTransitive.Add(norm);
+                    }
+                }
+            }
+
+            if (missingTransitive.Count == 0)
+                break;
+        }
+
+        if (missingTransitive.Count > 0)
+        {
+            MergeWarnings(warnings, new[]
+            {
+                $"Transitive referenced Selection Set dependency chain exceeded {maxPasses} passes; {missingTransitive.Count} scope set(s) were not auto-exported (first: '{missingTransitive[0]}').",
+            });
+        }
+
+        return latestPackage;
+    }
+
+    private static Dictionary<string, string> CollectRemappedSetPaths(TransferSelectionSetsResponse setsTransfer)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (setsTransfer == null)
+            return map;
+
+        if (setsTransfer.TransferredSetPaths != null && setsTransfer.TransferredSetPaths.Count > 0)
+        {
+            foreach (var kv in setsTransfer.TransferredSetPaths)
+            {
+                var src = SavedViewpointTransferHelper.NormalizeRelativePath(kv.Key);
+                var dst = SavedViewpointTransferHelper.NormalizeRelativePath(kv.Value);
+                if (!string.IsNullOrEmpty(src) && !string.IsNullOrEmpty(dst) && !string.Equals(src, dst, StringComparison.OrdinalIgnoreCase))
+                    map[src] = dst;
+            }
+            return map;
+        }
+
+        if (setsTransfer.Preview == null)
+            return map;
+
+        foreach (var item in setsTransfer.Preview)
+        {
+            if (item == null || string.Equals(item.Type, "folder", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (string.Equals(item.Action, "failed", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var src = SavedViewpointTransferHelper.NormalizeRelativePath(item.SourcePath);
+            var dst = SavedViewpointTransferHelper.NormalizeRelativePath(item.TargetPath);
+            if (!string.IsNullOrEmpty(src) && !string.IsNullOrEmpty(dst) && !string.Equals(src, dst, StringComparison.OrdinalIgnoreCase))
+                map[src] = dst;
+        }
+        return map;
+    }
+
+    private static List<string> CollectPlannedAvailableSetPaths(TransferSelectionSetsResponse setsTransfer, SelectionSetTransferPackage package)
+    {
+        var paths = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var failedSourcePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (setsTransfer?.TransferredSetPaths != null && setsTransfer.TransferredSetPaths.Count > 0)
+        {
+            foreach (var kv in setsTransfer.TransferredSetPaths)
+            {
+                var src = SavedViewpointTransferHelper.NormalizeRelativePath(kv.Key);
+                var dst = SavedViewpointTransferHelper.NormalizeRelativePath(kv.Value);
+                if (!string.IsNullOrEmpty(dst) && seen.Add(dst))
+                    paths.Add(dst);
+                if (!string.IsNullOrEmpty(src) && seen.Add(src))
+                    paths.Add(src);
+            }
+        }
+
+        if (setsTransfer?.Preview != null)
+        {
+            foreach (var item in setsTransfer.Preview)
+            {
+                if (item == null || string.Equals(item.Type, "folder", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (string.Equals(item.Action, "failed", StringComparison.OrdinalIgnoreCase))
+                {
+                    var failedSrc = SavedViewpointTransferHelper.NormalizeRelativePath(item.SourcePath);
+                    if (!string.IsNullOrEmpty(failedSrc))
+                        failedSourcePaths.Add(failedSrc);
+                    continue;
+                }
+
+                var targetPath = SavedViewpointTransferHelper.NormalizeRelativePath(item.TargetPath);
+                if (!string.IsNullOrEmpty(targetPath) && seen.Add(targetPath))
+                    paths.Add(targetPath);
+                var sourcePath = SavedViewpointTransferHelper.NormalizeRelativePath(item.SourcePath);
+                if (!string.IsNullOrEmpty(sourcePath) && seen.Add(sourcePath))
+                    paths.Add(sourcePath);
+            }
+        }
+
+        if (package?.Nodes != null)
+        {
+            var targetPrefix = SavedViewpointTransferHelper.NormalizeRelativePath(setsTransfer?.TargetFolderPath);
+            foreach (var node in package.Nodes)
+            {
+                if (node == null || string.Equals(node.Type, "folder", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var rel = SavedViewpointTransferHelper.NormalizeRelativePath(node.RelativePath);
+                if (string.IsNullOrEmpty(rel) || failedSourcePaths.Contains(rel))
+                    continue;
+                if (seen.Add(rel))
+                    paths.Add(rel);
+                if (!string.IsNullOrEmpty(targetPrefix))
+                {
+                    var rebased = SavedViewpointTransferHelper.CombinePath(targetPrefix, rel);
+                    if (!string.IsNullOrEmpty(rebased) && seen.Add(rebased))
+                        paths.Add(rebased);
+                }
+            }
+        }
+        return paths;
+    }
+
     internal static string ResolveTransferMode(string sourceInstanceId, string targetInstanceId, string exportPath, string importPath)
     {
         var hasSource = !string.IsNullOrWhiteSpace(sourceInstanceId);
@@ -313,15 +833,24 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         ReadJsonPackage<SavedViewpointTransferPackage>(
             fullPath,
             SavedViewpointTransferHelper.ValidatePackage,
-            "Transfer package");
+            "Transfer package",
+            "nodes");
 
     internal static SelectionSetTransferPackage ReadSelectionSetPackage(string fullPath) =>
         ReadJsonPackage<SelectionSetTransferPackage>(
             fullPath,
             SelectionSetTransferHelper.ValidatePackage,
-            "Selection set transfer package");
+            "Selection set transfer package",
+            "nodes");
 
-    private static T ReadJsonPackage<T>(string fullPath, Func<T, string> validator, string label)
+    internal static ClashTestTransferSnapshotPackage ReadClashTestPackage(string fullPath) =>
+        ReadJsonPackage<ClashTestTransferSnapshotPackage>(
+            fullPath,
+            ClashTestTransferSnapshotHelper.ValidatePackage,
+            "Clash test transfer package",
+            "tests");
+
+    private static T ReadJsonPackage<T>(string fullPath, Func<T, string> validator, string label, string collectionField)
     {
         var info = new FileInfo(fullPath);
         if (!info.Exists)
@@ -330,7 +859,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             throw new InvalidOperationException($"{label} exceeds maximum supported size ({MaxImportFileBytes / (1024 * 1024)} MB).");
 
         var json = File.ReadAllText(fullPath, Encoding.UTF8);
-        ValidateRequiredPackageJsonFields(json, label);
+        ValidateRequiredPackageJsonFields(json, label, collectionField);
         var package = JsonSerializer.Deserialize<T>(json, PackageJsonOptions);
         var error = validator(package);
         if (!string.IsNullOrEmpty(error))
@@ -338,7 +867,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         return package;
     }
 
-    private static void ValidateRequiredPackageJsonFields(string json, string label)
+    private static void ValidateRequiredPackageJsonFields(string json, string label, string collectionField)
     {
         using var doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Object)
@@ -346,15 +875,15 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
 
         var hasSchema = false;
         var hasVersion = false;
-        var hasNodes = false;
+        var hasCollection = false;
         foreach (var prop in doc.RootElement.EnumerateObject())
         {
             if (string.Equals(prop.Name, "schema", StringComparison.OrdinalIgnoreCase)) hasSchema = true;
             else if (string.Equals(prop.Name, "version", StringComparison.OrdinalIgnoreCase)) hasVersion = true;
-            else if (string.Equals(prop.Name, "nodes", StringComparison.OrdinalIgnoreCase)) hasNodes = true;
+            else if (string.Equals(prop.Name, collectionField, StringComparison.OrdinalIgnoreCase)) hasCollection = true;
         }
-        if (!hasSchema || !hasVersion || !hasNodes)
-            throw new InvalidOperationException(label + " JSON must explicitly declare 'schema', 'version', and 'nodes'.");
+        if (!hasSchema || !hasVersion || !hasCollection)
+            throw new InvalidOperationException($"{label} JSON must explicitly declare 'schema', 'version', and '{collectionField}'.");
     }
 
     internal static (long BytesWritten, string Sha256) WriteTransferPackage(string fullPath, SavedViewpointTransferPackage package, bool overwrite) =>
@@ -421,6 +950,30 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         target.NeedsRemap = import.NeedsRemap ?? new List<TransferItemRemapWarning>();
         target.PreviewTruncated = import.PreviewTruncated;
         target.Preview = import.Preview ?? new List<SelectionSetTransferItemOutcome>();
+        target.TransferredSetPaths = import.TransferredSetPaths ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        MergeWarnings(target.Warnings, import.Warnings);
+        target.Message = import.Message;
+    }
+
+    private static void CopyClashTestImportOutcome(TransferClashTestsResponse target, ClashTestsSnapshotImportResponse import)
+    {
+        if (import == null)
+            return;
+        target.Applied = import.Applied;
+        target.Changed = import.Changed;
+        target.TargetDocument = import.TargetDocument ?? string.Empty;
+        target.CreatedTestCount = import.CreatedTestCount;
+        target.OverwrittenTestCount = import.OverwrittenTestCount;
+        target.SkippedTestCount = import.SkippedTestCount;
+        target.FailedTestCount = import.FailedTestCount;
+        target.CommentsAppliedCount = import.CommentsAppliedCount;
+        target.MissingSetPaths = import.MissingSetPaths ?? new List<string>();
+        target.ItemMatchStats = import.ItemMatchStats ?? new TransferItemMatchStats();
+        target.TotalNeedsRemapCount = import.TotalNeedsRemapCount;
+        target.NeedsRemapTruncated = import.NeedsRemapTruncated;
+        target.NeedsRemap = import.NeedsRemap ?? new List<TransferItemRemapWarning>();
+        target.PreviewTruncated = import.PreviewTruncated;
+        target.Preview = import.Preview ?? new List<ClashTestTransferItemOutcome>();
         MergeWarnings(target.Warnings, import.Warnings);
         target.Message = import.Message;
     }
