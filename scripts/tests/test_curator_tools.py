@@ -41,14 +41,16 @@ class PrePrCheckTests(unittest.TestCase):
     def test_overlong_added_lines_ignores_deleted_lines_and_strips_bom_on_line_1(self):
         exact_200 = "x" * 200
         deleted_long = "y" * 300
+        form_feed_long = "// " + ("a" * 110) + "\f" + ("b" * 110)
         diff = (
             "--- a/NavisHelper/Foo.cs\n"
             "+++ b/NavisHelper/Foo.cs\n"
-            "@@ -1,1 +1,1 @@\n"
+            "@@ -1,1 +1,2 @@\n"
             f"-{deleted_long}\n"
             f"+\ufeff{exact_200}\n"
+            f"+{form_feed_long}\n"
         )
-        self.assertEqual(pre_pr_check._overlong_added_lines(diff), [])
+        self.assertEqual(pre_pr_check._overlong_added_lines(diff), [(2, 224)])
 
 
 class ServicePrTests(unittest.TestCase):

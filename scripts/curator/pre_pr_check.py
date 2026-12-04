@@ -6,7 +6,12 @@ from pathlib import Path
 import re
 import subprocess
 
-from scripts.check_source_sizes import CS_LINE_LIMIT, is_excluded_cs_path
+from scripts.check_source_sizes import (
+    CS_LINE_LIMIT,
+    is_checked_cs_path,
+    overlong_cs_lines,
+    read_cs_text,
+)
 
 
 _HUNK_HEADER = re.compile(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@')
@@ -110,7 +115,7 @@ def _overlong_added_lines(diff_text, limit=CS_LINE_LIMIT):
     violations = []
     in_hunk = False
     line_no = 0
-    for raw in diff_text.splitlines():
+    for raw in diff_text.split('\n'):
         hunk = _HUNK_HEADER.match(raw)
         if hunk:
             in_hunk = True
@@ -133,32 +138,25 @@ def _overlong_added_lines(diff_text, limit=CS_LINE_LIMIT):
 def _check_cs_line_lengths(worktree, base_sha, options, tracked_paths, untracked_paths, findings):
     offending_paths = []
     for path in sorted(tracked_paths):
-        if not path.endswith('.cs') or is_excluded_cs_path(path):
+        if not is_checked_cs_path(path):
             continue
-        diff_text = _git(
-            worktree, 'diff', *options, '--unified=0', base_sha, '--', path
-        ).stdout
+        diff_text = _git(worktree, 'diff', *options, '--unified=0', base_sha, '--', path).stdout
         violations = _overlong_added_lines(diff_text)
+        for line_no, length in violations:
+            print(f'CS_LINE_TOO_LONG {path}:{line_no} ({length} > {CS_LINE_LIMIT})')
         if violations:
-            for line_no, length in violations:
-                print(f'CS_LINE_TOO_LONG {path}:{line_no} ({length} > {CS_LINE_LIMIT})')
             offending_paths.append(path)
 
     for path in sorted(untracked_paths):
-        if not path.endswith('.cs') or is_excluded_cs_path(path):
+        if not is_checked_cs_path(path):
             continue
         current_path = worktree / path
         if not current_path.is_file():
             continue
-        lines = current_path.read_text(encoding='utf-8-sig', errors='replace').splitlines()
-        violations = [
-            (line_no, len(line))
-            for line_no, line in enumerate(lines, 1)
-            if len(line) > CS_LINE_LIMIT
-        ]
+        violations = overlong_cs_lines(read_cs_text(current_path))
+        for line_no, length in violations:
+            print(f'CS_LINE_TOO_LONG {path}:{line_no} ({length} > {CS_LINE_LIMIT})')
         if violations:
-            for line_no, length in violations:
-                print(f'CS_LINE_TOO_LONG {path}:{line_no} ({length} > {CS_LINE_LIMIT})')
             offending_paths.append(path)
 
     for path in sorted(set(offending_paths)):

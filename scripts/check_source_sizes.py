@@ -45,6 +45,8 @@ CS_EXCLUDED_SUFFIXES = (".designer.cs", ".g.cs", ".g.i.cs")
 
 CS_ALLOWLIST_REL = Path("scripts") / "csharp_line_length_allowlist.txt"
 
+CS_LINE_BREAK_RE = re.compile(r"\r\n|\n|\r")
+
 TOKEN_RE = re.compile(r"`([^`]+)`")
 
 GLOB_CHARS = set("*?[")
@@ -193,10 +195,18 @@ def tracked_sizes(root: Path) -> tuple[list[str], dict[str, int], list[str]]:
     return tracked, sizes, problems
 
 
-def is_excluded_cs_path(path: str) -> bool:
-    """Generated and resource-designer C# files are excluded from the line-length guard."""
+def is_checked_cs_path(path: str) -> bool:
+    """True for C# files subject to the line-length guard (case-insensitive, excluding generated)."""
     lowered = path.replace("\\", "/").lower()
-    return lowered.endswith(CS_EXCLUDED_SUFFIXES)
+    return lowered.endswith(".cs") and not lowered.endswith(CS_EXCLUDED_SUFFIXES)
+
+
+def read_cs_text(path: Path) -> str:
+    """Read a C# source file, honoring UTF-16 and UTF-8 BOMs."""
+    data = path.read_bytes()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    return data.decode("utf-8-sig", errors="replace")
 
 
 def parse_cs_allowlist(text: str, limit: int = CS_LINE_LIMIT) -> tuple[dict[str, tuple[int, int]], list[str]]:
@@ -223,9 +233,7 @@ def parse_cs_allowlist(text: str, limit: int = CS_LINE_LIMIT) -> tuple[dict[str,
             problems.append(f"allowlist line {line_no}: invalid integer in {stripped!r}")
             continue
         if count <= 0 or max_len <= limit:
-            problems.append(
-                f"allowlist line {line_no}: {path} must have count > 0 and max_length > {limit}"
-            )
+            problems.append(f"allowlist line {line_no}: {path} requires count > 0 and max_length > {limit}")
             continue
         if path in allowlist:
             problems.append(f"allowlist line {line_no}: duplicate entry for {path}")
@@ -235,26 +243,20 @@ def parse_cs_allowlist(text: str, limit: int = CS_LINE_LIMIT) -> tuple[dict[str,
 
 
 def overlong_cs_lines(text: str, limit: int = CS_LINE_LIMIT) -> list[tuple[int, int]]:
-    """Return `(line_no, length)` for lines exceeding `limit` characters."""
-    return [
-        (line_no, len(line))
-        for line_no, line in enumerate(text.splitlines(), 1)
-        if len(line) > limit
-    ]
+    """Return `(line_no, length)` for lines exceeding `limit` characters (without splitting on \\f/\\v)."""
+    return [(i, len(line)) for i, line in enumerate(CS_LINE_BREAK_RE.split(text), 1) if len(line) > limit]
 
 
 def check_cs_line_lengths(
-    cs_texts: dict[str, str],
-    allowlist: dict[str, tuple[int, int]],
-    limit: int = CS_LINE_LIMIT,
+    cs_texts: dict[str, str], allowlist: dict[str, tuple[int, int]], limit: int = CS_LINE_LIMIT,
 ) -> list[str]:
-    """Check tracked `.cs` files against `limit`, honoring grandfathered `(count, max_len)` caps."""
+    """Check tracked `.cs` files against `limit`, honoring exact grandfathered `(count, max_len)` caps."""
     problems: list[str] = []
     checked_paths: set[str] = set()
     overlong_by_path: dict[str, list[tuple[int, int]]] = {}
 
     for path in sorted(cs_texts):
-        if not path.endswith(".cs") or is_excluded_cs_path(path):
+        if not is_checked_cs_path(path):
             continue
         checked_paths.add(path)
         over = overlong_cs_lines(cs_texts[path], limit)
@@ -266,45 +268,37 @@ def check_cs_line_lengths(
         if path not in allowlist:
             problems.append(
                 f"{path}:{first_line} is {first_len} characters (max {limit}; "
-                f"{len(over)} overlong line(s)) -- wrap the line instead of packing code"
+                f"{len(over)} overlong line(s)) -- wrap instead of packing code"
             )
             continue
         allowed_count, allowed_max = allowlist[path]
         if len(over) > allowed_count:
             problems.append(
                 f"{path} has {len(over)} line(s) over {limit} characters "
-                f"(allowlist allows {allowed_count}; first at line {first_line} with {first_len} chars) "
-                "-- wrap new or changed lines"
+                f"(allowlist allows {allowed_count}; first at line {first_line} with {first_len} chars)"
             )
         if longest_len > allowed_max:
+            problems.append(f"{path}:{longest_line} is {longest_len} characters (allowlist max {allowed_max})")
+        if len(over) < allowed_count or longest_len < allowed_max:
             problems.append(
-                f"{path}:{longest_line} is {longest_len} characters "
-                f"(allowlist max {allowed_max}) -- wrap the line instead of packing code"
+                f"C# line-length allowlist for {path} is loose ({allowed_count}:{allowed_max}); "
+                f"tighten it to {len(over)}:{longest_len}"
             )
 
     for path in sorted(allowlist):
         if path not in checked_paths:
-            problems.append(
-                f"C# line-length allowlist lists {path}, which is not a checked tracked .cs file "
-                "-- remove it"
-            )
+            problems.append(f"C# line-length allowlist lists {path}, not a checked tracked .cs file -- remove it")
         elif path not in overlong_by_path:
-            problems.append(
-                f"C# line-length allowlist lists {path}, which now has no lines over {limit} "
-                "characters -- remove it"
-            )
+            problems.append(f"C# line-length allowlist lists {path}, now has no lines over {limit} -- remove it")
     return problems
 
 
 def load_tracked_cs_texts(root: Path, tracked: list[str]) -> dict[str, str]:
-    texts: dict[str, str] = {}
-    for path in tracked:
-        if not path.endswith(".cs") or is_excluded_cs_path(path):
-            continue
-        on_disk = root / path
-        if on_disk.is_file():
-            texts[path] = on_disk.read_text(encoding="utf-8-sig", errors="replace")
-    return texts
+    return {
+        path: read_cs_text(root / path)
+        for path in tracked
+        if is_checked_cs_path(path) and (root / path).is_file()
+    }
 
 
 FIXTURES = {
@@ -426,6 +420,10 @@ def selftest() -> int:
          "allowlist allows 1"),
         ("allowlisted file whose existing line grew past max_length fails",
          {"NavisHelper/Legacy.cs": line_260 + "\n"}, {"NavisHelper/Legacy.cs": (1, 240)}, "allowlist max 240"),
+        ("loose allowlist entry fails so wrapped lines ratchet down",
+         {"NavisHelper/Legacy.cs": line_240 + "\n"}, {"NavisHelper/Legacy.cs": (2, 260)}, "tighten it to 1:240"),
+        ("form feed cannot hide an overlong line and uppercase .CS is checked",
+         {"NavisHelper/Sneaky.CS": "// " + ("a" * 110) + "\f" + ("b" * 110) + "\n"}, {}, "224 characters"),
         ("stale allowlist entry for a cleaned file fails",
          {"NavisHelper/Legacy.cs": line_120 + "\n"}, {"NavisHelper/Legacy.cs": (1, 240)}, "now has no lines over"),
         ("stale allowlist entry for a missing file fails",
