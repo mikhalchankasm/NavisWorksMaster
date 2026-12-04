@@ -441,10 +441,13 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         List<string> plannedAvailableSets = null;
         Dictionary<string, string> remappedSetPaths = null;
         var executedSets = false;
+        string partialStopReason = null; string partialStage = null;
+        var executedStages = new List<string>();
 
         foreach (var stage in order)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            executedStages.Add(stage);
             if (stage == "selection_sets")
             {
                 response.SelectionSets = hiddenBundle != null
@@ -468,6 +471,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                 {
                     plannedAvailableSets = CollectPlannedAvailableSetPaths(response.SelectionSets, package: null);
                 }
+                if (response.SelectionSets.Partial) { partialStopReason = response.SelectionSets.StopReason; partialStage = stage; break; }
             }
             else if (stage == "clash_tests")
             {
@@ -495,6 +499,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                     preExported: hiddenBundle?.ClashTests,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 MergeWarnings(response.Warnings, response.ClashTests.Warnings);
+                if (response.ClashTests.Partial) { partialStopReason = response.ClashTests.StopReason; partialStage = stage; break; }
             }
             else if (stage == "viewpoints")
             {
@@ -512,6 +517,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                     targetNavisworksVersion: targetNavisworksVersion,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 MergeWarnings(response.Warnings, response.Viewpoints.Warnings);
+                if (response.Viewpoints.Partial) { partialStopReason = response.Viewpoints.StopReason; partialStage = stage; break; }
             }
         }
 
@@ -520,6 +526,9 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             || (response.ClashTests?.Changed == true)
             || (response.Viewpoints?.Changed == true);
         response.Changed = apply ? (bool?)anyChanged : null;
+        response.Partial = !string.IsNullOrEmpty(partialStopReason);
+        response.StopReason = response.Partial ? partialStopReason : null;
+        if (response.Partial) { response.ExecutedOrder = executedStages; response.Message = $"Partial project data transfer ({partialStopReason}): stopped at stage '{partialStage}' ({string.Join(" -> ", executedStages)})."; MergeWarnings(response.Warnings, new[] { response.Message }); return response; }
         response.Message = apply
             ? $"Completed project data transfer ({response.Mode}) in order [{string.Join(" -> ", order)}]."
             : $"Dry-run only (apply=false): planned project data transfer ({response.Mode}) in order [{string.Join(" -> ", order)}]. Pass apply=true to apply.";
@@ -756,6 +765,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             CopySelectionSetImportOutcome(setsTransfer, setsImport);
             result.ReferencedSetsTransfer = setsTransfer;
             MergeWarnings(result.Warnings, setsTransfer.Warnings);
+            if (setsTransfer.Partial) { result.Applied = apply; result.Changed = apply ? (bool?)(setsTransfer.Changed == true) : null; result.TargetDocument = setsTransfer.TargetDocument; result.Partial = true; result.StopReason = setsTransfer.StopReason; result.Message = $"Partial clash tests transfer ({setsTransfer.StopReason}): stopped during referenced selection sets transfer; skipped clash test import."; MergeWarnings(result.Warnings, new[] { result.Message }); return result; }
 
             foreach (var kv in CollectRemappedSetPaths(setsTransfer))
                 remappedSetPaths[kv.Key] = kv.Value;

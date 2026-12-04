@@ -132,6 +132,8 @@ namespace NavisHelper.Agent.Contracts
         public bool Apply { get; set; }
         public bool Applied { get; set; }
         public bool? Changed { get; set; }
+        public bool Partial { get; set; }
+        public string StopReason { get; set; }
         public string SourceInstanceId { get; set; }
         public string TargetInstanceId { get; set; }
         public string SourceDocument { get; set; }
@@ -168,6 +170,8 @@ namespace NavisHelper.Agent.Contracts
         public bool Apply { get; set; }
         public bool Applied { get; set; }
         public bool? Changed { get; set; }
+        public bool Partial { get; set; }
+        public string StopReason { get; set; }
         public string SourceInstanceId { get; set; }
         public string SourceFilePath { get; set; }
         public string TargetInstanceId { get; set; }
