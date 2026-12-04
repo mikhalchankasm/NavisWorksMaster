@@ -11,11 +11,13 @@ namespace NavisHelper.McpServer.Services;
 
 internal static class HiddenFileTransferRunner
 {
+    internal const string AllowUncPathsEnvironmentVariable = "NAVISHELPER_TRANSFER_ALLOW_UNC";
     private const int MaxDiagnosticsChars = 2000;
     private const long MaxBundleBytes = 100L * 1024 * 1024;
     private const string TempFolderPrefix = "NavisHelper-Transfer-";
     private static readonly Regex TempFolderPattern = new(@"\ANavisHelper-Transfer-[0-9a-f]{32}\z", RegexOptions.CultureInvariant);
     private static readonly SemaphoreSlim RunGate = new(1, 1);
+    private static readonly IReadOnlyList<string> SourceFileExtensions = Array.AsReadOnly(new[] { ".nwd", ".nwf", ".nwc" });
 
     internal delegate Task<HiddenTransferExportBundle> HiddenTransferExecutor(
         string resolvedSourcePath,
@@ -33,28 +35,104 @@ internal static class HiddenFileTransferRunner
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    internal static string ValidateSourceFilePath(string rawPath)
+    internal static bool ParseAllowUnc(string environmentValue)
+    {
+        var value = environmentValue?.Trim();
+        return string.Equals(value, "1", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static string ValidateSourceFilePath(string rawPath, bool? allowUnc = null) =>
+        ValidateTransferFilePath(rawPath, "sourceFilePath", SourceFileExtensions, requireExists: true, allowUnc: allowUnc);
+
+    internal static string ValidateTransferFilePath(
+        string rawPath,
+        string paramName,
+        IReadOnlyList<string> allowedExtensions,
+        bool requireExists = false,
+        bool? allowUnc = null,
+        bool expandEnvironmentVariables = true)
     {
         if (string.IsNullOrWhiteSpace(rawPath))
-            throw new ArgumentException("sourceFilePath is required.", nameof(rawPath));
+            throw new ArgumentException(paramName + " is required.", paramName);
 
-        var expanded = Environment.ExpandEnvironmentVariables(rawPath.Trim());
+        var trimmed = rawPath.Trim();
+        var expanded = expandEnvironmentVariables ? Environment.ExpandEnvironmentVariables(trimmed) : trimmed;
+        if (expanded.IndexOf('\0') >= 0)
+            throw new ArgumentException(paramName + " contains invalid characters.", paramName);
+
         if (!Path.IsPathFullyQualified(expanded))
-            throw new ArgumentException("sourceFilePath must be an absolute drive or UNC path.", nameof(rawPath));
+            throw new ArgumentException(paramName + " must be a fully qualified absolute path.", paramName);
 
-        var fullPath = Path.GetFullPath(expanded);
-        var ext = Path.GetExtension(fullPath);
-        if (!string.Equals(ext, ".nwd", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(ext, ".nwf", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(ext, ".nwc", StringComparison.OrdinalIgnoreCase))
+        if (IsDevicePath(expanded) && !IsDeviceUncPath(expanded))
+            throw new ArgumentException(paramName + " must not use a Windows device path.", paramName);
+
+        var uncAllowed = allowUnc ?? ParseAllowUnc(Environment.GetEnvironmentVariable(AllowUncPathsEnvironmentVariable));
+        if (IsUncPath(expanded))
         {
-            throw new ArgumentException("sourceFilePath must have extension .nwd, .nwf, or .nwc.", nameof(rawPath));
+            if (!uncAllowed)
+                throw new ArgumentException(
+                    $"{paramName} must not use a UNC path unless {AllowUncPathsEnvironmentVariable}=1 is set.",
+                    paramName);
+            ValidateUncAuthority(expanded, paramName);
         }
 
-        if (!File.Exists(fullPath))
-            throw new FileNotFoundException("Source Navisworks file was not found: " + fullPath, fullPath);
+        var fullPath = Path.GetFullPath(expanded);
+        if (IsUncPath(fullPath) && !uncAllowed)
+            throw new ArgumentException(
+                $"{paramName} must not use a UNC path unless {AllowUncPathsEnvironmentVariable}=1 is set.",
+                paramName);
+
+        if (allowedExtensions != null && allowedExtensions.Count > 0)
+        {
+            var rawExt = Path.GetExtension(expanded);
+            var ext = Path.GetExtension(fullPath);
+            if (!allowedExtensions.Any(allowed => string.Equals(rawExt, allowed, StringComparison.OrdinalIgnoreCase)) ||
+                !allowedExtensions.Any(allowed => string.Equals(ext, allowed, StringComparison.OrdinalIgnoreCase)))
+            {
+                var expected = allowedExtensions.Count == 1
+                    ? allowedExtensions[0]
+                    : string.Join(", ", allowedExtensions.Take(allowedExtensions.Count - 1)) + ", or " + allowedExtensions[allowedExtensions.Count - 1];
+                throw new ArgumentException($"{paramName} must have extension {expected}.", paramName);
+            }
+        }
+
+        if (requireExists && !File.Exists(fullPath))
+            throw new FileNotFoundException($"File for {paramName} was not found: {fullPath}", fullPath);
 
         return fullPath;
+    }
+
+    private static bool IsSeparator(char c) => c == '\\' || c == '/';
+
+    private static bool IsUncPath(string path) =>
+        !string.IsNullOrEmpty(path) && path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]);
+
+    private static bool IsDevicePath(string path) =>
+        !string.IsNullOrEmpty(path) && path.Length >= 4 && (
+            (IsSeparator(path[0]) && IsSeparator(path[1]) && (path[2] == '?' || path[2] == '.') && IsSeparator(path[3])) ||
+            (IsSeparator(path[0]) && path[1] == '?' && path[2] == '?' && IsSeparator(path[3])));
+
+    private static bool IsDeviceUncPath(string path) =>
+        !string.IsNullOrEmpty(path) && path.Length >= 8 &&
+        IsSeparator(path[0]) && IsSeparator(path[1]) && (path[2] == '?' || path[2] == '.') && IsSeparator(path[3]) &&
+        path.AsSpan(4, 3).Equals("UNC", StringComparison.OrdinalIgnoreCase) && IsSeparator(path[7]);
+
+    private static void ValidateUncAuthority(string path, string paramName)
+    {
+        var start = IsDeviceUncPath(path) ? 8 : 2;
+        var remainder = path.Substring(start);
+        var slash = remainder.IndexOfAny(new[] { '\\', '/' });
+        var authority = slash >= 0 ? remainder.Substring(0, slash) : remainder;
+        if (string.IsNullOrWhiteSpace(authority))
+            throw new ArgumentException($"{paramName} has an empty UNC server authority.", paramName);
+        if (authority.Contains('@'))
+            throw new ArgumentException($"{paramName} must not contain credentials in a UNC path.", paramName);
+        var afterAuthority = slash >= 0 ? remainder.Substring(slash + 1) : string.Empty;
+        var shareSlash = afterAuthority.IndexOfAny(new[] { '\\', '/' });
+        var share = shareSlash >= 0 ? afterAuthority.Substring(0, shareSlash) : afterAuthority;
+        if (string.IsNullOrWhiteSpace(share) || shareSlash < 0 || string.IsNullOrWhiteSpace(afterAuthority.Substring(shareSlash + 1)))
+            throw new ArgumentException($"{paramName} must include a UNC share and file path.", paramName);
     }
 
     internal static string ResolveNavisworksDirectory(string preferredVersion, string fallbackVersion, string programFiles)

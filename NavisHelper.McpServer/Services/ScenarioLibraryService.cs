@@ -23,20 +23,25 @@ internal sealed partial class ScenarioLibraryService
     {
         "string", "int", "integer", "number", "bool", "boolean", "enum", "filePath", "directoryPath", "stringList",
     };
-    private static readonly HashSet<string> RuntimeIdentityArguments = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> RuntimeIdentityArguments = new(StringComparer.OrdinalIgnoreCase)
     {
-        "instanceId", "navisworksVersion", "pid", "documentId", "documentHandle",
+        "instanceId", "sourceInstanceId", "targetInstanceId",
+        "navisworksVersion", "sourceNavisworksVersion", "targetNavisworksVersion",
+        "pid", "documentId", "documentHandle",
         "matchHandle", "matchHandles", "scopeHandle", "itemId", "itemIds", "testHandle", "testHandles",
         "resultHandle", "resultHandles", "groupHandle", "groupHandles", "viewpointHandle",
         "viewpointHandles",
     };
-    private static readonly HashSet<string> FileSystemPathArguments = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> FileSystemPathArguments = new(StringComparer.OrdinalIgnoreCase)
     {
         "filePath", "outputPath", "outputDirectory", "planOutputPath",
+        "exportPath", "importPath", "sourceFilePath", "inputPath",
+        "planPath", "screenshotPath",
     };
-    private static readonly HashSet<string> ReviewedWriteBehaviorArguments = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> ReviewedWriteBehaviorArguments = new(StringComparer.OrdinalIgnoreCase)
     {
-        "overwrite", "overwriteExisting", "runTests", "runAfterCreate", "append", "removePreviousGenerated",
+        "overwrite", "overwriteExisting", "overwriteExistingExport", "overwriteScreenshot",
+        "runTests", "runAfterCreate", "append", "removePreviousGenerated",
     };
     private static readonly string[] CredentialNameTerms =
     {

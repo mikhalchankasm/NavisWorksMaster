@@ -12,6 +12,9 @@ namespace NavisHelper.McpServer.Services;
 
 internal sealed partial class ScenarioLibraryService
 {
+    internal static IReadOnlyList<(string ToolName, MethodInfo Method)> GetDescriptorTools() =>
+        ToolDescriptors.Select(entry => (entry.Key, entry.Value.Method)).ToList();
+
     private static ToolDescriptor GetToolDescriptor(string toolName)
     {
         if (string.IsNullOrWhiteSpace(toolName))
