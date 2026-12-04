@@ -154,6 +154,10 @@ namespace NavisHelper.Agent.Services
             string originalRedlines = null;
             var viewTouched = false;
 
+            var total = nodes.Count;
+            var processedCount = 0;
+            string stopReason = null;
+
             try
             {
                 if (apply && canUseActiveView)
@@ -165,19 +169,24 @@ namespace NavisHelper.Agent.Services
 
                 if (apply && !string.IsNullOrEmpty(targetFolderPath))
                 {
+                    ThrowIfCancelled("saved viewpoints transfer import");
                     ResolveOrCreateFolder(document.SavedViewpoints, targetFolderPath, true, out var createdCount);
                     response.CreatedFolderCount += createdCount;
                 }
 
-                var total = nodes.Count;
                 for (var i = 0; i < total; i++)
                 {
-                    ThrowIfCancelled("saved viewpoints transfer import");
+                    if (TryGetStopReason(out var reason))
+                    {
+                        if (!apply || !TransferImportPartialHelper.HasViewpointMutations(response))
+                            ThrowIfCancelled("saved viewpoints transfer import");
+                        stopReason = reason;
+                        break;
+                    }
                     HostRequestDeadline.Current?.ReportProgress(i + 1, total);
 
                     var node = nodes[i];
-                    if (node == null)
-                        continue;
+                    if (node == null) { processedCount = i + 1; continue; }
 
                     var fullTargetPath = SavedViewpointTransferHelper.CombinePath(targetFolderPath, node.RelativePath);
                     if (string.Equals(node.Type, "folder", StringComparison.OrdinalIgnoreCase))
@@ -193,11 +202,11 @@ namespace NavisHelper.Agent.Services
                                 response.CommentsAppliedCount += ApplyComments(document, createdFolder, node.Comments);
                         }
                         AddPreview(response, node, fullTargetPath, action, false, false, false, null, previewLimit);
+                        processedCount = i + 1;
                         continue;
                     }
 
-                    if (!string.Equals(node.Type, "view", StringComparison.OrdinalIgnoreCase))
-                        continue;
+                    if (!string.Equals(node.Type, "view", StringComparison.OrdinalIgnoreCase)) { processedCount = i + 1; continue; }
 
                     response.PlannedViewpointCount++;
                     ProcessViewpointImport(
@@ -217,7 +226,14 @@ namespace NavisHelper.Agent.Services
                         previewLimit,
                         response,
                         ref viewTouched);
+                    processedCount = i + 1;
                 }
+            }
+            catch (AgentCommandException ex) when (apply && TransferImportPartialHelper.ClassifyErrorCode(ex.ErrorCode) != null)
+            {
+                if (!TransferImportPartialHelper.HasViewpointMutations(response))
+                    throw;
+                stopReason = TransferImportPartialHelper.ClassifyErrorCode(ex.ErrorCode);
             }
             finally
             {
@@ -245,6 +261,8 @@ namespace NavisHelper.Agent.Services
                     response.PlannedViewpointCount,
                     response.PlannedFolderCount,
                     response.TotalNeedsRemapCount);
+            if (stopReason != null)
+                TransferImportPartialHelper.ApplyPartialOutcome(response, stopReason, processedCount, total);
             return response;
         }
 
@@ -1352,6 +1370,8 @@ namespace NavisHelper.Agent.Services
             if (warnings != null && !string.IsNullOrWhiteSpace(message) && !warnings.Contains(message))
                 warnings.Add(message);
         }
+
+        private static bool TryGetStopReason(out string stopReason) { var d = HostRequestDeadline.Current; stopReason = d != null && d.ShouldStop ? (d.IsCancelled ? TransferImportPartialHelper.StopReasonCancelled : TransferImportPartialHelper.StopReasonTimeout) : null; return stopReason != null; }
 
         private static void ThrowIfCancelled(string stage)
         {
