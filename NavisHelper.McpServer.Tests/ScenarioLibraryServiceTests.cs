@@ -1396,6 +1396,187 @@ public sealed class ScenarioLibraryServiceTests : IDisposable
         };
     }
 
+    [Fact]
+    public void LegacyScenario_WithLiteralExportPath_LoadsFlaggedForReviewInsteadOfDropping()
+    {
+        Directory.CreateDirectory(_root);
+        var scenarioId = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        var doc = new ScenarioDocument
+        {
+            ScenarioId = scenarioId,
+            SchemaVersion = 2,
+            ExecutionMode = "template",
+            Name = "Legacy Viewpoint Export",
+            Description = "Saved before #637 with literal exportPath, sourceInstanceId, and overwriteExistingExport.",
+            CreatedUtc = DateTime.UtcNow.AddDays(-5),
+            UpdatedUtc = DateTime.UtcNow.AddDays(-5),
+            Steps = new List<ScenarioStepDefinition>
+            {
+                new()
+                {
+                    StepId = "exportViewpoints",
+                    Tool = "transfer_saved_viewpoints",
+                    ScenarioContractVersion = 1,
+                    Arguments = new Dictionary<string, JsonElement>
+                    {
+                        ["sourceInstanceId"] = Element("nw-2027-1234"),
+                        ["exportPath"] = Element(@"C:\Exports\vp.json"),
+                        ["overwriteExistingExport"] = Element(true),
+                    },
+                },
+            },
+        };
+        var json = JsonSerializer.Serialize(doc, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            WriteIndented = true,
+        });
+        File.WriteAllText(Path.Combine(_root, scenarioId + ".json"), json);
+
+        var listed = _service.List("", "", Array.Empty<string>(), "", 10);
+        Assert.True(listed.Ok);
+        var entry = Assert.Single(listed.Scenarios);
+        Assert.Equal(scenarioId, entry.ScenarioId);
+        Assert.True(entry.NeedsReview);
+        Assert.Contains(entry.ReviewReasons, r => r.Contains("exportPath", StringComparison.Ordinal));
+        Assert.Contains(entry.ReviewReasons, r => r.Contains("sourceInstanceId", StringComparison.Ordinal));
+        Assert.Contains(entry.ReviewReasons, r => r.Contains("overwriteExistingExport", StringComparison.Ordinal));
+
+        var fetched = _service.Get(scenarioId);
+        Assert.True(fetched.Ok);
+        Assert.True(fetched.NeedsReview);
+        Assert.NotEmpty(fetched.ReviewReasons);
+
+        var preview = _service.Resolve(scenarioId, null, "preview", "2027", Array.Empty<string>(), "");
+        Assert.True(preview.Ok);
+        Assert.True(preview.NeedsReview);
+        Assert.NotEmpty(preview.ReviewReasons);
+
+        // New saves still enforce the #637 rules strictly.
+        var saveAttempt = _service.Save(doc, "", "", false, false, false);
+        Assert.False(saveAttempt.Ok);
+        Assert.Equal("scenario_invalid", saveAttempt.ErrorCode);
+    }
+
+    [Fact]
+    public void LegacyExactReplayScenario_WithLiteralExportPath_BlocksExactReplayUntilMigrated()
+    {
+        Directory.CreateDirectory(_root);
+        var scenarioId = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        var doc = new ScenarioDocument
+        {
+            ScenarioId = scenarioId,
+            SchemaVersion = 2,
+            ExecutionMode = "exactReplay",
+            Name = "Legacy Exact Export",
+            Description = "Exact replay saved before #637.",
+            CreatedUtc = DateTime.UtcNow.AddDays(-5),
+            UpdatedUtc = DateTime.UtcNow.AddDays(-5),
+            Context = new ScenarioContext
+            {
+                NavisworksVersions = new List<string> { "2027" },
+                RootFilePatterns = new List<string> { "model.nwd" },
+            },
+            Steps = new List<ScenarioStepDefinition>
+            {
+                new()
+                {
+                    StepId = "exportViewpoints",
+                    Tool = "transfer_saved_viewpoints",
+                    ScenarioContractVersion = 1,
+                    Arguments = new Dictionary<string, JsonElement>
+                    {
+                        ["exportPath"] = Element(@"C:\Exports\vp.json"),
+                    },
+                },
+            },
+            ExactReplay = new ScenarioExactReplayDefinition
+            {
+                SafetyEnvelope = new ScenarioSafetyEnvelope
+                {
+                    StepLimits = new Dictionary<string, ScenarioStepSafetyLimit>
+                    {
+                        ["exportViewpoints"] = new ScenarioStepSafetyLimit
+                        {
+                            MaxMatchedItems = 100,
+                            MaxModelWrites = 0,
+                            MaxFileWrites = 1,
+                        },
+                    },
+                },
+            },
+        };
+        var fpMethod = typeof(ScenarioLibraryService).GetMethod(
+            "ComputeExactReplayFingerprint",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert.NotNull(fpMethod);
+        doc.ExactReplay.SafetyEnvelope.PreviewFingerprint =
+            "sha256:" + (string)fpMethod!.Invoke(null, new object[] { doc })!;
+
+        var json = JsonSerializer.Serialize(doc, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            WriteIndented = true,
+        });
+        File.WriteAllText(Path.Combine(_root, scenarioId + ".json"), json);
+
+        var listed = _service.List("", "2027", new[] { "model.nwd" }, "", 10);
+        var item = Assert.Single(listed.Scenarios);
+        Assert.True(item.NeedsReview);
+
+        var exact = _service.Resolve(scenarioId, null, "exact_replay", "2027", new[] { "model.nwd" }, "");
+        Assert.False(exact.Ok);
+        Assert.Equal("scenario_needs_review", exact.ErrorCode);
+        Assert.True(exact.NeedsReview);
+
+        var preview = _service.Resolve(scenarioId, null, "preview", "2027", new[] { "model.nwd" }, "");
+        Assert.True(preview.Ok);
+        Assert.True(preview.NeedsReview);
+    }
+
+    [Fact]
+    public void LegacyScenario_WithCredentialsInLiteralExportPath_IsStillHardRejected()
+    {
+        Directory.CreateDirectory(_root);
+        var scenarioId = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        var doc = new ScenarioDocument
+        {
+            ScenarioId = scenarioId,
+            SchemaVersion = 2,
+            ExecutionMode = "template",
+            Name = "Bad Cred Path",
+            Description = "Should still reject UNC credentials.",
+            CreatedUtc = DateTime.UtcNow,
+            UpdatedUtc = DateTime.UtcNow,
+            Steps = new List<ScenarioStepDefinition>
+            {
+                new()
+                {
+                    StepId = "exportViewpoints",
+                    Tool = "transfer_saved_viewpoints",
+                    ScenarioContractVersion = 1,
+                    Arguments = new Dictionary<string, JsonElement>
+                    {
+                        ["exportPath"] = Element(@"\\server@user\share\vp.json"),
+                    },
+                },
+            },
+        };
+        var json = JsonSerializer.Serialize(doc, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            WriteIndented = true,
+        });
+        File.WriteAllText(Path.Combine(_root, scenarioId + ".json"), json);
+
+        var fetched = _service.Get(scenarioId);
+        Assert.False(fetched.Ok);
+        Assert.Equal("scenario_invalid", fetched.ErrorCode);
+    }
+
     private static JsonElement ParameterReference(string name)
     {
         return Element(new Dictionary<string, string> { ["$parameter"] = name });

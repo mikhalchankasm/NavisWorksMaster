@@ -250,9 +250,10 @@ The allowlist classifies every argument as one of:
 - `scaleAuthorization`: large-operation consent gates that are never stored as arguments and may be derived only when the saved safety envelope already contains the same gate and the current scope stays within its ceilings.
 - `runtimeIdentity`: instance, process, document, and model-item identities that are never stored.
 
-The store always rejects these argument names wherever they occur, using case-insensitive comparison:
+The store rejects these runtime-identity and credential argument names wherever they occur in new saves, using case-insensitive comparison:
 
-- `instanceId`
+- `instanceId`, `sourceInstanceId`, `targetInstanceId`
+- `navisworksVersion`, `sourceNavisworksVersion`, `targetNavisworksVersion`
 - `pid`
 - `documentId`
 - `documentHandle`
@@ -263,6 +264,8 @@ The store always rejects these argument names wherever they occur, using case-in
 - `apiKey`
 - `token`
 - `authorization`
+
+File-system path arguments (`filePath`, `outputPath`, `outputDirectory`, `planOutputPath`, `exportPath`, `importPath`, `sourceFilePath`, `inputPath`, `planPath`, `screenshotPath`) must reference a declared path parameter rather than a literal string, and write-behavior flags (`overwrite`, `overwriteExisting`, `overwriteExistingExport`, `overwriteScreenshot`, `runTests`, `runAfterCreate`, `append`, `removePreviousGenerated`) require `reviewedWrites` in template mode. Previously saved scenarios that only violate these newly classified transfer/path rules still load in `list_scenarios`, `get_scenario`, and preview `resolve_scenario` with `needsReview=true` and `reviewReasons` so users can migrate and re-save them, while `execution_intent=exact_replay` is refused (`scenario_needs_review`) until migrated.
 
 It also normalizes property names by removing separators and comparing case-insensitively, then rejects credential terms such as `secret`, `password`, `credential`, `apikey`, `accesstoken`, `bearertoken`, and `clientsecret`. Literal values with explicit credential prefixes such as `Bearer ` or known API-key prefixes are rejected; a generic high-entropy string produces a warning rather than an automatic rejection. Raw JSON/string payload parameters are not eligible for the allowlist. These checks are defense in depth and do not replace per-tool storable-argument definitions or the redacted save preview.
 

@@ -36,6 +36,17 @@ internal sealed partial class ScenarioLibraryService
         var exactRequested = string.Equals(executionIntent, "exact_replay", StringComparison.OrdinalIgnoreCase);
         if (!string.Equals(executionIntent, "preview", StringComparison.OrdinalIgnoreCase) && !exactRequested)
             return ResolveFail(record, "scenario_execution_intent_invalid", "execution_intent должен быть preview или exact_replay.");
+        if (record.NeedsReview && exactRequested)
+        {
+            var reviewFail = ResolveFail(
+                record,
+                "scenario_needs_review",
+                "Сценарий сохранён по старым правилам параметров и требует проверки и пересохранения перед точным повторением (exact_replay).");
+            reviewFail.NeedsReview = true;
+            reviewFail.ReviewReasons.AddRange(record.ReviewReasons);
+            reviewFail.Warnings.AddRange(record.Warnings);
+            return reviewFail;
+        }
         if (exactRequested && !exact)
             return ResolveFail(record, "scenario_not_exact_replay", "Этот сценарий сохранён как шаблон, а не как точное повторение.");
         if (exact && parameterValues != null && parameterValues.Count > 0)
@@ -71,12 +82,19 @@ internal sealed partial class ScenarioLibraryService
             ContextMatch = contextMatch.Grade,
             ContextReasons = contextMatch.Reasons,
             SafetyEnvelope = exact ? scenario.ExactReplay.SafetyEnvelope : null,
-            AgentInstruction = exactRequested
+            NeedsReview = record.NeedsReview,
+            ReviewReasons = new List<string>(record.ReviewReasons),
+            AgentInstruction = record.NeedsReview
+                ? "This scenario was saved under older parameter rules and needs review/migration (update path/runtime/reviewedWrites fields and re-save with save_scenario). Preview only; do not run as exact_replay until migrated."
+                : exactRequested
                 ? "Exact replay was explicitly requested. Execute each returned preview call in order, substitute allowlisted $stepResult projections from actual prior responses, enforce foreach.maxIterations, verify the plan stays inside safety_envelope, then execute the same tool with apply=true and only already-approved scale gates. Do not ask follow-up questions. Stop and report on the first mismatch or failure."
                 : exact
                     ? "Preview only. Show the saved exact-replay plan and safety envelope. Do not execute or apply any step unless the user directly requests execution_intent=exact_replay."
                     : "Show this resolved plan and all writes to the user. Execute steps in order, substituting each $stepResult from the allowlisted projection of the actual prior response and enforcing foreach.maxIterations before its body. Execute preview calls first. Apply mutating steps only after the user's current confirmation.",
         };
+
+        if (record.Warnings.Count > 0)
+            response.Warnings.AddRange(record.Warnings);
 
         foreach (var step in scenario.Steps)
         {

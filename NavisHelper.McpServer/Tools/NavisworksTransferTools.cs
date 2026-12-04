@@ -51,8 +51,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
     public async Task<TransferSavedViewpointsResponse> TransferSavedViewpoints(
         [Description("Source Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON export.")] string sourceInstanceId = "",
         [Description("Target Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer, hidden-file, or JSON import.")] string targetInstanceId = "",
-        [Description("Optional absolute JSON path to write a full navishelper_viewpoints_v1 snapshot (export-only or side-car copy during transfer).")] string exportPath = "",
-        [Description("Optional absolute JSON path of a navishelper_viewpoints_v1 snapshot to import into targetInstanceId (or active host).")] string importPath = "",
+        [Description("Optional absolute .json path to write a full navishelper_viewpoints_v1 snapshot (export-only or side-car copy during transfer). UNC paths are refused unless NAVISHELPER_TRANSFER_ALLOW_UNC=1.")] string exportPath = "",
+        [Description("Optional absolute .json path of a navishelper_viewpoints_v1 snapshot to import into targetInstanceId (or active host). Must end with .json; UNC paths are refused unless NAVISHELPER_TRANSFER_ALLOW_UNC=1.")] string importPath = "",
         [Description("Optional source folder path under Saved Viewpoints to transfer. Empty transfers the entire tree.")] string folderPath = "",
         [Description("Optional exact viewpoint names or relative paths to transfer (union with namePrefix).")] List<string> viewpointNames = null,
         [Description("Optional viewpoint name prefix filter.")] string namePrefix = "",
@@ -68,7 +68,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         [Description("False previews and resolves overrides without mutating target or writing exportPath; true executes transfer/export. Default is false.")] bool apply = false,
         [Description("Optional source Navisworks version when sourceInstanceId is empty or reading sourceFilePath.")] string sourceNavisworksVersion = "",
         [Description("Optional target Navisworks version when targetInstanceId is empty.")] string targetNavisworksVersion = "",
-        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read in hidden headless mode (mutually exclusive with sourceInstanceId and importPath).")] string sourceFilePath = "",
+        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read in hidden headless mode (mutually exclusive with sourceInstanceId and importPath). UNC paths are refused unless NAVISHELPER_TRANSFER_ALLOW_UNC=1.")] string sourceFilePath = "",
         [Description("Optional timeout in seconds for hidden AutomationRunner export when sourceFilePath is set (30-3600; 0 uses default 300).")] int timeoutSeconds = 0,
         CancellationToken cancellationToken = default)
     {
@@ -191,8 +191,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
     public async Task<TransferSelectionSetsResponse> TransferSelectionSets(
         [Description("Source Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON export.")] string sourceInstanceId = "",
         [Description("Target Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer, hidden-file, or JSON import.")] string targetInstanceId = "",
-        [Description("Optional absolute JSON path to write a navishelper_selection_sets_v1 snapshot.")] string exportPath = "",
-        [Description("Optional absolute JSON path of a navishelper_selection_sets_v1 snapshot to import.")] string importPath = "",
+        [Description("Optional absolute .json path to write a navishelper_selection_sets_v1 snapshot. UNC paths are refused unless NAVISHELPER_TRANSFER_ALLOW_UNC=1.")] string exportPath = "",
+        [Description("Optional absolute .json path of a navishelper_selection_sets_v1 snapshot to import. Must end with .json; UNC paths are refused unless NAVISHELPER_TRANSFER_ALLOW_UNC=1.")] string importPath = "",
         [Description("Optional source folder path under Sets to transfer. Empty transfers the entire tree.")] string folderPath = "",
         [Description("Optional exact set names or relative paths to transfer (union with namePrefix).")] List<string> setNames = null,
         [Description("Optional set name prefix filter.")] string namePrefix = "",
@@ -209,7 +209,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         [Description("False previews and evaluates ID/item remapping without mutating target or writing exportPath; true executes transfer/export. Default is false.")] bool apply = false,
         [Description("Optional source Navisworks version when sourceInstanceId is empty or reading sourceFilePath.")] string sourceNavisworksVersion = "",
         [Description("Optional target Navisworks version when targetInstanceId is empty.")] string targetNavisworksVersion = "",
-        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read in hidden headless mode (mutually exclusive with sourceInstanceId and importPath).")] string sourceFilePath = "",
+        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read in hidden headless mode (mutually exclusive with sourceInstanceId and importPath). UNC paths are refused unless NAVISHELPER_TRANSFER_ALLOW_UNC=1.")] string sourceFilePath = "",
         [Description("Optional timeout in seconds for hidden AutomationRunner export when sourceFilePath is set (30-3600; 0 uses default 300).")] int timeoutSeconds = 0,
         CancellationToken cancellationToken = default)
     {
@@ -333,8 +333,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
     public Task<TransferClashTestsResponse> TransferClashTests(
         [Description("Source Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer or JSON export.")] string sourceInstanceId = "",
         [Description("Target Navisworks instance_id from list_navisworks_hosts for instance-to-instance transfer, hidden-file, or JSON import.")] string targetInstanceId = "",
-        [Description("Optional absolute JSON path to write a navishelper_clash_tests_v1 snapshot (including referenced sets when autoTransferReferencedSets=true).")] string exportPath = "",
-        [Description("Optional absolute JSON path of a navishelper_clash_tests_v1 snapshot to import.")] string importPath = "",
+        [Description("Optional absolute .json path to write a navishelper_clash_tests_v1 snapshot (including referenced sets when autoTransferReferencedSets=true). UNC paths are refused unless NAVISHELPER_TRANSFER_ALLOW_UNC=1.")] string exportPath = "",
+        [Description("Optional absolute .json path of a navishelper_clash_tests_v1 snapshot to import. Must end with .json; UNC paths are refused unless NAVISHELPER_TRANSFER_ALLOW_UNC=1.")] string importPath = "",
         [Description("Optional exact clash test names to transfer (union with namePrefix). Empty transfers all tests.")] List<string> testNames = null,
         [Description("Optional clash test name prefix filter.")] string namePrefix = "",
         [Description("Existing target clash test conflict policy: skip, overwrite, or duplicate. Default is skip.")] string conflictPolicy = SavedViewpointTransferConstants.ConflictSkip,
@@ -348,7 +348,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         [Description("False previews and resolves set/item bindings without mutating target or writing exportPath; true executes transfer/export. Default is false.")] bool apply = false,
         [Description("Optional source Navisworks version when sourceInstanceId is empty or reading sourceFilePath.")] string sourceNavisworksVersion = "",
         [Description("Optional target Navisworks version when targetInstanceId is empty.")] string targetNavisworksVersion = "",
-        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read in hidden headless mode (mutually exclusive with sourceInstanceId and importPath).")] string sourceFilePath = "",
+        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read in hidden headless mode (mutually exclusive with sourceInstanceId and importPath). UNC paths are refused unless NAVISHELPER_TRANSFER_ALLOW_UNC=1.")] string sourceFilePath = "",
         [Description("Optional timeout in seconds for hidden AutomationRunner export when sourceFilePath is set (30-3600; 0 uses default 300).")] int timeoutSeconds = 0,
         CancellationToken cancellationToken = default)
     {
@@ -395,7 +395,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         [Description("False previews all requested stages without mutating target; true executes transfer in dependency order. Default is false.")] bool apply = false,
         [Description("Optional source Navisworks version.")] string sourceNavisworksVersion = "",
         [Description("Optional target Navisworks version.")] string targetNavisworksVersion = "",
-        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read once in hidden headless mode (mutually exclusive with sourceInstanceId).")] string sourceFilePath = "",
+        [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read once in hidden headless mode (mutually exclusive with sourceInstanceId). UNC paths are refused unless NAVISHELPER_TRANSFER_ALLOW_UNC=1.")] string sourceFilePath = "",
         [Description("Optional timeout in seconds for hidden AutomationRunner export when sourceFilePath is set (30-3600; 0 uses default 300).")] int timeoutSeconds = 0,
         CancellationToken cancellationToken = default)
     {

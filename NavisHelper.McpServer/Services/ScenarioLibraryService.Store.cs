@@ -91,16 +91,26 @@ internal sealed partial class ScenarioLibraryService
         var fileId = Path.GetFileNameWithoutExtension(path);
         if (!string.Equals(fileId, scenario.ScenarioId, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("filename does not match scenarioId");
-        var validation = ValidateDraft(scenario);
+        var validation = ValidateDraft(scenario, verifyExactFingerprint: true, allowLegacyClassificationReview: true);
         if (!validation.IsValid)
             throw new InvalidDataException(string.Join("; ", validation.Errors.Take(5)));
+
+        var warnings = new List<string>(validation.Warnings);
+        if (validation.ReviewReasons.Count > 0)
+        {
+            warnings.Add(
+                "Scenario was saved under older parameter rules and needs review/migration before exact replay: " +
+                string.Join("; ", validation.ReviewReasons.Take(5)));
+        }
 
         return new ScenarioStoredRecord
         {
             Scenario = scenario,
             Sha256 = ComputeSha256(bytes),
             FilePath = path,
-            Warnings = validation.Warnings,
+            NeedsReview = validation.ReviewReasons.Count > 0,
+            ReviewReasons = validation.ReviewReasons,
+            Warnings = warnings,
         };
     }
 
