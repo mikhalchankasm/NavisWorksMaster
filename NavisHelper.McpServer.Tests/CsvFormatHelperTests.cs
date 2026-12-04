@@ -33,6 +33,27 @@ public sealed class CsvFormatHelperTests
         Assert.Equal(expected, CsvFormatHelper.Escape(input, delimiter, alwaysQuote));
     }
 
+    [Theory]
+    [InlineData("-3.500", ',', false, "-3.500")]
+    [InlineData("-3.300", ';', false, "-3.300")]
+    [InlineData("-1e3", ',', false, "-1e3")]
+    [InlineData("+5", ',', false, "+5")]
+    [InlineData("+1.25E-2", ';', false, "+1.25E-2")]
+    [InlineData("-0.5", ';', true, "\"-0.5\"")]
+    [InlineData("=SUM(A1)", ',', false, "'=SUM(A1)")]
+    [InlineData("-cmd", ',', false, "'-cmd")]
+    [InlineData("@x", ',', false, "'@x")]
+    [InlineData("-Infinity", ',', false, "'-Infinity")]
+    [InlineData("+Infinity", ',', false, "'+Infinity")]
+    [InlineData("-5\0", ',', false, "'-5\0")]
+    [InlineData("\t-3.500", ',', false, "'\t-3.500")]
+    [InlineData("  -3.500", ',', false, "'  -3.500")]
+    public void Escape_KeepsFiniteSignedNumbersUnprefixedAndStillGuardsFormulas(
+        string input, char delimiter, bool alwaysQuote, string expected)
+    {
+        Assert.Equal(expected, CsvFormatHelper.Escape(input, delimiter, alwaysQuote));
+    }
+
     [Fact]
     public void Escape_GuardFormulaFalseKeepsNegativeNumbersUnprefixed()
     {
