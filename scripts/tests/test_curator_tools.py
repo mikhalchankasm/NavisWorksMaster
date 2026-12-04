@@ -24,33 +24,22 @@ class PrePrCheckTests(unittest.TestCase):
             [("a.cs", 12), ("bin.dll", 0), ("new.cs", 5)],
         )
 
-    def test_overlong_added_lines_flags_2000_char_line_and_allows_120_char_line(self):
+    def test_overlong_changed_lines_flags_2000_char_and_form_feed_allows_120_and_unchanged(self):
         line_120 = ("var a = 1; " * 20)[:120]
         line_2000 = ("var b = 2; " * 200)[:2000]
-        diff = (
-            "diff --git a/NavisHelper/Foo.cs b/NavisHelper/Foo.cs\n"
-            "index 1111111..2222222 100644\n"
-            "--- a/NavisHelper/Foo.cs\n"
-            "+++ b/NavisHelper/Foo.cs\n"
-            "@@ -10,0 +11,2 @@\n"
-            f"+{line_120}\n"
-            f"+{line_2000}\n"
-        )
-        self.assertEqual(pre_pr_check._overlong_added_lines(diff), [(12, 2000)])
-
-    def test_overlong_added_lines_ignores_deleted_lines_and_strips_bom_on_line_1(self):
-        exact_200 = "x" * 200
-        deleted_long = "y" * 300
+        old_long = "a" * 250
         form_feed_long = "// " + ("a" * 110) + "\f" + ("b" * 110)
-        diff = (
-            "--- a/NavisHelper/Foo.cs\n"
-            "+++ b/NavisHelper/Foo.cs\n"
-            "@@ -1,1 +1,2 @@\n"
-            f"-{deleted_long}\n"
-            f"+\ufeff{exact_200}\n"
-            f"+{form_feed_long}\n"
+        self.assertEqual(
+            pre_pr_check._overlong_changed_lines(
+                f"{old_long}\nvar ok = 1;\n",
+                f"{old_long}\n{line_120}\n{line_2000}\n{form_feed_long}\n",
+            ),
+            [(3, 2000), (4, 224)],
         )
-        self.assertEqual(pre_pr_check._overlong_added_lines(diff), [(2, 224)])
+        self.assertEqual(
+            pre_pr_check._overlong_changed_lines(None, f"{line_120}\n{'b' * 303}\n"),
+            [(2, 303)],
+        )
 
 
 class ServicePrTests(unittest.TestCase):

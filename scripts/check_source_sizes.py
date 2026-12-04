@@ -201,12 +201,15 @@ def is_checked_cs_path(path: str) -> bool:
     return lowered.endswith(".cs") and not lowered.endswith(CS_EXCLUDED_SUFFIXES)
 
 
-def read_cs_text(path: Path) -> str:
-    """Read a C# source file, honoring UTF-16 and UTF-8 BOMs."""
-    data = path.read_bytes()
+def decode_cs_bytes(data: bytes) -> str:
+    """Decode C# source bytes, honoring UTF-16 and UTF-8 BOMs."""
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", errors="replace")
     return data.decode("utf-8-sig", errors="replace")
+
+
+def read_cs_text(path: Path) -> str:
+    return decode_cs_bytes(path.read_bytes())
 
 
 def parse_cs_allowlist(text: str, limit: int = CS_LINE_LIMIT) -> tuple[dict[str, tuple[int, int]], list[str]]:
