@@ -278,4 +278,71 @@ public sealed class HiddenFileTransferRunnerTests
             Assert.True((capabilities!.Effects & ToolEffects.Host) != 0, $"{name} must declare ToolEffects.Host");
         }
     }
+
+    [Fact]
+    public async Task TransferPathPolicy_RequiresFullyQualifiedJsonAndRefusesUncUnlessOptedIn()
+    {
+        foreach (var badExport in new[]
+        {
+            "C:x.txt",
+            "C:x.json",
+            @"\foo.json",
+            "/foo.json",
+            @"relative\out.json",
+            @"C:\tmp\x.txt",
+            @"C:\tmp\x.json.",
+            @"\\?\C:\tmp\x.json",
+            @"\\.\pipe\x.json",
+            @"\??\UNC\server\share\x.json",
+            @"\??\C:\tmp\x.json",
+            @"\\server\share\out.json",
+            "//server/share/out.json",
+        })
+        {
+            Assert.Throws<ArgumentException>(() => NavisworksTransferTools.ResolveFullPath(badExport, "exportPath", allowUnc: false));
+        }
+
+        Assert.Throws<ArgumentException>(() =>
+            NavisworksTransferTools.WriteJsonPackage("C:x.txt", new SavedViewpointTransferPackage(), overwrite: false));
+
+        var tools = CreateTransferTools((_, _, _, _, _, _) => Task.FromResult(new HiddenTransferExportBundle()));
+        var ct = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            tools.TransferSavedViewpoints(exportPath: "C:x.txt", cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            tools.TransferSelectionSets(exportPath: @"C:\tmp\x.txt", cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            tools.TransferClashTests(exportPath: @"\x.json", cancellationToken: ct));
+
+        var sourceExtensions = new[] { ".nwd", ".nwf", ".nwc" };
+        foreach (var uncSource in new[]
+        {
+            @"\\server\share\model.nwd",
+            "//server/share/model.nwd",
+            @"/\server\share\model.nwd",
+            @"\\?\UNC\server\share\model.nwd",
+        })
+        {
+            var refused = Assert.Throws<ArgumentException>(() => HiddenFileTransferRunner.ValidateSourceFilePath(uncSource, allowUnc: false));
+            Assert.Contains(HiddenFileTransferRunner.AllowUncPathsEnvironmentVariable, refused.Message, StringComparison.Ordinal);
+            var allowed = HiddenFileTransferRunner.ValidateTransferFilePath(uncSource, "sourceFilePath", sourceExtensions, requireExists: false, allowUnc: true);
+            Assert.EndsWith("model.nwd", allowed, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Throws<ArgumentException>(() => HiddenFileTransferRunner.ValidateSourceFilePath(@"\??\UNC\server\share\model.nwd", allowUnc: false));
+        Assert.Throws<ArgumentException>(() => HiddenFileTransferRunner.ValidateSourceFilePath(@"\??\UNC\server\share\model.nwd", allowUnc: true));
+
+        Assert.Throws<ArgumentException>(() => HiddenFileTransferRunner.ValidateSourceFilePath(@"\\user@server\share\model.nwd", allowUnc: true));
+        Assert.Throws<ArgumentException>(() => HiddenFileTransferRunner.ValidateSourceFilePath(@"\\\server\share\model.nwd", allowUnc: true));
+        Assert.Throws<ArgumentException>(() => HiddenFileTransferRunner.ValidateSourceFilePath(@"\\server\model.nwd", allowUnc: true));
+        Assert.Throws<ArgumentException>(() => HiddenFileTransferRunner.ValidateSourceFilePath(@"\\?\C:\models\a.nwd", allowUnc: true));
+
+        Assert.True(HiddenFileTransferRunner.ParseAllowUnc("1"));
+        Assert.True(HiddenFileTransferRunner.ParseAllowUnc("true"));
+        Assert.True(HiddenFileTransferRunner.ParseAllowUnc(" TRUE "));
+        Assert.False(HiddenFileTransferRunner.ParseAllowUnc(null));
+        Assert.False(HiddenFileTransferRunner.ParseAllowUnc(""));
+        Assert.False(HiddenFileTransferRunner.ParseAllowUnc("0"));
+        Assert.False(HiddenFileTransferRunner.ParseAllowUnc("false"));
+    }
 }

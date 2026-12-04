@@ -1239,6 +1239,97 @@ public sealed class ScenarioLibraryServiceTests : IDisposable
         };
     }
 
+    [Fact]
+    public void EveryDescriptorToolParameter_ClassifiesPathInstanceAndOverwriteNames()
+    {
+        var nonFilesystemPathParameters = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "folderPath",
+            "targetFolderPath",
+            "targetSetFolderPath",
+            "pathOrName",
+            "pathPrefix",
+            "scopeNodePath",
+            "includeItemPaths",
+            "sortDirection",
+        };
+
+        var tools = ScenarioLibraryService.GetDescriptorTools();
+        Assert.NotEmpty(tools);
+
+        var unclassified = new List<string>();
+        foreach (var (toolName, method) in tools)
+        {
+            foreach (var parameter in method.GetParameters())
+            {
+                if (parameter.ParameterType == typeof(CancellationToken) || string.IsNullOrEmpty(parameter.Name))
+                    continue;
+
+                var name = parameter.Name;
+                var lower = name.ToLowerInvariant();
+                if ((lower.Contains("path", StringComparison.Ordinal) || lower.Contains("dir", StringComparison.Ordinal)) &&
+                    !ScenarioLibraryService.FileSystemPathArguments.Contains(name) &&
+                    !nonFilesystemPathParameters.Contains(name))
+                {
+                    unclassified.Add($"{toolName}.{name} (path-like)");
+                }
+                if ((lower.Contains("instance", StringComparison.Ordinal) || lower.Contains("navisworksversion", StringComparison.Ordinal)) &&
+                    !ScenarioLibraryService.RuntimeIdentityArguments.Contains(name))
+                {
+                    unclassified.Add($"{toolName}.{name} (runtime-identity-like)");
+                }
+                if (lower.Contains("overwrite", StringComparison.Ordinal) &&
+                    !ScenarioLibraryService.ReviewedWriteBehaviorArguments.Contains(name))
+                {
+                    unclassified.Add($"{toolName}.{name} (overwrite-like)");
+                }
+            }
+        }
+
+        Assert.True(unclassified.Count == 0, "Unclassified descriptor parameters:\n" + string.Join("\n", unclassified));
+        Assert.Contains("exportPath", ScenarioLibraryService.FileSystemPathArguments);
+        Assert.Contains("importPath", ScenarioLibraryService.FileSystemPathArguments);
+        Assert.Contains("sourceFilePath", ScenarioLibraryService.FileSystemPathArguments);
+        Assert.Contains("inputPath", ScenarioLibraryService.FileSystemPathArguments);
+        Assert.Contains("sourceInstanceId", ScenarioLibraryService.RuntimeIdentityArguments);
+        Assert.Contains("targetInstanceId", ScenarioLibraryService.RuntimeIdentityArguments);
+        Assert.Contains("overwriteExistingExport", ScenarioLibraryService.ReviewedWriteBehaviorArguments);
+    }
+
+    [Fact]
+    public void ValidateDraft_EnforcesTransferPathRuntimeIdentityAndOverwritePolicies()
+    {
+        var draft = new ScenarioDraft
+        {
+            SchemaVersion = 2,
+            ExecutionMode = "template",
+            Name = "Transfer viewpoints",
+            Context = new ScenarioContext { NavisworksVersions = new List<string> { "2027" } },
+            Steps = new List<ScenarioStepDefinition>
+            {
+                new()
+                {
+                    StepId = "transfer",
+                    Tool = "transfer_saved_viewpoints",
+                    Arguments = new Dictionary<string, JsonElement>
+                    {
+                        ["sourceInstanceId"] = Element("src-1"),
+                        ["targetInstanceId"] = Element("dst-2"),
+                        ["exportPath"] = Element(@"C:\exports\vp.json"),
+                        ["overwriteExistingExport"] = Element(true),
+                    },
+                },
+            },
+        };
+
+        var validation = _service.ValidateDraft(draft);
+        Assert.NotEmpty(validation.Errors);
+        Assert.Contains(validation.Errors, e => e.Contains("sourceInstanceId", StringComparison.Ordinal));
+        Assert.Contains(validation.Errors, e => e.Contains("targetInstanceId", StringComparison.Ordinal));
+        Assert.Contains(validation.Errors, e => e.Contains("exportPath", StringComparison.Ordinal));
+        Assert.Contains(validation.Errors, e => e.Contains("overwriteExistingExport", StringComparison.Ordinal));
+    }
+
     private static ScenarioDraft CreateMatrixScenarioV2()
     {
         return new ScenarioDraft

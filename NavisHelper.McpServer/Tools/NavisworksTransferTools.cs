@@ -13,6 +13,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
 {
     private const int TransferHostTimeoutMs = 600000;
     private const long MaxImportFileBytes = 50L * 1024 * 1024;
+    private static readonly IReadOnlyList<string> JsonFileExtensions = Array.AsReadOnly(new[] { ".json" });
     private static readonly JsonSerializerOptions PackageJsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -72,6 +73,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         CancellationToken cancellationToken = default)
     {
         var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath, sourceFilePath);
+        var resolvedImport = !string.IsNullOrWhiteSpace(importPath) ? ResolveFullPath(importPath, nameof(importPath)) : string.Empty;
+        var resolvedExport = !string.IsNullOrWhiteSpace(exportPath) ? ResolveFullPath(exportPath, nameof(exportPath)) : string.Empty;
         var normalizedConflict = SavedViewpointTransferHelper.NormalizeConflictPolicy(conflictPolicy);
         if (normalizedConflict == null)
             throw new ArgumentException("conflictPolicy must be skip, overwrite, or duplicate.", nameof(conflictPolicy));
@@ -89,7 +92,6 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         SavedViewpointTransferPackage package;
         if (mode == "import_json")
         {
-            var resolvedImport = ResolveFullPath(importPath, nameof(importPath));
             package = ReadTransferPackage(resolvedImport);
             result.ImportPath = resolvedImport;
             result.SourceDocument = package.SourceDocument ?? string.Empty;
@@ -138,9 +140,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             result.ViewpointsWithOverrides = exportResponse.ViewpointsWithOverrides;
             MergeWarnings(result.Warnings, exportResponse.Warnings);
 
-            if (!string.IsNullOrWhiteSpace(exportPath))
+            if (!string.IsNullOrWhiteSpace(resolvedExport))
             {
-                var resolvedExport = ResolveFullPath(exportPath, nameof(exportPath));
                 result.ExportPath = resolvedExport;
                 if (apply)
                 {
@@ -213,6 +214,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         CancellationToken cancellationToken = default)
     {
         var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath, sourceFilePath);
+        var resolvedImport = !string.IsNullOrWhiteSpace(importPath) ? ResolveFullPath(importPath, nameof(importPath)) : string.Empty;
+        var resolvedExport = !string.IsNullOrWhiteSpace(exportPath) ? ResolveFullPath(exportPath, nameof(exportPath)) : string.Empty;
         var normalizedConflict = SavedViewpointTransferHelper.NormalizeConflictPolicy(conflictPolicy);
         if (normalizedConflict == null)
             throw new ArgumentException("conflictPolicy must be skip, overwrite, or duplicate.", nameof(conflictPolicy));
@@ -234,7 +237,6 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         SelectionSetTransferPackage package;
         if (mode == "import_json")
         {
-            var resolvedImport = ResolveFullPath(importPath, nameof(importPath));
             package = ReadSelectionSetPackage(resolvedImport);
             result.ImportPath = resolvedImport;
             result.SourceDocument = package.SourceDocument ?? string.Empty;
@@ -282,9 +284,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             result.IdConditionAnchorCount = exportResponse.IdConditionAnchorCount;
             MergeWarnings(result.Warnings, exportResponse.Warnings);
 
-            if (!string.IsNullOrWhiteSpace(exportPath))
+            if (!string.IsNullOrWhiteSpace(resolvedExport))
             {
-                var resolvedExport = ResolveFullPath(exportPath, nameof(exportPath));
                 result.ExportPath = resolvedExport;
                 if (apply)
                 {
@@ -423,6 +424,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         if (normalizedRemap == null)
             throw new ArgumentException("remapIdMode must be auto, warn, or off.", nameof(remapIdMode));
 
+        var resolvedSourceFile = hasSourceFile ? HiddenFileTransferRunner.ValidateSourceFilePath(sourceFilePath) : string.Empty;
+
         var pinnedTargetId = targetInstanceId?.Trim() ?? string.Empty;
         var fallbackVersion = targetNavisworksVersion;
         if (string.IsNullOrEmpty(pinnedTargetId))
@@ -441,7 +444,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             Mode = hasSourceFile ? "file_to_instance" : "instance_to_instance",
             Apply = apply,
             SourceInstanceId = sourceInstanceId?.Trim() ?? string.Empty,
-            SourceFilePath = hasSourceFile ? HiddenFileTransferRunner.ValidateSourceFilePath(sourceFilePath) : string.Empty,
+            SourceFilePath = resolvedSourceFile,
             TargetInstanceId = pinnedTargetId,
             ExecutedOrder = order,
         };
@@ -661,6 +664,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         CancellationToken cancellationToken)
     {
         var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath, sourceFilePath);
+        var resolvedImport = !string.IsNullOrWhiteSpace(importPath) ? ResolveFullPath(importPath, nameof(importPath)) : string.Empty;
+        var resolvedExport = !string.IsNullOrWhiteSpace(exportPath) ? ResolveFullPath(exportPath, nameof(exportPath)) : string.Empty;
         var normalizedConflict = SavedViewpointTransferHelper.NormalizeConflictPolicy(conflictPolicy);
         if (normalizedConflict == null)
             throw new ArgumentException("conflictPolicy must be skip, overwrite, or duplicate.", nameof(conflictPolicy));
@@ -681,7 +686,6 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         ClashTestTransferSnapshotPackage package;
         if (mode == "import_json")
         {
-            var resolvedImport = ResolveFullPath(importPath, nameof(importPath));
             package = ReadClashTestPackage(resolvedImport);
             result.ImportPath = resolvedImport;
             result.SourceDocument = package.SourceDocument ?? string.Empty;
@@ -749,9 +753,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                     sourceTarget, package.ReferencedSetPaths, includeComments, result.Warnings, cancellationToken).ConfigureAwait(false);
             }
 
-            if (!string.IsNullOrWhiteSpace(exportPath))
+            if (!string.IsNullOrWhiteSpace(resolvedExport))
             {
-                var resolvedExport = ResolveFullPath(exportPath, nameof(exportPath));
                 result.ExportPath = resolvedExport;
                 if (apply)
                 {
@@ -1084,6 +1087,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
 
     private static T ReadJsonPackage<T>(string fullPath, Func<T, string> validator, string label, string collectionField)
     {
+        fullPath = ResolveFullPath(fullPath, "importPath", expandEnvironmentVariables: false);
         var info = new FileInfo(fullPath);
         if (!info.Exists)
             throw new FileNotFoundException(label + " JSON file was not found: " + fullPath, fullPath);
@@ -1123,6 +1127,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
 
     internal static (long BytesWritten, string Sha256) WriteJsonPackage<T>(string fullPath, T package, bool overwrite)
     {
+        fullPath = ResolveFullPath(fullPath, "exportPath", expandEnvironmentVariables: false);
         if (File.Exists(fullPath) && !overwrite)
             throw new IOException("Export file already exists. Pass overwriteExistingExport=true or choose another exportPath.");
 
@@ -1212,15 +1217,14 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         target.Message = import.Message;
     }
 
-    private static string ResolveFullPath(string rawPath, string paramName)
-    {
-        if (string.IsNullOrWhiteSpace(rawPath))
-            throw new ArgumentException(paramName + " is required.", paramName);
-        var expanded = Environment.ExpandEnvironmentVariables(rawPath.Trim());
-        if (!Path.IsPathRooted(expanded))
-            throw new ArgumentException(paramName + " must be an absolute path.", paramName);
-        return Path.GetFullPath(expanded);
-    }
+    internal static string ResolveFullPath(string rawPath, string paramName, bool? allowUnc = null, bool expandEnvironmentVariables = true) =>
+        HiddenFileTransferRunner.ValidateTransferFilePath(
+            rawPath,
+            paramName,
+            JsonFileExtensions,
+            requireExists: false,
+            allowUnc: allowUnc,
+            expandEnvironmentVariables: expandEnvironmentVariables);
 
     private static void CopyImportOutcome(TransferSavedViewpointsResponse target, SavedViewpointsSnapshotImportResponse import)
     {
