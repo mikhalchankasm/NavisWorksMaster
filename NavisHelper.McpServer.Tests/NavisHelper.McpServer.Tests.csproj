@@ -19,12 +19,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\NavisHelper\Agent\Services\SectionBoxClippingParser.cs"
-             Link="HostServices\SectionBoxClippingParser.cs" />
-    <Compile Include="..\NavisHelper\Agent\Services\SectionPlaneClippingJson.cs"
-             Link="HostServices\SectionPlaneClippingJson.cs" />
-    <Compile Include="..\NavisHelper\Agent\Services\FindItemsMatchSet.cs"
-             Link="HostServices\FindItemsMatchSet.cs" />
     <Compile Include="..\NavisHelper.AutomationRunner\DatasmithExportArguments.cs"
              Link="AutomationRunner\DatasmithExportArguments.cs" />
     <Compile Include="..\NavisHelper.AutomationRunner\NwdCopyArguments.cs"
@@ -35,114 +29,18 @@
              Link="AutomationRunner\RunnerResult.cs" />
     <Compile Include="..\NavisHelper.AutomationRunner\NavisworksProcessSelection.cs"
              Link="AutomationRunner\NavisworksProcessSelection.cs" />
-    <ProjectReference Include="..\NavisHelper.McpServer\NavisHelper.McpServer.csproj" />
-    <ProjectReference Include="..\NavisHelper.McpConfigurator\NavisHelper.McpConfigurator.csproj" Aliases="global,ConfiguratorAssembly" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Include="..\NavisHelper\Agent\Services\ClashReportOperationTracker.cs"
-             Link="HostServices\ClashReportOperationTracker.cs" />
-    <Compile Include="..\NavisHelper\Agent\Services\ProtectedModeApprovals.cs"
-             Link="HostServices\ProtectedModeApprovals.cs" />
-    <Compile Include="..\NavisHelper\Agent\Services\ProtectedModeGate.cs"
-             Link="HostServices\ProtectedModeGate.cs" />
-    <Compile Include="..\NavisHelper\Agent\Services\ProtectedModeLabels.cs"
-             Link="HostServices\ProtectedModeLabels.cs" />
-    <Compile Include="..\NavisHelper\Agent\Services\DocumentInstanceTracker.cs"
-             Link="HostServices\DocumentInstanceTracker.cs" />
-    <Compile Include="..\NavisHelper\Core\ClashOperationProtocolReason.cs"
-             Link="Core\ClashOperationProtocolReason.cs" />
-    <Compile Include="..\NavisHelper\Core\PersistedModelNames.cs"
-             Link="Core\PersistedModelNames.cs" />
-    <Compile Include="..\NavisHelper\Core\PanelTabSelection.cs" Link="Core\PanelTabSelection.cs" />
-    <Compile Include="..\NavisHelper\Core\ProtectedModeSettingsStore.cs"
-             Link="Core\ProtectedModeSettingsStore.cs" />
-    <Compile Include="..\NavisHelper\Agent\Host\HostRequestJsonParser.cs"
-             Link="Agent\Host\HostRequestJsonParser.cs" />
-    <Compile Include="..\NavisHelper\Core\Import\CsvAttributeReader.cs"
-             Link="Core\Import\CsvAttributeReader.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\PreviewManagerUiOutcome.cs"
-             Link="Localization\PreviewManagerUiOutcome.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\ClashViewpointErrorRecord.cs"
-             Link="Localization\ClashViewpointErrorRecord.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\UiLanguage.cs"
-             Link="Localization\UiLanguage.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\UiLanguageResolver.cs"
-             Link="Localization\UiLanguageResolver.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\UiLanguageRadioState.cs"
-             Link="Localization\UiLanguageRadioState.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\UiLanguageSettingsStore.cs"
-             Link="Localization\UiLanguageSettingsStore.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\UiLocalizedArgument.cs"
-             Link="Localization\UiLocalizedArgument.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\UiLocalizationService.cs"
-             Link="Localization\UiLocalizationService.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\UiLocalizationBindingRegistry.cs"
-             Link="Localization\UiLocalizationBindingRegistry.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\UiStatusResourceException.cs"
-             Link="Localization\UiStatusResourceException.cs" />
-    <Compile Include="..\NavisHelper\Core\Logger.cs"
-             Link="Core\Logger.cs" />
-    <Compile Include="..\NavisHelper\Core\ExceptionObservation.cs"
-             Link="Core\ExceptionObservation.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\RibbonIds.cs"
-             Link="Localization\RibbonIds.cs" />
-    <Compile Include="..\NavisHelper\Core\Localization\ColorSchemeUiText.cs"
-             Link="Localization\ColorSchemeUiText.cs" />
-    <Compile Include="..\NavisHelper\ColorSchemes.cs"
-             Link="Localization\ColorSchemes.cs" />
     <Compile Include="..\NavisHelper.AiWorker\OpenRouterClient.cs"
              Link="AI\OpenRouterClient.cs" />
-    <Compile Include="..\NavisHelper\AI\IOpenRouterTransport.cs"
-             Link="AI\IOpenRouterTransport.cs" />
-    <Compile Include="..\NavisHelper\AI\AiWorkerProtocol.cs"
-             Link="AI\AiWorkerProtocol.cs" />
-    <Compile Include="..\NavisHelper\AI\AiWorkerProcessRunner.cs"
-             Link="AI\AiWorkerProcessRunner.cs" />
-    <Compile Include="..\NavisHelper\AI\AiWorkerTransport.cs"
-             Link="AI\AiWorkerTransport.cs" />
     <Compile Include="..\NavisHelper.AiWorker\AiWorkerRequestHandler.cs"
              Link="AI\AiWorkerRequestHandler.cs" />
     <Compile Include="..\NavisHelper.AiWorker\OpenRouterColorResponseParser.cs"
              Link="AI\OpenRouterColorResponseParser.cs" />
-    <Compile Include="..\NavisHelper\AI\OpenRouterContracts.cs"
-             Link="AI\OpenRouterContracts.cs" />
-    <Compile Include="..\NavisHelper\AI\OpenRouterModelSelection.cs"
-             Link="AI\OpenRouterModelSelection.cs" />
-    <Compile Include="..\NavisHelper\AI\OpenRouterKeyStore.cs"
-             Link="AI\OpenRouterKeyStore.cs" />
     <Compile Include="..\NavisHelper.AiWorker\OpenRouterRequestFactory.cs"
              Link="AI\OpenRouterRequestFactory.cs" />
-    <Compile Include="..\NavisHelper\AI\OpenRouterCatalogCache.cs"
-             Link="AI\OpenRouterCatalogCache.cs" />
-    <Compile Include="..\NavisHelper\AI\AIColorPanelState.cs"
-             Link="AI\AIColorPanelState.cs" />
-    <Compile Include="..\NavisHelper\AI\AISettingsConnectionPresentation.cs"
-             Link="AI\AISettingsConnectionPresentation.cs" />
-    <Compile Include="..\NavisHelper\AI\AIColorCompletionDecision.cs"
-             Link="AI\AIColorCompletionDecision.cs" />
-    <Compile Include="..\NavisHelper\AI\AISettingsOperationLifetime.cs"
-             Link="AI\AISettingsOperationLifetime.cs" />
-    <Compile Include="..\NavisHelper\AI\AISettingsInfrastructureExecutor.cs"
-             Link="AI\AISettingsInfrastructureExecutor.cs" />
-    <Compile Include="..\NavisHelper\AI\AISettingsAsyncBoundary.cs"
-             Link="AI\AISettingsAsyncBoundary.cs" />
-    <Compile Include="..\NavisHelper\AI\AISettingsOperationPolicy.cs"
-             Link="AI\AISettingsOperationPolicy.cs" />
-    <Compile Include="..\NavisHelper\AI\AIConfigJsonSerializer.cs"
-             Link="AI\AIConfigJsonSerializer.cs" />
-    <Compile Include="..\NavisHelper\AI\AIConfigRuntime.cs"
-             Link="AI\AIConfigRuntime.cs" />
-    <Compile Include="..\NavisHelper\AIConfig.cs"
-             Link="AI\AIConfig.cs" />
-    <Compile Include="..\NavisHelper\Properties\Resources.Designer.cs"
-             Link="Properties\Resources.Designer.cs" />
-    <EmbeddedResource Include="..\NavisHelper\Properties\Resources.resx"
-                      Link="Properties\Resources.resx"
-                      LogicalName="NavisHelper.Properties.Resources.resources" />
-    <EmbeddedResource Include="..\NavisHelper\Properties\Resources.ru.resx"
-                      Link="Properties\Resources.ru.resx"
-                      LogicalName="NavisHelper.Properties.Resources.ru.resources" />
+    <ProjectReference Include="..\NavisHelper.McpServer\NavisHelper.McpServer.csproj" />
+    <ProjectReference Include="..\NavisHelper.McpConfigurator\NavisHelper.McpConfigurator.csproj" Aliases="global,ConfiguratorAssembly" />
   </ItemGroup>
+
+  <Import Project="LinkedPluginSources.props" />
 
 </Project>

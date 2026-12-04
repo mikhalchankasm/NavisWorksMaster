@@ -84,6 +84,9 @@ jobs:
       - name: Build Automation runner
         run: dotnet build NavisHelper.AutomationRunner/NavisHelper.AutomationRunner.csproj -c Release -m:1
 
+      - name: Check linked plugin sources compile as C# 7.3
+        run: dotnet build NavisHelper.PluginSharedCompileCheck/NavisHelper.PluginSharedCompileCheck.csproj -c Release -m:1
+
       - name: Publish MCP server with the Automation runner
         shell: pwsh
         run: |
