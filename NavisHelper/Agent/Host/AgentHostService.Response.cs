@@ -183,15 +183,7 @@ namespace NavisHelper.Agent.Host
 
         private static JsonSerializerSettings CreateJsonSettings()
         {
-            return new JsonSerializerSettings
-            {
-                ContractResolver = new DefaultContractResolver
-                {
-                    NamingStrategy = new SnakeCaseNamingStrategy(),
-                },
-                NullValueHandling = NullValueHandling.Ignore,
-                DateParseHandling = DateParseHandling.None,
-            };
+            return HostRequestJsonParser.CreateJsonSettings();
         }
     }
 }

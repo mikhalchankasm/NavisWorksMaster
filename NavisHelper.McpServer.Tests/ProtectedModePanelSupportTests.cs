@@ -169,14 +169,62 @@ public sealed class ProtectedModePanelSupportTests : IDisposable
         var path = Path.Combine(_directory, "protected_mode.ini");
         var store = new ProtectedModeSettingsStore(path);
         Assert.False(store.ReadEnabled());
+        Assert.False(new ProtectedModeSettingsStore(Path.Combine(_directory, "missing-dir", "protected_mode.ini")).ReadEnabled());
 
         Assert.True(store.TryWriteEnabled(true));
         Assert.True(new ProtectedModeSettingsStore(path).ReadEnabled());
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
+
         Assert.True(store.TryWriteEnabled(false));
         Assert.False(store.ReadEnabled());
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
 
-        File.WriteAllText(path, "garbage");
-        Assert.False(store.ReadEnabled());
         Assert.EndsWith(Path.Combine("NavisHelper", "protected_mode.ini"), ProtectedModeSettingsStore.CreateDefault().FilePath);
+    }
+
+    [Theory]
+    [InlineData("garbage")]
+    [InlineData("")]
+    [InlineData("   \r\n  ")]
+    [InlineData("Enabled=maybe")]
+    public void CorruptSettingsFileFailsClosedToEnabled(string content)
+    {
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "protected_mode.ini");
+        File.WriteAllText(path, content);
+
+        var store = new ProtectedModeSettingsStore(path);
+        Assert.True(store.ReadEnabled());
+    }
+
+    [Fact]
+    public void LockedExistingSettingsFileFailsClosedAndAtomicWritePreservesOriginal()
+    {
+        var path = Path.Combine(_directory, "protected_mode.ini");
+        var store = new ProtectedModeSettingsStore(path);
+        Assert.True(store.TryWriteEnabled(true));
+        var originalContent = File.ReadAllText(path);
+
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.True(store.ReadEnabled());
+            if (OperatingSystem.IsWindows())
+                Assert.False(store.TryWriteEnabled(false));
+        }
+
+        Assert.Equal(originalContent, File.ReadAllText(path));
+        Assert.True(store.ReadEnabled());
+        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
+    }
+
+    [Fact]
+    public void MissingTargetWithUnrecoveredBackupFailsClosedToEnabled()
+    {
+        Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "protected_mode.ini");
+        File.WriteAllText(path + ".backup.deadbeef.tmp", "Enabled=true" + Environment.NewLine);
+
+        var store = new ProtectedModeSettingsStore(path);
+        Assert.True(store.ReadEnabled());
     }
 }

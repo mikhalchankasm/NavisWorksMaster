@@ -267,7 +267,7 @@ namespace NavisHelper.Agent.Host
         private static JObject ReadRequestObject(Stream stream, CancellationToken cancellationToken)
         {
             var json = ReadFrameAsync(stream, cancellationToken).GetAwaiter().GetResult();
-            return JObject.Parse(json);
+            return HostRequestJsonParser.ParseRequestObject(json);
         }
 
         private static async Task<string> ReadFrameAsync(Stream stream, CancellationToken cancellationToken)
