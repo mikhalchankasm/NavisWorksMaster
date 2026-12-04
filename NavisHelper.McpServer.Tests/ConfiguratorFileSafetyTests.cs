@@ -140,5 +140,54 @@ public sealed class ConfiguratorFileSafetyTests : IDisposable
         Assert.Equal(OperatingSystem.IsWindows() ? shim : noExt, Configurator.FindExecutable("claude", bin, ".EXE;.CMD;.BAT"), StringComparer.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void ClaudeCodeCliAdapter_OldCliCreatesBackupNextToClaudeJsonAndReturnsBackupPath()
+    {
+        var cfg = Path.Combine(_directory, ".claude.json");
+        var originalJson =
+            "{\"theme\":\"dark\",\"mcpServers\":{\"navishelper\":{\"type\":\"stdio\",\"command\":\"C:\\\\Old.exe\",\"args\":[\"--read-only\"]}}}";
+        File.WriteAllText(cfg, originalJson);
+
+        var adapter = new Configurator.ClaudeCodeCliAdapter(
+            cfg,
+            _ => "claude.cmd",
+            (_, args, _) => new(0, "Usage: claude mcp add-json <name> <json>"));
+
+        var result = adapter.Configure(@"C:\New.exe", dryRun: false, createMissing: false);
+
+        Assert.Equal("configured", result.Status);
+        Assert.False(string.IsNullOrWhiteSpace(result.BackupPath));
+        Assert.True(File.Exists(result.BackupPath));
+        Assert.Contains(".claude.json.bak_navishelper_", Path.GetFileName(result.BackupPath!), StringComparison.Ordinal);
+        Assert.Equal(originalJson, File.ReadAllText(result.BackupPath!));
+
+        var updated = Configurator.ReadJsonObject(cfg)["mcpServers"]!["navishelper"]!;
+        Assert.Equal(@"C:\New.exe", (string)updated["command"]!);
+        Assert.Equal("--read-only", (string)updated["args"]![0]!);
+    }
+
+    [Theory]
+    [InlineData("{not-valid-json")]
+    [InlineData("{\"mcpServers\":[]}")]
+    [InlineData("{\"mcpServers\":{\"navishelper\":{\"type\":\"http\",\"url\":\"https://example.com\"}}}")]
+    public void ClaudeCodeCliAdapter_DryRunOnMalformedOrInvalidFileReturnsResultWithoutThrowing(string content)
+    {
+        var cfg = Path.Combine(_directory, ".claude.json");
+        File.WriteAllText(cfg, content);
+
+        var adapter = new Configurator.ClaudeCodeCliAdapter(
+            cfg,
+            _ => "claude.cmd",
+            (_, _, _) => throw new InvalidOperationException("CLI should not be invoked during dry-run"));
+
+        var result = adapter.Configure(@"C:\New.exe", dryRun: true, createMissing: false);
+
+        Assert.Equal("dry-run", result.Status);
+        Assert.False(string.IsNullOrWhiteSpace(result.Detail));
+        Assert.Null(result.BackupPath);
+        Assert.Equal(content, File.ReadAllText(cfg));
+        Assert.Single(Directory.GetFiles(_directory));
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 }
