@@ -11,7 +11,6 @@ using System.Windows.Forms;
 using Application = Autodesk.Navisworks.Api.Application;
 using NavisHelper.Core;
 using NavisHelper.Core.Localization;
-// using Microsoft.Toolkit.Uwp.Notifications; // Временно отключено из-за проблем с совместимостью
 
 namespace NavisHelper
 {

@@ -5,7 +5,6 @@ using System;
 using System.IO;
 using System.Windows.Forms; // Для отображения сообщений пользователю
 using NavisHelper.Core;
-// using Microsoft.Toolkit.Uwp.Notifications; // Временно отключено из-за проблем с совместимостью
 
 namespace NavisHelper
 {
