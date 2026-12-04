@@ -77,7 +77,7 @@ REQUIRED_TOOLS = {
 
 class McpClient:
     def __init__(self, repo_root: Path):
-        dll = repo_root / "NavisHelper.McpServer" / "bin" / "Release" / "net9.0" / "NavisHelper.McpServer.dll"
+        dll = repo_root / "NavisHelper.McpServer" / "bin" / "Release" / "net10.0" / "NavisHelper.McpServer.dll"
         if dll.exists():
             command = ["dotnet", str(dll)]
         else:

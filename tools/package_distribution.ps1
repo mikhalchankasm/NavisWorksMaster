@@ -382,7 +382,7 @@ function Assert-NoLegacyMachineWideInstall {
     }
 }
 
-function Test-PackageRequiresDotNet9 {
+function Test-PackageRequiresDotNet10 {
     $manifestPath = Join-Path $PSScriptRoot "manifest.json"
     if (-not (Test-Path -LiteralPath $manifestPath)) {
         return $true
@@ -397,7 +397,7 @@ function Test-PackageRequiresDotNet9 {
     }
 }
 
-function Test-DotNet9RuntimeInstalled {
+function Test-DotNet10RuntimeInstalled {
     $dotnet = Get-Command dotnet.exe -ErrorAction SilentlyContinue
     if (-not $dotnet) {
         return $false
@@ -408,19 +408,19 @@ function Test-DotNet9RuntimeInstalled {
         return $false
     }
 
-    return @($runtimes | Where-Object { $_ -match '^Microsoft\.NETCore\.App\s+9\.' }).Count -gt 0
+    return @($runtimes | Where-Object { $_ -match '^Microsoft\.NETCore\.App\s+10\.\d+\.\d+\s' }).Count -gt 0
 }
 
-function Assert-DotNet9Runtime {
-    if (-not (Test-PackageRequiresDotNet9)) {
+function Assert-DotNet10Runtime {
+    if (-not (Test-PackageRequiresDotNet10)) {
         return
     }
 
-    if (Test-DotNet9RuntimeInstalled) {
+    if (Test-DotNet10RuntimeInstalled) {
         return
     }
 
-    throw ".NET 9 Runtime is required for this framework-dependent NavisHelper package. Install it from https://dotnet.microsoft.com/download/dotnet/9.0/runtime, then run this script again; or use a self-contained NavisHelper package."
+    throw ".NET 10 Runtime is required for this framework-dependent NavisHelper package. Install it from https://dotnet.microsoft.com/download/dotnet/10.0/runtime, then run this script again; or use a self-contained NavisHelper package."
 }
 
 function Get-PackageVersion {
@@ -452,7 +452,7 @@ if (-not $SkipMcp) {
     Assert-CopyDestinationSafe $sourceMcpConfigurator $destinationMcpConfigurator
 }
 
-Assert-DotNet9Runtime
+Assert-DotNet10Runtime
 
 Assert-NoLegacyMachineWideInstall
 Assert-NavisworksClosed
@@ -516,7 +516,7 @@ This package contains:
 - `tools\mcp_smoke_test.py` and `tools\remove_machinewide_bundle.ps1`.
 - documentation in `docs`, including `MCP_TOOL_CONTRACTS.md`, `MCP_CLIENT_GUIDE.md`, `NAVISWORKS_MCP_COMMAND_CATALOG.md`, `NAVISWORKS_MCP_QUICKSTART.md`, and `PROJECT_README.md`.
 
-Framework-dependent packages require .NET 9 runtime for `McpServer\NavisHelper.McpServer.exe`. Self-contained packages include the runtime.
+Framework-dependent packages require .NET 10 runtime for `McpServer\NavisHelper.McpServer.exe`. Self-contained packages include the runtime.
 
 ## Update from a machine-wide installation
 

@@ -148,14 +148,14 @@ begin
 end;
 
 #ifndef SelfContained
-function OpenDotNet9DownloadPage(): Boolean;
+function OpenDotNet10DownloadPage(): Boolean;
 var
   ErrorCode: Integer;
 begin
-  Result := ShellExec('', 'https://dotnet.microsoft.com/download/dotnet/9.0/runtime', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+  Result := ShellExec('', 'https://dotnet.microsoft.com/download/dotnet/10.0/runtime', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
 end;
 
-function CheckDotNet9Runtime(DotNetExe: string): Boolean;
+function CheckDotNet10Runtime(DotNetExe: string): Boolean;
 var
   ResultCode: Integer;
   Output: TExecOutput;
@@ -168,7 +168,7 @@ begin
     begin
       for Index := 0 to GetArrayLength(Output.StdOut) - 1 do
       begin
-        if Pos('Microsoft.NETCore.App 9.', Output.StdOut[Index]) = 1 then
+        if Pos('Microsoft.NETCore.App 10.', Output.StdOut[Index]) = 1 then
         begin
           Result := True;
           exit;
@@ -178,7 +178,7 @@ begin
   end;
 end;
 
-function HasDotNet9Runtime(): Boolean;
+function HasDotNet10Runtime(): Boolean;
 var
   LocalDotNet: string;
   ProgramFilesDotNet: string;
@@ -187,19 +187,19 @@ begin
   LocalDotNet := ExpandConstant('{localappdata}\Microsoft\dotnet\dotnet.exe');
   ProgramFilesDotNet := ExpandConstant('{pf}\dotnet\dotnet.exe');
 
-  if FileExists(LocalDotNet) and CheckDotNet9Runtime(LocalDotNet) then
+  if FileExists(LocalDotNet) and CheckDotNet10Runtime(LocalDotNet) then
   begin
     Result := True;
     exit;
   end;
 
-  if FileExists(ProgramFilesDotNet) and CheckDotNet9Runtime(ProgramFilesDotNet) then
+  if FileExists(ProgramFilesDotNet) and CheckDotNet10Runtime(ProgramFilesDotNet) then
   begin
     Result := True;
     exit;
   end;
 
-  Result := CheckDotNet9Runtime('dotnet');
+  Result := CheckDotNet10Runtime('dotnet');
 end;
 #endif
 
@@ -228,10 +228,10 @@ begin
   end;
 
 #ifndef SelfContained
-  if not HasDotNet9Runtime() then
+  if not HasDotNet10Runtime() then
   begin
-    if MsgBox(ExpandConstant('{cm:DotNet9RuntimeRequired}'), mbError, MB_YESNO) = IDYES then
-      OpenDotNet9DownloadPage();
+    if MsgBox(ExpandConstant('{cm:DotNet10RuntimeRequired}'), mbError, MB_YESNO) = IDYES then
+      OpenDotNet10DownloadPage();
     Result := False;
     exit;
   end;
@@ -248,7 +248,7 @@ english.DetectMcpShortcut=Show which AI apps were found
 english.ClaudeDesktopShortcut=NavisHelper extension for Claude Desktop
 english.McpServerActivationFailed=Could not switch your AI apps to the new NavisHelper version. Close your AI apps (Claude, Codex, Cursor and others) and run the setup again. The previous version keeps working; the new files are kept in {app}\McpServerPayload.
 english.CloseNavisworksBeforeInstall=Close Autodesk Navisworks and run the setup again.
-english.DotNet9RuntimeRequired=NavisHelper needs the free Microsoft .NET 9 Runtime to work with AI apps. Open the Microsoft download page? Install it, then run the NavisHelper setup again. Choose No to cancel.
+english.DotNet10RuntimeRequired=NavisHelper needs the free Microsoft .NET 10 Runtime to work with AI apps. Open the Microsoft download page? Install it, then run the NavisHelper setup again. Choose No to cancel.
 english.LegacyMachineWideInstallDetected=An old NavisHelper installation for all users was found in Program Files or ProgramData. The new version installs for your account only and cannot remove the old one. Ask your computer administrator to run tools\remove_machinewide_bundle.ps1 -Force from the NavisHelper ZIP in PowerShell opened as administrator, then run the setup again.
 russian.ConfigureMcpClients=Подключить NavisHelper к AI-программам на этом компьютере (кроме Claude Desktop)
 russian.ConfigureMcpShortcut=Подключить NavisHelper к AI-программам
@@ -256,7 +256,7 @@ russian.DetectMcpShortcut=Показать найденные AI-програм�
 russian.ClaudeDesktopShortcut=Расширение NavisHelper для Claude Desktop
 russian.McpServerActivationFailed=Не удалось переключить AI-программы на новую версию NavisHelper. Закройте AI-программы (Claude, Codex, Cursor и другие) и запустите установку ещё раз. Прежняя версия продолжает работать; новые файлы сохранены в {app}\McpServerPayload.
 russian.CloseNavisworksBeforeInstall=Закройте Autodesk Navisworks и запустите установку ещё раз.
-russian.DotNet9RuntimeRequired=Для работы NavisHelper с AI-программами нужен бесплатный компонент Microsoft .NET 9 Runtime. Открыть страницу загрузки Microsoft? Установите его и запустите установку NavisHelper ещё раз. «Нет» — отменить установку.
+russian.DotNet10RuntimeRequired=Для работы NavisHelper с AI-программами нужен бесплатный компонент Microsoft .NET 10 Runtime. Открыть страницу загрузки Microsoft? Установите его и запустите установку NavisHelper ещё раз. «Нет» — отменить установку.
 russian.LegacyMachineWideInstallDetected=На компьютере осталась старая установка NavisHelper для всех пользователей (в Program Files или ProgramData). Новая версия ставится только для вашей учётной записи и не может удалить старую сама. Попросите администратора компьютера выполнить tools\remove_machinewide_bundle.ps1 -Force из ZIP-архива NavisHelper в PowerShell, запущенном от имени администратора, затем запустите установку ещё раз.
 
 [Messages]
