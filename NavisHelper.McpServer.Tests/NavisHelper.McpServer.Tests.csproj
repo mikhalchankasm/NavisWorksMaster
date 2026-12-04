@@ -57,6 +57,8 @@
     <Compile Include="..\NavisHelper\Core\PanelTabSelection.cs" Link="Core\PanelTabSelection.cs" />
     <Compile Include="..\NavisHelper\Core\ProtectedModeSettingsStore.cs"
              Link="Core\ProtectedModeSettingsStore.cs" />
+    <Compile Include="..\NavisHelper\Agent\Host\HostRequestJsonParser.cs"
+             Link="Agent\Host\HostRequestJsonParser.cs" />
     <Compile Include="..\NavisHelper\Core\Import\CsvAttributeReader.cs"
              Link="Core\Import\CsvAttributeReader.cs" />
     <Compile Include="..\NavisHelper\Core\Localization\PreviewManagerUiOutcome.cs"
