@@ -163,10 +163,15 @@ public sealed class XlsxWorkbookWriterTests
     public void Write_IsByteIdenticalForIdenticalInput()
     {
         var first = Bytes(Sheet("Run", new object[] { "a", 1.0 }), Sheet("Zones", new object[] { "b", 2 }));
-        Thread.Sleep(2100);
         var second = Bytes(Sheet("Run", new object[] { "a", 1.0 }), Sheet("Zones", new object[] { "b", 2 }));
 
         Assert.Equal(first, second);
+
+        // Determinism across wall-clock ticks relies on every ZIP entry carrying a fixed epoch timestamp.
+        var fixedEpoch = new DateTime(1980, 1, 1, 0, 0, 0);
+        using var archive = new ZipArchive(new MemoryStream(first), ZipArchiveMode.Read);
+        Assert.NotEmpty(archive.Entries);
+        Assert.All(archive.Entries, entry => Assert.Equal(fixedEpoch, entry.LastWriteTime.DateTime));
     }
 
     [Theory]

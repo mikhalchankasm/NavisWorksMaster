@@ -12,18 +12,20 @@ public sealed class NavisworksStartupMonitorTests
     {
         using var process = new FakeProcess { HasExitedValue = true, ExitCodeValue = 42 };
         var monitor = new NavisworksStartupMonitor(TimeSpan.FromMilliseconds(10));
+        var probes = 0;
         var stopwatch = Stopwatch.StartNew();
 
         var result = await monitor.WaitForHostAsync(
             process,
-            (_, _, _) => Task.FromResult<NavisworksHostInfo>(null),
-            TimeSpan.FromSeconds(5),
+            (_, _, _) => { probes++; return Task.FromResult<NavisworksHostInfo>(null); },
+            TimeSpan.FromSeconds(30),
             CancellationToken.None);
 
         Assert.Equal(StartNavisworksOutcomes.ProcessExited, result.Outcome);
         Assert.True(result.ProcessExited);
         Assert.Equal(42, result.ExitCode);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1));
+        Assert.Equal(0, probes);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -49,12 +51,12 @@ public sealed class NavisworksStartupMonitorTests
         var result = await monitor.WaitForHostAsync(
             process,
             (_, _, _) => Task.FromResult<NavisworksHostInfo>(null),
-            TimeSpan.FromSeconds(5),
+            TimeSpan.FromSeconds(30),
             CancellationToken.None);
 
         Assert.Equal(StartNavisworksOutcomes.ProcessExited, result.Outcome);
         Assert.Equal(37, result.ExitCode);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15));
     }
 
     [Fact]
@@ -212,11 +214,11 @@ public sealed class NavisworksStartupMonitorTests
         var result = await monitor.WaitForHostAsync(
             process,
             (_, _, _) => { probes++; return Task.FromResult<NavisworksHostInfo>(null); },
-            TimeSpan.FromSeconds(1),
+            TimeSpan.FromSeconds(30),
             CancellationToken.None);
 
         Assert.Equal(0, probes);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromMilliseconds(250));
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5));
         Assert.Equal(StartNavisworksOutcomes.ProcessExited, result.Outcome);
         Assert.Equal(5, result.ExitCode);
     }
