@@ -79,7 +79,6 @@ namespace NavisHelper.WPF
                 AttachCurrentClashTestsDataChanged();
                 if (_clashUiNeedsRefreshOnAttach)
                 {
-                    _clashUiNeedsRefreshOnAttach = false;
                     BeginInvokeForCurrentClashDocument(
                         () => ScheduleClashDataRefresh("panel reloaded after mutation"),
                         DispatcherPriority.Background);
@@ -225,10 +224,7 @@ namespace NavisHelper.WPF
                 if (!_localClashMutationRefreshPending)
                     AttachCurrentClashTestsDataChanged();
                 if (_clashUiNeedsRefreshOnAttach)
-                {
-                    _clashUiNeedsRefreshOnAttach = false;
                     ScheduleClashDataRefresh("panel reloaded after mutation");
-                }
             }
         }
 
@@ -239,9 +235,12 @@ namespace NavisHelper.WPF
             bool updateIdentity = true)
         {
             _clashDocumentGeneration++;
-            _localClashMutationRefreshPending = false;
-            _clashContextMenuItem = null;
-            _clashUiNeedsRefreshOnAttach = false;
+            if (_localClashMutationRefreshPending)
+            {
+                _localClashMutationRefreshPending = false;
+                _clashContextMenuItem = null;
+                _clashUiNeedsRefreshOnAttach = true;
+            }
             if (updateIdentity)
                 _clashUiDocumentIdentity = PanelDocumentIdentity.FromRootSet(doc, rootSet);
             BeginInvokeForCurrentClashDocument(
@@ -318,7 +317,6 @@ namespace NavisHelper.WPF
             _clashGroupContentsResults = null;
             _pendingClashDataRefreshReason = null;
             _localClashMutationRefreshPending = false;
-            _clashUiNeedsRefreshOnAttach = false;
             _clashContextMenuItem = null;
             _activeClashTest = null;
             _allTestRows = new ClashTestRow[0];
@@ -468,9 +466,10 @@ namespace NavisHelper.WPF
                 _clashDataChangedDebounceTimer.Tick += (s, e) =>
                 {
                     _clashDataChangedDebounceTimer.Stop();
-                    if (_clashDataRefreshGeneration != _clashDocumentGeneration)
+                    if (_isTornDown || _isDisposed || _clashDataRefreshGeneration != _clashDocumentGeneration)
                         return;
                     RefreshClashDataFromDocumentPreservingState(_pendingClashDataRefreshReason);
+                    _clashUiNeedsRefreshOnAttach = false;
                 };
             }
 
@@ -880,6 +879,7 @@ namespace NavisHelper.WPF
                             return;
 
                         LoadClashTestsCore(quiet: true);
+                        _clashUiNeedsRefreshOnAttach = false;
                         RestoreClashTestSelectionByIdentity(selectedTests);
                         OnClashTestSelected();
                         _clashContextMenuItem = null;
