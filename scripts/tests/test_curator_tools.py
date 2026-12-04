@@ -24,6 +24,32 @@ class PrePrCheckTests(unittest.TestCase):
             [("a.cs", 12), ("bin.dll", 0), ("new.cs", 5)],
         )
 
+    def test_overlong_added_lines_flags_2000_char_line_and_allows_120_char_line(self):
+        line_120 = ("var a = 1; " * 20)[:120]
+        line_2000 = ("var b = 2; " * 200)[:2000]
+        diff = (
+            "diff --git a/NavisHelper/Foo.cs b/NavisHelper/Foo.cs\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/NavisHelper/Foo.cs\n"
+            "+++ b/NavisHelper/Foo.cs\n"
+            "@@ -10,0 +11,2 @@\n"
+            f"+{line_120}\n"
+            f"+{line_2000}\n"
+        )
+        self.assertEqual(pre_pr_check._overlong_added_lines(diff), [(12, 2000)])
+
+    def test_overlong_added_lines_ignores_deleted_lines_and_strips_bom_on_line_1(self):
+        exact_200 = "x" * 200
+        deleted_long = "y" * 300
+        diff = (
+            "--- a/NavisHelper/Foo.cs\n"
+            "+++ b/NavisHelper/Foo.cs\n"
+            "@@ -1,1 +1,1 @@\n"
+            f"-{deleted_long}\n"
+            f"+\ufeff{exact_200}\n"
+        )
+        self.assertEqual(pre_pr_check._overlong_added_lines(diff), [])
+
 
 class ServicePrTests(unittest.TestCase):
     def test_rejects_code_file_outside_service_set(self):

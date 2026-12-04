@@ -6,6 +6,11 @@ from pathlib import Path
 import re
 import subprocess
 
+from scripts.check_source_sizes import CS_LINE_LIMIT, is_excluded_cs_path
+
+
+_HUNK_HEADER = re.compile(r'^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@')
+
 
 _CS_TOKENS = re.compile(
     r'//[^\r\n]*|/\*.*?\*/|'
@@ -100,6 +105,66 @@ def _check_whitespace(worktree, args):
     return bool(result.stdout) or result.returncode in (2, 3)
 
 
+def _overlong_added_lines(diff_text, limit=CS_LINE_LIMIT):
+    """Return `(line_no, length)` for added lines in a single-file unified diff."""
+    violations = []
+    in_hunk = False
+    line_no = 0
+    for raw in diff_text.splitlines():
+        hunk = _HUNK_HEADER.match(raw)
+        if hunk:
+            in_hunk = True
+            line_no = int(hunk.group(1))
+            continue
+        if not in_hunk:
+            continue
+        if raw.startswith('+'):
+            content = raw[1:].rstrip('\r')
+            if line_no == 1 and content.startswith('\ufeff'):
+                content = content[1:]
+            if len(content) > limit:
+                violations.append((line_no, len(content)))
+            line_no += 1
+        elif raw.startswith(' '):
+            line_no += 1
+    return violations
+
+
+def _check_cs_line_lengths(worktree, base_sha, options, tracked_paths, untracked_paths, findings):
+    offending_paths = []
+    for path in sorted(tracked_paths):
+        if not path.endswith('.cs') or is_excluded_cs_path(path):
+            continue
+        diff_text = _git(
+            worktree, 'diff', *options, '--unified=0', base_sha, '--', path
+        ).stdout
+        violations = _overlong_added_lines(diff_text)
+        if violations:
+            for line_no, length in violations:
+                print(f'CS_LINE_TOO_LONG {path}:{line_no} ({length} > {CS_LINE_LIMIT})')
+            offending_paths.append(path)
+
+    for path in sorted(untracked_paths):
+        if not path.endswith('.cs') or is_excluded_cs_path(path):
+            continue
+        current_path = worktree / path
+        if not current_path.is_file():
+            continue
+        lines = current_path.read_text(encoding='utf-8-sig', errors='replace').splitlines()
+        violations = [
+            (line_no, len(line))
+            for line_no, line in enumerate(lines, 1)
+            if len(line) > CS_LINE_LIMIT
+        ]
+        if violations:
+            for line_no, length in violations:
+                print(f'CS_LINE_TOO_LONG {path}:{line_no} ({length} > {CS_LINE_LIMIT})')
+            offending_paths.append(path)
+
+    for path in sorted(set(offending_paths)):
+        findings.append(f'CS_LINE_TOO_LONG {path}')
+
+
 def _size_changes(worktree, base_sha, options, changed, untracked):
     records = iter(_git(worktree, 'diff', *options, '--raw', '--no-abbrev',
                         '--diff-filter=AD', '-z', base_sha, '--').stdout.split('\0'))
@@ -169,6 +234,10 @@ def _static_checks(worktree, base, findings, size_exception=None, new_code=False
         findings.append(f'DIFF_TOO_LARGE {len(size_changes)} files {lines} lines')
 
     tracked_paths = {path for path, _ in tracked}
+    untracked_paths = set(filter(None, untracked.split('\0')))
+    _check_cs_line_lengths(
+        worktree, base_sha, options, tracked_paths, untracked_paths, findings
+    )
     before, after = [], []
     for path in sorted(changed):
         if not (path.startswith('NavisHelper.McpServer/') and path.endswith('.cs')):
