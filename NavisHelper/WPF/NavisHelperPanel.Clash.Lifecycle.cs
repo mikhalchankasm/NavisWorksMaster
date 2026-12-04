@@ -80,7 +80,7 @@ namespace NavisHelper.WPF
                 if (_clashUiNeedsRefreshOnAttach)
                 {
                     BeginInvokeForCurrentClashDocument(
-                        () => ScheduleClashDataRefresh("panel reloaded after mutation"),
+                        () => ScheduleClashDataRefresh(_pendingClashDataRefreshReason ?? "panel reloaded"),
                         DispatcherPriority.Background);
                 }
             }
@@ -224,7 +224,7 @@ namespace NavisHelper.WPF
                 if (!_localClashMutationRefreshPending)
                     AttachCurrentClashTestsDataChanged();
                 if (_clashUiNeedsRefreshOnAttach)
-                    ScheduleClashDataRefresh("panel reloaded after mutation");
+                    ScheduleClashDataRefresh(_pendingClashDataRefreshReason ?? "panel reloaded");
             }
         }
 
@@ -239,8 +239,8 @@ namespace NavisHelper.WPF
             {
                 _localClashMutationRefreshPending = false;
                 _clashContextMenuItem = null;
-                _clashUiNeedsRefreshOnAttach = true;
             }
+            _clashUiNeedsRefreshOnAttach = true;
             if (updateIdentity)
                 _clashUiDocumentIdentity = PanelDocumentIdentity.FromRootSet(doc, rootSet);
             BeginInvokeForCurrentClashDocument(
@@ -269,7 +269,7 @@ namespace NavisHelper.WPF
                 Dispatcher.Invoke(guarded);
         }
 
-        private void ApplyClashUiDocumentReset(string refreshReason, bool resetSelectionAndColor = true, bool clearSelectionMgr = true, bool forgetClashMgr = true) { _clashDocumentGeneration++; ResetClashUiForDocumentChange(); if (forgetClashMgr) { try { _clashMgr?.ForgetOrRestoreForDocumentSwitch(NwApplication.ActiveDocument); } catch (Exception ex) { Logger.Error("Failed to forget Clash preview state during document switch: " + ex.Message, "ClashUI"); } } if (clearSelectionMgr) { try { _selMgr?.ForgetOrRestoreForDocumentSwitch(NwApplication.ActiveDocument); } catch (Exception ex) { Logger.Error("Failed to clear selection preview during switch: " + ex.Message, "ClashUI"); } try { SelectionPlaneTool.Hide(); } catch (Exception ex) { Logger.Warn("Failed to hide selection plane during document switch: " + ex, "ClashUI"); } } if (resetSelectionAndColor) { try { ForgetSelectionDocumentStateForDocumentChange(); ForgetColorHistoryForDocumentChange(); } catch (Exception ex) { Logger.Error("Failed to forget panel document state during switch: " + ex.Message, "ClashUI"); } } AttachClashUiTrackedDocument(refreshIfMissingOnly: false); BeginInvokeForCurrentClashDocument(() => { try { var cur = NwApplication.ActiveDocument; if (cur == null || cur.IsClear) { _clashMgr?.ForgetOrRestoreForDocumentSwitch(cur); _selMgr?.ForgetOrRestoreForDocumentSwitch(cur); if (!resetSelectionAndColor) { ForgetSelectionDocumentStateForDocumentChange(); ForgetColorHistoryForDocumentChange(); } } else { var curRoots = PanelDocumentIdentity.CaptureRootSet(cur); if (curRoots != null) { _clashMgr?.PreserveOrRestoreBeforeUiReset(cur, curRoots, out _); _selMgr?.RestoreLoadedOverridesBeforeReset(cur, curRoots, onlyIfIdentityChanged: true); if (!resetSelectionAndColor) { PruneSelectionDocumentState(cur, curRoots); PruneColorHistoryForDocumentChange(cur, curRoots); } } } } catch (Exception ex) { Logger.Warn("Failed background panel state reconcile: " + ex.Message, "ClashUI"); } AttachClashUiTrackedDocument(refreshIfMissingOnly: true); AttachCurrentClashTestsDataChanged(); ScheduleClashDataRefresh(refreshReason); }, DispatcherPriority.Background); }
+        private void ApplyClashUiDocumentReset(string refreshReason, bool resetSelectionAndColor = true, bool clearSelectionMgr = true, bool forgetClashMgr = true) { _clashDocumentGeneration++; ResetClashUiForDocumentChange(); _clashUiNeedsRefreshOnAttach = true; if (forgetClashMgr) { try { _clashMgr?.ForgetOrRestoreForDocumentSwitch(NwApplication.ActiveDocument); } catch (Exception ex) { Logger.Error("Failed to forget Clash preview state during document switch: " + ex.Message, "ClashUI"); } } if (clearSelectionMgr) { try { _selMgr?.ForgetOrRestoreForDocumentSwitch(NwApplication.ActiveDocument); } catch (Exception ex) { Logger.Error("Failed to clear selection preview during switch: " + ex.Message, "ClashUI"); } try { SelectionPlaneTool.Hide(); } catch (Exception ex) { Logger.Warn("Failed to hide selection plane during document switch: " + ex, "ClashUI"); } } if (resetSelectionAndColor) { try { ForgetSelectionDocumentStateForDocumentChange(); ForgetColorHistoryForDocumentChange(); } catch (Exception ex) { Logger.Error("Failed to forget panel document state during switch: " + ex.Message, "ClashUI"); } } AttachClashUiTrackedDocument(refreshIfMissingOnly: false); BeginInvokeForCurrentClashDocument(() => { try { var cur = NwApplication.ActiveDocument; if (cur == null || cur.IsClear) { _clashMgr?.ForgetOrRestoreForDocumentSwitch(cur); _selMgr?.ForgetOrRestoreForDocumentSwitch(cur); if (!resetSelectionAndColor) { ForgetSelectionDocumentStateForDocumentChange(); ForgetColorHistoryForDocumentChange(); } } else { var curRoots = PanelDocumentIdentity.CaptureRootSet(cur); if (curRoots != null) { _clashMgr?.PreserveOrRestoreBeforeUiReset(cur, curRoots, out _); _selMgr?.RestoreLoadedOverridesBeforeReset(cur, curRoots, onlyIfIdentityChanged: true); if (!resetSelectionAndColor) { PruneSelectionDocumentState(cur, curRoots); PruneColorHistoryForDocumentChange(cur, curRoots); } } } } catch (Exception ex) { Logger.Warn("Failed background panel state reconcile: " + ex.Message, "ClashUI"); } AttachClashUiTrackedDocument(refreshIfMissingOnly: true); AttachCurrentClashTestsDataChanged(); ScheduleClashDataRefresh(refreshReason); }, DispatcherPriority.Background); }
 
         private void AttachClashUiDocumentSubscriptions(Document doc)
         {
@@ -459,6 +459,7 @@ namespace NavisHelper.WPF
                 return;
 
             _pendingClashDataRefreshReason = reason;
+            _clashUiNeedsRefreshOnAttach = true;
             _clashDataRefreshGeneration = _clashDocumentGeneration;
             if (_clashDataChangedDebounceTimer == null)
             {

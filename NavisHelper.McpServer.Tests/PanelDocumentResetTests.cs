@@ -15,6 +15,8 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         var detachTracked = Body(lifecycle, "private void DetachClashUiTrackedDocument()");
         var beginInvoke = Body(lifecycle, "private void BeginInvokeForCurrentClashDocument(");
         var modelsChanged = Body(lifecycle, "private void HandleClashUiDocumentModelsChanged(");
+        var applyReset = Body(lifecycle, "private void ApplyClashUiDocumentReset(");
+        var refreshPreserving = Body(lifecycle, "private void RefreshClashUiPreservingPreview(");
         var scheduleRefresh = Body(lifecycle, "private void ScheduleClashDataRefresh(");
 
         Assert.Contains("_isTornDown = true;", teardown, StringComparison.Ordinal);
@@ -30,6 +32,9 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         Assert.Contains("ResetOrRefreshAfterStaleFileName(", attach, StringComparison.Ordinal);
         Assert.Contains("_localClashMutationRefreshPending = false;", detachEvents, StringComparison.Ordinal);
         Assert.Contains("_clashUiNeedsRefreshOnAttach = true;", detachEvents, StringComparison.Ordinal);
+        Assert.Contains("_clashUiNeedsRefreshOnAttach = true;", applyReset, StringComparison.Ordinal);
+        Assert.Contains("_clashUiNeedsRefreshOnAttach = true;", refreshPreserving, StringComparison.Ordinal);
+        Assert.Contains("_clashUiNeedsRefreshOnAttach = true;", scheduleRefresh, StringComparison.Ordinal);
         Assert.Contains("_clashUiNeedsRefreshOnAttach", attach, StringComparison.Ordinal);
         Assert.DoesNotContain("_clashUiNeedsRefreshOnAttach = false;", attach, StringComparison.Ordinal);
         Assert.Contains("AttachCurrentClashTestsDataChanged();", modelsChanged, StringComparison.Ordinal);
