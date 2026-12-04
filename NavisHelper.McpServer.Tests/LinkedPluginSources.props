@@ -1,6 +1,6 @@
 <Project>
 
-  <!-- Shared between NavisHelper.McpServer.Tests (net9.0) and NavisHelper.PluginSharedCompileCheck (net48 / C# 7.3)
+  <!-- Shared between NavisHelper.McpServer.Tests (net10.0) and NavisHelper.PluginSharedCompileCheck (net48 / C# 7.3)
        so every plugin source file linked into unit tests is verified to compile as C# 7.3 in CI. -->
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\SectionBoxClippingParser.cs"

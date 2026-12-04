@@ -44,7 +44,7 @@ always skip or always fail, and a check that cannot fail is not a check.
 The MCP server is installed separately under `%LOCALAPPDATA%\\NavisHelper`, so this guard
 also inventories every `McpServer` and `McpServer-<version>` install there. Each installed
 server folder is compared by whole-tree SHA-256 with the checkout's
-`NavisHelper.McpServer/bin/Release/net9.0` build. The hash includes each file's
+`NavisHelper.McpServer/bin/Release/net10.0` build. The hash includes each file's
 case-preserving relative path and content hash, sorted ordinally; empty directories
 do not contribute, and reparse points within the tree are rejected. Versions remain
 useful inventory, but are not evidence of equality: code can change while `AppVersion`
@@ -234,7 +234,7 @@ def installed_server_versions(folder: Path) -> list[str]:
 def checkout_server_dll() -> Path:
     """The server build this checkout produced; its parent tree hash is the reference for both
     the installed servers and the server each client is configured to run."""
-    return ROOT / "NavisHelper.McpServer" / "bin" / "Release" / "net9.0" / SERVER_DLL
+    return ROOT / "NavisHelper.McpServer" / "bin" / "Release" / "net10.0" / SERVER_DLL
 
 
 def check_server_installs() -> tuple[bool, Path | None]:
@@ -745,7 +745,7 @@ def selftest() -> int:
 
     def write_server_build(root: Path, contents: bytes = b"SERVER",
                            version: str = "2.10.0.0") -> None:
-        server_build = root / "NavisHelper.McpServer" / "bin" / "Release" / "net9.0"
+        server_build = root / "NavisHelper.McpServer" / "bin" / "Release" / "net10.0"
         write_server_tree(server_build, version, contents)
 
     def write_server_install(server_root: Path, folder_name: str, version: str,

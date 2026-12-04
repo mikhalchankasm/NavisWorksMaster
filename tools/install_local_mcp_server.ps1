@@ -27,7 +27,7 @@ function Assert-DestinationAllowed([string]$DestinationPath) {
 
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 if ([string]::IsNullOrWhiteSpace($Source)) {
-    $Source = Join-Path $repoRoot "NavisHelper.McpServer\bin\Release\net9.0"
+    $Source = Join-Path $repoRoot "NavisHelper.McpServer\bin\Release\net10.0"
 }
 
 if ([string]::IsNullOrWhiteSpace($Destination)) {
@@ -39,7 +39,7 @@ $destinationFull = Get-FullPath $Destination
 
 Assert-DestinationAllowed $destinationFull
 $serverExe = Join-Path $sourceFull "NavisHelper.McpServer.exe"
-$configuratorExe = Join-Path $repoRoot "NavisHelper.McpConfigurator\bin\Release\net9.0\NavisHelper.McpConfigurator.exe"
+$configuratorExe = Join-Path $repoRoot "NavisHelper.McpConfigurator\bin\Release\net10.0\NavisHelper.McpConfigurator.exe"
 if (-not (Test-Path -LiteralPath $serverExe -PathType Leaf)) {
     throw "MCP server build was not found: $serverExe. Build NavisHelper.McpServer in Release first."
 }

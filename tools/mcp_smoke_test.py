@@ -47,7 +47,7 @@ def default_roamer(version: str) -> pathlib.Path:
 
 
 def default_mcp_server() -> pathlib.Path:
-    return repo_root() / "NavisHelper.McpServer" / "bin" / "Release" / "net9.0" / "NavisHelper.McpServer.exe"
+    return repo_root() / "NavisHelper.McpServer" / "bin" / "Release" / "net10.0" / "NavisHelper.McpServer.exe"
 
 
 def latest_nwd(nwd_dir: str) -> pathlib.Path:
