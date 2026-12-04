@@ -120,6 +120,7 @@ namespace NavisHelper.Agent.Services
             }
 
             var deferredScopes = new List<DeferredScopeResolutionEntry<SelectionSet>>();
+            var deferredSourcePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var createdSetsBySourcePath = new Dictionary<string, SelectionSet>(StringComparer.OrdinalIgnoreCase);
             var plannedTargetPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var runtimePropertyCache = new Dictionary<string, Tuple<NamedConstant, NamedConstant>>(StringComparer.OrdinalIgnoreCase);
@@ -171,7 +172,7 @@ namespace NavisHelper.Agent.Services
                         ImportSearchSet(
                             document, node, targetFolderPath, fullTargetPath, conflictPolicy, remapIdMode,
                             apply, includeComments, unitScale, itemIndex, runtimePropertyCache, previewLimit,
-                            packageSetPaths, plannedTargetPaths, createdSetsBySourcePath, deferredScopes, response);
+                            packageSetPaths, plannedTargetPaths, createdSetsBySourcePath, deferredSourcePaths, deferredScopes, response);
                     }
                     else if (string.Equals(node.Type, "selection_set", StringComparison.OrdinalIgnoreCase))
                     {
@@ -516,6 +517,7 @@ namespace NavisHelper.Agent.Services
             HashSet<string> packageSetPaths,
             HashSet<string> plannedTargetPaths,
             Dictionary<string, SelectionSet> createdSetsBySourcePath,
+            HashSet<string> deferredSourcePaths,
             List<DeferredScopeResolutionEntry<SelectionSet>> deferredScopes,
             SelectionSetsSnapshotImportResponse response)
         {
@@ -573,7 +575,7 @@ namespace NavisHelper.Agent.Services
 
             var deferredSetPaths = ApplySearchScope(
                 document, search, node.Search, targetFolderPath, actualTargetPath, conflictPolicy,
-                packageSetPaths, createdSetsBySourcePath, itemIndex, response, ref needsRemapInSet);
+                packageSetPaths, deferredSourcePaths, createdSetsBySourcePath, itemIndex, response, ref needsRemapInSet);
 
             var action = hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictOverwrite ? "overwrite" : "create";
             plannedTargetPaths.Add(actualTargetPath);
@@ -600,7 +602,10 @@ namespace NavisHelper.Agent.Services
                 var commentsAdded = includeComments && node.Comments != null && node.Comments.Count > 0 ? ApplyComments(document, inserted, node.Comments) : 0;
                 response.CommentsAppliedCount += commentsAdded;
                 if (hasDeferredScope)
+                {
+                    if (!string.IsNullOrEmpty(normRel)) deferredSourcePaths.Add(normRel);
                     deferredScopes.Add(new DeferredScopeResolutionEntry<SelectionSet> { TargetSet = inserted, FullPath = actualTargetPath, SourceRelPath = normRel, ScopePaths = deferredSetPaths, Overwritten = overwritten, PreviousCopy = previousCopy, CommentsAdded = commentsAdded });
+                }
             }
 
             AddPreview(response, node, actualTargetPath, action, condList.Count, 0, 0, remappedInSet, needsRemapInSet, null, previewLimit);
@@ -847,6 +852,7 @@ namespace NavisHelper.Agent.Services
             string fullTargetPath,
             string conflictPolicy,
             HashSet<string> packageSetPaths,
+            HashSet<string> deferredSourcePaths,
             Dictionary<string, SelectionSet> createdSetsBySourcePath,
             TransferItemIndex<ModelItem> itemIndex,
             SelectionSetsSnapshotImportResponse response,
@@ -898,16 +904,11 @@ namespace NavisHelper.Agent.Services
                 foreach (var rawPath in def.ScopeSetPaths)
                 {
                     var normPath = SavedViewpointTransferHelper.NormalizeRelativePath(rawPath);
+                    if (TransferImportPartialHelper.ShouldDeferScopeReference(normPath, deferredSourcePaths, packageSetPaths, response.TransferredSetPaths)) { mustDefer = true; break; }
                     if (createdSetsBySourcePath.TryGetValue(normPath, out var createdNow))
                     {
                         sources.Add(document.SelectionSets.CreateSelectionSource(createdNow));
                         continue;
-                    }
-                    if (conflictPolicy == SavedViewpointTransferConstants.ConflictDuplicate && packageSetPaths.Contains(normPath))
-                    {
-                        // Wait for the package's own duplicated copy instead of binding to the pre-existing target set.
-                        mustDefer = true;
-                        break;
                     }
                     var found = FindSelectionSetByPath(document.SelectionSets.RootItem, SavedViewpointTransferHelper.CombinePath(targetFolderPath, normPath))
                         ?? FindSelectionSetByPath(document.SelectionSets.RootItem, normPath);

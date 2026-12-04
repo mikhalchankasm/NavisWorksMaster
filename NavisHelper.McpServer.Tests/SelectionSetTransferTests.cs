@@ -176,23 +176,14 @@ public sealed class SelectionSetTransferTests
     public void ResolveDeferredScopes_EarlyStopResolvesReadyDependenciesAndRollsBackMissingChainsAndCycles()
     {
         var live = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["ready"] = "ready-v1", ["a"] = "a-v1", ["c"] = "c-v1", ["d"] = "d-v1", ["p"] = "p-v1", ["q"] = "q-v1" };
-        var applied = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        var rolledBack = new List<string>(); var warnings = new List<string>();
-        var entries = new List<DeferredScopeResolutionEntry<string>>
-        {
-            new() { TargetSet = "c-v1", FullPath = "C", SourceRelPath = "c", ScopePaths = new() { "a" } },
-            new() { TargetSet = "a-v1", FullPath = "A", SourceRelPath = "a", ScopePaths = new() { "b" } },
-            new() { TargetSet = "d-v1", FullPath = "D", SourceRelPath = "d", ScopePaths = new() { "ready" } },
-            new() { TargetSet = "p-v1", FullPath = "P", SourceRelPath = "p", ScopePaths = new() { "q" } },
-            new() { TargetSet = "q-v1", FullPath = "Q", SourceRelPath = "q", ScopePaths = new() { "p" } },
-        };
-        TransferImportPartialHelper.ResolveDeferredScopes(
-            entries, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ready", "a", "b", "c", "d", "p", "q" }, stoppedEarly: true,
-            p => live.TryGetValue(p, out var s) ? s : null,
-            (e, srcs) => { if (e.SourceRelPath == "p") return false; applied[e.SourceRelPath] = srcs; return true; },
-            (e, reason) => { live.Remove(e.SourceRelPath); rolledBack.Add(e.SourceRelPath); warnings.Add(reason); return true; }, w => warnings.Add(w));
-        Assert.Equal(new[] { "a", "c", "p", "q" }, rolledBack.OrderBy(x => x).ToArray());
-        Assert.Equal(new[] { "ready-v1" }, applied["d"]);
+        var applied = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase); var rolledBack = new List<string>(); var warnings = new List<string>();
+        var pkgPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "ready", "a", "b", "c", "d", "p", "q" };
+        Assert.True(TransferImportPartialHelper.ShouldDeferScopeReference("a", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "a" }, pkgPaths, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["a"] = "A" }));
+        Assert.True(TransferImportPartialHelper.ShouldDeferScopeReference("b", new HashSet<string>(StringComparer.OrdinalIgnoreCase), pkgPaths, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)));
+        Assert.False(TransferImportPartialHelper.ShouldDeferScopeReference("ready", new HashSet<string>(StringComparer.OrdinalIgnoreCase), pkgPaths, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["ready"] = "Ready" }));
+        var entries = new List<DeferredScopeResolutionEntry<string>> { new() { TargetSet = "c-v1", FullPath = "C", SourceRelPath = "c", ScopePaths = new() { "a" } }, new() { TargetSet = "a-v1", FullPath = "A", SourceRelPath = "a", ScopePaths = new() { "b" } }, new() { TargetSet = "d-v1", FullPath = "D", SourceRelPath = "d", ScopePaths = new() { "ready" } }, new() { TargetSet = "p-v1", FullPath = "P", SourceRelPath = "p", ScopePaths = new() { "q" } }, new() { TargetSet = "q-v1", FullPath = "Q", SourceRelPath = "q", ScopePaths = new() { "p" } } };
+        TransferImportPartialHelper.ResolveDeferredScopes(entries, pkgPaths, stoppedEarly: true, p => live.TryGetValue(p, out var s) ? s : null, (e, srcs) => { if (e.SourceRelPath == "p") return false; applied[e.SourceRelPath] = srcs; return true; }, (e, reason) => { live.Remove(e.SourceRelPath); rolledBack.Add(e.SourceRelPath); warnings.Add(reason); return true; }, w => warnings.Add(w));
+        Assert.Equal(new[] { "a", "c", "p", "q" }, rolledBack.OrderBy(x => x).ToArray()); Assert.Equal(new[] { "ready-v1" }, applied["d"]);
     }
 
     [Fact]
@@ -200,21 +191,9 @@ public sealed class SelectionSetTransferTests
     {
         var live = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["b"] = "b-live", ["a"] = "a-stale", ["c"] = "c-stale", ["x"] = "x-stale", ["f"] = "f-stale" };
         var bound = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase); var rolledBack = new List<string>(); var warnings = new List<string>();
-        var entries = new List<DeferredScopeResolutionEntry<string>>
-        {
-            new() { TargetSet = "c-stale", FullPath = "C", SourceRelPath = "c", ScopePaths = new() { "a" } },
-            new() { TargetSet = "a-stale", FullPath = "A", SourceRelPath = "a", ScopePaths = new() { "b" } },
-            new() { TargetSet = "x-stale", FullPath = "X", SourceRelPath = "x", ScopePaths = new() { "missing-ext" } },
-            new() { TargetSet = "f-stale", FullPath = "F", SourceRelPath = "f", ScopePaths = new() { "b" } },
-        };
-        TransferImportPartialHelper.ResolveDeferredScopes(
-            entries, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "a", "b", "c", "x", "f" }, stoppedEarly: false,
-            p => live.TryGetValue(p, out var s) ? s : null,
-            (e, srcs) => { if (e.SourceRelPath == "f") return false; bound[e.SourceRelPath] = srcs; live[e.SourceRelPath] = e.SourceRelPath + "-rebound"; return true; },
-            (e, reason) => { rolledBack.Add(e.SourceRelPath); warnings.Add(reason); return true; }, w => warnings.Add(w));
-        Assert.Equal(new[] { "b-live" }, bound["a"]); Assert.Equal(new[] { "a-rebound" }, bound["c"]);
-        Assert.Equal(new[] { "f" }, rolledBack); Assert.Equal(2, warnings.Count);
-        Assert.Contains("missing-ext", warnings[0], StringComparison.Ordinal); Assert.Contains("F", warnings[1], StringComparison.Ordinal);
+        var entries = new List<DeferredScopeResolutionEntry<string>> { new() { TargetSet = "c-stale", FullPath = "C", SourceRelPath = "c", ScopePaths = new() { "a" } }, new() { TargetSet = "a-stale", FullPath = "A", SourceRelPath = "a", ScopePaths = new() { "b" } }, new() { TargetSet = "x-stale", FullPath = "X", SourceRelPath = "x", ScopePaths = new() { "missing-ext" } }, new() { TargetSet = "f-stale", FullPath = "F", SourceRelPath = "f", ScopePaths = new() { "b" } } };
+        TransferImportPartialHelper.ResolveDeferredScopes(entries, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "a", "b", "c", "x", "f" }, stoppedEarly: false, p => live.TryGetValue(p, out var s) ? s : null, (e, srcs) => { if (e.SourceRelPath == "f") return false; bound[e.SourceRelPath] = srcs; live[e.SourceRelPath] = e.SourceRelPath + "-rebound"; return true; }, (e, reason) => { rolledBack.Add(e.SourceRelPath); warnings.Add(reason); return true; }, w => warnings.Add(w));
+        Assert.Equal(new[] { "b-live" }, bound["a"]); Assert.Equal(new[] { "a-rebound" }, bound["c"]); Assert.Equal(new[] { "f" }, rolledBack); Assert.Equal(2, warnings.Count); Assert.Contains("missing-ext", warnings[0], StringComparison.Ordinal); Assert.Contains("F", warnings[1], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -222,10 +201,6 @@ public sealed class SelectionSetTransferTests
     {
         var resp = new SelectionSetsSnapshotImportResponse { Apply = true, Applied = true, CreatedSearchSetCount = 3, CreatedFolderCount = 1, Message = "Transferred 3 Search Set(s)." };
         TransferImportPartialHelper.ApplyPartialOutcome(resp, TransferImportPartialHelper.StopReasonTimeout, 4, 10);
-        Assert.True(resp.Partial);
-        Assert.Equal("timeout", resp.StopReason);
-        Assert.True(resp.Changed);
-        Assert.Contains("processed 4/10", resp.Message, StringComparison.Ordinal);
-        Assert.Single(resp.Warnings);
+        Assert.True(resp.Partial); Assert.Equal("timeout", resp.StopReason); Assert.True(resp.Changed); Assert.Contains("processed 4/10", resp.Message, StringComparison.Ordinal); Assert.Single(resp.Warnings);
     }
 }
