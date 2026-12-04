@@ -165,7 +165,9 @@ namespace NavisHelper
                         catch (Exception ex) { transparencyFailureCount++; if (firstTransparencyException == null) firstTransparencyException = ex; }
                     }
                     if (transparencyFailureCount > 0)
-                        Logger.Warn($"Failed to capture {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}", "ClashPreview");
+                        Logger.Warn(
+                            $"Failed to capture {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}",
+                            "ClashPreview");
 
                     ApplyContextTransparency(doc, allItems);
                     // Гарантируем что элементы коллизии НЕ прозрачны
@@ -193,7 +195,14 @@ namespace NavisHelper
                     {
                         // Обновляем позицию, сохраняя текущий размер
                         ClashMarkerTool.MarkerPoint = LastClashCenter;
-                        try { Application.ActiveDocument.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All); } catch (Exception ex) { Logger.Warn("Failed to redraw Clash marker: " + ex.Message, "ClashPreview"); }
+                        try
+                        {
+                            Application.ActiveDocument.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.Warn("Failed to redraw Clash marker: " + ex.Message, "ClashPreview");
+                        }
                     }
                     markerInfo = $"\n  Clash point: {LastClashCenter.X:F3}, {LastClashCenter.Y:F3}, {LastClashCenter.Z:F3}";
                 }
@@ -348,7 +357,9 @@ namespace NavisHelper
                         catch (Exception ex) { transparencyFailureCount++; if (firstTransparencyException == null) firstTransparencyException = ex; }
                     }
                     if (transparencyFailureCount > 0)
-                        Logger.Warn($"Failed to capture {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}", "ClashPreview");
+                        Logger.Warn(
+                            $"Failed to capture {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}",
+                            "ClashPreview");
 
                     ApplyContextTransparency(doc, allItems);
                     doc.Models.OverridePermanentTransparency(allItems, 0);
@@ -368,7 +379,14 @@ namespace NavisHelper
                 if (LastClashCenter != null && ClashMarkerTool.IsActive)
                 {
                     ClashMarkerTool.MarkerPoint = LastClashCenter;
-                    try { Application.ActiveDocument.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All); } catch (Exception ex) { Logger.Warn("Failed to redraw Clash group marker: " + ex.Message, "ClashPreview"); }
+                    try
+                    {
+                        Application.ActiveDocument.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Warn("Failed to redraw Clash group marker: " + ex.Message, "ClashPreview");
+                    }
                 }
             }
             catch (Exception ex) { Logger.Warn("Failed to update Clash group marker: " + ex.Message, "ClashPreview"); }
@@ -418,14 +436,41 @@ namespace NavisHelper
         }
 
         /// <summary>Сброс overrides — только затронутые элементы, не вся модель.</summary>
-        public bool ResetOverrides() { var ok = ResetOverridesCore(Application.ActiveDocument, null); if (!ok) { LastSuccess = false; LastStatus = string.Empty; LastUiOutcome = PreviewManagerUiOutcome.None; } return ok; }
+        public bool ResetOverrides()
+        {
+            var ok = ResetOverridesCore(Application.ActiveDocument, null);
+            if (!ok)
+            {
+                LastSuccess = false;
+                LastStatus = string.Empty;
+                LastUiOutcome = PreviewManagerUiOutcome.None;
+            }
+            return ok;
+        }
 
         private bool ResetOverridesCore(Document doc, HashSet<ModelItem> preCapturedRoots)
         {
             if (!RestoreOverridesForDocumentIdentity(doc, true)) return false;
-            if (!TryGetLiveRestoreRootSet(doc, out var rootSet, out var lookupFailed, preCapturedRoots)) { if (!lookupFailed) ForgetDocumentState(false, true); return !lookupFailed; }
-            var prevColored = _prevColoredItems; ModelItemCollection unverifiedColored = null, unverifiedTransparent = null; Dictionary<ModelItem, Color> unverifiedColors = null; Dictionary<ModelItem, double> unverifiedTransparencies = null;
-            try { unverifiedColored = PanelDocumentIdentity.PartitionForRestore(ref _prevColoredItems, rootSet, _origColors, out unverifiedColors, _documentIdentity); unverifiedTransparent = PanelDocumentIdentity.PartitionForRestore(ref _prevTransparentItems, rootSet, _origTransparency, out unverifiedTransparencies, _transparencyDocumentIdentity); } catch { _prevColoredItems = prevColored; throw; }
+            if (!TryGetLiveRestoreRootSet(doc, out var rootSet, out var lookupFailed, preCapturedRoots))
+            {
+                if (!lookupFailed) ForgetDocumentState(false, true);
+                return !lookupFailed;
+            }
+            var prevColored = _prevColoredItems;
+            ModelItemCollection unverifiedColored = null, unverifiedTransparent = null;
+            Dictionary<ModelItem, Color> unverifiedColors = null;
+            Dictionary<ModelItem, double> unverifiedTransparencies = null;
+            try
+            {
+                unverifiedColored = PanelDocumentIdentity.PartitionForRestore(ref _prevColoredItems, rootSet, _origColors, out unverifiedColors,
+                    _documentIdentity);
+                unverifiedTransparent =
+                    PanelDocumentIdentity.PartitionForRestore(ref _prevTransparentItems, rootSet, _origTransparency, out unverifiedTransparencies, _transparencyDocumentIdentity);
+            }
+            catch
+            {
+                _prevColoredItems = prevColored; throw;
+            }
 
             // Восстанавливаем оригинальные цвета
             if (_prevColoredItems != null && _prevColoredItems.Count > 0)
@@ -474,16 +519,37 @@ namespace NavisHelper
                         catch (Exception ex) { transparencyFailureCount++; if (firstTransparencyException == null) firstTransparencyException = ex; }
                     }
                     if (transparencyFailureCount > 0)
-                        Logger.Warn($"Failed to restore {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}", "ClashPreview");
+                        Logger.Warn(
+                            $"Failed to restore {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}",
+                            "ClashPreview");
                 }
                 else
                 {
-                    try { doc.Models.OverridePermanentTransparency(_prevTransparentItems, 0); } catch { if (unverifiedColored != null) { _prevColoredItems = unverifiedColored; _origColors = unverifiedColors; } if (unverifiedTransparent != null) foreach (var u in unverifiedTransparent) if (!_prevTransparentItems.Contains(u)) _prevTransparentItems.Add(u); throw; }
+                    try
+                    {
+                        doc.Models.OverridePermanentTransparency(_prevTransparentItems, 0);
+                    }
+                    catch
+                    {
+                        if (unverifiedColored != null)
+                        {
+                            _prevColoredItems = unverifiedColored;
+                            _origColors = unverifiedColors;
+                        }
+                        if (unverifiedTransparent !=
+                            null) foreach (var u in unverifiedTransparent) if (!_prevTransparentItems.Contains(u)) _prevTransparentItems.Add(u);
+                        throw;
+                    }
                 }
                 _origTransparency = null;
                 _prevTransparentItems = null;
             }
-            _prevColoredItems = unverifiedColored; _origColors = unverifiedColors; _prevTransparentItems = unverifiedTransparent; _origTransparency = unverifiedTransparencies; ClearDocumentIdentityIfIdle(); return _prevColoredItems == null && _prevTransparentItems == null;
+            _prevColoredItems = unverifiedColored;
+            _origColors = unverifiedColors;
+            _prevTransparentItems = unverifiedTransparent;
+            _origTransparency = unverifiedTransparencies;
+            ClearDocumentIdentityIfIdle();
+            return _prevColoredItems == null && _prevTransparentItems == null;
         }
 
         /// <summary>Полный сброс: overrides + selection + section (камера сбрасывается опционально).</summary>
@@ -491,19 +557,46 @@ namespace NavisHelper
         {
             var doc = Application.ActiveDocument;
             if (!restoreCamera) { _originalViewpoint = null; _cameraDocumentIdentity = null; }
-            var inactiveIsoFailed = _pairIsolationDocument != null && !ReferenceEquals(_pairIsolationDocument, doc) && !ClearPairIsolationCore(restoreCamera, null);
+            var inactiveIsoFailed = _pairIsolationDocument != null && !ReferenceEquals(_pairIsolationDocument, doc) && !ClearPairIsolationCore(restoreCamera,
+                null);
             var inactiveOvOk = RestoreOverridesForDocumentIdentity(doc, true);
             var preCapturedRoots = doc != null && HasAnyDocumentState() ? PanelDocumentIdentity.CaptureRootSet(doc) : null;
-            if (!TryGetLiveRestoreRootSet(doc, out _, out var lookupFailed, preCapturedRoots)) { if (!lookupFailed) ForgetDocumentState(!inactiveIsoFailed, inactiveOvOk); if (lookupFailed || inactiveIsoFailed || !inactiveOvOk) { LastSuccess = false; LastStatus = string.Empty; LastUiOutcome = PreviewManagerUiOutcome.None; } LastClashCenter = null; LastExpandedBox = null; ClearMarkers(); if (doc?.CurrentSelection != null) doc.CurrentSelection.Clear(); SectionBoxHelper.Disable(); return; }
-            var isoOk = !inactiveIsoFailed && ClearPairIsolationCore(true, preCapturedRoots); var restored = ResetOverridesCore(doc, preCapturedRoots) && inactiveOvOk;
+            if (!TryGetLiveRestoreRootSet(doc, out _, out var lookupFailed, preCapturedRoots))
+            {
+                if (!lookupFailed) ForgetDocumentState(!inactiveIsoFailed, inactiveOvOk);
+                if (lookupFailed || inactiveIsoFailed || !inactiveOvOk)
+                {
+                    LastSuccess = false;
+                    LastStatus = string.Empty;
+                    LastUiOutcome = PreviewManagerUiOutcome.None;
+                }
+                LastClashCenter = null;
+                LastExpandedBox = null;
+                ClearMarkers();
+                if (doc?.CurrentSelection != null) doc.CurrentSelection.Clear();
+                SectionBoxHelper.Disable();
+                return;
+            }
+            var isoOk = !inactiveIsoFailed && ClearPairIsolationCore(true, preCapturedRoots);
+            var restored = ResetOverridesCore(doc, preCapturedRoots) && inactiveOvOk;
             ClearMarkers();
             if (doc != null && doc.CurrentSelection != null) doc.CurrentSelection.Clear();
             SectionBoxHelper.Disable();
-            var camSet = preCapturedRoots ?? (_originalViewpoint != null && doc != null ? PanelDocumentIdentity.CaptureRootSet(doc) : null); var camOk = false; var canCheckCam = _originalViewpoint == null || (_cameraDocumentIdentity != null && camSet != null && _cameraDocumentIdentity.TryHasAnyRoot(doc, camSet, out camOk));
+            var camSet = preCapturedRoots ?? (_originalViewpoint != null && doc != null ? PanelDocumentIdentity.CaptureRootSet(doc) : null);
+            var camOk = false;
+            var canCheckCam = _originalViewpoint == null || (_cameraDocumentIdentity != null && camSet != null &&
+                _cameraDocumentIdentity.TryHasAnyRoot(doc, camSet, out camOk));
             if (!isoOk || !restored) LastSuccess = false;
             if (restoreCamera && _originalViewpoint != null && canCheckCam && camOk && doc != null && doc.CurrentViewpoint != null)
             {
-                try { doc.CurrentViewpoint.CopyFrom(_originalViewpoint); } catch (Exception ex) { Logger.Error("Failed to restore original Clash viewpoint: " + ex.Message, "ClashPreview"); }
+                try
+                {
+                    doc.CurrentViewpoint.CopyFrom(_originalViewpoint);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error("Failed to restore original Clash viewpoint: " + ex.Message, "ClashPreview");
+                }
             }
             if (canCheckCam) { _originalViewpoint = null; _cameraDocumentIdentity = null; }
             LastClashCenter = null;
@@ -522,8 +615,22 @@ namespace NavisHelper
             var isolationDocument = _pairIsolationDocument;
             if (isolationDocument == null) { ResetPairIsolationTracking(); ClearDocumentIdentityIfIdle(); return true; }
             HashSet<ModelItem> rootSet;
-            if (!ReferenceEquals(isolationDocument, Application.ActiveDocument)) { if (!PanelDocumentIdentity.TryResolveInactiveRoots(isolationDocument, _pairIsolationIdentity, out rootSet, out var stale)) { if (!stale) return false; ResetPairIsolationTracking(); ClearDocumentIdentityIfIdle(); return true; } }
-            else if (!TryGetLiveRestoreRootSet(Application.ActiveDocument, out rootSet, out var lookupFailed, preCapturedRoots)) { if (lookupFailed && ReferenceEquals(isolationDocument, Application.ActiveDocument)) return false; ForgetDocumentState(true, RestoreOverridesForDocumentIdentity(Application.ActiveDocument, true)); return true; }
+            if (!ReferenceEquals(isolationDocument, Application.ActiveDocument))
+            {
+                if (!PanelDocumentIdentity.TryResolveInactiveRoots(isolationDocument, _pairIsolationIdentity, out rootSet, out var stale))
+                {
+                    if (!stale) return false;
+                    ResetPairIsolationTracking();
+                    ClearDocumentIdentityIfIdle();
+                    return true;
+                }
+            }
+            else if (!TryGetLiveRestoreRootSet(Application.ActiveDocument, out rootSet, out var lookupFailed, preCapturedRoots))
+            {
+                if (lookupFailed && ReferenceEquals(isolationDocument, Application.ActiveDocument)) return false;
+                ForgetDocumentState(true, RestoreOverridesForDocumentIdentity(Application.ActiveDocument, true));
+                return true;
+            }
             var hiddenBranches = _pairIsolationHiddenBranches; var revealedPathItems = _pairIsolationRevealedPathItems;
             var unverifiedHidden = PanelDocumentIdentity.PartitionForRestore<object>(ref hiddenBranches, rootSet, null, out _, _pairIsolationIdentity);
             var unverifiedRevealed = PanelDocumentIdentity.PartitionForRestore<object>(ref revealedPathItems, rootSet, null, out _, _pairIsolationIdentity);
@@ -615,9 +722,15 @@ namespace NavisHelper
                 }
             }
             var hiddenBranches = new ModelItemCollection();
-            foreach (ModelItem root in roots) { var prev = hiddenBranches.Count; CollectPairIsolationFrontier(root, pairSet, pathSet, hiddenBranches, ref visibilityFailureCount, ref firstVisibilityException); for (var i = prev; i < hiddenBranches.Count; i++) knownRoots[hiddenBranches[i]] = root; }
+            foreach (ModelItem root in roots)
+            {
+                var prev = hiddenBranches.Count;
+                CollectPairIsolationFrontier(root, pairSet, pathSet, hiddenBranches, ref visibilityFailureCount, ref firstVisibilityException);
+                for (var i = prev; i < hiddenBranches.Count; i++) knownRoots[hiddenBranches[i]] = root;
+            }
             if (visibilityFailureCount > 0)
-                Logger.Error($"Failed to inspect {visibilityFailureCount} Clash pair visibility states; first failure: {firstVisibilityException.Message}", "ClashPreview");
+                Logger.Error($"Failed to inspect {visibilityFailureCount} Clash pair visibility states; first failure: {firstVisibilityException.Message}",
+                    "ClashPreview");
 
             // Store restore handles before the first visibility mutation. If an API call fails,
             // ClearPairIsolation can roll back the partial operation or retry later.
@@ -707,9 +820,27 @@ namespace NavisHelper
         {
             if (doc == null || doc.CurrentViewpoint == null) return;
             var camRoots = preCapturedRoots;
-            if (_originalViewpoint != null) { if (camRoots == null) camRoots = PanelDocumentIdentity.CaptureRootSet(doc); if (_cameraDocumentIdentity != null && camRoots != null && _cameraDocumentIdentity.TryHasAnyRoot(doc, camRoots, out var camAlive) && !camAlive) { _originalViewpoint = null; _cameraDocumentIdentity = null; } else return; }
+            if (_originalViewpoint != null)
+            {
+                if (camRoots == null) camRoots = PanelDocumentIdentity.CaptureRootSet(doc);
+                if (_cameraDocumentIdentity != null && camRoots != null && _cameraDocumentIdentity.TryHasAnyRoot(doc, camRoots, out var camAlive) && !camAlive)
+                {
+                    _originalViewpoint = null;
+                    _cameraDocumentIdentity = null;
+                }
+                else return;
+            }
 
-            try { _originalViewpoint = doc.CurrentViewpoint.CreateCopy(); if (_cameraDocumentIdentity == null) _cameraDocumentIdentity = (camRoots != null && camRoots.Count > 0 ? PanelDocumentIdentity.FromRootSet(doc, camRoots) : PanelDocumentIdentity.Capture(doc)) ?? fallback; } catch (Exception ex) { Logger.Warn("Failed to capture original Clash viewpoint: " + ex.Message, "ClashPreview"); }
+            try
+            {
+                _originalViewpoint = doc.CurrentViewpoint.CreateCopy();
+                if (_cameraDocumentIdentity == null) _cameraDocumentIdentity = (camRoots != null && camRoots.Count > 0 ? PanelDocumentIdentity.FromRootSet(doc,
+                    camRoots) : PanelDocumentIdentity.Capture(doc)) ?? fallback;
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("Failed to capture original Clash viewpoint: " + ex.Message, "ClashPreview");
+            }
         }
 
         /// <summary>Безопасная прозрачность — только владельцы текущих clash-элементов на два уровня вверх.</summary>
@@ -812,7 +943,8 @@ namespace NavisHelper
 
             if (capped)
             {
-                Logger.Error("Clash preview geometry expansion reached cap of " + MaxPreviewGeometryItemsPerSide.ToString() + " items for one side.", "ClashPreview");
+                Logger.Error("Clash preview geometry expansion reached cap of " + MaxPreviewGeometryItemsPerSide.ToString() + " items for one side.",
+                    "ClashPreview");
             }
 
             if (!added && !capped)
@@ -931,12 +1063,39 @@ namespace NavisHelper
         /// Drops native handles retained for the previous document without applying
         /// any changes to the newly active document.
         /// </summary>
-        internal void ForgetOrRestoreForDocumentSwitch(Document activeDoc) { var isoOk = _pairIsolationDocument == null || ClearPairIsolationCore(false, null); var ovOk = RestoreOverridesForDocumentIdentity(activeDoc, false); ForgetDocumentState(isoOk, ovOk); }
-        private bool RestoreOverridesForDocumentIdentity(Document doc, bool onlyIfDifferentDoc) { var colDoc = _documentIdentity?.Document; var trDoc = _transparencyDocumentIdentity?.Document; if ((_prevColoredItems == null && _prevTransparentItems == null) || (colDoc == null && trDoc == null) || (onlyIfDifferentDoc && (colDoc == null || ReferenceEquals(colDoc, doc)) && (trDoc == null || ReferenceEquals(trDoc, doc)))) return true; var ovDoc = (!onlyIfDifferentDoc || (colDoc != null && !ReferenceEquals(colDoc, doc))) ? (colDoc ?? trDoc) : trDoc; var ovId = _documentIdentity != null && _transparencyDocumentIdentity != null && ReferenceEquals(colDoc, trDoc) ? _documentIdentity.Merge(_transparencyDocumentIdentity) : (ReferenceEquals(colDoc, ovDoc) ? _documentIdentity : _transparencyDocumentIdentity); if (PanelDocumentIdentity.TryResolveInactiveRoots(ovDoc, ovId, out var roots, out var stale)) return ResetOverridesCore(ovDoc, roots); if (!stale) return false; if (onlyIfDifferentDoc) ForgetDocumentState(false, true); return true; }
+        internal void ForgetOrRestoreForDocumentSwitch(Document activeDoc)
+        {
+            var isoOk = _pairIsolationDocument == null || ClearPairIsolationCore(false, null);
+            var ovOk = RestoreOverridesForDocumentIdentity(activeDoc, false);
+            ForgetDocumentState(isoOk, ovOk);
+        }
+        private bool RestoreOverridesForDocumentIdentity(Document doc, bool onlyIfDifferentDoc)
+        {
+            var colDoc = _documentIdentity?.Document;
+            var trDoc = _transparencyDocumentIdentity?.Document;
+            if ((_prevColoredItems == null && _prevTransparentItems == null) || (colDoc == null && trDoc == null) || (onlyIfDifferentDoc && (colDoc == null ||
+                ReferenceEquals(colDoc, doc)) && (trDoc == null || ReferenceEquals(trDoc, doc)))) return true;
+            var ovDoc = (!onlyIfDifferentDoc || (colDoc != null && !ReferenceEquals(colDoc, doc))) ? (colDoc ?? trDoc) : trDoc;
+            var ovId = _documentIdentity != null && _transparencyDocumentIdentity != null && ReferenceEquals(colDoc,
+                trDoc) ? _documentIdentity.Merge(_transparencyDocumentIdentity) : (ReferenceEquals(colDoc,
+                ovDoc) ? _documentIdentity : _transparencyDocumentIdentity);
+            if (PanelDocumentIdentity.TryResolveInactiveRoots(ovDoc, ovId, out var roots, out var stale)) return ResetOverridesCore(ovDoc, roots);
+            if (!stale) return false;
+            if (onlyIfDifferentDoc) ForgetDocumentState(false, true);
+            return true;
+        }
         public void ForgetDocumentState() => ForgetDocumentState(true, true);
         private void ForgetDocumentState(bool clearPairIsolation, bool clearOverrides = true)
         {
-            if (clearOverrides) { _documentIdentity = null; _transparencyDocumentIdentity = null; _prevColoredItems = null; _prevTransparentItems = null; _origColors = null; _origTransparency = null; }
+            if (clearOverrides)
+            {
+                _documentIdentity = null;
+                _transparencyDocumentIdentity = null;
+                _prevColoredItems = null;
+                _prevTransparentItems = null;
+                _origColors = null;
+                _origTransparency = null;
+            }
             _cameraDocumentIdentity = null; _originalViewpoint = null;
             if (clearPairIsolation) { _pairIsolationIdentity = null; ResetPairIsolationTracking(); }
             LastExpandedBox = null;
@@ -948,19 +1107,152 @@ namespace NavisHelper
             LastTransparencyUiOutcome = PreviewManagerUiOutcome.None;
         }
 
-        internal bool RestoreLoadedOverridesBeforeReset(Document doc, HashSet<ModelItem> rootSet) { if ((_pairIsolationDocument != null && doc != null && !ReferenceEquals(_pairIsolationDocument, doc) && !ClearPairIsolationCore(false, null)) || !RestoreOverridesForDocumentIdentity(doc, true)) return false; if ((_documentIdentity == null && _pairIsolationIdentity == null && _transparencyDocumentIdentity == null && _cameraDocumentIdentity == null) || doc == null || rootSet == null) return true; if (!ActiveTryHasAnyRoot(doc, rootSet, out var hasAny)) return false; if (!hasAny) { ForgetDocumentState(); return true; } var pairRestored = ClearPairIsolationCore(false, rootSet); var overridesRestored = ResetOverridesCore(doc, rootSet); return pairRestored && overridesRestored; }
-        internal bool PreserveOrRestoreBeforeUiReset(Document doc, HashSet<ModelItem> rootSet, out bool previewMatches) { previewMatches = false; if ((_documentIdentity == null && _pairIsolationIdentity == null && _transparencyDocumentIdentity == null && _cameraDocumentIdentity == null) || doc == null || rootSet == null) return false; if (!ActiveTryMatches(doc, rootSet, out previewMatches)) return true; return previewMatches || !RestoreLoadedOverridesBeforeReset(doc, rootSet); }
-        private bool ActiveTryMatches(Document doc, HashSet<ModelItem> rootSet, out bool allMatch) { allMatch = false; var m1 = true; var m2 = true; var m3 = true; var m4 = true; if (_documentIdentity != null && !_documentIdentity.TryMatches(doc, rootSet, out m1)) return false; if (_pairIsolationIdentity != null && !_pairIsolationIdentity.TryMatches(doc, rootSet, out m2, requireExact: true)) return false; if (_transparencyDocumentIdentity != null && !_transparencyDocumentIdentity.TryMatches(doc, rootSet, out m3)) return false; var camOnly = _documentIdentity == null && _pairIsolationIdentity == null && _transparencyDocumentIdentity == null; if (camOnly && _cameraDocumentIdentity != null && !_cameraDocumentIdentity.TryMatches(doc, rootSet, out m4)) return false; allMatch = m1 && m2 && m3 && m4; return true; }
-        private bool ActiveTryHasAnyRoot(Document doc, HashSet<ModelItem> rootSet, out bool hasAny) { hasAny = false; var h1 = false; var h2 = false; var h3 = false; var h4 = false; if (_documentIdentity != null && !_documentIdentity.TryHasAnyRoot(doc, rootSet, out h1)) return false; if (_pairIsolationIdentity != null && !_pairIsolationIdentity.TryHasAnyRoot(doc, rootSet, out h2)) return false; if (_transparencyDocumentIdentity != null && !_transparencyDocumentIdentity.TryHasAnyRoot(doc, rootSet, out h3)) return false; if (_cameraDocumentIdentity != null && !_cameraDocumentIdentity.TryHasAnyRoot(doc, rootSet, out h4)) return false; hasAny = h1 || h2 || h3 || h4; return true; }
-        private bool EnsurePairIsolationCleared(HashSet<ModelItem> preCapturedRoots) { if (ClearPairIsolationCore(false, preCapturedRoots)) return true; LastStatus = "Не удалось восстановить предыдущий режим «Только пара»"; LastUiOutcome = new PreviewManagerUiOutcome(PreviewManagerUiOutcomeKind.ClashPairRestoreFailed); LastSuccess = false; return false; }
-        private bool EnsureOverridesReset(Document doc, HashSet<ModelItem> preCapturedRoots) { if (ResetOverridesCore(doc, preCapturedRoots)) return true; LastStatus = string.Empty; LastUiOutcome = PreviewManagerUiOutcome.None; LastSuccess = false; return false; }
-        private void CaptureTransparencyIdentity(PanelDocumentIdentity clashIdentity) { if (_prevTransparentItems == null || _prevTransparentItems.Count == 0) return; var capDoc = clashIdentity?.Document ?? _transparencyDocumentIdentity?.Document; var ownId = capDoc != null ? PanelDocumentIdentity.Capture(capDoc, _prevTransparentItems, _transparencyDocumentIdentity ?? clashIdentity) : null; if (_transparencyDocumentIdentity != null && clashIdentity != null) { _transparencyDocumentIdentity = _transparencyDocumentIdentity.Merge(clashIdentity); if (ownId != null) _transparencyDocumentIdentity = _transparencyDocumentIdentity.Merge(ownId); return; } _transparencyDocumentIdentity = _transparencyDocumentIdentity ?? ownId ?? clashIdentity; }
-        private bool HasAnyDocumentState() => _documentIdentity != null || _pairIsolationIdentity != null || _transparencyDocumentIdentity != null || _cameraDocumentIdentity != null || _prevColoredItems != null || _prevTransparentItems != null || _origColors != null || _origTransparency != null || _originalViewpoint != null || _pairIsolationDocument != null;
-        private void ClearDocumentIdentityIfIdle() { if (_prevTransparentItems == null) _transparencyDocumentIdentity = null; if (_originalViewpoint == null) _cameraDocumentIdentity = null; if (_prevColoredItems == null) _documentIdentity = null; if (_pairIsolationDocument == null) _pairIsolationIdentity = null; }
-        private bool FinishPairIsolationRestore(ModelItemCollection unverifiedHidden, ModelItemCollection unverifiedRevealed) { if (unverifiedHidden == null && unverifiedRevealed == null) { ResetPairIsolationTracking(); ClearDocumentIdentityIfIdle(); return true; } _pairIsolationHiddenBranches = unverifiedHidden; _pairIsolationRevealedPathItems = unverifiedRevealed; ClearDocumentIdentityIfIdle(); return false; }
-        private PanelDocumentIdentity CaptureLivePreviewIdentity(Document doc, ModelItemCollection items, HashSet<ModelItem> preCapturedRoots = null) { var identity = PanelDocumentIdentity.Capture(doc, items); if (identity != null && identity.Matches(doc, preCapturedRoots)) return identity; LastStatus = string.Empty; LastUiOutcome = PreviewManagerUiOutcome.None; LastSuccess = false; return null; }
-        private HashSet<ModelItem> DiscardStaleDocumentStateIfChanged(Document doc) { var isoOk = _pairIsolationDocument == null || ReferenceEquals(_pairIsolationDocument, doc) || ClearPairIsolationCore(false, null); var ovOk = RestoreOverridesForDocumentIdentity(doc, true); var r = doc != null && HasAnyDocumentState() ? PanelDocumentIdentity.CaptureRootSet(doc) : null; if (doc != null && !TryGetLiveRestoreRootSet(doc, out _, out var lf, r) && !lf) ForgetDocumentState(isoOk, ovOk); return r; }
-        private bool TryGetLiveRestoreRootSet(Document doc, out HashSet<ModelItem> partialRootSet, out bool lookupFailed, HashSet<ModelItem> preCapturedRoots = null) { partialRootSet = null; lookupFailed = false; if (!HasAnyDocumentState()) return doc != null; if (doc == null || (_documentIdentity == null && _pairIsolationIdentity == null && _transparencyDocumentIdentity == null && _cameraDocumentIdentity == null)) return false; var rootSet = preCapturedRoots ?? PanelDocumentIdentity.CaptureRootSet(doc); if (rootSet == null || !ActiveTryMatches(doc, rootSet, out var allMatch)) { lookupFailed = true; return false; } if (allMatch) return true; if (!ActiveTryHasAnyRoot(doc, rootSet, out var hasAny)) { lookupFailed = true; return false; } if (!hasAny) return false; partialRootSet = rootSet; return true; }
+        internal bool RestoreLoadedOverridesBeforeReset(Document doc, HashSet<ModelItem> rootSet)
+        {
+            if ((_pairIsolationDocument != null && doc != null && !ReferenceEquals(_pairIsolationDocument, doc) && !ClearPairIsolationCore(false,
+                null)) || !RestoreOverridesForDocumentIdentity(doc, true)) return false;
+            if ((_documentIdentity == null && _pairIsolationIdentity == null && _transparencyDocumentIdentity == null && _cameraDocumentIdentity == null) ||
+                doc == null || rootSet == null) return true;
+            if (!ActiveTryHasAnyRoot(doc, rootSet, out var hasAny)) return false;
+            if (!hasAny)
+            {
+                ForgetDocumentState();
+                return true;
+            }
+            var pairRestored = ClearPairIsolationCore(false, rootSet);
+            var overridesRestored = ResetOverridesCore(doc, rootSet);
+            return pairRestored && overridesRestored;
+        }
+        internal bool PreserveOrRestoreBeforeUiReset(Document doc, HashSet<ModelItem> rootSet, out bool previewMatches)
+        {
+            previewMatches = false;
+            if ((_documentIdentity == null && _pairIsolationIdentity == null && _transparencyDocumentIdentity == null && _cameraDocumentIdentity == null) ||
+                doc == null || rootSet == null) return false;
+            if (!ActiveTryMatches(doc, rootSet, out previewMatches)) return true;
+            return previewMatches || !RestoreLoadedOverridesBeforeReset(doc, rootSet);
+        }
+        private bool ActiveTryMatches(Document doc, HashSet<ModelItem> rootSet, out bool allMatch)
+        {
+            allMatch = false;
+            var m1 = true;
+            var m2 = true;
+            var m3 = true;
+            var m4 = true;
+            if (_documentIdentity != null && !_documentIdentity.TryMatches(doc, rootSet, out m1)) return false;
+            if (_pairIsolationIdentity != null && !_pairIsolationIdentity.TryMatches(doc, rootSet, out m2, requireExact: true)) return false;
+            if (_transparencyDocumentIdentity != null && !_transparencyDocumentIdentity.TryMatches(doc, rootSet, out m3)) return false;
+            var camOnly = _documentIdentity == null && _pairIsolationIdentity == null && _transparencyDocumentIdentity == null;
+            if (camOnly && _cameraDocumentIdentity != null && !_cameraDocumentIdentity.TryMatches(doc, rootSet, out m4)) return false;
+            allMatch = m1 && m2 && m3 && m4;
+            return true;
+        }
+        private bool ActiveTryHasAnyRoot(Document doc, HashSet<ModelItem> rootSet, out bool hasAny)
+        {
+            hasAny = false;
+            var h1 = false;
+            var h2 = false;
+            var h3 = false;
+            var h4 = false;
+            if (_documentIdentity != null && !_documentIdentity.TryHasAnyRoot(doc, rootSet, out h1)) return false;
+            if (_pairIsolationIdentity != null && !_pairIsolationIdentity.TryHasAnyRoot(doc, rootSet, out h2)) return false;
+            if (_transparencyDocumentIdentity != null && !_transparencyDocumentIdentity.TryHasAnyRoot(doc, rootSet, out h3)) return false;
+            if (_cameraDocumentIdentity != null && !_cameraDocumentIdentity.TryHasAnyRoot(doc, rootSet, out h4)) return false;
+            hasAny = h1 || h2 || h3 || h4;
+            return true;
+        }
+        private bool EnsurePairIsolationCleared(HashSet<ModelItem> preCapturedRoots)
+        {
+            if (ClearPairIsolationCore(false, preCapturedRoots)) return true;
+            LastStatus = "Не удалось восстановить предыдущий режим «Только пара»";
+            LastUiOutcome = new PreviewManagerUiOutcome(PreviewManagerUiOutcomeKind.ClashPairRestoreFailed);
+            LastSuccess = false;
+            return false;
+        }
+        private bool EnsureOverridesReset(Document doc, HashSet<ModelItem> preCapturedRoots)
+        {
+            if (ResetOverridesCore(doc, preCapturedRoots)) return true;
+            LastStatus = string.Empty;
+            LastUiOutcome = PreviewManagerUiOutcome.None;
+            LastSuccess = false;
+            return false;
+        }
+        private void CaptureTransparencyIdentity(PanelDocumentIdentity clashIdentity)
+        {
+            if (_prevTransparentItems == null || _prevTransparentItems.Count == 0) return;
+            var capDoc = clashIdentity?.Document ?? _transparencyDocumentIdentity?.Document;
+            var ownId = capDoc != null ? PanelDocumentIdentity.Capture(capDoc, _prevTransparentItems, _transparencyDocumentIdentity ?? clashIdentity) : null;
+            if (_transparencyDocumentIdentity != null && clashIdentity != null)
+            {
+                _transparencyDocumentIdentity = _transparencyDocumentIdentity.Merge(clashIdentity);
+                if (ownId != null) _transparencyDocumentIdentity = _transparencyDocumentIdentity.Merge(ownId);
+                return;
+            }
+            _transparencyDocumentIdentity = _transparencyDocumentIdentity ?? ownId ?? clashIdentity;
+        }
+        private bool HasAnyDocumentState() => _documentIdentity != null || _pairIsolationIdentity != null || _transparencyDocumentIdentity != null ||
+            _cameraDocumentIdentity != null || _prevColoredItems != null || _prevTransparentItems != null || _origColors != null || _origTransparency != null ||
+            _originalViewpoint != null || _pairIsolationDocument != null;
+        private void ClearDocumentIdentityIfIdle()
+        {
+            if (_prevTransparentItems == null) _transparencyDocumentIdentity = null;
+            if (_originalViewpoint == null) _cameraDocumentIdentity = null;
+            if (_prevColoredItems == null) _documentIdentity = null;
+            if (_pairIsolationDocument == null) _pairIsolationIdentity = null;
+        }
+        private bool FinishPairIsolationRestore(ModelItemCollection unverifiedHidden, ModelItemCollection unverifiedRevealed)
+        {
+            if (unverifiedHidden == null && unverifiedRevealed == null)
+            {
+                ResetPairIsolationTracking();
+                ClearDocumentIdentityIfIdle();
+                return true;
+            }
+            _pairIsolationHiddenBranches = unverifiedHidden;
+            _pairIsolationRevealedPathItems = unverifiedRevealed;
+            ClearDocumentIdentityIfIdle();
+            return false;
+        }
+        private PanelDocumentIdentity CaptureLivePreviewIdentity(Document doc, ModelItemCollection items, HashSet<ModelItem> preCapturedRoots = null)
+        {
+            var identity = PanelDocumentIdentity.Capture(doc, items);
+            if (identity != null && identity.Matches(doc, preCapturedRoots)) return identity;
+            LastStatus = string.Empty;
+            LastUiOutcome = PreviewManagerUiOutcome.None;
+            LastSuccess = false;
+            return null;
+        }
+        private HashSet<ModelItem> DiscardStaleDocumentStateIfChanged(Document doc)
+        {
+            var isoOk = _pairIsolationDocument == null || ReferenceEquals(_pairIsolationDocument, doc) || ClearPairIsolationCore(false, null);
+            var ovOk = RestoreOverridesForDocumentIdentity(doc, true);
+            var r = doc != null && HasAnyDocumentState() ? PanelDocumentIdentity.CaptureRootSet(doc) : null;
+            if (doc != null && !TryGetLiveRestoreRootSet(doc, out _, out var lf, r) && !lf) ForgetDocumentState(isoOk, ovOk);
+            return r;
+        }
+        private bool TryGetLiveRestoreRootSet(Document doc, out HashSet<ModelItem> partialRootSet, out bool lookupFailed,
+            HashSet<ModelItem> preCapturedRoots = null)
+        {
+            partialRootSet = null;
+            lookupFailed = false;
+            if (!HasAnyDocumentState()) return doc != null;
+            if (doc == null || (_documentIdentity == null && _pairIsolationIdentity == null && _transparencyDocumentIdentity == null &&
+                _cameraDocumentIdentity == null)) return false;
+            var rootSet = preCapturedRoots ?? PanelDocumentIdentity.CaptureRootSet(doc);
+            if (rootSet == null || !ActiveTryMatches(doc, rootSet, out var allMatch))
+            {
+                lookupFailed = true;
+                return false;
+            }
+            if (allMatch) return true;
+            if (!ActiveTryHasAnyRoot(doc, rootSet, out var hasAny))
+            {
+                lookupFailed = true;
+                return false;
+            }
+            if (!hasAny) return false;
+            partialRootSet = rootSet;
+            return true;
+        }
 
         /// <summary>
         /// Прозрачность по выделенным в дереве: только владельцы на два уровня вверх.
@@ -989,7 +1281,8 @@ namespace NavisHelper
             return ApplyOwnerTransparency(doc, selection, _prevColoredItems, "выделение", preCapturedRoots);
         }
 
-        private int ApplyOwnerTransparency(Document doc, IEnumerable<ModelItem> sourceItems, IEnumerable<ModelItem> opaqueItems, string statusPrefix, HashSet<ModelItem> preCapturedRoots = null)
+        private int ApplyOwnerTransparency(Document doc, IEnumerable<ModelItem> sourceItems, IEnumerable<ModelItem> opaqueItems, string statusPrefix,
+            HashSet<ModelItem> preCapturedRoots = null)
         {
             LastFullBoxTransparencyStatus = "";
             LastTransparencyUiOutcome = PreviewManagerUiOutcome.None;
@@ -1030,7 +1323,8 @@ namespace NavisHelper
                 CaptureOriginalTransparency(_origTransparency, item, ref transparencyFailureCount, ref firstTransparencyException);
             }
             if (transparencyFailureCount > 0)
-                Logger.Warn($"Failed to capture {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}", "ClashPreview");
+                Logger.Warn($"Failed to capture {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}",
+                    "ClashPreview");
 
             var ownerIdentity = PanelDocumentIdentity.Capture(doc, affected);
             if (ownerIdentity == null || !ownerIdentity.Matches(doc, preCapturedRoots))
@@ -1072,9 +1366,20 @@ namespace NavisHelper
         private bool RestorePreviousTransparency(Document doc, HashSet<ModelItem> preCapturedRoots = null)
         {
             if (!RestoreOverridesForDocumentIdentity(doc, true)) return false;
-            if (!TryGetLiveRestoreRootSet(doc, out var rootSet, out var lookupFailed, preCapturedRoots)) { if (!lookupFailed) ForgetDocumentState(false, true); return !lookupFailed; }
-            var unverifiedTransparent = PanelDocumentIdentity.PartitionForRestore(ref _prevTransparentItems, rootSet, _origTransparency, out var unverifiedTransparencies, _transparencyDocumentIdentity);
-            if (_prevTransparentItems == null || _prevTransparentItems.Count == 0) { _prevTransparentItems = unverifiedTransparent; _origTransparency = unverifiedTransparencies; ClearDocumentIdentityIfIdle(); return _prevTransparentItems == null; }
+            if (!TryGetLiveRestoreRootSet(doc, out var rootSet, out var lookupFailed, preCapturedRoots))
+            {
+                if (!lookupFailed) ForgetDocumentState(false, true);
+                return !lookupFailed;
+            }
+            var unverifiedTransparent =
+                PanelDocumentIdentity.PartitionForRestore(ref _prevTransparentItems, rootSet, _origTransparency, out var unverifiedTransparencies, _transparencyDocumentIdentity);
+            if (_prevTransparentItems == null || _prevTransparentItems.Count == 0)
+            {
+                _prevTransparentItems = unverifiedTransparent;
+                _origTransparency = unverifiedTransparencies;
+                ClearDocumentIdentityIfIdle();
+                return _prevTransparentItems == null;
+            }
 
             if (_origTransparency != null)
             {
@@ -1093,11 +1398,21 @@ namespace NavisHelper
                     catch (Exception ex) { transparencyFailureCount++; if (firstTransparencyException == null) firstTransparencyException = ex; }
                 }
                 if (transparencyFailureCount > 0)
-                    Logger.Warn($"Failed to restore {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}", "ClashPreview");
+                    Logger.Warn($"Failed to restore {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}",
+                        "ClashPreview");
             }
             else
             {
-                try { doc.Models.OverridePermanentTransparency(_prevTransparentItems, 0); } catch { if (unverifiedTransparent != null) foreach (var u in unverifiedTransparent) if (!_prevTransparentItems.Contains(u)) _prevTransparentItems.Add(u); throw; }
+                try
+                {
+                    doc.Models.OverridePermanentTransparency(_prevTransparentItems, 0);
+                }
+                catch
+                {
+                    if (unverifiedTransparent !=
+                        null) foreach (var u in unverifiedTransparent) if (!_prevTransparentItems.Contains(u)) _prevTransparentItems.Add(u);
+                    throw;
+                }
             }
 
             _prevTransparentItems = unverifiedTransparent;

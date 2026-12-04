@@ -125,7 +125,8 @@ namespace NavisHelper.Agent.Services
             var plannedTargetPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var runtimePropertyCache = new Dictionary<string, Tuple<NamedConstant, NamedConstant>>(StringComparer.OrdinalIgnoreCase);
             var packageSetPaths = new HashSet<string>(
-                nodes.Where(n => n != null && !string.Equals(n.Type, "folder", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(n.RelativePath))
+                nodes.Where(n => n != null && !string.Equals(n.Type, "folder",
+                    StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(n.RelativePath))
                      .Select(n => SavedViewpointTransferHelper.NormalizeRelativePath(n.RelativePath)),
                 StringComparer.OrdinalIgnoreCase);
             var total = nodes.Count;
@@ -190,11 +191,16 @@ namespace NavisHelper.Agent.Services
                 if (!TransferImportPartialHelper.HasSelectionSetMutations(response)) throw;
                 stopReason = TransferImportPartialHelper.ClassifyErrorCode(ex.ErrorCode);
             }
-            finally { if (apply && deferredScopes.Count > 0) ResolveDeferredSelectionSetScopes(document, targetFolderPath, packageSetPaths, createdSetsBySourcePath, deferredScopes, response, stoppedEarly: !completed); }
+            finally
+            {
+                if (apply && deferredScopes.Count > 0) ResolveDeferredSelectionSetScopes(document, targetFolderPath, packageSetPaths, createdSetsBySourcePath,
+                    deferredScopes, response, stoppedEarly: !completed);
+            }
 
             response.Applied = apply;
             response.Changed = apply
-                ? (bool?)(response.CreatedFolderCount > 0 || response.CreatedSearchSetCount > 0 || response.CreatedSelectionSetCount > 0 || response.OverwrittenSetCount > 0)
+                ? (bool?)(response.CreatedFolderCount > 0 || response.CreatedSearchSetCount > 0 || response.CreatedSelectionSetCount > 0 ||
+                    response.OverwrittenSetCount > 0)
                 : null;
             response.Message = apply
                 ? string.Format(
@@ -296,7 +302,8 @@ namespace NavisHelper.Agent.Services
                     HostRequestDeadline.Current?.ReportProgress(processedCount, 0);
 
                     var node = isSearch
-                        ? BuildExportSearchSetNode(document, set, sourceFolderFilter, name, parentRelPath, relPath, detectIdConditions, pathCache, rootItems, response)
+                        ? BuildExportSearchSetNode(document, set, sourceFolderFilter, name, parentRelPath, relPath, detectIdConditions, pathCache, rootItems,
+                            response)
                         : BuildExportSelectionSetNode(set, name, parentRelPath, relPath, maxExplicit, pathCache, response);
 
                     if (includeComments)
@@ -403,7 +410,8 @@ namespace NavisHelper.Agent.Services
                     if (node.ExplicitItems.Count >= maxExplicit)
                     {
                         node.ExplicitItemsTruncated = true;
-                        AddWarning(response.Warnings, "Selection Set '" + relPath + "' exceeded maxExplicitItemsPerSet (" + maxExplicit + ") and was truncated.");
+                        AddWarning(response.Warnings,
+                            "Selection Set '" + relPath + "' exceeded maxExplicitItemsPerSet (" + maxExplicit + ") and was truncated.");
                         break;
                     }
                     node.ExplicitItems.Add(SavedViewpointTransferService.BuildModelItemRef(item, pathCache));
@@ -532,7 +540,8 @@ namespace NavisHelper.Agent.Services
                 response.SkippedSetCount++;
                 if (!string.IsNullOrEmpty(normRel))
                     response.TransferredSetPaths[normRel] = fullTargetPath;
-                AddPreview(response, node, fullTargetPath, "skip", node.Search?.Conditions?.Count ?? 0, 0, 0, 0, 0, "Skipped: set already exists.", previewLimit);
+                AddPreview(response, node, fullTargetPath, "skip", node.Search?.Conditions?.Count ?? 0, 0, 0, 0, 0, "Skipped: set already exists.",
+                    previewLimit);
                 return;
             }
 
@@ -591,7 +600,8 @@ namespace NavisHelper.Agent.Services
             response.CreatedFolderCount += createdFolders;
             var hasDeferredScope = deferredSetPaths != null && deferredSetPaths.Count > 0;
             var newSet = new SelectionSet(search) { DisplayName = actualName };
-            var inserted = InsertOrReplaceSelectionSet(document.SelectionSets, targetFolder, newSet, conflictPolicy, out var overwritten, out var previousCopy, hasDeferredScope);
+            var inserted = InsertOrReplaceSelectionSet(document.SelectionSets, targetFolder, newSet, conflictPolicy, out var overwritten, out var previousCopy,
+                hasDeferredScope);
             if (overwritten) response.OverwrittenSetCount++;
             else response.CreatedSearchSetCount++;
 
@@ -604,7 +614,9 @@ namespace NavisHelper.Agent.Services
                 if (hasDeferredScope)
                 {
                     if (!string.IsNullOrEmpty(normRel)) deferredSourcePaths.Add(normRel);
-                    deferredScopes.Add(new DeferredScopeResolutionEntry<SelectionSet> { TargetSet = inserted, FullPath = actualTargetPath, SourceRelPath = normRel, ScopePaths = deferredSetPaths, Overwritten = overwritten, PreviousCopy = previousCopy, CommentsAdded = commentsAdded });
+                    deferredScopes.Add(new DeferredScopeResolutionEntry<SelectionSet> { TargetSet = inserted, FullPath = actualTargetPath,
+                        SourceRelPath = normRel, ScopePaths = deferredSetPaths, Overwritten = overwritten, PreviousCopy = previousCopy,
+                        CommentsAdded = commentsAdded });
                 }
             }
 
@@ -671,7 +683,8 @@ namespace NavisHelper.Agent.Services
 
             var action = hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictOverwrite ? "overwrite" : "create";
             string warning = needsRemapInSet > 0
-                ? string.Format(CultureInfo.InvariantCulture, "{0} of {1} item(s) could not be matched and need manual remap.", needsRemapInSet, explicitRefs.Count)
+                ? string.Format(CultureInfo.InvariantCulture, "{0} of {1} item(s) could not be matched and need manual remap.", needsRemapInSet,
+                    explicitRefs.Count)
                 : null;
             plannedTargetPaths.Add(actualTargetPath);
             if (!string.IsNullOrEmpty(normRel))
@@ -891,7 +904,8 @@ namespace NavisHelper.Agent.Services
                 {
                     // Never broaden an unresolved explicit scope to SelectAll().
                     search.Selection.Clear();
-                    AddWarning(response.Warnings, "Search Set '" + fullTargetPath + "' explicit scope resolved 0 items; preserved an empty scope instead of broadening to all items.");
+                    AddWarning(response.Warnings,
+                        "Search Set '" + fullTargetPath + "' explicit scope resolved 0 items; preserved an empty scope instead of broadening to all items.");
                 }
                 return null;
             }
@@ -904,7 +918,11 @@ namespace NavisHelper.Agent.Services
                 foreach (var rawPath in def.ScopeSetPaths)
                 {
                     var normPath = SavedViewpointTransferHelper.NormalizeRelativePath(rawPath);
-                    if (TransferImportPartialHelper.ShouldDeferScopeReference(normPath, deferredSourcePaths, packageSetPaths, response.TransferredSetPaths)) { mustDefer = true; break; }
+                    if (TransferImportPartialHelper.ShouldDeferScopeReference(normPath, deferredSourcePaths, packageSetPaths, response.TransferredSetPaths))
+                    {
+                        mustDefer = true;
+                        break;
+                    }
                     if (createdSetsBySourcePath.TryGetValue(normPath, out var createdNow))
                     {
                         sources.Add(document.SelectionSets.CreateSelectionSource(createdNow));
@@ -958,10 +976,18 @@ namespace NavisHelper.Agent.Services
                         if (idx < 0) return false;
                         copy.Search.Selection.CopyFrom(sources);
                         document.SelectionSets.ReplaceWithCopy(parent, idx, copy);
-                        if (parent.Children[idx] is SelectionSet liveSet) { entry.TargetSet = liveSet; if (!string.IsNullOrEmpty(entry.SourceRelPath)) createdSetsBySourcePath[entry.SourceRelPath] = liveSet; }
+                        if (parent.Children[idx] is SelectionSet liveSet)
+                        {
+                            entry.TargetSet = liveSet;
+                            if (!string.IsNullOrEmpty(entry.SourceRelPath)) createdSetsBySourcePath[entry.SourceRelPath] = liveSet;
+                        }
                         return true;
                     }
-                    catch (Exception ex) { Logger.Warn("Failed to apply deferred scope for Search Set '" + entry.FullPath + "': " + ex.Message, "SelectionSetTransfer"); return false; }
+                    catch (Exception ex)
+                    {
+                        Logger.Warn("Failed to apply deferred scope for Search Set '" + entry.FullPath + "': " + ex.Message, "SelectionSetTransfer");
+                        return false;
+                    }
                 },
                 (entry, reason) =>
                 {
@@ -970,18 +996,44 @@ namespace NavisHelper.Agent.Services
                         var targetSet = entry.TargetSet; var parent = targetSet?.Parent; var reverted = false;
                         if (targetSet != null && parent != null)
                         {
-                            if (entry.Overwritten) { var idx = entry.PreviousCopy != null ? parent.Children.IndexOf(targetSet) : -1; if (idx >= 0) { document.SelectionSets.ReplaceWithCopy(parent, idx, entry.PreviousCopy); if (response.OverwrittenSetCount > 0) response.OverwrittenSetCount--; reverted = true; } }
-                            else if (document.SelectionSets.Remove(parent, targetSet)) { if (response.CreatedSearchSetCount > 0) response.CreatedSearchSetCount--; reverted = true; }
+                            if (entry.Overwritten)
+                            {
+                                var idx = entry.PreviousCopy != null ? parent.Children.IndexOf(targetSet) : -1;
+                                if (idx >= 0)
+                                {
+                                    document.SelectionSets.ReplaceWithCopy(parent, idx, entry.PreviousCopy);
+                                    if (response.OverwrittenSetCount > 0) response.OverwrittenSetCount--;
+                                    reverted = true;
+                                }
+                            }
+                            else if (document.SelectionSets.Remove(parent, targetSet))
+                            {
+                                if (response.CreatedSearchSetCount > 0) response.CreatedSearchSetCount--;
+                                reverted = true;
+                            }
                         }
-                        if (!reverted) { AddWarning(response.Warnings, "Search Set '" + entry.FullPath + "' could not be rolled back after scope failure."); return false; }
+                        if (!reverted)
+                        {
+                            AddWarning(response.Warnings, "Search Set '" + entry.FullPath + "' could not be rolled back after scope failure.");
+                            return false;
+                        }
                         if (entry.CommentsAdded > 0) response.CommentsAppliedCount = Math.Max(0, response.CommentsAppliedCount - entry.CommentsAdded);
-                        if (!string.IsNullOrEmpty(entry.SourceRelPath)) { createdSetsBySourcePath.Remove(entry.SourceRelPath); response.TransferredSetPaths.Remove(entry.SourceRelPath); }
+                        if (!string.IsNullOrEmpty(entry.SourceRelPath))
+                        {
+                            createdSetsBySourcePath.Remove(entry.SourceRelPath);
+                            response.TransferredSetPaths.Remove(entry.SourceRelPath);
+                        }
                         var previewItem = response.Preview.LastOrDefault(p => string.Equals(p.TargetPath, entry.FullPath, StringComparison.OrdinalIgnoreCase));
                         if (previewItem != null) { previewItem.Action = "rolled_back"; previewItem.Warning = reason; }
                         AddWarning(response.Warnings, reason);
                         return true;
                     }
-                    catch (Exception ex) { Logger.Warn("Failed to roll back deferred Search Set '" + entry.FullPath + "': " + ex.Message, "SelectionSetTransfer"); AddWarning(response.Warnings, "Failed to roll back Search Set '" + entry.FullPath + "': " + ex.Message); return false; }
+                    catch (Exception ex)
+                    {
+                        Logger.Warn("Failed to roll back deferred Search Set '" + entry.FullPath + "': " + ex.Message, "SelectionSetTransfer");
+                        AddWarning(response.Warnings, "Failed to roll back Search Set '" + entry.FullPath + "': " + ex.Message);
+                        return false;
+                    }
                 },
                 warning => AddWarning(response.Warnings, warning));
         }
@@ -1008,7 +1060,9 @@ namespace NavisHelper.Agent.Services
                 }
                 else
                 {
-                    AddWarning(warnings, "Search Set '" + ownerPath + "' could not rebind non-round-trippable property '" + dto.CategoryDisplayName + "/" + (dto.PropertyDisplayName ?? string.Empty) + "' in target.");
+                    AddWarning(warnings,
+                        "Search Set '" + ownerPath + "' could not rebind non-round-trippable property '" + dto.CategoryDisplayName + "/" +
+                        (dto.PropertyDisplayName ?? string.Empty) + "' in target.");
                 }
             }
 
@@ -1174,8 +1228,10 @@ namespace NavisHelper.Agent.Services
                 case VariantDataType.DoubleVolume: return VariantData.FromDoubleVolume(dto.DoubleValue.GetValueOrDefault() * scale * scale * scale);
                 case VariantDataType.DoubleAngle: return VariantData.FromDoubleAngle(dto.DoubleValue.GetValueOrDefault());
                 case VariantDataType.DateTime: return VariantData.FromDateTime(dto.DateTimeUtc.GetValueOrDefault(DateTime.UtcNow));
-                case VariantDataType.NamedConstant: return VariantData.FromNamedConstant(BuildNamedConstant(dto.NamedConstantName, dto.NamedConstantDisplayName));
-                case VariantDataType.Point3D: return VariantData.FromPoint3D(dto.PointX.GetValueOrDefault() * scale, dto.PointY.GetValueOrDefault() * scale, dto.PointZ.GetValueOrDefault() * scale);
+                case VariantDataType.NamedConstant: return VariantData.FromNamedConstant(BuildNamedConstant(dto.NamedConstantName,
+                    dto.NamedConstantDisplayName));
+                case VariantDataType.Point3D: return VariantData.FromPoint3D(dto.PointX.GetValueOrDefault() * scale, dto.PointY.GetValueOrDefault() * scale,
+                    dto.PointZ.GetValueOrDefault() * scale);
                 case VariantDataType.Point2D: return VariantData.FromPoint2D(dto.PointX.GetValueOrDefault() * scale, dto.PointY.GetValueOrDefault() * scale);
                 default: return VariantData.FromDisplayString(dto.StringValue ?? string.Empty);
             }
@@ -1183,7 +1239,8 @@ namespace NavisHelper.Agent.Services
 
         private static VariantData CoerceTargetVariant(VariantData targetValue, VariantData originalConditionValue)
         {
-            if (originalConditionValue != null && originalConditionValue.DataType == VariantDataType.DisplayString && targetValue.DataType != VariantDataType.DisplayString)
+            if (originalConditionValue != null && originalConditionValue.DataType == VariantDataType.DisplayString &&
+                targetValue.DataType != VariantDataType.DisplayString)
                 return VariantData.FromDisplayString(targetValue.IsDisplayString ? targetValue.ToDisplayString() : targetValue.ToString());
             return targetValue;
         }
@@ -1318,7 +1375,8 @@ namespace NavisHelper.Agent.Services
                 return folder.Children[existingIndex] as SelectionSet;
             }
             selectionSets.InsertCopy(folder, folder.Children.Count, newSet);
-            return folder.Children.OfType<SelectionSet>().LastOrDefault(s => string.Equals(s.DisplayName, newSet.DisplayName, StringComparison.OrdinalIgnoreCase));
+            return folder.Children.OfType<SelectionSet>().LastOrDefault(s => string.Equals(s.DisplayName, newSet.DisplayName,
+                StringComparison.OrdinalIgnoreCase));
         }
 
         private static GroupItem FindGroupByPath(GroupItem root, string normalizedPath)
@@ -1345,7 +1403,8 @@ namespace NavisHelper.Agent.Services
                 current = current.Children.OfType<GroupItem>().FirstOrDefault(g => string.Equals(g.DisplayName, parts[i], StringComparison.OrdinalIgnoreCase));
                 if (current == null) return null;
             }
-            return current.Children.OfType<SelectionSet>().FirstOrDefault(s => string.Equals(s.DisplayName, parts[parts.Length - 1], StringComparison.OrdinalIgnoreCase));
+            return current.Children.OfType<SelectionSet>().FirstOrDefault(s => string.Equals(s.DisplayName, parts[parts.Length - 1],
+                StringComparison.OrdinalIgnoreCase));
         }
 
         private static GroupItem ResolveOrCreateFolder(DocumentSelectionSets selectionSets, string normalizedPath, bool createMissing, out int createdCount)
@@ -1499,7 +1558,13 @@ namespace NavisHelper.Agent.Services
                 warnings.Add(message);
         }
 
-        private static bool TryGetStopReason(out string stopReason) { var d = HostRequestDeadline.Current; stopReason = d != null && d.ShouldStop ? (d.IsCancelled ? TransferImportPartialHelper.StopReasonCancelled : TransferImportPartialHelper.StopReasonTimeout) : null; return stopReason != null; }
+        private static bool TryGetStopReason(out string stopReason)
+        {
+            var d = HostRequestDeadline.Current;
+            stopReason = d != null &&
+                d.ShouldStop ? (d.IsCancelled ? TransferImportPartialHelper.StopReasonCancelled : TransferImportPartialHelper.StopReasonTimeout) : null;
+            return stopReason != null;
+        }
 
         private static void ThrowIfCancelled(string stage)
         {

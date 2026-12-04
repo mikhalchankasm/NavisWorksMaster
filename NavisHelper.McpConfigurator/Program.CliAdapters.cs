@@ -187,7 +187,8 @@ internal static partial class Program
             catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException)) { error = ex.Message; }
             if (existing == null) return new ConfigureResult("failed", DisplayName + " CLI failed: " + error);
             var restored = TryRestore(command, removeArgs, existing, updated);
-            return new ConfigureResult("failed", DisplayName + " CLI failed" + (restored ? " (restored previous entry): " : " (could not restore previous entry): ") + error);
+            return new ConfigureResult("failed",
+                DisplayName + " CLI failed" + (restored ? " (restored previous entry): " : " (could not restore previous entry): ") + error);
         }
 
         private bool TryRestore(string command, List<string> removeArgs, JsonObject previous, JsonObject attempted)
@@ -224,10 +225,15 @@ internal static partial class Program
                 if (!File.Exists(configPath)) return null;
                 var root = ReadJsonObject(configPath);
                 if (root["mcpServers"] == null) return null;
-                var servers = root["mcpServers"] as JsonObject ?? throw new InvalidDataException("Client configuration property 'mcpServers' must be a JSON object.");
-                return servers[ServerName] == null ? null : servers[ServerName] as JsonObject ?? throw new InvalidDataException("Client configuration property '" + ServerName + "' must be a JSON object.");
+                var servers = root["mcpServers"] as JsonObject ??
+                    throw new InvalidDataException("Client configuration property 'mcpServers' must be a JSON object.");
+                return servers[ServerName] == null ? null : servers[ServerName] as JsonObject ??
+                    throw new InvalidDataException("Client configuration property '" + ServerName + "' must be a JSON object.");
             }
-            catch (Exception ex) when (!throwOnError && (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)) { return null; }
+            catch (Exception ex) when (!throwOnError && (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException))
+            {
+                return null;
+            }
         }
 
         protected override IEnumerable<string> BuildAddArguments(string mcpServerPath)

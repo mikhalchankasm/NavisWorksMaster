@@ -123,7 +123,12 @@ namespace NavisHelper.WPF
                 AIConfig.Instance.SetColorScheme((int)scheme);
                 NwApplication.Plugins.ExecuteAddInPlugin("AIColorObjects.CBC");
             }
-            catch (Exception ex) { Logger.Error("Failed to apply color scheme: " + ex, "NavisHelperPanel"); MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Ai_Title"), MessageBoxButton.OK, MessageBoxImage.Error); }
+            catch (Exception ex)
+            {
+                Logger.Error("Failed to apply color scheme: " + ex, "NavisHelperPanel");
+                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Ai_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void OnApplyLocalPalette(object sender, RoutedEventArgs e)
@@ -248,7 +253,8 @@ namespace NavisHelper.WPF
                 if (groupLabel.Length > maxGroupName)
                     groupLabel = groupLabel.Substring(0, maxGroupName - 2) + "..";
 
-                sb.AppendLine(groupNum.ToString().PadRight(3) + " | " + groupLabel.PadRight(maxGroupName) + " | " + ("RGB(" + group.Key + ")").PadRight(15) + " | " + group.Value.Count);
+                sb.AppendLine(groupNum.ToString().PadRight(3) + " | " + groupLabel.PadRight(maxGroupName) + " | " + ("RGB(" + group.Key + ")").PadRight(15) +
+                    " | " + group.Value.Count);
                 groupNum++;
             }
 
@@ -352,7 +358,12 @@ namespace NavisHelper.WPF
                         PanelUi("Panel_Colors_Ai_Title"));
                 }
             }
-            catch (Exception ex) { Logger.Error("Failed to save AI response: " + ex, "NavisHelperPanel"); MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_SaveFailed_Format", ex.Message), PanelUi("Panel_Colors_Ai_Title"), MessageBoxButton.OK, MessageBoxImage.Error); }
+            catch (Exception ex)
+            {
+                Logger.Error("Failed to save AI response: " + ex, "NavisHelperPanel");
+                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_SaveFailed_Format", ex.Message), PanelUi("Panel_Colors_Ai_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         // ============================================================
@@ -402,7 +413,12 @@ namespace NavisHelper.WPF
                 if (_matchTransText != null)
                     _matchTransText.Text = ((int)(_matchTransparency * 100)).ToString() + "%";
             }
-            catch (Exception ex) { Logger.Warn("Failed to read selected object color: " + ex, "NavisHelperPanel"); MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Match_Title"), MessageBoxButton.OK, MessageBoxImage.Error); }
+            catch (Exception ex)
+            {
+                Logger.Warn("Failed to read selected object color: " + ex, "NavisHelperPanel");
+                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Match_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void OnPickAndApplyColor()
@@ -417,7 +433,8 @@ namespace NavisHelper.WPF
             catch (Exception ex)
             {
                 Logger.Error("Failed to pick and apply color: " + ex, "NavisHelperPanel");
-                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Match_Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Match_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -534,7 +551,8 @@ namespace NavisHelper.WPF
             catch (Exception ex)
             {
                 Logger.Error("Failed to color selected items by property: " + ex, "NavisHelperPanel");
-                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Property_Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Property_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Error);
             }
             }
         }
@@ -549,15 +567,30 @@ namespace NavisHelper.WPF
                 _selMgr.ResetOverrides();
                 _selMgr.ResetView();
                 _clashMgr.ResetView();
-                try { doc.CurrentSelection.Clear(); } catch (Exception ex) { Logger.Warn("Failed to clear selection after resetting overrides: " + ex, "NavisHelperPanel"); }
-                try { doc.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All); } catch (Exception ex) { Logger.Warn("Failed to redraw after resetting overrides: " + ex, "NavisHelperPanel"); }
+                try
+                {
+                    doc.CurrentSelection.Clear();
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn("Failed to clear selection after resetting overrides: " + ex, "NavisHelperPanel");
+                }
+                try
+                {
+                    doc.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn("Failed to redraw after resetting overrides: " + ex, "NavisHelperPanel");
+                }
 
                 SetGlobalStatusResource("Panel_Colors_OverridesReset", Brushes.DarkGreen);
             }
             catch (Exception ex)
             {
                 Logger.Error("Failed to reset model overrides: " + ex, "NavisHelperPanel");
-                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Overrides_Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Overrides_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -666,12 +699,14 @@ namespace NavisHelper.WPF
                     matchedItems.Count);
 
                 if (createdFolderCount > 0)
-                    Logger.Info($"Selection Sets folders created: {createdFolderCount}; Search Set: {options.FolderPath}/{options.SetName}", "NavisHelperPanel");
+                    Logger.Info($"Selection Sets folders created: {createdFolderCount}; Search Set: {options.FolderPath}/{options.SetName}",
+                        "NavisHelperPanel");
             }
             catch (Exception ex)
             {
                 Logger.Error($"Search Set creation failed: {ex}", "NavisHelperPanel");
-                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_SearchSet_Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_SearchSet_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -1108,7 +1143,12 @@ namespace NavisHelper.WPF
                 if (_matchTransCheck?.IsChecked == true && _matchTransparency >= 0)
                     doc.Models.OverridePermanentTransparency(sel, _matchTransparency);
             }
-            catch (Exception ex) { Logger.Error("Failed to apply selected color: " + ex, "NavisHelperPanel"); MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Match_Title"), MessageBoxButton.OK, MessageBoxImage.Error); }
+            catch (Exception ex)
+            {
+                Logger.Error("Failed to apply selected color: " + ex, "NavisHelperPanel");
+                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Match_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         // ============================================================
@@ -1122,7 +1162,26 @@ namespace NavisHelper.WPF
         public void AddColorHistory(List<string> objectNames, Dictionary<string, string> colors, Autodesk.Navisworks.Api.ModelItemCollection savedItems = null)
         {
             if (objectNames == null || objectNames.Count == 0 || _historyListBox == null) return;
-            ModelItemCollection savedSnapshot = null; if (savedItems != null && savedItems.Count > 0) { savedSnapshot = new ModelItemCollection(); foreach (ModelItem si in savedItems) if (si != null) savedSnapshot.Add(si); if (savedSnapshot.Count == 0) savedSnapshot = null; } var doc = NwApplication.ActiveDocument; var entryIdentity = PanelDocumentIdentity.Capture(doc, savedSnapshot); if (entryIdentity == null) return; var rootSet = PanelDocumentIdentity.CaptureRootSet(doc); if (rootSet != null) { _colorHistory.RemoveAll(e => e.DocumentIdentity == null || (e.DocumentIdentity.TryMatches(doc, rootSet, out var ok) && !ok)); if (entryIdentity.TryMatches(doc, rootSet, out var entryOk) && !entryOk) { RefreshColorHistoryItems(); return; } }
+            ModelItemCollection savedSnapshot = null;
+            if (savedItems != null && savedItems.Count > 0)
+            {
+                savedSnapshot = new ModelItemCollection();
+                foreach (ModelItem si in savedItems) if (si != null) savedSnapshot.Add(si);
+                if (savedSnapshot.Count == 0) savedSnapshot = null;
+            }
+            var doc = NwApplication.ActiveDocument;
+            var entryIdentity = PanelDocumentIdentity.Capture(doc, savedSnapshot);
+            if (entryIdentity == null) return;
+            var rootSet = PanelDocumentIdentity.CaptureRootSet(doc);
+            if (rootSet != null)
+            {
+                _colorHistory.RemoveAll(e => e.DocumentIdentity == null || (e.DocumentIdentity.TryMatches(doc, rootSet, out var ok) && !ok));
+                if (entryIdentity.TryMatches(doc, rootSet, out var entryOk) && !entryOk)
+                {
+                    RefreshColorHistoryItems();
+                    return;
+                }
+            }
 
             var uniqueColors = new HashSet<string>(colors.Values).Count;
             var entry = new ColorHistoryEntry
@@ -1187,7 +1246,12 @@ namespace NavisHelper.WPF
 
                 SelectFromHistory(entry);
             }
-            catch (Exception ex) { Logger.Warn("Failed to select color history items: " + ex, "NavisHelperPanel"); MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Ai_Title"), MessageBoxButton.OK, MessageBoxImage.Error); }
+            catch (Exception ex)
+            {
+                Logger.Warn("Failed to select color history items: " + ex, "NavisHelperPanel");
+                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Ai_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void OnRecolorFromHistory(object sender, RoutedEventArgs e)
@@ -1202,7 +1266,12 @@ namespace NavisHelper.WPF
                 if (!SelectFromHistory(entry)) return;
                 OnApplyColorScheme(sender, e);
             }
-            catch (Exception ex) { Logger.Error("Failed to recolor history items: " + ex, "NavisHelperPanel"); MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Ai_Title"), MessageBoxButton.OK, MessageBoxImage.Error); }
+            catch (Exception ex)
+            {
+                Logger.Error("Failed to recolor history items: " + ex, "NavisHelperPanel");
+                MessageBox.Show(UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message), PanelUi("Panel_Colors_Ai_Title"),
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         /// <summary>
@@ -1215,13 +1284,24 @@ namespace NavisHelper.WPF
             if (doc == null || entry == null) return false;
             var rootSet = PanelDocumentIdentity.CaptureRootSet(doc);
             if (rootSet == null) return false;
-            var ok = false; if (entry.DocumentIdentity != null && !entry.DocumentIdentity.TryMatches(doc, rootSet, out ok)) return false; if (!ok) { PruneColorHistoryForDocumentChange(doc, rootSet); SetGlobalStatusResource("Panel_Selection_HistoryDocumentChanged", Brushes.Orange); return false; }
+            var ok = false;
+            if (entry.DocumentIdentity != null && !entry.DocumentIdentity.TryMatches(doc, rootSet, out ok)) return false;
+            if (!ok)
+            {
+                PruneColorHistoryForDocumentChange(doc, rootSet);
+                SetGlobalStatusResource("Panel_Selection_HistoryDocumentChanged", Brushes.Orange);
+                return false;
+            }
             if (entry.SavedSelection != null && entry.SavedSelection.Count > 0) doc.CurrentSelection.CopyFrom(entry.SavedSelection);
             return true;
         }
 
         private void ForgetColorHistoryForDocumentChange() { _colorHistory.Clear(); RefreshColorHistoryItems(); }
-        private void PruneColorHistoryForDocumentChange(Document doc, HashSet<ModelItem> rootSet) { if (_colorHistory.RemoveAll(e => e.DocumentIdentity == null || (e.DocumentIdentity.TryMatches(doc, rootSet, out var ok) && !ok)) > 0) RefreshColorHistoryItems(); }
+        private void PruneColorHistoryForDocumentChange(Document doc, HashSet<ModelItem> rootSet)
+        {
+            if (_colorHistory.RemoveAll(e => e.DocumentIdentity == null || (e.DocumentIdentity.TryMatches(doc, rootSet,
+                out var ok) && !ok)) > 0) RefreshColorHistoryItems();
+        }
 
         // ============================================================
         //  Colors tab sections
@@ -1261,8 +1341,10 @@ namespace NavisHelper.WPF
             stack.Children.Add(manualRow);
 
             var actionRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 4) };
-            actionRow.Children.Add(ActionBtn("match_color_pick", "\U0001F489", "Panel_FromObject", "Panel_Colors_Match_Read_ToolTip", () => OnPickColor(null, null)));
-            actionRow.Children.Add(ActionBtn("match_color_apply", "\u25B6", "Panel_Apply", "Panel_Colors_Match_Apply_ToolTip", () => OnPasteColor(null, null), 0, ButtonKind.Primary, true));
+            actionRow.Children.Add(ActionBtn("match_color_pick", "\U0001F489", "Panel_FromObject", "Panel_Colors_Match_Read_ToolTip", () => OnPickColor(null,
+                null)));
+            actionRow.Children.Add(ActionBtn("match_color_apply", "\u25B6", "Panel_Apply", "Panel_Colors_Match_Apply_ToolTip", () => OnPasteColor(null, null),
+                0, ButtonKind.Primary, true));
             stack.Children.Add(actionRow);
 
             var colorRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
@@ -1287,7 +1369,8 @@ namespace NavisHelper.WPF
             _panelLocalizationBindings.BindContent(
                 _matchTransCheck,
                 "Panel_ApplyTransparency");
-            _matchTransText = new TextBlock { Text = "-", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Width = 45, FontSize = 11 };
+            _matchTransText = new TextBlock { Text = "-", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Width = 45,
+                FontSize = 11 };
 
             colorRow.Children.Add(_matchColorSwatch);
             colorRow.Children.Add(_matchColorText);
@@ -1349,8 +1432,10 @@ namespace NavisHelper.WPF
             stack.Children.Add(_overwriteCheck);
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
-            actions.Children.Add(ActionBtn("export_colors", "\U00002B06", "Panel_ExportColors", "Panel_Colors_Export_ToolTip", () => ExecutePlugin("ExportColors.CBC")));
-            actions.Children.Add(ActionBtn("import_colors", "\U00002B07", "Panel_ImportColors", "Panel_Colors_Import_ToolTip", () => ExecutePlugin("ImportColors.CBC"), 0, ButtonKind.Primary));
+            actions.Children.Add(ActionBtn("export_colors", "\U00002B06", "Panel_ExportColors", "Panel_Colors_Export_ToolTip",
+                () => ExecutePlugin("ExportColors.CBC")));
+            actions.Children.Add(ActionBtn("import_colors", "\U00002B07", "Panel_ImportColors", "Panel_Colors_Import_ToolTip",
+                () => ExecutePlugin("ImportColors.CBC"), 0, ButtonKind.Primary));
             stack.Children.Add(actions);
 
             return stack;
@@ -1369,8 +1454,10 @@ namespace NavisHelper.WPF
                 RefreshColorHistoryItems);
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal };
-            actions.Children.Add(ActionBtn("history_select", "\U0001F50D", "Panel_Select", "Panel_Colors_HistorySelect_ToolTip", () => OnSelectFromHistory(null, null)));
-            actions.Children.Add(ActionBtn("history_apply", "\U0001F4AA", "Panel_Apply", "Panel_Colors_HistoryApply_ToolTip", () => OnRecolorFromHistory(null, null), 0, ButtonKind.Primary, true));
+            actions.Children.Add(ActionBtn("history_select", "\U0001F50D", "Panel_Select", "Panel_Colors_HistorySelect_ToolTip", () => OnSelectFromHistory(null,
+                null)));
+            actions.Children.Add(ActionBtn("history_apply", "\U0001F4AA", "Panel_Apply", "Panel_Colors_HistoryApply_ToolTip", () => OnRecolorFromHistory(null,
+                null), 0, ButtonKind.Primary, true));
             stack.Children.Add(actions);
 
             return stack;
@@ -1451,7 +1538,23 @@ namespace NavisHelper.WPF
                             continue;
 
                         string value = null;
-                        try { value = prop.Value?.ToDisplayString(); } catch (Exception ex) { failures.Add(ex); try { value = prop.Value?.ToString(); } catch (Exception fallbackEx) { failures.Add(fallbackEx); value = null; } }
+                        try
+                        {
+                            value = prop.Value?.ToDisplayString();
+                        }
+                        catch (Exception ex)
+                        {
+                            failures.Add(ex);
+                            try
+                            {
+                                value = prop.Value?.ToString();
+                            }
+                            catch (Exception fallbackEx)
+                            {
+                                failures.Add(fallbackEx);
+                                value = null;
+                            }
+                        }
                         if (string.IsNullOrWhiteSpace(value))
                             continue;
                         return value.Trim();

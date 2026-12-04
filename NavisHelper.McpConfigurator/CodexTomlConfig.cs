@@ -137,9 +137,11 @@ internal static class CodexTomlConfig
             else
             {
                 var prefix = navisTable == null && dottedAnchor != null ? dottedAnchor.Value.Prefix : string.Empty;
-                var eol = navisTable != null ? navisTable.Items.LastOrDefault()?.EndOfLineToken ?? navisTable.EndOfLineToken : dottedAnchor?.Item.EndOfLineToken;
+                var eol = navisTable != null ? navisTable.Items.LastOrDefault()?.EndOfLineToken ??
+                    navisTable.EndOfLineToken : dottedAnchor?.Item.EndOfLineToken;
                 var pos = eol != null ? eol.Span.Offset + eol.Span.Length : body.Length;
-                var hdr = navisTable == null && dottedAnchor == null ? (body.Length == 0 || body.EndsWith('\n') ? "" : newline) + "[mcp_servers.navishelper]" + newline : eol == null ? newline : string.Empty;
+                var hdr = navisTable == null && dottedAnchor == null ? (body.Length == 0 ||
+                    body.EndsWith('\n') ? "" : newline) + "[mcp_servers.navishelper]" + newline : eol == null ? newline : string.Empty;
                 edits.Add((pos, pos, hdr + string.Join(newline, missing.Select(e => prefix + e)) + newline));
             }
         }
@@ -163,7 +165,8 @@ internal static class CodexTomlConfig
     }
 
     private static string FormatTomlValue(object value) =>
-        TomlSerializer.Serialize(new TomlTable { ["v"] = value }).TrimEnd('\r', '\n') is var s && s.StartsWith("v = ", StringComparison.Ordinal) ? s.Substring(4) : throw UnsafeLayout();
+        TomlSerializer.Serialize(new TomlTable { ["v"] = value }).TrimEnd('\r', '\n') is var s && s.StartsWith("v = ",
+            StringComparison.Ordinal) ? s.Substring(4) : throw UnsafeLayout();
 
     private static TomlTable Parse(string text)
     {
