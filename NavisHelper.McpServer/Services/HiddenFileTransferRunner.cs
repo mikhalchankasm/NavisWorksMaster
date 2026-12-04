@@ -15,6 +15,15 @@ internal static class HiddenFileTransferRunner
     private const long MaxBundleBytes = 100L * 1024 * 1024;
     private const string TempFolderPrefix = "NavisHelper-Transfer-";
     private static readonly Regex TempFolderPattern = new(@"\ANavisHelper-Transfer-[0-9a-f]{32}\z", RegexOptions.CultureInvariant);
+    private static readonly SemaphoreSlim RunGate = new(1, 1);
+
+    internal delegate Task<HiddenTransferExportBundle> HiddenTransferExecutor(
+        string resolvedSourcePath,
+        HiddenTransferExportRequest request,
+        string preferredVersion,
+        string fallbackVersion,
+        int normalizedTimeoutSeconds,
+        CancellationToken cancellationToken);
 
     internal static IReadOnlyList<string> SupportedVersions { get; } = Array.AsReadOnly(new[] { "2027", "2026", "2025", "2024" });
 
@@ -90,7 +99,7 @@ internal static class HiddenFileTransferRunner
 
     internal static int NormalizeTimeoutSeconds(int timeoutSeconds)
     {
-        if (timeoutSeconds <= 0)
+        if (timeoutSeconds == 0)
             return HiddenTransferExportConstants.DefaultTimeoutSeconds;
         if (timeoutSeconds < HiddenTransferExportConstants.MinTimeoutSeconds ||
             timeoutSeconds > HiddenTransferExportConstants.MaxTimeoutSeconds)
@@ -126,12 +135,29 @@ internal static class HiddenFileTransferRunner
         return args;
     }
 
+    internal static Task<HiddenTransferExportBundle> ExportFromFileAsync(
+        string sourceFilePath,
+        HiddenTransferExportRequest request,
+        string preferredVersion,
+        string fallbackVersion,
+        int timeoutSeconds,
+        CancellationToken cancellationToken) =>
+        ExportFromFileAsync(
+            sourceFilePath,
+            request,
+            preferredVersion,
+            fallbackVersion,
+            timeoutSeconds,
+            RunAutomationProcessAsync,
+            cancellationToken);
+
     internal static async Task<HiddenTransferExportBundle> ExportFromFileAsync(
         string sourceFilePath,
         HiddenTransferExportRequest request,
         string preferredVersion,
         string fallbackVersion,
         int timeoutSeconds,
+        HiddenTransferExecutor executor,
         CancellationToken cancellationToken)
     {
         var resolvedSource = ValidateSourceFilePath(sourceFilePath);
@@ -140,6 +166,31 @@ internal static class HiddenFileTransferRunner
             throw new ArgumentException(validationError, nameof(request));
 
         var timeout = NormalizeTimeoutSeconds(timeoutSeconds);
+        if (executor == null)
+            throw new ArgumentNullException(nameof(executor));
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!RunGate.Wait(0))
+            throw new InvalidOperationException("Another hidden-file transfer export is already running. Wait for it to finish before starting another.");
+
+        try
+        {
+            return await executor(resolvedSource, request, preferredVersion, fallbackVersion, timeout, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            RunGate.Release();
+        }
+    }
+
+    private static async Task<HiddenTransferExportBundle> RunAutomationProcessAsync(
+        string resolvedSource,
+        HiddenTransferExportRequest request,
+        string preferredVersion,
+        string fallbackVersion,
+        int timeout,
+        CancellationToken cancellationToken)
+    {
         var navisworksDirectory = ResolveNavisworksDirectory(
             preferredVersion,
             fallbackVersion,
