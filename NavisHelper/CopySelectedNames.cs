@@ -8,7 +8,6 @@ using System.Threading;
 using System.Runtime.InteropServices;
 using Application = Autodesk.Navisworks.Api.Application;
 using NavisHelper.Core;
-// using Microsoft.Toolkit.Uwp.Notifications; // Временно отключено из-за проблем с совместимостью
 
 namespace NavisHelper
 {

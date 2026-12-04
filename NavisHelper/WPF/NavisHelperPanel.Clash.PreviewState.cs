@@ -27,9 +27,6 @@ using Autodesk.Navisworks.Api.Clash;
 using Autodesk.Navisworks.Api.ComApi;
 using Autodesk.Navisworks.Api.Interop;
 using WpfColor = System.Windows.Media.Color;
-// DevExpress убран — crash при загрузке в Navisworks
-// using DevExpress.Xpf.Grid;
-// using DevExpress.Xpf.Core;
 using NwApplication = Autodesk.Navisworks.Api.Application;
 using NwColor = Autodesk.Navisworks.Api.Color;
 
