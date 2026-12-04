@@ -24,6 +24,23 @@ class PrePrCheckTests(unittest.TestCase):
             [("a.cs", 12), ("bin.dll", 0), ("new.cs", 5)],
         )
 
+    def test_overlong_changed_lines_flags_2000_char_and_form_feed_allows_120_and_unchanged(self):
+        line_120 = ("var a = 1; " * 20)[:120]
+        line_2000 = ("var b = 2; " * 200)[:2000]
+        old_long = "a" * 250
+        form_feed_long = "// " + ("a" * 110) + "\f" + ("b" * 110)
+        self.assertEqual(
+            pre_pr_check._overlong_changed_lines(
+                f"{old_long}\nvar ok = 1;\n",
+                f"{old_long}\n{line_120}\n{line_2000}\n{form_feed_long}\n",
+            ),
+            [(3, 2000), (4, 224)],
+        )
+        self.assertEqual(
+            pre_pr_check._overlong_changed_lines(None, f"{line_120}\n{'b' * 303}\n"),
+            [(2, 303)],
+        )
+
 
 class ServicePrTests(unittest.TestCase):
     def test_rejects_code_file_outside_service_set(self):

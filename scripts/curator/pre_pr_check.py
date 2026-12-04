@@ -1,10 +1,19 @@
 """Read-only checks on a branch/worktree base-to-working-tree diff before a PR."""
 
 import argparse
+import difflib
 import os
 from pathlib import Path
 import re
 import subprocess
+
+from scripts.check_source_sizes import (
+    CS_LINE_BREAK_RE,
+    CS_LINE_LIMIT,
+    decode_cs_bytes,
+    is_checked_cs_path,
+    read_cs_text,
+)
 
 
 _CS_TOKENS = re.compile(
@@ -100,6 +109,46 @@ def _check_whitespace(worktree, args):
     return bool(result.stdout) or result.returncode in (2, 3)
 
 
+def _overlong_changed_lines(old_text, new_text, limit=CS_LINE_LIMIT):
+    """Return `(line_no, length)` for added or modified lines exceeding `limit`."""
+    new_lines = CS_LINE_BREAK_RE.split(new_text)
+    if old_text is None:
+        return [(i, len(line)) for i, line in enumerate(new_lines, 1) if len(line) > limit]
+    old_lines = CS_LINE_BREAK_RE.split(old_text)
+    violations = []
+    for tag, _, _, j1, j2 in difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False).get_opcodes():
+        if tag in ('insert', 'replace'):
+            for idx in range(j1, j2):
+                if len(new_lines[idx]) > limit:
+                    violations.append((idx + 1, len(new_lines[idx])))
+    return violations
+
+
+def _check_cs_line_lengths(worktree, base_sha, changed_paths, tracked_paths, findings):
+    for path in sorted(changed_paths):
+        if not is_checked_cs_path(path):
+            continue
+        current_path = worktree / path
+        if not current_path.is_file():
+            continue
+        old_text = None
+        if path in tracked_paths:
+            exists = _git(worktree, 'cat-file', '-e', f'{base_sha}:{path}', allowed=(0, 128))
+            if exists.returncode == 0:
+                raw = subprocess.run(
+                    ['git', '--no-optional-locks', 'show', f'{base_sha}:{path}'],
+                    cwd=worktree, capture_output=True,
+                )
+                if raw.returncode != 0:
+                    raise GitError(raw.stderr.decode('utf-8', errors='replace').strip() or f'git show {path} failed')
+                old_text = decode_cs_bytes(raw.stdout)
+        violations = _overlong_changed_lines(old_text, read_cs_text(current_path))
+        for line_no, length in violations:
+            print(f'CS_LINE_TOO_LONG {path}:{line_no} ({length} > {CS_LINE_LIMIT})')
+        if violations:
+            findings.append(f'CS_LINE_TOO_LONG {path}')
+
+
 def _size_changes(worktree, base_sha, options, changed, untracked):
     records = iter(_git(worktree, 'diff', *options, '--raw', '--no-abbrev',
                         '--diff-filter=AD', '-z', base_sha, '--').stdout.split('\0'))
@@ -169,6 +218,7 @@ def _static_checks(worktree, base, findings, size_exception=None, new_code=False
         findings.append(f'DIFF_TOO_LARGE {len(size_changes)} files {lines} lines')
 
     tracked_paths = {path for path, _ in tracked}
+    _check_cs_line_lengths(worktree, base_sha, changed, tracked_paths, findings)
     before, after = [], []
     for path in sorted(changed):
         if not (path.startswith('NavisHelper.McpServer/') and path.endswith('.cs')):

@@ -60,10 +60,10 @@ jobs:
       - name: Self-test the version consistency guard
         run: python scripts/check_version_consistency.py --selftest
 
-      - name: Check the list of files over 80 KB in AGENTS.md
+      - name: Check source file sizes and C# line lengths
         run: python scripts/check_source_sizes.py
 
-      - name: Self-test the source-size guard
+      - name: Self-test the source-size and C# line-length guard
         run: python scripts/check_source_sizes.py --selftest
 
       - name: Check the latency baseline's coverage arithmetic

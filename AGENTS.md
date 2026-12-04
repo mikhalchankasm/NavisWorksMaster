@@ -121,6 +121,7 @@ background:
   it only when you can say what makes that review cheaper.
 - Files over 80 KB: targeted patches only, never a whole rewrite. Today these are
   `NavisHelper/Properties/Resources*.resx`, large `docs/` files, `site/assets/video/`.
+- C# lines: at most 200 characters (`scripts/check_source_sizes.py`, `pre_pr_check`).
 
 ## 4. Verification levels
 
