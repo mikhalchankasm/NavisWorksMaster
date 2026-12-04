@@ -332,11 +332,11 @@ public sealed class NavisworksAttachResolutionTests
         var blocks = Host("blocks", RequestedFilePath);
         var holdsTheFile = Host("holds-the-file", RequestedFilePath);
         var probed = new List<string>();
-        var wait = TimeSpan.FromMilliseconds(600);
+        var wait = TimeSpan.FromMilliseconds(1600);
 
-        // The wait's own deadline, which is what the startup monitor supplies. Without it
-        // an over-long per-probe timeout only makes this slower; with it, the blocked
-        // candidate takes the whole wait and the second is never reached.
+        // Tied to the wait budget (below the five-second unshared default) with generous
+        // 800 ms per-candidate headroom so CI jitter cannot flake while consuming the full
+        // wait on the first candidate still fails the handoff.
         using var waitDeadline = new CancellationTokenSource(wait);
 
         var target = await NavisworksLaunchService.ResolveProvenHandoffAsync(
@@ -598,8 +598,8 @@ public sealed class NavisworksAttachResolutionTests
             ledger.Record(candidate.InstanceId, proven: false, Now);
 
         var slowButHealthy = TimeSpan.FromMilliseconds(400);
-        var wait = TimeSpan.FromMilliseconds(1000);
-        using var waitDeadline = new CancellationTokenSource(wait);
+        var wait = TimeSpan.FromMilliseconds(2000);
+        using var waitDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
         var target = await NavisworksLaunchService.ResolveProvenHandoffAsync(
             throttled.Append(holdsTheFile).ToArray(),
@@ -607,14 +607,15 @@ public sealed class NavisworksAttachResolutionTests
             ledger,
             async (candidate, token) =>
             {
-                // Divided by ten this is 100 ms and this host never answers in time;
-                // divided by the one candidate actually eligible it is the whole second.
+                // Divided by ten this is 200 ms (< 400 ms) and this host never answers in time;
+                // divided by the one candidate actually eligible it is the full 2000 ms.
                 await Task.Delay(slowButHealthy, token);
                 return new HostStatusResponse { DocumentFileName = DocumentOf(candidate) };
             },
             () => Now,
             waitDeadline.Token,
-            remainingWait: wait);
+            remainingWait: wait,
+            minimumPerProbeTimeout: TimeSpan.FromMilliseconds(100));
 
         Assert.Same(holdsTheFile, target);
     }

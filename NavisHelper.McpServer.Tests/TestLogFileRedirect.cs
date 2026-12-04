@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Runtime.CompilerServices;
 using NavisHelper.Core;
+using NavisHelper.McpServer.Services;
 
 namespace NavisHelper.McpServer.Tests;
 
@@ -31,8 +32,24 @@ internal static class TestLogFileRedirect
         return Path.Combine(temporaryDirectory, "navishelper_tests_log.txt");
     }
 
+    internal static string PreferredMcpLogDirectory(string baseDirectory)
+    {
+        return Path.Combine(baseDirectory, "logs", "mcp");
+    }
+
+    internal static string FallbackMcpLogDirectory(string temporaryDirectory)
+    {
+        return Path.Combine(temporaryDirectory, "NavisHelper-Tests-McpLogs");
+    }
+
     [ModuleInitializer]
     internal static void Redirect()
+    {
+        RedirectHostLog();
+        RedirectMcpCallLog();
+    }
+
+    private static void RedirectHostLog()
     {
         try
         {
@@ -59,6 +76,34 @@ internal static class TestLogFileRedirect
             // A test run must not fail because a log could not be redirected. The
             // suite is the gate; the log is a diagnostic. If even the fallback could
             // not be set, LoggerLogFilePathTests fails and says so.
+        }
+    }
+
+    private static void RedirectMcpCallLog()
+    {
+        try
+        {
+            var defaultLiveDir = Path.GetFullPath(McpCallLogger.ResolveLogDirectory(null))
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var existing = Environment.GetEnvironmentVariable(McpCallLogger.LogDirectoryEnvironmentVariable);
+            if (!string.IsNullOrWhiteSpace(existing))
+            {
+                var resolvedExisting = Path.GetFullPath(McpCallLogger.ResolveLogDirectory(existing))
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (!string.Equals(resolvedExisting, defaultLiveDir, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+
+            var fallback = FallbackMcpLogDirectory(Path.GetTempPath());
+            Environment.SetEnvironmentVariable(McpCallLogger.LogDirectoryEnvironmentVariable, fallback);
+
+            var preferred = PreferredMcpLogDirectory(AppContext.BaseDirectory);
+            Directory.CreateDirectory(preferred);
+            Environment.SetEnvironmentVariable(McpCallLogger.LogDirectoryEnvironmentVariable, preferred);
+        }
+        catch
+        {
+            // Same policy as RedirectHostLog: leave the fallback in place and let McpCallLoggerTests assert it.
         }
     }
 }

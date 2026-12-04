@@ -7,15 +7,26 @@ namespace NavisHelper.McpServer.Tests;
 
 public sealed class McpCallLoggerTests : IDisposable
 {
-    private readonly string _previousLogDir;
     private readonly string _tempDirectory;
 
     public McpCallLoggerTests()
     {
-        _previousLogDir = Environment.GetEnvironmentVariable("NAVISHELPER_MCP_LOG_DIR");
         _tempDirectory = Path.Combine(Path.GetTempPath(), "NavisHelper-McpCallLoggerTests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDirectory);
-        Environment.SetEnvironmentVariable("NAVISHELPER_MCP_LOG_DIR", _tempDirectory);
+    }
+
+    [Fact]
+    public void ThisAssemblyRedirectsMcpLogsAwayFromLocalAppData()
+    {
+        var realDefaultDir = Path.GetFullPath(McpCallLogger.ResolveLogDirectory(null))
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var configured = Environment.GetEnvironmentVariable(McpCallLogger.LogDirectoryEnvironmentVariable);
+        Assert.False(
+            string.IsNullOrWhiteSpace(configured),
+            "the module initializer did not set " + McpCallLogger.LogDirectoryEnvironmentVariable + ".");
+        var resolved = Path.GetFullPath(McpCallLogger.ResolveLogDirectory(configured))
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        Assert.NotEqual(realDefaultDir, resolved, StringComparer.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -25,7 +36,7 @@ public sealed class McpCallLoggerTests : IDisposable
         var expiredLogPath = Path.Combine(_tempDirectory, "mcp-calls-" + expiredDate + ".jsonl");
         File.WriteAllText(expiredLogPath, "{}" + Environment.NewLine);
 
-        var logger = new McpCallLogger();
+        var logger = new McpCallLogger(_tempDirectory);
         var expectedCurrentLogPath = Path.Combine(_tempDirectory, "mcp-calls-" + DateTime.UtcNow.ToString("yyyyMMdd") + ".jsonl");
 
         Assert.Equal(expectedCurrentLogPath, logger.LogFilePath);
@@ -43,7 +54,7 @@ public sealed class McpCallLoggerTests : IDisposable
         var expiredLogPath = Path.Combine(_tempDirectory, "mcp-calls-" + expiredDate + ".jsonl");
         File.WriteAllText(expiredLogPath, "{}" + Environment.NewLine);
 
-        var logger = new McpCallLogger();
+        var logger = new McpCallLogger(_tempDirectory);
         logger.Log(new { event_name = "first" });
 
         Assert.False(File.Exists(expiredLogPath));
@@ -52,7 +63,7 @@ public sealed class McpCallLoggerTests : IDisposable
     [Fact]
     public void Log_SecondCallOnTheSameUtcDayKeepsExpiredDatedLogFileCreatedAfterTheFirst()
     {
-        var logger = new McpCallLogger();
+        var logger = new McpCallLogger(_tempDirectory);
         logger.Log(new { event_name = "first" });
 
         var expiredDate = DateTime.UtcNow.Date.AddDays(-30).ToString("yyyyMMdd");
@@ -74,7 +85,7 @@ public sealed class McpCallLoggerTests : IDisposable
         bool hostReady,
         string expectedStatus)
     {
-        var logger = new McpCallLogger();
+        var logger = new McpCallLogger(_tempDirectory);
         logger.LogStartNavisworks(
             new StartNavisworksResponse
             {
@@ -117,7 +128,7 @@ public sealed class McpCallLoggerTests : IDisposable
     [Fact]
     public void LogStartNavisworks_CleanHandoffTimeoutPreservesTimeoutAndExitFacts()
     {
-        var logger = new McpCallLogger();
+        var logger = new McpCallLogger(_tempDirectory);
         logger.LogStartNavisworks(
             new StartNavisworksResponse
             {
@@ -151,7 +162,6 @@ public sealed class McpCallLoggerTests : IDisposable
 
     public void Dispose()
     {
-        Environment.SetEnvironmentVariable("NAVISHELPER_MCP_LOG_DIR", _previousLogDir);
         try
         {
             if (Directory.Exists(_tempDirectory))

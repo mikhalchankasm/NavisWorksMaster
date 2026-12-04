@@ -50,26 +50,17 @@ public sealed class McpClientIdentityLogTests : IDisposable
     [Fact]
     public void LaterEntriesCarryTheClientOnceItIsKnown()
     {
-        var previous = Environment.GetEnvironmentVariable("NAVISHELPER_MCP_LOG_DIR");
-        Environment.SetEnvironmentVariable("NAVISHELPER_MCP_LOG_DIR", _logDirectory);
-        try
-        {
-            var logger = new McpCallLogger();
-            logger.Log(new { event_name = "before" });
-            logger.SetClient("identity-probe", "9.8.7");
-            logger.Log(new { event_name = "after", command = "host_status" });
+        var logger = new McpCallLogger(_logDirectory);
+        logger.Log(new { event_name = "before" });
+        logger.SetClient("identity-probe", "9.8.7");
+        logger.Log(new { event_name = "after", command = "host_status" });
 
-            var lines = File.ReadAllLines(logger.LogFilePath).Select(line => JsonDocument.Parse(line).RootElement).ToList();
-            var before = lines.Single(entry => entry.GetProperty("event_name").GetString() == "before");
-            Assert.False(before.TryGetProperty("client_name", out var unknown) && unknown.ValueKind != JsonValueKind.Null);
-            var after = lines.Single(entry => entry.GetProperty("event_name").GetString() == "after");
-            Assert.Equal("identity-probe", after.GetProperty("client_name").GetString());
-            Assert.Equal("9.8.7", after.GetProperty("client_version").GetString());
-            Assert.Equal("host_status", after.GetProperty("command").GetString());
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("NAVISHELPER_MCP_LOG_DIR", previous);
-        }
+        var lines = File.ReadAllLines(logger.LogFilePath).Select(line => JsonDocument.Parse(line).RootElement).ToList();
+        var before = lines.Single(entry => entry.GetProperty("event_name").GetString() == "before");
+        Assert.False(before.TryGetProperty("client_name", out var unknown) && unknown.ValueKind != JsonValueKind.Null);
+        var after = lines.Single(entry => entry.GetProperty("event_name").GetString() == "after");
+        Assert.Equal("identity-probe", after.GetProperty("client_name").GetString());
+        Assert.Equal("9.8.7", after.GetProperty("client_version").GetString());
+        Assert.Equal("host_status", after.GetProperty("command").GetString());
     }
 }

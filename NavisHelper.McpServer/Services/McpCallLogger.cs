@@ -7,6 +7,7 @@ namespace NavisHelper.McpServer.Services;
 
 internal sealed class McpCallLogger
 {
+    internal const string LogDirectoryEnvironmentVariable = "NAVISHELPER_MCP_LOG_DIR";
     private const long MaxLogFileBytes = 5 * 1024 * 1024;
     private const int BackupFileCount = 3;
     private const int RetentionDays = 14;
@@ -26,19 +27,27 @@ internal sealed class McpCallLogger
     private string _clientVersion;
 
     public McpCallLogger()
+        : this(Environment.GetEnvironmentVariable(LogDirectoryEnvironmentVariable))
     {
-        var directory = Environment.GetEnvironmentVariable("NAVISHELPER_MCP_LOG_DIR");
-        if (string.IsNullOrWhiteSpace(directory))
-        {
-            directory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "NavisHelper",
-                "Mcp",
-                "logs");
-        }
+    }
 
+    internal McpCallLogger(string logDirectory)
+    {
+        var directory = ResolveLogDirectory(logDirectory);
         Directory.CreateDirectory(directory);
         _logDirectory = directory;
+    }
+
+    internal static string ResolveLogDirectory(string configuredDirectory)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredDirectory))
+            return configuredDirectory;
+
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "NavisHelper",
+            "Mcp",
+            "logs");
     }
 
     public string LogFilePath
