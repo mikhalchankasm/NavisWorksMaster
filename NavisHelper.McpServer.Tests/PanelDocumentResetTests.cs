@@ -11,8 +11,10 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         var teardown = Body(panel, "private void Teardown()");
         var dispose = Body(panel, "public void Dispose()");
         var attach = Body(lifecycle, "private void AttachClashUiDocumentEvents()");
+        var detachEvents = Body(lifecycle, "private void DetachClashUiDocumentEvents()");
         var detachTracked = Body(lifecycle, "private void DetachClashUiTrackedDocument()");
         var beginInvoke = Body(lifecycle, "private void BeginInvokeForCurrentClashDocument(");
+        var modelsChanged = Body(lifecycle, "private void HandleClashUiDocumentModelsChanged(");
 
         Assert.Contains("_isTornDown = true;", teardown, StringComparison.Ordinal);
         Assert.Contains("_clashDocumentGeneration++;", teardown, StringComparison.Ordinal);
@@ -25,6 +27,10 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         Assert.Contains("generation != _clashDocumentGeneration", beginInvoke, StringComparison.Ordinal);
         Assert.Contains("IsClashUiDocumentStale(", attach, StringComparison.Ordinal);
         Assert.Contains("ResetOrRefreshAfterStaleFileName(", attach, StringComparison.Ordinal);
+        Assert.Contains("_localClashMutationRefreshPending = false;", detachEvents, StringComparison.Ordinal);
+        Assert.Contains("_clashUiNeedsRefreshOnAttach = true;", detachEvents, StringComparison.Ordinal);
+        Assert.Contains("_clashUiNeedsRefreshOnAttach", attach, StringComparison.Ordinal);
+        Assert.Contains("AttachCurrentClashTestsDataChanged();", modelsChanged, StringComparison.Ordinal);
     }
 
     private static string Read(params string[] parts) => File.ReadAllText(Path.Combine(new[] { RepositoryPaths.Root }.Concat(parts).ToArray())); private static string Body(string source, string signature) { var s = source.IndexOf(signature, StringComparison.Ordinal); Assert.True(s >= 0, $"Missing: {signature}"); var b = source.IndexOf('{', s); for (int i = b, d = 0; i < source.Length; i++) { if (source[i] == '{') d++; if (source[i] == '}' && --d == 0) return source.Substring(s, i - s + 1); } throw new InvalidOperationException(signature); } }

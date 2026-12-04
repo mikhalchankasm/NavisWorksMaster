@@ -37,6 +37,7 @@ namespace NavisHelper.WPF
     public partial class NavisHelperPanel : UserControl
     {
         private bool _localClashMutationRefreshPending;
+        private bool _clashUiNeedsRefreshOnAttach;
         private Document _clashUiTrackedDocument;
         private Autodesk.Navisworks.Api.DocumentParts.DocumentModels _clashUiTrackedModels;
         private PanelDocumentIdentity _clashUiDocumentIdentity;
@@ -76,6 +77,13 @@ namespace NavisHelper.WPF
 
                 AttachClashUiTrackedDocument();
                 AttachCurrentClashTestsDataChanged();
+                if (_clashUiNeedsRefreshOnAttach)
+                {
+                    _clashUiNeedsRefreshOnAttach = false;
+                    BeginInvokeForCurrentClashDocument(
+                        () => ScheduleClashDataRefresh("panel reloaded after mutation"),
+                        DispatcherPriority.Background);
+                }
             }
             catch (Exception ex)
             {
@@ -86,6 +94,12 @@ namespace NavisHelper.WPF
         private void DetachClashUiDocumentEvents()
         {
             _clashDocumentGeneration++;
+            if (_localClashMutationRefreshPending)
+            {
+                _localClashMutationRefreshPending = false;
+                _clashContextMenuItem = null;
+                _clashUiNeedsRefreshOnAttach = true;
+            }
             try
             {
                 if (_clashApplicationEventsAttached)
@@ -145,9 +159,99 @@ namespace NavisHelper.WPF
 
         private void OnClashUiDocumentModelsChanged(object sender, EventArgs e) => DispatchClashUi(() => HandleClashUiDocumentModelsChanged(2));
 
-        private void HandleClashUiDocumentModelsChanged(int retriesRemaining) { var doc = NwApplication.ActiveDocument; if (doc == null || doc.IsClear) { ApplyClashUiDocumentReset("document models changed"); return; } var rootSet = PanelDocumentIdentity.CaptureRootSet(doc); if (rootSet == null) { if (retriesRemaining > 0) BeginInvokeForCurrentClashDocument(() => HandleClashUiDocumentModelsChanged(retriesRemaining - 1), DispatcherPriority.Background); else ApplyClashUiDocumentReset("document models changed", resetSelectionAndColor: false, clearSelectionMgr: false, forgetClashMgr: false); return; } if (rootSet.Count == 0) { ApplyClashUiDocumentReset("document models changed"); return; } var uiMatches = true; if (_clashUiDocumentIdentity != null && !_clashUiDocumentIdentity.TryMatches(doc, rootSet, out uiMatches, requireExact: true)) { if (retriesRemaining > 0) BeginInvokeForCurrentClashDocument(() => HandleClashUiDocumentModelsChanged(retriesRemaining - 1), DispatcherPriority.Background); else ApplyClashUiDocumentReset("document models changed", resetSelectionAndColor: false, clearSelectionMgr: false, forgetClashMgr: false); return; } if (!uiMatches) ReconcileChangedDocumentUi(doc, rootSet, "document models changed", retriesRemaining > 0); else { RestoreSelectionOverrides(doc, rootSet, retriesRemaining > 0); _clashMgr?.PreserveOrRestoreBeforeUiReset(doc, rootSet, out _); PruneSelectionDocumentState(doc, rootSet); PruneColorHistoryForDocumentChange(doc, rootSet); _clashUiDocumentIdentity = PanelDocumentIdentity.FromRootSet(doc, rootSet); } }
+        private void HandleClashUiDocumentModelsChanged(int retriesRemaining)
+        {
+            var doc = NwApplication.ActiveDocument;
+            if (doc == null || doc.IsClear)
+            {
+                ApplyClashUiDocumentReset("document models changed");
+                return;
+            }
 
-        private void RefreshClashUiPreservingPreview(Document doc, HashSet<ModelItem> rootSet, string reason, bool updateIdentity = true) { _clashDocumentGeneration++; if (updateIdentity) _clashUiDocumentIdentity = PanelDocumentIdentity.FromRootSet(doc, rootSet); BeginInvokeForCurrentClashDocument(() => { AttachCurrentClashTestsDataChanged(); ScheduleClashDataRefresh(reason); }, DispatcherPriority.Background); }
+            var rootSet = PanelDocumentIdentity.CaptureRootSet(doc);
+            if (rootSet == null)
+            {
+                if (retriesRemaining > 0)
+                {
+                    BeginInvokeForCurrentClashDocument(
+                        () => HandleClashUiDocumentModelsChanged(retriesRemaining - 1),
+                        DispatcherPriority.Background);
+                }
+                else
+                {
+                    ApplyClashUiDocumentReset("document models changed",
+                        resetSelectionAndColor: false,
+                        clearSelectionMgr: false,
+                        forgetClashMgr: false);
+                }
+                return;
+            }
+
+            if (rootSet.Count == 0)
+            {
+                ApplyClashUiDocumentReset("document models changed");
+                return;
+            }
+
+            var uiMatches = true;
+            if (_clashUiDocumentIdentity != null &&
+                !_clashUiDocumentIdentity.TryMatches(doc, rootSet, out uiMatches, requireExact: true))
+            {
+                if (retriesRemaining > 0)
+                {
+                    BeginInvokeForCurrentClashDocument(
+                        () => HandleClashUiDocumentModelsChanged(retriesRemaining - 1),
+                        DispatcherPriority.Background);
+                }
+                else
+                {
+                    ApplyClashUiDocumentReset("document models changed",
+                        resetSelectionAndColor: false,
+                        clearSelectionMgr: false,
+                        forgetClashMgr: false);
+                }
+                return;
+            }
+
+            if (!uiMatches)
+                ReconcileChangedDocumentUi(doc, rootSet, "document models changed", retriesRemaining > 0);
+            else
+            {
+                RestoreSelectionOverrides(doc, rootSet, retriesRemaining > 0);
+                _clashMgr?.PreserveOrRestoreBeforeUiReset(doc, rootSet, out _);
+                PruneSelectionDocumentState(doc, rootSet);
+                PruneColorHistoryForDocumentChange(doc, rootSet);
+                _clashUiDocumentIdentity = PanelDocumentIdentity.FromRootSet(doc, rootSet);
+                if (!_localClashMutationRefreshPending)
+                    AttachCurrentClashTestsDataChanged();
+                if (_clashUiNeedsRefreshOnAttach)
+                {
+                    _clashUiNeedsRefreshOnAttach = false;
+                    ScheduleClashDataRefresh("panel reloaded after mutation");
+                }
+            }
+        }
+
+        private void RefreshClashUiPreservingPreview(
+            Document doc,
+            HashSet<ModelItem> rootSet,
+            string reason,
+            bool updateIdentity = true)
+        {
+            _clashDocumentGeneration++;
+            _localClashMutationRefreshPending = false;
+            _clashContextMenuItem = null;
+            _clashUiNeedsRefreshOnAttach = false;
+            if (updateIdentity)
+                _clashUiDocumentIdentity = PanelDocumentIdentity.FromRootSet(doc, rootSet);
+            BeginInvokeForCurrentClashDocument(
+                () =>
+                {
+                    AttachCurrentClashTestsDataChanged();
+                    ScheduleClashDataRefresh(reason);
+                },
+                DispatcherPriority.Background);
+        }
 
         private void DispatchClashUi(Action action)
         {
@@ -214,6 +318,7 @@ namespace NavisHelper.WPF
             _clashGroupContentsResults = null;
             _pendingClashDataRefreshReason = null;
             _localClashMutationRefreshPending = false;
+            _clashUiNeedsRefreshOnAttach = false;
             _clashContextMenuItem = null;
             _activeClashTest = null;
             _allTestRows = new ClashTestRow[0];
@@ -771,7 +876,7 @@ namespace NavisHelper.WPF
                 {
                     try
                     {
-                        if (!IsLoaded || scheduledDocumentGeneration != _clashDocumentGeneration)
+                        if (_isTornDown || _isDisposed || !IsLoaded || scheduledDocumentGeneration != _clashDocumentGeneration)
                             return;
 
                         LoadClashTestsCore(quiet: true);
@@ -782,7 +887,8 @@ namespace NavisHelper.WPF
                     }
                     catch (Exception ex)
                     {
-                        AttachCurrentClashTestsDataChanged();
+                        if (!_isTornDown && !_isDisposed && IsLoaded)
+                            AttachCurrentClashTestsDataChanged();
                         Logger.Error("Clash mutation committed but UI refresh failed: " + ex, "ClashUI");
                         SetGlobalStatusResource("Panel_Clash_RefreshFailedAfterMutation_Format", Brushes.Red, ex.Message);
                     }
@@ -791,7 +897,7 @@ namespace NavisHelper.WPF
                         if (scheduledDocumentGeneration == _clashDocumentGeneration)
                         {
                             _clashContextMenuItem = null;
-                            if (IsLoaded)
+                            if (!_isTornDown && !_isDisposed && IsLoaded)
                                 AttachCurrentClashTestsDataChanged();
                             _localClashMutationRefreshPending = false;
                         }
