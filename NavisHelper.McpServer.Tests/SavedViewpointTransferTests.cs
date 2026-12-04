@@ -240,4 +240,17 @@ public sealed class SavedViewpointTransferTests
             try { Directory.Delete(tempDir, true); } catch { }
         }
     }
+
+    [Fact]
+    public void ApplyPartialOutcome_SetsPartialMetadataAndCountsForViewpoints()
+    {
+        var resp = new SavedViewpointsSnapshotImportResponse { Apply = true, Applied = true, CreatedViewpointCount = 2, OverwrittenViewpointCount = 1, CreatedFolderCount = 1, Message = "Transferred 3 viewpoint(s) (2 created, 1 overwritten, 0 skipped, 0 failed) and 1 folder(s)." };
+        TransferImportPartialHelper.ApplyPartialOutcome(resp, TransferImportPartialHelper.StopReasonCancelled, 4, 9);
+        Assert.True(resp.Partial);
+        Assert.Equal("cancelled", resp.StopReason);
+        Assert.True(resp.Changed);
+        Assert.Contains("processed 4/9", resp.Message, StringComparison.Ordinal);
+        Assert.Contains("2 created", resp.Message, StringComparison.Ordinal);
+        Assert.Single(resp.Warnings);
+    }
 }

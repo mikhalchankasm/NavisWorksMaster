@@ -1103,6 +1103,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             return;
         target.Applied = import.Applied;
         target.Changed = import.Changed;
+        target.Partial = import.Partial;
+        target.StopReason = import.StopReason;
         target.TargetDocument = import.TargetDocument ?? string.Empty;
         target.CreatedFolderCount = import.CreatedFolderCount;
         target.CreatedSearchSetCount = import.CreatedSearchSetCount;
@@ -1166,6 +1168,8 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             return;
         target.Applied = import.Applied;
         target.Changed = import.Changed;
+        target.Partial = import.Partial;
+        target.StopReason = import.StopReason;
         target.TargetDocument = import.TargetDocument ?? string.Empty;
         target.CreatedFolderCount = import.CreatedFolderCount;
         target.CreatedViewpointCount = import.CreatedViewpointCount;
