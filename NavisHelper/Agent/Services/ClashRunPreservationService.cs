@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.Clash;
+using NavisHelper.Agent.Contracts;
 using NavisHelper.Core;
 
 namespace NavisHelper.Agent.Services
@@ -14,7 +15,10 @@ namespace NavisHelper.Agent.Services
     {
         private const double MatchToleranceMm = 10.0;
 
-        public static void RunTestPreservingReviewState(DocumentClashTests testsData, ClashTest test)
+        public static void RunTestPreservingReviewState(
+            DocumentClashTests testsData,
+            ClashTest test,
+            ICollection<string> warnings = null)
         {
             if (testsData == null || test == null)
                 throw new ArgumentNullException(testsData == null ? nameof(testsData) : nameof(test));
@@ -26,7 +30,36 @@ namespace NavisHelper.Agent.Services
 
             var refreshed = ResolveTest(testsData, testGuid, testName) ?? test;
             Restore(testsData, refreshed, snapshots);
-            ClashIgnoreRuleStore.ApplyRules(testsData, refreshed, ClashIgnoreRuleStore.Load(Autodesk.Navisworks.Api.Application.ActiveDocument));
+
+            List<ClashIgnoreRule> ignoreRules = null;
+            string loadError = null;
+            bool loaded;
+            try
+            {
+                loaded = ClashIgnoreRuleStore.TryLoad(
+                    Autodesk.Navisworks.Api.Application.ActiveDocument,
+                    out ignoreRules,
+                    out loadError);
+            }
+            catch (Exception ex)
+            {
+                loaded = false;
+                loadError = ex.Message;
+            }
+
+            if (!loaded)
+            {
+                var warning = ClashIgnoreRulePayloadRules.FormatRunSkipWarning(
+                    string.IsNullOrWhiteSpace(testName) ? SafeName(refreshed) : testName,
+                    loadError);
+                Logger.Warn(warning, "ClashMcp");
+                if (warnings != null && !warnings.Contains(warning))
+                    warnings.Add(warning);
+                return;
+            }
+
+            if (ignoreRules != null && ignoreRules.Count > 0)
+                ClashIgnoreRuleStore.ApplyRules(testsData, refreshed, ignoreRules);
         }
 
         private static List<ResultSnapshot> Capture(ClashTest test)

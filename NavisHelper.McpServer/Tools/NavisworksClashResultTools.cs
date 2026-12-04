@@ -208,13 +208,13 @@ internal sealed class NavisworksClashResultTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Lists/adds/removes document-persistent ignore rules. Added rules approve matches with reason comment; reapplied after test runs. Add/remove: dry-run.")]
+    [Description("Lists/adds/removes/resets document-persistent ignore rules. Added rules approve matches with reason comment; reapplied after test runs. Add/remove/reset: dry-run.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashIgnoreRulesResponse> ClashIgnoreRules(
-        [Description("Action: list, add, or remove.")] string action,
+        [Description("Action: list, add, remove, or reset.")] string action,
         [Description("Rule for action=add; remove may also use ruleName.")] ClashIgnoreRule rule = null,
         [Description("Rule name for action=remove.")] string ruleName = "",
-        [Description("False previews add/remove; true persists in the Navisworks document. Default is false.")] bool apply = false,
+        [Description("False previews add/remove/reset; true persists in the Navisworks document. Default is false.")] bool apply = false,
         [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
         [Description("Optional Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)

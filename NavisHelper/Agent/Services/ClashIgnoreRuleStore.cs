@@ -11,48 +11,54 @@ namespace NavisHelper.Agent.Services
 {
     internal static class ClashIgnoreRuleStore
     {
-        private const string DataFolderName = "__NavisHelper_Data";
-        private const string DataViewpointName = "Clash Ignore Rules";
-        private const string PayloadPrefix = "NavisHelperIgnoreRules:v1:";
+        private const string DataFolderName = ClashIgnoreRulePayloadRules.DataFolderName;
+        private const string DataViewpointName = ClashIgnoreRulePayloadRules.DataViewpointName;
+        private const string PayloadPrefix = ClashIgnoreRulePayloadRules.PayloadPrefix;
 
         public static List<ClashIgnoreRule> Load(Document document)
         {
+            List<ClashIgnoreRule> rules;
+            string error;
+            if (!TryLoad(document, out rules, out error))
+                throw new AgentCommandException(ErrorCodes.CommandFailed, error);
+            return rules;
+        }
+
+        public static bool TryLoad(Document document, out List<ClashIgnoreRule> rules, out string error)
+        {
+            error = null;
             var viewpoint = FindDataViewpoint(document);
             if (viewpoint == null || viewpoint.Comments == null)
-                return new List<ClashIgnoreRule>();
+            {
+                rules = new List<ClashIgnoreRule>();
+                return true;
+            }
+
             foreach (var comment in viewpoint.Comments)
             {
                 var body = comment == null ? string.Empty : comment.Body ?? string.Empty;
                 if (!body.StartsWith(PayloadPrefix, StringComparison.Ordinal))
                     continue;
 
-                return ParsePayload(body.Substring(PayloadPrefix.Length));
+                return ClashIgnoreRulePayloadRules.TryParsePayload(
+                    body.Substring(PayloadPrefix.Length),
+                    json => JsonConvert.DeserializeObject<List<ClashIgnoreRule>>(json),
+                    out rules,
+                    out error);
             }
-            return new List<ClashIgnoreRule>();
+
+            rules = new List<ClashIgnoreRule>();
+            return true;
         }
 
-        private static List<ClashIgnoreRule> ParsePayload(string json)
+        public static bool Reset(Document document)
         {
-            if (string.IsNullOrWhiteSpace(json))
-                throw new AgentCommandException(ErrorCodes.CommandFailed, "Saved Clash ignore rules payload is empty or corrupt.");
+            var viewpoint = FindDataViewpoint(document);
+            if (viewpoint == null)
+                return false;
 
-            List<ClashIgnoreRule> parsed;
-            try
-            {
-                parsed = JsonConvert.DeserializeObject<List<ClashIgnoreRule>>(json);
-            }
-            catch (JsonException ex)
-            {
-                throw new AgentCommandException(ErrorCodes.CommandFailed, "Saved Clash ignore rules payload could not be parsed: " + ex.Message);
-            }
-
-            if (parsed == null)
-                throw new AgentCommandException(ErrorCodes.CommandFailed, "Saved Clash ignore rules payload is corrupt (null list).");
-
-            if (parsed.Any(rule => rule == null))
-                throw new AgentCommandException(ErrorCodes.CommandFailed, "Saved Clash ignore rules payload contains a null rule entry.");
-
-            return parsed;
+            Save(document, new List<ClashIgnoreRule>());
+            return true;
         }
 
         public static void Save(Document document, IList<ClashIgnoreRule> rules)

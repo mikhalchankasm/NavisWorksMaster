@@ -450,4 +450,92 @@ namespace NavisHelper.Agent.Contracts
         public List<string> ItemBContains { get; set; } = new List<string>();
         public string Reason { get; set; }
     }
+
+    public static class ClashIgnoreRulePayloadRules
+    {
+        public const string DataFolderName = "__NavisHelper_Data";
+        public const string DataViewpointName = "Clash Ignore Rules";
+        public const string DataViewpointPath = DataFolderName + "/" + DataViewpointName;
+        public const string PayloadPrefix = "NavisHelperIgnoreRules:v1:";
+        public const string RecoveryHint =
+            "Run clash_ignore_rules with action=reset and apply=true, or delete the '" +
+            DataViewpointPath + "' saved viewpoint.";
+
+        public static string NormalizeAction(string action)
+        {
+            return (action ?? string.Empty).Trim().ToLowerInvariant();
+        }
+
+        public static bool IsValidAction(string normalizedAction)
+        {
+            return normalizedAction == "list" ||
+                   normalizedAction == "add" ||
+                   normalizedAction == "remove" ||
+                   normalizedAction == "reset";
+        }
+
+        public static bool TryParsePayload(
+            string json,
+            Func<string, List<ClashIgnoreRule>> deserialize,
+            out List<ClashIgnoreRule> rules,
+            out string error)
+        {
+            rules = null;
+            if (deserialize == null)
+                throw new ArgumentNullException(nameof(deserialize));
+
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                error = WithRecoveryHint("Saved Clash ignore rules payload is empty or corrupt.");
+                return false;
+            }
+
+            List<ClashIgnoreRule> parsed;
+            try
+            {
+                parsed = deserialize(json);
+            }
+            catch (Exception ex)
+            {
+                error = WithRecoveryHint("Saved Clash ignore rules payload could not be parsed: " + ex.Message);
+                return false;
+            }
+
+            if (parsed == null)
+            {
+                error = WithRecoveryHint("Saved Clash ignore rules payload is corrupt (null list).");
+                return false;
+            }
+
+            for (var i = 0; i < parsed.Count; i++)
+            {
+                if (parsed[i] == null)
+                {
+                    error = WithRecoveryHint("Saved Clash ignore rules payload contains a null rule entry.");
+                    return false;
+                }
+            }
+
+            rules = parsed;
+            error = null;
+            return true;
+        }
+
+        public static string WithRecoveryHint(string message)
+        {
+            var text = (message ?? string.Empty).Trim();
+            if (text.Length == 0)
+                return RecoveryHint;
+            if (text.IndexOf("action=reset", StringComparison.Ordinal) >= 0)
+                return text;
+            return text + " " + RecoveryHint;
+        }
+
+        public static string FormatRunSkipWarning(string testName, string loadError)
+        {
+            var label = string.IsNullOrWhiteSpace(testName) ? "clash test" : "'" + testName.Trim() + "'";
+            return "Skipped applying saved Clash ignore rules after running " +
+                label + ": " + WithRecoveryHint(loadError);
+        }
+    }
 }

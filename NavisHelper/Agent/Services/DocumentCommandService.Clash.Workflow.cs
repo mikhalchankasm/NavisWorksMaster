@@ -588,12 +588,44 @@ namespace NavisHelper.Agent.Services
             if (document == null)
                 throw new ArgumentNullException(nameof(document));
             request = request ?? new ClashIgnoreRulesRequest();
-            var action = (request.Action ?? string.Empty).Trim().ToLowerInvariant();
-            if (action != "list" && action != "add" && action != "remove")
-                throw new AgentCommandException(ErrorCodes.SchemaViolation, "action must be list, add, or remove.");
+            var action = ClashIgnoreRulePayloadRules.NormalizeAction(request.Action);
+            if (!ClashIgnoreRulePayloadRules.IsValidAction(action))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "action must be list, add, remove, or reset.");
+
+            var response = new ClashIgnoreRulesResponse { Action = action };
+            if (action == "reset")
+            {
+                List<ClashIgnoreRule> priorRules;
+                string priorError;
+                var loaded = ClashIgnoreRuleStore.TryLoad(document, out priorRules, out priorError);
+                if (!loaded)
+                    response.Warnings.Add("Existing saved ignore-rule payload is unreadable and will be replaced: " + priorError);
+
+                if (request.Apply != true)
+                {
+                    response.RuleCount = loaded ? priorRules.Count : 0;
+                    response.Message = loaded
+                        ? "Dry-run only. Pass apply=true to clear " +
+                            priorRules.Count.ToString(CultureInfo.InvariantCulture) +
+                            " saved ignore rule(s) in '" + ClashIgnoreRulePayloadRules.DataViewpointPath + "'."
+                        : "Dry-run only. Pass apply=true to reset the corrupt ignore-rule store ('" +
+                            ClashIgnoreRulePayloadRules.DataViewpointPath + "').";
+                    return response;
+                }
+
+                var cleared = ClashIgnoreRuleStore.Reset(document);
+                response.Applied = true;
+                response.RuleCount = 0;
+                response.Message = cleared
+                    ? "Cleared saved document ignore rules ('" + ClashIgnoreRulePayloadRules.DataViewpointPath +
+                        "'). Existing Approved results were not reverted."
+                    : "No saved document ignore-rule store was present ('" +
+                        ClashIgnoreRulePayloadRules.DataViewpointPath + "').";
+                return response;
+            }
+
             var existing = ClashIgnoreRuleStore.Load(document);
             var planned = existing.ToList();
-            var response = new ClashIgnoreRulesResponse { Action = action };
             if (action == "list")
             {
                 response.Rules.AddRange(existing);
