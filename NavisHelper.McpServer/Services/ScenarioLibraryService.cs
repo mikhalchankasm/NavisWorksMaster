@@ -43,6 +43,18 @@ internal sealed partial class ScenarioLibraryService
         "overwrite", "overwriteExisting", "overwriteExistingExport", "overwriteScreenshot",
         "runTests", "runAfterCreate", "append", "removePreviousGenerated",
     };
+    private static readonly HashSet<string> LegacyPre637RuntimeIdentityArguments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "sourceInstanceId", "targetInstanceId", "sourceNavisworksVersion", "targetNavisworksVersion",
+    };
+    private static readonly HashSet<string> LegacyPre637PathArguments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "exportPath", "importPath", "sourceFilePath", "inputPath", "planPath", "screenshotPath",
+    };
+    private static readonly HashSet<string> LegacyPre637ReviewedWriteArguments = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "overwriteExistingExport", "overwriteScreenshot", "removePreviousGenerated",
+    };
     private static readonly string[] CredentialNameTerms =
     {
         "secret", "password", "credential", "apikey", "accesstoken", "bearertoken", "clientsecret", "authorization",

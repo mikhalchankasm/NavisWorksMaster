@@ -49,6 +49,8 @@ internal sealed partial class ScenarioLibraryService
                     Sha256 = record.Sha256,
                     MatchGrade = match.Grade,
                     MatchReasons = match.Reasons,
+                    NeedsReview = record.NeedsReview,
+                    ReviewReasons = new List<string>(record.ReviewReasons),
                 };
             })
             .OrderBy(item => MatchRank(item.MatchGrade))
@@ -78,6 +80,8 @@ internal sealed partial class ScenarioLibraryService
             Scenario = record.Scenario,
             Sha256 = record.Sha256,
             FilePath = record.FilePath,
+            NeedsReview = record.NeedsReview,
+            ReviewReasons = new List<string>(record.ReviewReasons),
             Warnings = record.Warnings,
         };
     }

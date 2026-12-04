@@ -12,7 +12,10 @@ namespace NavisHelper.McpServer.Services;
 
 internal sealed partial class ScenarioLibraryService
 {
-    internal ScenarioValidationResult ValidateDraft(ScenarioDraft draft, bool verifyExactFingerprint = true)
+    internal ScenarioValidationResult ValidateDraft(
+        ScenarioDraft draft,
+        bool verifyExactFingerprint = true,
+        bool allowLegacyClassificationReview = false)
     {
         var result = new ScenarioValidationResult();
         if (draft == null)
@@ -107,7 +110,9 @@ internal sealed partial class ScenarioLibraryService
         var priorSteps = new Dictionary<string, ToolDescriptor>(StringComparer.OrdinalIgnoreCase);
         foreach (var step in draft.Steps)
         {
-            ValidateStep(step, draft.SchemaVersion, exact, parameters, referenced, stepIds, priorSteps, result, allowForeach: true);
+            ValidateStep(
+                step, draft.SchemaVersion, exact, parameters, referenced, stepIds, priorSteps, result,
+                allowForeach: true, allowLegacyClassificationReview: allowLegacyClassificationReview);
             if (step != null && !string.IsNullOrWhiteSpace(step.StepId) && GetToolDescriptor(step.Tool) is { } stepDescriptor)
                 priorSteps[step.StepId] = stepDescriptor;
         }
@@ -242,7 +247,8 @@ internal sealed partial class ScenarioLibraryService
         ISet<string> stepIds,
         IReadOnlyDictionary<string, ToolDescriptor> priorSteps,
         ScenarioValidationResult result,
-        bool allowForeach)
+        bool allowForeach,
+        bool allowLegacyClassificationReview = false)
     {
         if (step == null)
         {
@@ -273,7 +279,11 @@ internal sealed partial class ScenarioLibraryService
             else
             {
                 foreach (var bodyStep in step.Body)
-                    ValidateStep(bodyStep, schemaVersion, exact, parameters, referenced, stepIds, priorSteps, result, allowForeach: false);
+                {
+                    ValidateStep(
+                        bodyStep, schemaVersion, exact, parameters, referenced, stepIds, priorSteps, result,
+                        allowForeach: false, allowLegacyClassificationReview: allowLegacyClassificationReview);
+                }
             }
             if (!string.IsNullOrWhiteSpace(step.Tool) || (step.Arguments?.Count ?? 0) > 0)
                 result.Errors.Add("foreach control step cannot also define tool/arguments: " + step.StepId);
@@ -312,6 +322,18 @@ internal sealed partial class ScenarioLibraryService
             }
             if (RuntimeIdentityArguments.Contains(argument.Key) || IsCredentialName(argument.Key))
             {
+                if (allowLegacyClassificationReview &&
+                    !IsCredentialName(argument.Key) &&
+                    LegacyPre637RuntimeIdentityArguments.Contains(argument.Key) &&
+                    methodParameters.TryGetValue(argument.Key, out var legacyRuntimeParam))
+                {
+                    result.ReviewReasons.Add(
+                        "legacy stored runtime identity argument requires migration (remove from saved step): " + argument.Key);
+                    if (!CanDeserialize(argument.Value, legacyRuntimeParam.ParameterType))
+                        result.Errors.Add("literal value does not match tool argument type: " + argument.Key);
+                    ValidateJsonStrings(argument.Value, "argument " + argument.Key, result);
+                    continue;
+                }
                 result.Errors.Add("runtime identity or credential argument cannot be stored: " + argument.Key);
                 continue;
             }
@@ -323,8 +345,16 @@ internal sealed partial class ScenarioLibraryService
             if (ReviewedWriteBehaviorArguments.Contains(argument.Key) && !exact &&
                 !(schemaVersion >= 2 && step.ReviewedWrites.Contains(argument.Key, StringComparer.OrdinalIgnoreCase)))
             {
-                result.Errors.Add("reviewed write behavior requires reviewedWrites declaration in schema version 2 template: " + argument.Key);
-                continue;
+                if (allowLegacyClassificationReview && LegacyPre637ReviewedWriteArguments.Contains(argument.Key))
+                {
+                    result.ReviewReasons.Add(
+                        "legacy write behavior argument requires reviewedWrites declaration in schema version 2: " + argument.Key);
+                }
+                else
+                {
+                    result.Errors.Add("reviewed write behavior requires reviewedWrites declaration in schema version 2 template: " + argument.Key);
+                    continue;
+                }
             }
 
             if (string.Equals(step.Tool, "isolate_by_box", StringComparison.Ordinal) &&
@@ -387,6 +417,16 @@ internal sealed partial class ScenarioLibraryService
             }
             if (IsFileSystemPathArgument(argument.Key) && argument.Value.ValueKind == JsonValueKind.String)
             {
+                if (allowLegacyClassificationReview && LegacyPre637PathArguments.Contains(argument.Key))
+                {
+                    result.ReviewReasons.Add(
+                        "legacy literal path argument requires migration to a declared path parameter: " + argument.Key);
+                    var literalPath = argument.Value.GetString() ?? string.Empty;
+                    if (!string.IsNullOrWhiteSpace(literalPath))
+                        ValidateFixedPath(argument.Value, argument.Key, result);
+                    ValidateJsonStrings(argument.Value, "argument " + argument.Key, result);
+                    continue;
+                }
                 result.Errors.Add("path arguments must reference a declared path parameter: " + argument.Key);
                 continue;
             }

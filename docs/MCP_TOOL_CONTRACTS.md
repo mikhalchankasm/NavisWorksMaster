@@ -2688,3 +2688,17 @@ a `schema_violation`. A stale or unknown handle fails with
 by this host — instead of an empty list. Re-run `find_items` or
 `find_items_by_bbox` and retry with the fresh handle.
 
+## Transfer tool path policy
+
+`transfer_saved_viewpoints`, `transfer_selection_sets`, `transfer_clash_tests`,
+and `transfer_project_data` enforce a single path policy across `sourceFilePath`,
+`exportPath`, and `importPath`:
+
+- Every path must be a fully qualified local Windows path (`Path.IsPathFullyQualified`);
+  device/NT prefixes (`\\?\`, `\\.\`, `\??\`) and UNC network paths (`\\server\share\...`,
+  `//server/share/...`) are refused by default.
+- Set `NAVISHELPER_TRANSFER_ALLOW_UNC=1` (or `true` / `yes`) to opt in to UNC
+  paths for transfer tools.
+- `importPath` and `exportPath` must use the `.json` extension.
+- `sourceFilePath` must point to an existing `.nwd`, `.nwf`, or `.nwc` file.
+

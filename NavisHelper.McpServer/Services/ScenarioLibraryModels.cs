@@ -81,6 +81,7 @@ internal sealed class ScenarioValidationResult
 {
     public bool IsValid => Errors.Count == 0;
     public List<string> Errors { get; } = new();
+    public List<string> ReviewReasons { get; } = new();
     public List<string> Warnings { get; } = new();
 }
 
@@ -89,6 +90,8 @@ internal sealed class ScenarioStoredRecord
     public ScenarioDocument Scenario { get; set; }
     public string Sha256 { get; set; } = string.Empty;
     public string FilePath { get; set; } = string.Empty;
+    public bool NeedsReview { get; set; }
+    public List<string> ReviewReasons { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
 }
 
@@ -112,6 +115,8 @@ internal sealed class ScenarioListItem
     public string Sha256 { get; set; } = string.Empty;
     public string MatchGrade { get; set; } = "weak";
     public List<string> MatchReasons { get; set; } = new();
+    public bool NeedsReview { get; set; }
+    public List<string> ReviewReasons { get; set; } = new();
 }
 
 internal sealed class ScenarioGetResponse
@@ -122,6 +127,8 @@ internal sealed class ScenarioGetResponse
     public ScenarioDocument Scenario { get; set; }
     public string Sha256 { get; set; } = string.Empty;
     public string FilePath { get; set; } = string.Empty;
+    public bool NeedsReview { get; set; }
+    public List<string> ReviewReasons { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
 }
 
@@ -184,6 +191,8 @@ internal sealed class ScenarioResolveResponse
     public List<ScenarioResolvedStep> Steps { get; set; } = new();
     public ScenarioSafetyEnvelope SafetyEnvelope { get; set; }
     public List<string> PlannedWrites { get; set; } = new();
+    public bool NeedsReview { get; set; }
+    public List<string> ReviewReasons { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
     public string AgentInstruction { get; set; } = string.Empty;
 }
