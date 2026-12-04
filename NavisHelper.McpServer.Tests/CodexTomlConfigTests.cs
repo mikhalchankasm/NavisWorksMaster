@@ -142,7 +142,9 @@ public sealed class CodexTomlConfigTests
     }
 
     [Theory]
-    [InlineData("[mcp_servers.navishelper]\ncommand = 'old' # keep\nargs = ['--read-only', '--tools=core']\nstartup_timeout_sec = 30\n[mcp_servers.navishelper.env]\nNAVISHELPER_MCP_TOOLS = 'core'\n")]
+    [InlineData(
+        "[mcp_servers.navishelper]\ncommand = 'old' # keep\nargs = ['--read-only', '--tools=core']\n" +
+        "startup_timeout_sec = 30\n[mcp_servers.navishelper.env]\nNAVISHELPER_MCP_TOOLS = 'core'\n")]
     [InlineData("[mcp_servers]\nnavishelper = { command = 'old', args = ['--read-only'], env = { NAVISHELPER_MCP_TOOLS = 'core' } }\n")]
     [InlineData("[mcp_servers]\nnavishelper.command = 'old'\nnavishelper.args = ['--read-only']\nnavishelper.env.NAVISHELPER_MCP_TOOLS = 'core'\n")]
     public void Configure_PreservesArgsEnvAndOtherServerSettings(string text)

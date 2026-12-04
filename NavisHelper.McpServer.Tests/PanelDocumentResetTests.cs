@@ -1,8 +1,189 @@
 using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServer.Tests; public sealed class PanelDocumentResetTests {
-    [Fact] public void ClashLifecycleSubscribesToFileNameAndModelsChangedAndResetsDocumentState() { var source = Read("NavisHelper", "WPF", "NavisHelperPanel.Clash.Lifecycle.cs"); var staleFn = Body(source, "private void ResetOrRefreshAfterStaleFileName("); var modelsBody = Body(source, "private void HandleClashUiDocumentModelsChanged("); var staleCheck = Body(source, "private static bool IsClashUiDocumentStale("); var restoreFn = Body(source, "private void RestoreSelectionOverrides("); var reconcileFn = Body(source, "private void ReconcileChangedDocumentUi("); Assert.Contains("ResetOrRefreshAfterStaleFileName(", Body(source, "private void OnClashUiDocumentFileNameChanged("), StringComparison.Ordinal); Assert.Matches(new Regex(@"OnClashUiDocumentModelsChanged\([^;]*HandleClashUiDocumentModelsChanged\("), source); Assert.Matches(new Regex(@"ReconcileChangedDocumentUi\(.*ApplyClashUiDocumentReset\(", RegexOptions.Singleline), staleFn); Assert.Matches(new Regex(@"ApplyClashUiDocumentReset\(""document models changed"",\s*resetSelectionAndColor:\s*false,\s*clearSelectionMgr:\s*false,\s*forgetClashMgr:\s*false\).*if\s*\(\s*!uiMatches\s*\)\s*ReconcileChangedDocumentUi\(.*else\s*\{\s*RestoreSelectionOverrides\(", RegexOptions.Singleline), modelsBody); Assert.DoesNotContain(@"ApplyClashUiDocumentReset(""document models changed"", clearSelectionMgr:", modelsBody, StringComparison.Ordinal); Assert.Matches(new Regex(@"RestoreSelectionOverrides\(doc,\s*rootSet,\s*\w+\).*PreserveOrRestoreBeforeUiReset\(doc,\s*rootSet,\s*out\s+var\s+(\w+)\).*updateIdentity:\s*\1.*!\1\s*&&\s*\w+\)\s*BeginInvokeForCurrentClashDocument\(.*clearSelectionMgr:\s*false,\s*forgetClashMgr:\s*false", RegexOptions.Singleline), reconcileFn); Assert.Matches(new Regex(@"RestoreLoadedOverridesBeforeReset\(doc,\s*rootSet,\s*onlyIfIdentityChanged:\s*true\).*Dispatcher\?\.BeginInvoke\(.*ForgetOrRestoreForDocumentSwitch\(cur\)", RegexOptions.Singleline), restoreFn); Assert.DoesNotContain("ForgetDocumentState(", restoreFn, StringComparison.Ordinal); Assert.Contains("ForgetOrRestoreForDocumentSwitch(", Body(source, "private void ApplyClashUiDocumentReset("), StringComparison.Ordinal); Assert.Contains("_clashMgr?.PreserveOrRestoreBeforeUiReset(cur, curRoots, out _);", Body(source, "private void ApplyClashUiDocumentReset("), StringComparison.Ordinal); Assert.Contains("PruneColorHistoryForDocumentChange(cur, curRoots);", Body(source, "private void ApplyClashUiDocumentReset("), StringComparison.Ordinal); Assert.DoesNotContain("SelectionPlaneTool.Hide()", Body(source, "private void ResetClashUiForDocumentChange("), StringComparison.Ordinal); foreach (var token in new[] { "FileNameChanged += OnClashUiDocumentFileNameChanged;", "CollectionChanged += OnClashUiDocumentModelsChanged;", "expected.TryMatches(", "RefreshClashUiPreservingPreview(", "_clashUiDocumentIdentity.TryMatches(", "PreserveOrRestoreBeforeUiReset(", "PruneSelectionDocumentState(", "PruneColorHistoryForDocumentChange(", "_clashMgr?.ForgetOrRestoreForDocumentSwitch(" }) Assert.Contains(token, source, StringComparison.Ordinal); Assert.Contains("requireExact: true", staleCheck, StringComparison.Ordinal); Assert.Contains("requireExact: true", modelsBody, StringComparison.Ordinal); }
-    [Fact] public void PreviewManagersForgetStaleHandlesWithoutMutatingOtherModels() { var clash = Read("NavisHelper", "ClashPreviewManager.cs"); var resetView = Body(clash, "public void ResetView("); var clearPair = Body(clash, "private bool ClearPairIsolationCore("); var applyPair = Body(clash, "private void ApplyPairIsolation("); foreach (var s in new[] { "if (identity != null && identity.Matches(doc, preCapturedRoots)) return identity;", "ClearDocumentIdentityIfIdle();", "if (_pairIsolationDocument == null) _pairIsolationIdentity = null;" }) Assert.Contains(s, clash, StringComparison.Ordinal); Assert.DoesNotContain("ActiveDocumentIdentity", clash, StringComparison.Ordinal); Assert.Contains("if (!EnsurePairIsolationCleared(preCapturedRoots)) return;", Body(clash, "public void ShowClashResults("), StringComparison.Ordinal); foreach (var m in new[] { "public void ShowClashResult(", "public void ShowClashResults(", "public int ApplyClashRootContextTransparency()", "public int ApplyTransparencyToSelection()" }) Assert.Contains("DiscardStaleDocumentStateIfChanged(doc", Body(clash, m), StringComparison.Ordinal); foreach (var m in new[] { "public void ShowClashResult(", "public void ShowClashResults(" }) { var b = Body(clash, m); Assert.Matches(new Regex(@"CaptureLivePreviewIdentity\(.*EnsurePairIsolationCleared\(.*if\s*\(\s*!EnsureOverridesReset\(doc,\s*preCapturedRoots\)\s*\)\s*return;", RegexOptions.Singleline), b); Assert.Contains("CaptureOriginalViewpointIfNeeded(doc, preCapturedRoots, incomingIdentity);", b, StringComparison.Ordinal); } Assert.Matches(new Regex(@"TryHasAnyRoot\(doc,\s*\w+,\s*out\s+var\s+(\w+)\)\s*&&\s*!\1.*FromRootSet\(doc,\s*\w+\)", RegexOptions.Singleline), Body(clash, "private void CaptureOriginalViewpointIfNeeded(")); Assert.Matches(new Regex(@"RestoreOverridesForDocumentIdentity\(doc,\s*true\).*!TryGetLiveRestoreRootSet\(doc.*ForgetDocumentState\(!inactiveIsoFailed,\s*inactiveOvOk\)", RegexOptions.Singleline), resetView); Assert.Contains("ForgetDocumentState(false, true);", Body(clash, "private bool RestoreOverridesForDocumentIdentity("), StringComparison.Ordinal); Assert.Contains("RestoreOverridesForDocumentIdentity(", Body(clash, "private bool ResetOverridesCore("), StringComparison.Ordinal); Assert.Contains("RestoreOverridesForDocumentIdentity(", Body(clash, "private bool RestorePreviousTransparency("), StringComparison.Ordinal); Assert.Contains("var overridesRestored = ResetOverridesCore(doc, rootSet);", Body(clash, "internal bool RestoreLoadedOverridesBeforeReset("), StringComparison.Ordinal); Assert.Contains("if (!RestorePreviousTransparency(doc, preCapturedRoots)) return 0;", Body(clash, "private int ApplyOwnerTransparency("), StringComparison.Ordinal); Assert.Contains("_transparencyDocumentIdentity = ownerIdentity;", Body(clash, "private int ApplyOwnerTransparency("), StringComparison.Ordinal); Assert.Contains("if (_prevTransparentItems == null) _transparencyDocumentIdentity = null;", Body(clash, "private void ClearDocumentIdentityIfIdle("), StringComparison.Ordinal); Assert.Contains("_transparencyDocumentIdentity.Merge(clashIdentity)", Body(clash, "private void CaptureTransparencyIdentity("), StringComparison.Ordinal); foreach (var m in new[] { "private bool ResetOverridesCore(", "private bool RestorePreviousTransparency(" }) { var b = Body(clash, m); Assert.Contains("!TryGetLiveRestoreRootSet(", b, StringComparison.Ordinal); Assert.Matches(new Regex(@"PartitionForRestore\(ref _prevTransparentItems, rootSet, _origTransparency, out (?:var )?unverifiedTransparencies, _transparencyDocumentIdentity\);"), b); Assert.DoesNotContain("IsItemInRootSet(item", b, StringComparison.Ordinal); Assert.Contains("unverifiedTransparent", b, StringComparison.Ordinal); }
-        Assert.Contains("_prevColoredItems = prevColored; throw;", Body(clash, "private bool ResetOverridesCore("), StringComparison.Ordinal); Assert.Contains("PartitionForRestore(ref _prevColoredItems, rootSet,", Body(clash, "private bool ResetOverridesCore("), StringComparison.Ordinal); Assert.DoesNotContain("doc == null ||", Body(clash, "private HashSet<ModelItem> DiscardStaleDocumentStateIfChanged("), StringComparison.Ordinal); Assert.Matches(new Regex(@"RestoreOverridesForDocumentIdentity\(doc,\s*true\).*if\s*\(\s*doc\s*!=\s*null\s*&&.*ForgetDocumentState\(isoOk,\s*ovOk\);", RegexOptions.Singleline), Body(clash, "private HashSet<ModelItem> DiscardStaleDocumentStateIfChanged(")); Assert.Matches(new Regex(@"ActiveTryMatches\(doc,\s*rootSet,\s*out\s+previewMatches\).*return\s+previewMatches\s*\|\|\s*!RestoreLoadedOverridesBeforeReset\(doc,\s*rootSet\);", RegexOptions.Singleline), Body(clash, "internal bool PreserveOrRestoreBeforeUiReset(")); Assert.Contains("_cameraDocumentIdentity != null", Body(clash, "private bool ActiveTryMatches("), StringComparison.Ordinal); Assert.Contains("requireExact: true", Body(clash, "private bool ActiveTryMatches("), StringComparison.Ordinal); Assert.Contains("_documentIdentity == null && _pairIsolationIdentity == null && _transparencyDocumentIdentity == null", Body(clash, "private bool ActiveTryMatches("), StringComparison.Ordinal); Assert.Contains("_cameraDocumentIdentity != null && !_cameraDocumentIdentity.TryHasAnyRoot", Body(clash, "private bool ActiveTryHasAnyRoot("), StringComparison.Ordinal); Assert.DoesNotContain("camOnly", Body(clash, "private bool ActiveTryHasAnyRoot("), StringComparison.Ordinal); foreach (var m in new[] { "private bool EnsureOverridesReset(", "private PanelDocumentIdentity CaptureLivePreviewIdentity(" }) Assert.Contains("LastStatus = string.Empty;", Body(clash, m), StringComparison.Ordinal); Assert.Matches(new Regex(@"if\s*\(\s*!restoreCamera\s*\)\s*\{\s*_originalViewpoint\s*=\s*null;\s*_cameraDocumentIdentity\s*=\s*null;\s*\}.*!TryGetLiveRestoreRootSet\(doc.*LastSuccess\s*=\s*false;.*var\s+isoOk\s*=\s*!inactiveIsoFailed\s*&&\s*ClearPairIsolationCore\(true,\s*preCapturedRoots\);\s*var\s+restored\s*=\s*ResetOverridesCore\(.*SectionBoxHelper\.Disable\(\);.*if\s*\(\s*!isoOk\s*\|\|\s*!restored\s*\)\s*LastSuccess\s*=\s*false;.*CopyFrom\(_originalViewpoint\)", RegexOptions.Singleline), resetView); Assert.Contains("_cameraDocumentIdentity.TryHasAnyRoot(doc, camSet, out camOk)", resetView, StringComparison.Ordinal); Assert.Matches(new Regex(@"TryResolveInactiveRoots\(.*ResetPairIsolationTracking\(\);.*!TryGetLiveRestoreRootSet\(.*PartitionForRestore<object>\(ref\s+hiddenBranches,\s*rootSet,\s*null,\s*out\s+_,\s*_pairIsolationIdentity\).*PartitionForRestore<object>\(ref\s+revealedPathItems,\s*rootSet,\s*null,\s*out\s+_,\s*_pairIsolationIdentity\).*FinishPairIsolationRestore\(", RegexOptions.Singleline), clearPair); Assert.Contains("if (lookupFailed && ReferenceEquals(isolationDocument, Application.ActiveDocument))", clearPair, StringComparison.Ordinal); Assert.Contains("PanelDocumentIdentity.FromRootSet(document,", applyPair, StringComparison.Ordinal); Assert.Contains("_pairIsolationIdentity =", applyPair, StringComparison.Ordinal); Assert.DoesNotContain("_documentIdentity =", applyPair, StringComparison.Ordinal); Assert.Contains("knownRoots[hiddenBranches[i]] = root;", applyPair, StringComparison.Ordinal); Assert.Contains("public bool ResetOverrides()", clash, StringComparison.Ordinal); Assert.Matches(new Regex(@"RestoreOverridesForDocumentIdentity\(activeDoc,\s*false\).*ForgetDocumentState\(isoOk,\s*ovOk\);", RegexOptions.Singleline), Body(clash, "internal void ForgetOrRestoreForDocumentSwitch(")); var sel = Read("NavisHelper", "SelectionPreviewManager.cs"); var selRestore = Body(sel, "internal bool RestoreLoadedOverridesBeforeReset("); Assert.Contains("public bool ResetOverrides()", sel, StringComparison.Ordinal); Assert.Contains("LastStatus = string.Empty; LastUiOutcome = PreviewManagerUiOutcome.None; } LastSuccess = resetOk;", Body(sel, "public void ResetView("), StringComparison.Ordinal); Assert.DoesNotContain("!ReferenceEquals(doc, activeDoc)", Body(sel, "internal void ForgetOrRestoreForDocumentSwitch("), StringComparison.Ordinal); Assert.Contains("TryResolveInactiveRoots(", Body(sel, "internal void ForgetOrRestoreForDocumentSwitch("), StringComparison.Ordinal); Assert.Contains("TryResolveInactiveRoots(", Body(sel, "private bool ResetOverridesCore("), StringComparison.Ordinal); foreach (var s in new[] { "transparencyIdentity == null || !transparencyIdentity.Matches(doc)", "if (rootSet == null || !_transparencyDocumentIdentity.TryHasAnyRoot(doc, rootSet, out var hasAny)) return false;", "if (!hasAny) { ForgetDocumentState(false); return true; }" }) Assert.Contains(s, sel, StringComparison.Ordinal); Assert.Contains("PartitionForRestore(ref _prevTransparentItems, partialRootSet,", Body(sel, "private bool ResetOverridesCore("), StringComparison.Ordinal); Assert.Contains("ResetOverridesCore(doc, rootSet)", selRestore, StringComparison.Ordinal); Assert.Contains("ownerDoc != null && !ReferenceEquals(ownerDoc, doc)", selRestore, StringComparison.Ordinal); Assert.Contains("onlyIfIdentityChanged", selRestore, StringComparison.Ordinal); Assert.DoesNotContain("ResetOverrides()", selRestore, StringComparison.Ordinal); foreach (var m in new[] { "public void ShowSelection(", "public int ApplyFullBoxTransparency(", "public int ApplyTransparencyByFirstLevel(" }) Assert.Contains("if (!ResetOverridesCore(doc, null)) return", Body(sel, m), StringComparison.Ordinal); }
-    [Fact] public void SelectionColorsAndIdentityGuardCrossDocumentReuse() { var selection = Read("NavisHelper", "WPF", "NavisHelperPanel.Selection.cs"); var colors = Read("NavisHelper", "WPF", "NavisHelperPanel.Colors.cs"); var identity = Read("NavisHelper", "Core", "PanelDocumentIdentity.cs"); var checkRoots = Body(identity, "private bool CheckRoots("); Assert.DoesNotContain("_selectionSectionHistoryDocument", Read("NavisHelper", "WPF", "NavisHelperPanel.cs") + selection, StringComparison.Ordinal); foreach (var t in new[] { "if (slotIdentity == null) return;", "if (rootSet == null) return;", "if (!lookupFailed)", "if (lookupFailed) return;", "TryIsItemInRootSet(row.Item, rootSet, out var inRoot, _selectionSectionHistoryIdentity) && !inRoot", "if (nextId == null)", "RetainForRootSet(" }) Assert.Contains(t, selection, StringComparison.Ordinal); Assert.DoesNotContain("Capture(doc, selection)", Body(selection, "private void RememberSelectionSectionObjects("), StringComparison.Ordinal); foreach (var t in new[] { "if (savedSnapshot.Count == 0) savedSnapshot = null;", "PanelDocumentIdentity.CaptureRootSet(doc)", "entryIdentity.TryMatches(doc, rootSet", "SavedSelection = savedSnapshot" }) Assert.Contains(t, Body(colors, "public void AddColorHistory("), StringComparison.Ordinal); Assert.Matches(new Regex(@"TryMatches\(doc,\s*rootSet,\s*out\s+ok\).*if\s*\(\s*!ok\s*\).*return\s+false;.*CurrentSelection\.CopyFrom\(", RegexOptions.Singleline), Body(colors, "private bool SelectFromHistory(")); Assert.Contains("TryMatches(doc, rootSet, out var matches)", Body(selection, "private bool MatchesSelectionSectionHistoryDocument("), StringComparison.Ordinal); foreach (var s in new[] { "Matches(Document doc, HashSet<ModelItem> rootSet = null, bool requireExact = false) => CheckRoots(doc, true, rootSet, out _, requireExact);", "HasAnyRoot(Document doc, HashSet<ModelItem> rootSet = null) => CheckRoots(doc, false, rootSet, out _);", "TryMatches(Document doc, HashSet<ModelItem> rootSet, out bool matches, bool requireExact = false) { matches = CheckRoots(doc, true, rootSet, out var failed, requireExact); return !failed; }", "FromDocumentUnresolved(", "RetainForRootSet(", "_unverifiedItems", "IsStaleHandleException(" }) Assert.Contains(s, identity, StringComparison.Ordinal); foreach (var s in new[] { "requireAll && !_hasUnresolvedItem && _roots.Count == 0", "rootSet.Contains(r) != requireAll", "requireExact && rootSet.Count != _roots.Count", "return !requireAll;", "checkFailed = true;", "return requireAll;", "foreach (var u in _unverifiedItems)" }) Assert.Contains(s, checkRoots, StringComparison.Ordinal); Assert.DoesNotContain("_roots.Count == 0) return rootSet.Count > 0;", checkRoots, StringComparison.Ordinal); Assert.Contains("ForgetDocumentState(!onlyIfIdentityChanged || anchorStale);", Read("NavisHelper", "SelectionPreviewManager.cs"), StringComparison.Ordinal); }
+    [Fact] public void ClashLifecycleSubscribesToFileNameAndModelsChangedAndResetsDocumentState()
+    {
+        var source = Read("NavisHelper", "WPF", "NavisHelperPanel.Clash.Lifecycle.cs");
+        var staleFn = Body(source, "private void ResetOrRefreshAfterStaleFileName(");
+        var modelsBody = Body(source, "private void HandleClashUiDocumentModelsChanged(");
+        var staleCheck = Body(source, "private static bool IsClashUiDocumentStale(");
+        var restoreFn = Body(source, "private void RestoreSelectionOverrides(");
+        var reconcileFn = Body(source, "private void ReconcileChangedDocumentUi(");
+        Assert.Contains("ResetOrRefreshAfterStaleFileName(", Body(source, "private void OnClashUiDocumentFileNameChanged("), StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"OnClashUiDocumentModelsChanged\([^;]*HandleClashUiDocumentModelsChanged\("), source);
+        Assert.Matches(new Regex(@"ReconcileChangedDocumentUi\(.*ApplyClashUiDocumentReset\(", RegexOptions.Singleline), staleFn);
+        Assert.Matches(new Regex(
+            @"ApplyClashUiDocumentReset\(""document models changed"",\s*resetSelectionAndColor:\s*false," +
+            @"\s*clearSelectionMgr:\s*false,\s*forgetClashMgr:\s*false\)" +
+            @".*if\s*\(\s*!uiMatches\s*\)\s*ReconcileChangedDocumentUi\(.*else\s*\{\s*RestoreSelectionOverrides\(",
+            RegexOptions.Singleline), modelsBody);
+        Assert.DoesNotContain(@"ApplyClashUiDocumentReset(""document models changed"", clearSelectionMgr:", modelsBody, StringComparison.Ordinal);
+        Assert.Matches(new Regex(
+            @"RestoreSelectionOverrides\(doc,\s*rootSet,\s*\w+\)" +
+            @".*PreserveOrRestoreBeforeUiReset\(doc,\s*rootSet,\s*out\s+var\s+(\w+)\).*updateIdentity:\s*\1" +
+            @".*!\1\s*&&\s*\w+\)\s*BeginInvokeForCurrentClashDocument\(.*clearSelectionMgr:\s*false,\s*forgetClashMgr:\s*false",
+            RegexOptions.Singleline), reconcileFn);
+        Assert.Matches(new Regex(
+            @"RestoreLoadedOverridesBeforeReset\(doc,\s*rootSet,\s*onlyIfIdentityChanged:\s*true\)" +
+            @".*Dispatcher\?\.BeginInvoke\(.*ForgetOrRestoreForDocumentSwitch\(cur\)",
+            RegexOptions.Singleline), restoreFn);
+        Assert.DoesNotContain("ForgetDocumentState(", restoreFn, StringComparison.Ordinal);
+        Assert.Contains("ForgetOrRestoreForDocumentSwitch(", Body(source, "private void ApplyClashUiDocumentReset("), StringComparison.Ordinal);
+        Assert.Contains("_clashMgr?.PreserveOrRestoreBeforeUiReset(cur, curRoots, out _);", Body(source, "private void ApplyClashUiDocumentReset("),
+            StringComparison.Ordinal);
+        Assert.Contains("PruneColorHistoryForDocumentChange(cur, curRoots);", Body(source, "private void ApplyClashUiDocumentReset("),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("SelectionPlaneTool.Hide()", Body(source, "private void ResetClashUiForDocumentChange("), StringComparison.Ordinal);
+        foreach (var token in new[] { "FileNameChanged += OnClashUiDocumentFileNameChanged;", "CollectionChanged += OnClashUiDocumentModelsChanged;",
+            "expected.TryMatches(", "RefreshClashUiPreservingPreview(", "_clashUiDocumentIdentity.TryMatches(", "PreserveOrRestoreBeforeUiReset(",
+            "PruneSelectionDocumentState(", "PruneColorHistoryForDocumentChange(", "_clashMgr?.ForgetOrRestoreForDocumentSwitch(" }) Assert.Contains(token,
+            source, StringComparison.Ordinal);
+        Assert.Contains("requireExact: true", staleCheck, StringComparison.Ordinal);
+        Assert.Contains("requireExact: true", modelsBody, StringComparison.Ordinal);
+    }
+    [Fact] public void PreviewManagersForgetStaleHandlesWithoutMutatingOtherModels()
+    {
+        var clash = Read("NavisHelper", "ClashPreviewManager.cs");
+        var resetView = Body(clash, "public void ResetView(");
+        var clearPair = Body(clash, "private bool ClearPairIsolationCore(");
+        var applyPair = Body(clash, "private void ApplyPairIsolation(");
+        foreach (var s in new[] { "if (identity != null && identity.Matches(doc, preCapturedRoots)) return identity;", "ClearDocumentIdentityIfIdle();",
+            "if (_pairIsolationDocument == null) _pairIsolationIdentity = null;" }) Assert.Contains(s, clash, StringComparison.Ordinal);
+        Assert.DoesNotContain("ActiveDocumentIdentity", clash, StringComparison.Ordinal);
+        Assert.Contains("if (!EnsurePairIsolationCleared(preCapturedRoots)) return;", Body(clash, "public void ShowClashResults("), StringComparison.Ordinal);
+        foreach (var m in new[] { "public void ShowClashResult(", "public void ShowClashResults(", "public int ApplyClashRootContextTransparency()",
+            "public int ApplyTransparencyToSelection()" }) Assert.Contains("DiscardStaleDocumentStateIfChanged(doc", Body(clash, m), StringComparison.Ordinal);
+        foreach (var m in new[] { "public void ShowClashResult(", "public void ShowClashResults(" })
+        {
+            var b = Body(clash, m);
+            Assert.Matches(new Regex(
+                @"CaptureLivePreviewIdentity\(.*EnsurePairIsolationCleared\(.*if\s*\(\s*!EnsureOverridesReset\(doc,\s*preCapturedRoots\)\s*\)\s*return;",
+                RegexOptions.Singleline), b);
+            Assert.Contains("CaptureOriginalViewpointIfNeeded(doc, preCapturedRoots, incomingIdentity);", b, StringComparison.Ordinal);
+        }
+        Assert.Matches(new Regex(@"TryHasAnyRoot\(doc,\s*\w+,\s*out\s+var\s+(\w+)\)\s*&&\s*!\1.*FromRootSet\(doc,\s*\w+\)", RegexOptions.Singleline),
+            Body(clash, "private void CaptureOriginalViewpointIfNeeded("));
+        Assert.Matches(new Regex(
+            @"RestoreOverridesForDocumentIdentity\(doc,\s*true\).*!TryGetLiveRestoreRootSet\(doc.*ForgetDocumentState\(!inactiveIsoFailed,\s*inactiveOvOk\)",
+            RegexOptions.Singleline), resetView);
+        Assert.Contains("ForgetDocumentState(false, true);", Body(clash, "private bool RestoreOverridesForDocumentIdentity("), StringComparison.Ordinal);
+        Assert.Contains("RestoreOverridesForDocumentIdentity(", Body(clash, "private bool ResetOverridesCore("), StringComparison.Ordinal);
+        Assert.Contains("RestoreOverridesForDocumentIdentity(", Body(clash, "private bool RestorePreviousTransparency("), StringComparison.Ordinal);
+        Assert.Contains("var overridesRestored = ResetOverridesCore(doc, rootSet);", Body(clash, "internal bool RestoreLoadedOverridesBeforeReset("),
+            StringComparison.Ordinal);
+        Assert.Contains("if (!RestorePreviousTransparency(doc, preCapturedRoots)) return 0;", Body(clash, "private int ApplyOwnerTransparency("),
+            StringComparison.Ordinal);
+        Assert.Contains("_transparencyDocumentIdentity = ownerIdentity;", Body(clash, "private int ApplyOwnerTransparency("), StringComparison.Ordinal);
+        Assert.Contains("if (_prevTransparentItems == null) _transparencyDocumentIdentity = null;", Body(clash, "private void ClearDocumentIdentityIfIdle("),
+            StringComparison.Ordinal);
+        Assert.Contains("_transparencyDocumentIdentity.Merge(clashIdentity)", Body(clash, "private void CaptureTransparencyIdentity("),
+            StringComparison.Ordinal);
+        foreach (var m in new[] { "private bool ResetOverridesCore(", "private bool RestorePreviousTransparency(" })
+        {
+            var b = Body(clash, m);
+            Assert.Contains("!TryGetLiveRestoreRootSet(", b, StringComparison.Ordinal);
+            Assert.Matches(new Regex(
+                @"PartitionForRestore\(\s*ref\s+_prevTransparentItems,\s*rootSet,\s*_origTransparency," +
+                @"\s*out\s+(?:var\s+)?unverifiedTransparencies,\s*_transparencyDocumentIdentity\);",
+                RegexOptions.Singleline),
+                b);
+            Assert.DoesNotContain("IsItemInRootSet(item", b, StringComparison.Ordinal);
+            Assert.Contains("unverifiedTransparent", b, StringComparison.Ordinal);
+        }
+        Assert.Contains("_prevColoredItems = prevColored; throw;", Body(clash, "private bool ResetOverridesCore("), StringComparison.Ordinal);
+        Assert.Contains("PartitionForRestore(ref _prevColoredItems, rootSet,", Body(clash, "private bool ResetOverridesCore("), StringComparison.Ordinal);
+        Assert.DoesNotContain("doc == null ||", Body(clash, "private HashSet<ModelItem> DiscardStaleDocumentStateIfChanged("), StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"RestoreOverridesForDocumentIdentity\(doc,\s*true\).*if\s*\(\s*doc\s*!=\s*null\s*&&.*ForgetDocumentState\(isoOk,\s*ovOk\);",
+            RegexOptions.Singleline), Body(clash, "private HashSet<ModelItem> DiscardStaleDocumentStateIfChanged("));
+        Assert.Matches(new Regex(
+            @"ActiveTryMatches\(doc,\s*rootSet,\s*out\s+previewMatches\)" +
+            @".*return\s+previewMatches\s*\|\|\s*!RestoreLoadedOverridesBeforeReset\(doc,\s*rootSet\);",
+            RegexOptions.Singleline), Body(clash, "internal bool PreserveOrRestoreBeforeUiReset("));
+        Assert.Contains("_cameraDocumentIdentity != null", Body(clash, "private bool ActiveTryMatches("), StringComparison.Ordinal);
+        Assert.Contains("requireExact: true", Body(clash, "private bool ActiveTryMatches("), StringComparison.Ordinal);
+        Assert.Contains("_documentIdentity == null && _pairIsolationIdentity == null && _transparencyDocumentIdentity == null", Body(clash,
+            "private bool ActiveTryMatches("), StringComparison.Ordinal);
+        Assert.Contains("_cameraDocumentIdentity != null && !_cameraDocumentIdentity.TryHasAnyRoot", Body(clash, "private bool ActiveTryHasAnyRoot("),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("camOnly", Body(clash, "private bool ActiveTryHasAnyRoot("), StringComparison.Ordinal);
+        foreach (var m in new[] { "private bool EnsureOverridesReset(",
+            "private PanelDocumentIdentity CaptureLivePreviewIdentity(" }) Assert.Contains("LastStatus = string.Empty;", Body(clash, m),
+            StringComparison.Ordinal);
+        Assert.Matches(new Regex(
+            @"if\s*\(\s*!restoreCamera\s*\)\s*\{\s*_originalViewpoint\s*=\s*null;\s*_cameraDocumentIdentity\s*=\s*null;\s*\}" +
+            @".*!TryGetLiveRestoreRootSet\(doc.*LastSuccess\s*=\s*false;" +
+            @".*var\s+isoOk\s*=\s*!inactiveIsoFailed\s*&&\s*ClearPairIsolationCore\(true,\s*preCapturedRoots\);" +
+            @"\s*var\s+restored\s*=\s*ResetOverridesCore\(.*SectionBoxHelper\.Disable\(\);" +
+            @".*if\s*\(\s*!isoOk\s*\|\|\s*!restored\s*\)\s*LastSuccess\s*=\s*false;.*CopyFrom\(_originalViewpoint\)",
+            RegexOptions.Singleline), resetView);
+        Assert.Contains("_cameraDocumentIdentity.TryHasAnyRoot(doc, camSet, out camOk)", resetView, StringComparison.Ordinal);
+        Assert.Matches(new Regex(
+            @"TryResolveInactiveRoots\(.*ResetPairIsolationTracking\(\);.*!TryGetLiveRestoreRootSet\(" +
+            @".*PartitionForRestore<object>\(ref\s+hiddenBranches,\s*rootSet,\s*null,\s*out\s+_,\s*_pairIsolationIdentity\)" +
+            @".*PartitionForRestore<object>\(ref\s+revealedPathItems,\s*rootSet,\s*null,\s*out\s+_,\s*_pairIsolationIdentity\)" +
+            @".*FinishPairIsolationRestore\(",
+            RegexOptions.Singleline), clearPair);
+        Assert.Contains("if (lookupFailed && ReferenceEquals(isolationDocument, Application.ActiveDocument))", clearPair, StringComparison.Ordinal);
+        Assert.Contains("PanelDocumentIdentity.FromRootSet(document,", applyPair, StringComparison.Ordinal);
+        Assert.Contains("_pairIsolationIdentity =", applyPair, StringComparison.Ordinal);
+        Assert.DoesNotContain("_documentIdentity =", applyPair, StringComparison.Ordinal);
+        Assert.Contains("knownRoots[hiddenBranches[i]] = root;", applyPair, StringComparison.Ordinal);
+        Assert.Contains("public bool ResetOverrides()", clash, StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"RestoreOverridesForDocumentIdentity\(activeDoc,\s*false\).*ForgetDocumentState\(isoOk,\s*ovOk\);", RegexOptions.Singleline),
+            Body(clash, "internal void ForgetOrRestoreForDocumentSwitch("));
+        var sel = Read("NavisHelper", "SelectionPreviewManager.cs");
+        var selRestore = Body(sel, "internal bool RestoreLoadedOverridesBeforeReset(");
+        Assert.Contains("public bool ResetOverrides()", sel, StringComparison.Ordinal);
+        Assert.Contains("LastStatus = string.Empty; LastUiOutcome = PreviewManagerUiOutcome.None; } LastSuccess = resetOk;", Body(sel,
+            "public void ResetView("), StringComparison.Ordinal);
+        Assert.DoesNotContain("!ReferenceEquals(doc, activeDoc)", Body(sel, "internal void ForgetOrRestoreForDocumentSwitch("), StringComparison.Ordinal);
+        Assert.Contains("TryResolveInactiveRoots(", Body(sel, "internal void ForgetOrRestoreForDocumentSwitch("), StringComparison.Ordinal);
+        Assert.Contains("TryResolveInactiveRoots(", Body(sel, "private bool ResetOverridesCore("), StringComparison.Ordinal);
+        foreach (var s in new[] { "transparencyIdentity == null || !transparencyIdentity.Matches(doc)",
+            "if (rootSet == null || !_transparencyDocumentIdentity.TryHasAnyRoot(doc, rootSet, out var hasAny)) return false;",
+            "if (!hasAny) { ForgetDocumentState(false); return true; }" }) Assert.Contains(s, sel, StringComparison.Ordinal);
+        Assert.Contains("PartitionForRestore(ref _prevTransparentItems, partialRootSet,", Body(sel, "private bool ResetOverridesCore("),
+            StringComparison.Ordinal);
+        Assert.Contains("ResetOverridesCore(doc, rootSet)", selRestore, StringComparison.Ordinal);
+        Assert.Contains("ownerDoc != null && !ReferenceEquals(ownerDoc, doc)", selRestore, StringComparison.Ordinal);
+        Assert.Contains("onlyIfIdentityChanged", selRestore, StringComparison.Ordinal);
+        Assert.DoesNotContain("ResetOverrides()", selRestore, StringComparison.Ordinal);
+        foreach (var m in new[] { "public void ShowSelection(", "public int ApplyFullBoxTransparency(",
+            "public int ApplyTransparencyByFirstLevel(" }) Assert.Contains("if (!ResetOverridesCore(doc, null)) return", Body(sel, m),
+            StringComparison.Ordinal);
+        }
+    [Fact] public void SelectionColorsAndIdentityGuardCrossDocumentReuse()
+    {
+        var selection = Read("NavisHelper", "WPF", "NavisHelperPanel.Selection.cs");
+        var colors = Read("NavisHelper", "WPF", "NavisHelperPanel.Colors.cs");
+        var identity = Read("NavisHelper", "Core", "PanelDocumentIdentity.cs");
+        var checkRoots = Body(identity, "private bool CheckRoots(");
+        Assert.DoesNotContain("_selectionSectionHistoryDocument", Read("NavisHelper", "WPF", "NavisHelperPanel.cs") + selection, StringComparison.Ordinal);
+        foreach (var t in new[] { "if (slotIdentity == null) return;", "if (rootSet == null) return;", "if (!lookupFailed)", "if (lookupFailed) return;",
+            "TryIsItemInRootSet(row.Item, rootSet, out var inRoot, _selectionSectionHistoryIdentity) && !inRoot", "if (nextId == null)",
+            "RetainForRootSet(" }) Assert.Contains(t, selection, StringComparison.Ordinal);
+        Assert.DoesNotContain("Capture(doc, selection)", Body(selection, "private void RememberSelectionSectionObjects("), StringComparison.Ordinal);
+        foreach (var t in new[] { "if (savedSnapshot.Count == 0) savedSnapshot = null;", "PanelDocumentIdentity.CaptureRootSet(doc)",
+            "entryIdentity.TryMatches(doc, rootSet", "SavedSelection = savedSnapshot" }) Assert.Contains(t, Body(colors, "public void AddColorHistory("),
+            StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"TryMatches\(doc,\s*rootSet,\s*out\s+ok\).*if\s*\(\s*!ok\s*\).*return\s+false;.*CurrentSelection\.CopyFrom\(",
+            RegexOptions.Singleline), Body(colors, "private bool SelectFromHistory("));
+        Assert.Contains("TryMatches(doc, rootSet, out var matches)", Body(selection, "private bool MatchesSelectionSectionHistoryDocument("),
+            StringComparison.Ordinal);
+        foreach (var s in new[] {
+            "Matches(Document doc, HashSet<ModelItem> rootSet = null, bool requireExact = false) => CheckRoots(doc, true, rootSet, out _, requireExact);",
+            "HasAnyRoot(Document doc, HashSet<ModelItem> rootSet = null) => CheckRoots(doc, false, rootSet, out _);",
+            "FromDocumentUnresolved(", "RetainForRootSet(", "_unverifiedItems", "IsStaleHandleException(" }) Assert.Contains(s, identity,
+            StringComparison.Ordinal);
+        Assert.Matches(new Regex(
+            @"TryMatches\(Document\s+doc,\s*HashSet<ModelItem>\s+rootSet,\s*out\s+bool\s+matches,\s*bool\s+requireExact\s*=\s*false\)" +
+            @"\s*\{\s*matches\s*=\s*CheckRoots\(doc,\s*true,\s*rootSet,\s*out\s+var\s+failed,\s*requireExact\);\s*return\s+!failed;\s*\}",
+            RegexOptions.Singleline), identity);
+        foreach (var s in new[] { "requireAll && !_hasUnresolvedItem && _roots.Count == 0", "rootSet.Contains(r) != requireAll",
+            "requireExact && rootSet.Count != _roots.Count", "return !requireAll;", "checkFailed = true;", "return requireAll;",
+            "foreach (var u in _unverifiedItems)" }) Assert.Contains(s, checkRoots, StringComparison.Ordinal);
+        Assert.DoesNotContain("_roots.Count == 0) return rootSet.Count > 0;", checkRoots, StringComparison.Ordinal);
+        Assert.Contains("ForgetDocumentState(!onlyIfIdentityChanged || anchorStale);", Read("NavisHelper", "SelectionPreviewManager.cs"),
+            StringComparison.Ordinal);
+    }
     [Fact]
     public void TeardownBlocksQueuedResubscriptionAndHiddenPanelDetectsFileOpenOnShow()
     {
@@ -44,4 +225,17 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         Assert.Contains("_clashUiNeedsRefreshOnAttach = false;", scheduleRefresh, StringComparison.Ordinal);
     }
 
-    private static string Read(params string[] parts) => File.ReadAllText(Path.Combine(new[] { RepositoryPaths.Root }.Concat(parts).ToArray())); private static string Body(string source, string signature) { var s = source.IndexOf(signature, StringComparison.Ordinal); Assert.True(s >= 0, $"Missing: {signature}"); var b = source.IndexOf('{', s); for (int i = b, d = 0; i < source.Length; i++) { if (source[i] == '{') d++; if (source[i] == '}' && --d == 0) return source.Substring(s, i - s + 1); } throw new InvalidOperationException(signature); } }
+    private static string Read(params string[] parts) => File.ReadAllText(Path.Combine(new[] { RepositoryPaths.Root }.Concat(parts).ToArray()));
+    private static string Body(string source, string signature)
+    {
+        var s = source.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(s >= 0, $"Missing: {signature}");
+        var b = source.IndexOf('{', s);
+        for (int i = b, d = 0; i < source.Length; i++)
+        {
+            if (source[i] == '{') d++;
+            if (source[i] == '}' && --d == 0) return source.Substring(s, i - s + 1);
+        }
+        throw new InvalidOperationException(signature);
+    }
+    }

@@ -545,7 +545,8 @@ namespace NavisHelper.Agent.Services
             if (inserted == null)
             {
                 response.FailedViewpointCount++;
-                AddPreview(response, node, fullTargetPath, "failed", sectioningApplied, hasRedlines, hasResolvedOverrides, "Created viewpoint could not be located.", previewLimit);
+                AddPreview(response, node, fullTargetPath, "failed", sectioningApplied, hasRedlines, hasResolvedOverrides,
+                    "Created viewpoint could not be located.", previewLimit);
                 return;
             }
 
@@ -1006,7 +1007,8 @@ namespace NavisHelper.Agent.Services
                     Rotation = new Rotation3D(cam.RotationA, cam.RotationB, cam.RotationC, cam.RotationD),
                     Projection = isOrtho ? ViewpointProjection.Orthographic : ViewpointProjection.Perspective,
                 };
-                if (cam.NearPlaneDistance.HasValue && cam.NearPlaneDistance.Value > 0) TrySafe(() => vp.NearPlaneDistance = cam.NearPlaneDistance.Value * scale);
+                if (cam.NearPlaneDistance.HasValue && cam.NearPlaneDistance.Value > 0) TrySafe(() =>
+                    vp.NearPlaneDistance = cam.NearPlaneDistance.Value * scale);
                 if (cam.FarPlaneDistance.HasValue && cam.FarPlaneDistance.Value > 0) TrySafe(() => vp.FarPlaneDistance = cam.FarPlaneDistance.Value * scale);
                 if (cam.AspectRatio.HasValue && cam.AspectRatio.Value > 0) TrySafe(() => vp.AspectRatio = cam.AspectRatio.Value);
                 if (cam.HeightField.HasValue && cam.HeightField.Value > 0)
@@ -1290,7 +1292,8 @@ namespace NavisHelper.Agent.Services
             if (parsedSource == targetUnits)
                 return 1.0;
             var factor = UnitConversion.ScaleFactor(parsedSource, targetUnits);
-            AddWarning(warnings, "Converted coordinates from " + sourceUnits + " to " + FormatDocumentUnits(targetUnits) + " (scale=" + factor.ToString("G6", CultureInfo.InvariantCulture) + ").");
+            AddWarning(warnings, "Converted coordinates from " + sourceUnits + " to " + FormatDocumentUnits(targetUnits) + " (scale=" + factor.ToString("G6",
+                CultureInfo.InvariantCulture) + ").");
             return factor;
         }
 
@@ -1443,7 +1446,13 @@ namespace NavisHelper.Agent.Services
                 warnings.Add(message);
         }
 
-        private static bool TryGetStopReason(out string stopReason) { var d = HostRequestDeadline.Current; stopReason = d != null && d.ShouldStop ? (d.IsCancelled ? TransferImportPartialHelper.StopReasonCancelled : TransferImportPartialHelper.StopReasonTimeout) : null; return stopReason != null; }
+        private static bool TryGetStopReason(out string stopReason)
+        {
+            var d = HostRequestDeadline.Current;
+            stopReason = d != null &&
+                d.ShouldStop ? (d.IsCancelled ? TransferImportPartialHelper.StopReasonCancelled : TransferImportPartialHelper.StopReasonTimeout) : null;
+            return stopReason != null;
+        }
 
         private static void ThrowIfCancelled(string stage)
         {

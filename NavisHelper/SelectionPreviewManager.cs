@@ -190,12 +190,33 @@ namespace NavisHelper
         {
             doc = doc ?? Application.ActiveDocument;
             var activeDoc = _transparencyDocumentIdentity?.Document;
-            if (activeDoc != null && !ReferenceEquals(activeDoc, doc)) { if (PanelDocumentIdentity.TryResolveInactiveRoots(activeDoc, _transparencyDocumentIdentity, out var prevRoots, out var stale)) { if (!ResetOverridesCore(activeDoc, prevRoots)) return false; } else if (!stale) return false; else ForgetDocumentState(false); }
+            if (activeDoc != null && !ReferenceEquals(activeDoc, doc))
+            {
+                if (PanelDocumentIdentity.TryResolveInactiveRoots(activeDoc, _transparencyDocumentIdentity, out var prevRoots, out var stale))
+                {
+                    if (!ResetOverridesCore(activeDoc, prevRoots)) return false;
+                }
+                else if (!stale) return false;
+                else ForgetDocumentState(false);
+            }
             var hasState = _prevTransparentItems != null || _origTransparency != null || _transparencyDocumentIdentity != null;
             if (doc == null) { ForgetDocumentState(false); return true; }
             HashSet<ModelItem> partialRootSet = null;
-            if (hasState) { if (_transparencyDocumentIdentity == null) { ForgetDocumentState(false); return true; } var rootSet = preCapturedRoots ?? PanelDocumentIdentity.CaptureRootSet(doc); if (rootSet == null || !_transparencyDocumentIdentity.TryHasAnyRoot(doc, rootSet, out var hasAny)) return false; if (!hasAny) { ForgetDocumentState(false); return true; } if (!_transparencyDocumentIdentity.TryMatches(doc, rootSet, out var allMatch)) return false; if (!allMatch) partialRootSet = rootSet; }
-            var unverified = PanelDocumentIdentity.PartitionForRestore(ref _prevTransparentItems, partialRootSet, _origTransparency, out var unverifiedOrig, _transparencyDocumentIdentity);
+            if (hasState)
+            {
+                if (_transparencyDocumentIdentity == null)
+                {
+                    ForgetDocumentState(false);
+                    return true;
+                }
+                var rootSet = preCapturedRoots ?? PanelDocumentIdentity.CaptureRootSet(doc);
+                if (rootSet == null || !_transparencyDocumentIdentity.TryHasAnyRoot(doc, rootSet, out var hasAny)) return false;
+                if (!hasAny) { ForgetDocumentState(false); return true; } if (!_transparencyDocumentIdentity.TryMatches(doc, rootSet,
+                    out var allMatch)) return false;
+                if (!allMatch) partialRootSet = rootSet;
+            }
+            var unverified = PanelDocumentIdentity.PartitionForRestore(ref _prevTransparentItems, partialRootSet, _origTransparency, out var unverifiedOrig,
+                _transparencyDocumentIdentity);
 
             if (_prevTransparentItems != null && _prevTransparentItems.Count > 0)
             {
@@ -216,23 +237,94 @@ namespace NavisHelper
                         catch (Exception ex) { transparencyFailureCount++; if (firstTransparencyException == null) firstTransparencyException = ex; }
                     }
                     if (transparencyFailureCount > 0)
-                        Logger.Warn($"Failed to restore {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}", "SelectionPreview");
+                        Logger.Warn(
+                            $"Failed to restore {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}",
+                            "SelectionPreview");
                 }
                 else
                 {
-                    try { doc.Models.OverridePermanentTransparency(_prevTransparentItems, 0); } catch { if (unverified != null) foreach (var u in unverified) if (!_prevTransparentItems.Contains(u)) _prevTransparentItems.Add(u); throw; }
+                    try
+                    {
+                        doc.Models.OverridePermanentTransparency(_prevTransparentItems, 0);
+                    }
+                    catch
+                    {
+                        if (unverified != null) foreach (var u in unverified) if (!_prevTransparentItems.Contains(u)) _prevTransparentItems.Add(u);
+                        throw;
+                    }
                 }
                 _origTransparency = null;
                 _prevTransparentItems = null;
             }
-            _prevTransparentItems = unverified; _origTransparency = unverifiedOrig; if (unverified != null) return false; _transparencyDocumentIdentity = null; return true;
+            _prevTransparentItems = unverified;
+            _origTransparency = unverifiedOrig;
+            if (unverified != null) return false;
+            _transparencyDocumentIdentity = null;
+            return true;
         }
 
-        internal bool RestoreLoadedOverridesBeforeReset(Document doc, HashSet<ModelItem> rootSet, bool onlyIfIdentityChanged = false) { var anchorStale = _selectionAnchorRoots != null && (doc == null || !ReferenceEquals(_selectionAnchorDocument, doc) || rootSet == null || _selectionAnchorRoots.Any(r => !rootSet.Contains(r))); if (onlyIfIdentityChanged && _transparencyDocumentIdentity == null) { if (anchorStale) ForgetDocumentState(); return true; } if (_transparencyDocumentIdentity != null && doc != null) { var ownerDoc = _transparencyDocumentIdentity.Document; if (ownerDoc != null && !ReferenceEquals(ownerDoc, doc)) { if (!ResetOverridesCore(doc, null)) return false; ForgetDocumentState(!onlyIfIdentityChanged || anchorStale); return true; } if (rootSet == null || !_transparencyDocumentIdentity.TryMatches(doc, rootSet, out var allMatch)) return false; if (onlyIfIdentityChanged && allMatch) { if (anchorStale) { _selectionAnchorDocument = null; _selectionAnchorItems = null; _selectionAnchorBounds = null; _selectionAnchorRoots = null; } return true; } if (!_transparencyDocumentIdentity.TryHasAnyRoot(doc, rootSet, out var hasAny) || (hasAny && !ResetOverridesCore(doc, rootSet))) return false; } ForgetDocumentState(!onlyIfIdentityChanged || anchorStale); return true; }
+        internal bool RestoreLoadedOverridesBeforeReset(Document doc, HashSet<ModelItem> rootSet, bool onlyIfIdentityChanged = false)
+        {
+            var anchorStale = _selectionAnchorRoots != null && (doc == null || !ReferenceEquals(_selectionAnchorDocument,
+                doc) || rootSet == null || _selectionAnchorRoots.Any(r => !rootSet.Contains(r)));
+            if (onlyIfIdentityChanged && _transparencyDocumentIdentity == null)
+            {
+                if (anchorStale) ForgetDocumentState();
+                return true;
+            }
+            if (_transparencyDocumentIdentity != null && doc != null)
+            {
+                var ownerDoc = _transparencyDocumentIdentity.Document;
+                if (ownerDoc != null && !ReferenceEquals(ownerDoc, doc))
+                {
+                    if (!ResetOverridesCore(doc, null)) return false;
+                    ForgetDocumentState(!onlyIfIdentityChanged || anchorStale);
+                    return true;
+                }
+                if (rootSet == null || !_transparencyDocumentIdentity.TryMatches(doc, rootSet, out var allMatch)) return false;
+                if (onlyIfIdentityChanged && allMatch)
+                {
+                    if (anchorStale)
+                    {
+                        _selectionAnchorDocument = null;
+                        _selectionAnchorItems = null;
+                        _selectionAnchorBounds = null;
+                        _selectionAnchorRoots = null;
+                    }
+                    return true;
+                }
+                if (!_transparencyDocumentIdentity.TryHasAnyRoot(doc, rootSet, out var hasAny) || (hasAny && !ResetOverridesCore(doc, rootSet))) return false;
+            }
+            ForgetDocumentState(!onlyIfIdentityChanged || anchorStale);
+            return true;
+        }
 
         /// <summary>Drops retained native handles without modifying the active document.</summary>
-        public void ForgetDocumentState(bool clearAnchor = true) { _prevTransparentItems = null; _origTransparency = null; _transparencyDocumentIdentity = null; LastExpandedBox = null; if (!clearAnchor) return; _selectionAnchorDocument = null; _selectionAnchorItems = null; _selectionAnchorBounds = null; _selectionAnchorRoots = null; }
-        internal void ForgetOrRestoreForDocumentSwitch(Document activeDoc) { var doc = _transparencyDocumentIdentity?.Document; if (doc != null) { if (PanelDocumentIdentity.TryResolveInactiveRoots(doc, _transparencyDocumentIdentity, out var roots, out var stale)) { if (!ResetOverridesCore(doc, roots)) return; } else if (!stale) return; } ForgetDocumentState(); }
+        public void ForgetDocumentState(bool clearAnchor = true)
+        {
+            _prevTransparentItems = null;
+            _origTransparency = null;
+            _transparencyDocumentIdentity = null;
+            LastExpandedBox = null;
+            if (!clearAnchor) return;
+            _selectionAnchorDocument = null;
+            _selectionAnchorItems = null;
+            _selectionAnchorBounds = null;
+            _selectionAnchorRoots = null;
+        }
+        internal void ForgetOrRestoreForDocumentSwitch(Document activeDoc)
+        {
+            var doc = _transparencyDocumentIdentity?.Document;
+            if (doc != null)
+            {
+                if (PanelDocumentIdentity.TryResolveInactiveRoots(doc, _transparencyDocumentIdentity, out var roots, out var stale))
+                {
+                    if (!ResetOverridesCore(doc, roots)) return;
+                }
+                else if (!stale) return;
+            }
+            ForgetDocumentState();
+        }
 
         /// <summary>Полный сброс: прозрачность + section box.</summary>
         public void ResetView()
@@ -390,7 +482,8 @@ namespace NavisHelper
             }
 
             if (boundsFailureCount > 0)
-                Logger.Warn($"Failed to inspect {boundsFailureCount} section-box item bounds; first failure: {firstBoundsException.Message}", "SelectionPreview");
+                Logger.Warn($"Failed to inspect {boundsFailureCount} section-box item bounds; first failure: {firstBoundsException.Message}",
+                    "SelectionPreview");
             ApplyTransparencyToItems(doc, contextItems, trans);
 
             // Выделенные — непрозрачны
@@ -480,7 +573,8 @@ namespace NavisHelper
                 catch (Exception ex) { transparencyFailureCount++; if (firstTransparencyException == null) firstTransparencyException = ex; }
             }
             if (transparencyFailureCount > 0)
-                Logger.Warn($"Failed to capture {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}", "SelectionPreview");
+                Logger.Warn($"Failed to capture {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}",
+                    "SelectionPreview");
             _transparencyDocumentIdentity = transparencyIdentity;
             doc.Models.OverridePermanentTransparency(items, trans);
             _prevTransparentItems = items;

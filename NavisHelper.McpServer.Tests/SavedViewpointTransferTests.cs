@@ -244,7 +244,8 @@ public sealed class SavedViewpointTransferTests
     [Fact]
     public void ApplyPartialOutcome_SetsPartialMetadataAndCountsForViewpoints()
     {
-        var resp = new SavedViewpointsSnapshotImportResponse { Apply = true, Applied = true, CreatedViewpointCount = 2, OverwrittenViewpointCount = 1, CreatedFolderCount = 1, Message = "Transferred 3 viewpoint(s) (2 created, 1 overwritten, 0 skipped, 0 failed) and 1 folder(s)." };
+        var resp = new SavedViewpointsSnapshotImportResponse { Apply = true, Applied = true, CreatedViewpointCount = 2, OverwrittenViewpointCount = 1,
+            CreatedFolderCount = 1, Message = "Transferred 3 viewpoint(s) (2 created, 1 overwritten, 0 skipped, 0 failed) and 1 folder(s)." };
         TransferImportPartialHelper.ApplyPartialOutcome(resp, TransferImportPartialHelper.StopReasonCancelled, 4, 9);
         Assert.True(resp.Partial);
         Assert.Equal("cancelled", resp.StopReason);
