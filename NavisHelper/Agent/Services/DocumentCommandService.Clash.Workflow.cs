@@ -9,6 +9,8 @@ using Autodesk.Navisworks.Api.Clash;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.Core;
 
+using static NavisHelper.Agent.Services.ClashReportService;
+
 namespace NavisHelper.Agent.Services
 {
     internal sealed partial class DocumentCommandService

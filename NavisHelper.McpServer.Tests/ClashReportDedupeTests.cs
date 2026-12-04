@@ -25,7 +25,7 @@ public sealed class ClashReportDedupeTests
         Assert.True(fold > 0, "BuildCore folds rows by duplicateKey");
         Assert.True(confirm > fold && sort > fold, "rows are folded before the large-report count, sorting and paging");
 
-        var report = Read("NavisHelper", "Agent", "Services", "DocumentCommandService.Clash.Report.cs");
+        var report = Read("NavisHelper", "Agent", "Services", "ClashReportService.cs");
         Assert.Contains("request.Dedupe == true", report, StringComparison.Ordinal);
         Assert.Contains("ClashResultDuplicateKey.For(", report, StringComparison.Ordinal);
 

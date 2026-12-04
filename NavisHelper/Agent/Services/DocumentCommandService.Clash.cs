@@ -24,7 +24,7 @@ namespace NavisHelper.Agent.Services
         private const int MaxClashClusterLimit = ClashClusterKeyHelper.MaxClusterLimit;
         private const int DefaultClashClusterPreviewRowsPerCluster = ClashClusterKeyHelper.DefaultPreviewRowsPerCluster;
         private const int MaxClashClusterPreviewRowsPerCluster = ClashClusterKeyHelper.MaxPreviewRowsPerCluster;
-        private const double DefaultClashClusterDistanceMm = 300;
+        internal const double DefaultClashClusterDistanceMm = 300;
         private const int DefaultClashGroupPreviewRowsPerGroup = 5;
         private const int MaxClashGroupPreviewRowsPerGroup = 50;
         private const int DefaultClashGroupPageLimit = 500;
@@ -46,7 +46,7 @@ namespace NavisHelper.Agent.Services
         private const string ClashClusterModeSpatial = ClashClusterKeyHelper.ModeSpatial;
         private const string ClashClusterModeObjectPair = ClashClusterKeyHelper.ModeObjectPair;
         private const string ClashClusterModeHybrid = ClashClusterKeyHelper.ModeHybrid;
-        private const string ClashClusterModeNone = ClashClusterKeyHelper.ModeNone;
+        internal const string ClashClusterModeNone = ClashClusterKeyHelper.ModeNone;
         private const int DefaultClashBboxMaxRootItems = ClashBboxOptionHelper.DefaultMaxRootItems;
         private const int MaxClashBboxRootItems = ClashBboxOptionHelper.MaxRootItems;
         private const int DefaultClashBboxMaxCandidatePairs = ClashBboxOptionHelper.DefaultMaxCandidatePairs;
@@ -63,18 +63,31 @@ namespace NavisHelper.Agent.Services
         private const int MaxClashMatrixTraversalItems = 100000;
         private const int MaxClashMatrixTraversalMs = 10000;
         private const string ClashMatrixGeneratedPrefix = ClashTestNamePrefixHelper.MatrixGeneratedPrefix;
-        private const int LargeClashReportConfirmationThreshold = ClashReportOptionHelper.LargeReportConfirmationThreshold;
-        private const double DefaultClashReportBoxOffsetMm = 1500;
-        private const double DefaultClashReportContextTransparency = 0.5;
-        private const string ClashBoxModePoint = ClashReportOptionHelper.BoxModePoint;
-        private const string ClashBoxModeItems = ClashReportOptionHelper.BoxModeItems;
-        private const string ClashReportMarkerFileName = ClashReportOutputHelper.MarkerFileName;
-        private readonly ClashReportOperationTracker _clashReportOperations = new ClashReportOperationTracker();
-        private static readonly JsonSerializerSettings ClashReportJsonSettings = new JsonSerializerSettings
+        internal const int LargeClashReportConfirmationThreshold = ClashReportOptionHelper.LargeReportConfirmationThreshold;
+        internal const double DefaultClashReportBoxOffsetMm = 1500;
+        internal const double DefaultClashReportContextTransparency = 0.5;
+        internal const string ClashBoxModePoint = ClashReportOptionHelper.BoxModePoint;
+        internal const string ClashBoxModeItems = ClashReportOptionHelper.BoxModeItems;
+        internal const string ClashReportMarkerFileName = ClashReportOutputHelper.MarkerFileName;
+        internal readonly ClashReportOperationTracker _clashReportOperations = new ClashReportOperationTracker();
+        internal static readonly JsonSerializerSettings ClashReportJsonSettings = new JsonSerializerSettings
         {
             Formatting = Formatting.Indented,
             NullValueHandling = NullValueHandling.Ignore,
         };
+        private readonly ClashReportService _clashReportService;
+
+        public DocumentCommandService()
+        {
+            _clashReportService = new ClashReportService(this);
+        }
+
+        public ClashReportStatusResponse ClashReportStatus(ClashReportStatusRequest request) => _clashReportService.ClashReportStatus(request);
+        public ClashReportStatusResponse CancelClashReport(CancelClashReportRequest request) => _clashReportService.CancelClashReport(request);
+        public void FailRunningClashReport(string reason) => _clashReportService.FailRunningClashReport(reason);
+        public ActiveHostJobInfo TryGetActiveClashReportJob() => _clashReportService.TryGetActiveClashReportJob();
+        public ClashGenerateReportResponse ClashGenerateReport(Document document, ClashGenerateReportRequest request) => _clashReportService.ClashGenerateReport(document, request);
+        public ClashSaveViewpointsResponse ClashSaveViewpoints(Document document, ClashSaveViewpointsRequest request) => _clashReportService.ClashSaveViewpoints(document, request);
 
 
 
@@ -154,73 +167,73 @@ namespace NavisHelper.Agent.Services
             public string OldName;
             public string ItemType;
         }
+    }
 
-        private sealed class ClashClusterRow
-        {
-            public ClashReportWorkItem WorkItem;
-            public ClashAssociation Association;
-            public Point3D ClashPoint;
-            public BoundingBox3D ClashBox;
-            public string Item1Name;
-            public string Item2Name;
-            public string Item1Path;
-            public string Item2Path;
-        }
+    internal sealed class ClashClusterRow
+    {
+        public ClashReportWorkItem WorkItem;
+        public ClashAssociation Association;
+        public Point3D ClashPoint;
+        public BoundingBox3D ClashBox;
+        public string Item1Name;
+        public string Item2Name;
+        public string Item1Path;
+        public string Item2Path;
+    }
 
-        private sealed class ClashAssociation
-        {
-            public string PairKey;
-            public ClashAssociationSide A;
-            public ClashAssociationSide B;
-            public bool Weak;
-        }
+    internal sealed class ClashAssociation
+    {
+        public string PairKey;
+        public ClashAssociationSide A;
+        public ClashAssociationSide B;
+        public bool Weak;
+    }
 
-        private sealed class ClashAssociationSide
-        {
-            public string Key;
-            public string DisplayName;
-            public string Level;
-            public string SourceFile;
-            public bool Weak;
-        }
+    internal sealed class ClashAssociationSide
+    {
+        public string Key;
+        public string DisplayName;
+        public string Level;
+        public string SourceFile;
+        public bool Weak;
+    }
 
-        private sealed class ClashClusterBuild
-        {
-            public string GroupMode;
-            public List<ClashClusterRow> Rows = new List<ClashClusterRow>();
-        }
+    internal sealed class ClashClusterBuild
+    {
+        public string GroupMode;
+        public List<ClashClusterRow> Rows = new List<ClashClusterRow>();
+    }
 
-        private sealed class ClashReportClusterContext
-        {
-            public List<ClashClusterSummary> Summaries = new List<ClashClusterSummary>();
-            public List<ClashReportClusterExecution> Executions = new List<ClashReportClusterExecution>();
-            public Dictionary<string, ClashReportClusterAssignment> Assignments = new Dictionary<string, ClashReportClusterAssignment>(StringComparer.OrdinalIgnoreCase);
-            public int WeakAssociationCount;
-        }
+    internal sealed class ClashReportClusterContext
+    {
+        public List<ClashClusterSummary> Summaries = new List<ClashClusterSummary>();
+        public List<ClashReportClusterExecution> Executions = new List<ClashReportClusterExecution>();
+        public Dictionary<string, ClashReportClusterAssignment> Assignments = new Dictionary<string, ClashReportClusterAssignment>(StringComparer.OrdinalIgnoreCase);
+        public int WeakAssociationCount;
+    }
 
-        private sealed class ClashReportClusterExecution
-        {
-            public ClashClusterSummary Summary;
-            public List<ClashReportWorkItem> WorkItems = new List<ClashReportWorkItem>();
-        }
+    internal sealed class ClashReportClusterExecution
+    {
+        public ClashClusterSummary Summary;
+        public List<ClashReportWorkItem> WorkItems = new List<ClashReportWorkItem>();
+    }
 
-        private sealed class ClashReportClusterAssignment
-        {
-            public int ClusterIndex;
-            public string ClusterId;
-            public string ClusterName;
-        }
+    internal sealed class ClashReportClusterAssignment
+    {
+        public int ClusterIndex;
+        public string ClusterId;
+        public string ClusterName;
+    }
 
-        private sealed class ClashReportWorkItem
-        {
-            public ClashResult Result;
-            public int TestIndex;
-            public int ResultIndex;
-            public string TestName;
-            public string GroupPath;
-            public string ResultName;
-            public string Status;
-            public string AssignedTo;
-        }
+    internal sealed class ClashReportWorkItem
+    {
+        public ClashResult Result;
+        public int TestIndex;
+        public int ResultIndex;
+        public string TestName;
+        public string GroupPath;
+        public string ResultName;
+        public string Status;
+        public string AssignedTo;
     }
 }

@@ -11,31 +11,39 @@ using Autodesk.Navisworks.Api.Clash;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.Core;
 using Newtonsoft.Json;
+using static NavisHelper.Agent.Services.DocumentCommandService;
 
 namespace NavisHelper.Agent.Services
 {
-    internal sealed partial class DocumentCommandService
+    internal sealed partial class ClashReportService
     {
+        private readonly DocumentCommandService _owner;
+
+        public ClashReportService(DocumentCommandService owner)
+        {
+            _owner = owner ?? throw new ArgumentNullException(nameof(owner));
+        }
+
         public ClashReportStatusResponse ClashReportStatus(ClashReportStatusRequest request)
         {
             var operationId = request == null ? string.Empty : request.OperationId;
-            return _clashReportOperations.GetStatus(operationId);
+            return _owner._clashReportOperations.GetStatus(operationId);
         }
 
         public ClashReportStatusResponse CancelClashReport(CancelClashReportRequest request)
         {
             var operationId = request == null ? string.Empty : request.OperationId;
-            return _clashReportOperations.Cancel(operationId);
+            return _owner._clashReportOperations.Cancel(operationId);
         }
 
         public void FailRunningClashReport(string reason)
         {
-            _clashReportOperations.FailRunning(reason);
+            _owner._clashReportOperations.FailRunning(reason);
         }
 
         public ActiveHostJobInfo TryGetActiveClashReportJob()
         {
-            return _clashReportOperations.TryGetActiveJob();
+            return _owner._clashReportOperations.TryGetActiveJob();
         }
 
         public ClashGenerateReportResponse ClashGenerateReport(Document document, ClashGenerateReportRequest request)
@@ -109,7 +117,7 @@ namespace NavisHelper.Agent.Services
             ClashReportOperationState operation = null;
             if (apply)
             {
-                operation = StartClashReportOperation(outputDirectory, response.ReportPath, response.ManifestPath, resultOffset, 0);
+                operation = _owner.StartClashReportOperation(outputDirectory, response.ReportPath, response.ManifestPath, resultOffset, 0);
                 response.OperationId = operation.OperationId;
             }
 
@@ -120,14 +128,14 @@ namespace NavisHelper.Agent.Services
             var matchedTests = ResolveClashTests(tests, request.TestName, request.TestNames).ToList();
             if (runTestsRequested)
             {
-                UpdateClashReportOperationState(operation, ClashReportOperationTracker.RunningTests, "Clash Detective tests are running before report generation.");
+                _owner.UpdateClashReportOperationState(operation, ClashReportOperationTracker.RunningTests, "Clash Detective tests are running before report generation.");
                 if (HasRequestedClashTestScope(request.TestName, request.TestNames))
                 {
                     RunClashTestsWithProgress(clash.TestsData, matchedTests, "NavisHelper: run Clash tests for report",
                         null,
                         (test, ex) => response.Warnings.Add(((test == null ? null : test.DisplayName) ?? "clash-test") + ": " + ex.Message),
                         () => response.Warnings.Add("Clash report test run was cancelled before all matched tests were run."),
-                        () => IsClashReportCancellationRequested(operation));
+                        () => _owner.IsClashReportCancellationRequested(operation));
                 }
                 else
                 {
@@ -135,14 +143,14 @@ namespace NavisHelper.Agent.Services
                         null,
                         (test, ex) => response.Warnings.Add(((test == null ? null : test.DisplayName) ?? "clash-test") + ": " + ex.Message),
                         () => response.Warnings.Add("Clash report test run was cancelled before all tests were run."),
-                        () => IsClashReportCancellationRequested(operation));
+                        () => _owner.IsClashReportCancellationRequested(operation));
                 }
 
                 response.TestsRun = true;
                 tests = ClashApiCompat.GetClashTests(clash).ToList();
                 matchedTests = ResolveClashTests(tests, request.TestName, request.TestNames).ToList();
             }
-            UpdateClashReportOperationState(operation, ClashReportOperationTracker.Running, "Clash report batch is preparing result scope.");
+            _owner.UpdateClashReportOperationState(operation, ClashReportOperationTracker.Running, "Clash report batch is preparing result scope.");
 
             var scopePage = ClashReportScopePageService.Build(
                 response,
@@ -258,7 +266,7 @@ namespace NavisHelper.Agent.Services
                 return response;
             }
 
-            UpdateClashReportOperationBatchScope(operation, rows.Count);
+            _owner.UpdateClashReportOperationBatchScope(operation, rows.Count);
             if (Directory.Exists(outputDirectory) && request.Overwrite == true)
                 ClearClashReportOutputDirectory(outputDirectory);
             Directory.CreateDirectory(outputDirectory);
@@ -307,7 +315,7 @@ namespace NavisHelper.Agent.Services
                 {
                     if (execution == null || execution.Summary == null)
                         continue;
-                    if (IsClashReportCancellationRequested(operation))
+                    if (_owner.IsClashReportCancellationRequested(operation))
                     {
                         response.Warnings.Add("Clash report cancellation requested before cluster " + execution.Summary.Index.ToString(CultureInfo.InvariantCulture) + ". Partial report artifacts were written.");
                         break;
@@ -315,7 +323,7 @@ namespace NavisHelper.Agent.Services
 
                     var representative = execution.WorkItems.FirstOrDefault();
                     if (representative != null)
-                        UpdateClashReportOperationCurrent(operation, representative, execution.Summary.Index);
+                        _owner.UpdateClashReportOperationCurrent(operation, representative, execution.Summary.Index);
                     var processed = ClashReportClusterProcessingService.Process(
                         document,
                         execution.WorkItems,
@@ -353,7 +361,7 @@ namespace NavisHelper.Agent.Services
                     ClashReportItemProcessingResult processed;
                     if (!processedByClusterId.TryGetValue(clusterAssignment.ClusterId ?? string.Empty, out processed))
                     {
-                        if (IsClashReportCancellationRequested(operation))
+                        if (_owner.IsClashReportCancellationRequested(operation))
                             continue;
                         throw new AgentCommandException(ErrorCodes.CommandFailed, "A report cluster was not processed: " + (clusterAssignment.ClusterId ?? string.Empty));
                     }
@@ -376,7 +384,7 @@ namespace NavisHelper.Agent.Services
                         processed.ErrorMessage,
                         clusterAssignment));
                 }
-                UpdateClashReportOperationProgress(operation, response);
+                _owner.UpdateClashReportOperationProgress(operation, response);
             }
             else
             {
@@ -385,13 +393,13 @@ namespace NavisHelper.Agent.Services
                 {
                     index++;
                     var globalIndex = resultOffset + index;
-                    if (IsClashReportCancellationRequested(operation))
+                    if (_owner.IsClashReportCancellationRequested(operation))
                     {
                         response.Warnings.Add("Clash report cancellation requested before clash " + globalIndex.ToString(CultureInfo.InvariantCulture) + ". Partial report artifacts were written.");
                         break;
                     }
 
-                    UpdateClashReportOperationCurrent(operation, row, globalIndex);
+                    _owner.UpdateClashReportOperationCurrent(operation, row, globalIndex);
                     var processed = ClashReportItemProcessingService.Process(
                         document,
                         row,
@@ -434,7 +442,7 @@ namespace NavisHelper.Agent.Services
                         processed.FullBoxTransparencyItemCount,
                         processed.ErrorMessage,
                         clusterAssignment));
-                    UpdateClashReportOperationProgress(operation, response);
+                    _owner.UpdateClashReportOperationProgress(operation, response);
                 }
             }
             }
@@ -468,7 +476,7 @@ namespace NavisHelper.Agent.Services
                 }
             }
 
-            var cancelled = IsClashReportCancellationRequested(operation) && response.Items.Count < rows.Count;
+            var cancelled = _owner.IsClashReportCancellationRequested(operation) && response.Items.Count < rows.Count;
             response.Cancelled = cancelled;
             response.ReturnedResultCount = response.Items.Count;
             if (clusterArtifacts && cancelled)
@@ -500,13 +508,13 @@ namespace NavisHelper.Agent.Services
                 ClashReportHtmlRenderer.Render(reportFileResponse),
                 ClashReportJsonSettings);
 
-            CompleteClashReportOperation(operation, cancelled, response.Message);
+            _owner.CompleteClashReportOperation(operation, cancelled, response.Message);
             ClashReportTransportCompactionHelper.Apply(response, responseVerbosity);
             return response;
             }
             catch (Exception ex)
             {
-                FailClashReportOperation(operation, ex.Message);
+                _owner.FailClashReportOperation(operation, ex.Message);
                 throw;
             }
         }

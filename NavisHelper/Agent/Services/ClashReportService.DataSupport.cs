@@ -11,13 +11,14 @@ using Autodesk.Navisworks.Api.Clash;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.Core;
 using Newtonsoft.Json;
+using static NavisHelper.Agent.Services.DocumentCommandService;
 
 namespace NavisHelper.Agent.Services
 {
-    internal sealed partial class DocumentCommandService
+    internal sealed partial class ClashReportService
     {
 
-        private static IEnumerable<ClashResultSummary> SortClashResultSummaries(IEnumerable<ClashResultSummary> rows)
+        internal static IEnumerable<ClashResultSummary> SortClashResultSummaries(IEnumerable<ClashResultSummary> rows)
         {
             return (rows ?? Enumerable.Empty<ClashResultSummary>())
                 .OrderBy(row => row.TestName ?? string.Empty, NaturalStringComparer.Instance)
@@ -36,7 +37,7 @@ namespace NavisHelper.Agent.Services
                 .ThenBy(row => row.ResultIndex);
         }
 
-        private static IEnumerable<ClashReportWorkItem> EnumerateClashReportWorkItems(IEnumerable<SavedItem> children, string testName, string groupPath)
+        internal static IEnumerable<ClashReportWorkItem> EnumerateClashReportWorkItems(IEnumerable<SavedItem> children, string testName, string groupPath)
         {
             if (children == null)
                 yield break;
@@ -70,7 +71,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static IEnumerable<ClashResultSummary> EnumerateClashResultSummaries(
+        internal static IEnumerable<ClashResultSummary> EnumerateClashResultSummaries(
             IEnumerable<SavedItem> children,
             string testName,
             string groupPath,
@@ -131,7 +132,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static void PopulateClashResultItemContext(
+        internal static void PopulateClashResultItemContext(
             ClashResultSummary row,
             ClashResult clashResult,
             bool includeItemPaths,
@@ -167,7 +168,7 @@ namespace NavisHelper.Agent.Services
             row.Item2SourceFile = sourceFile2;
         }
 
-        private static ModelItem ResolvePrimaryClashItem(ModelItem compositeItem, ModelItem item, ModelItemCollection selection)
+        internal static ModelItem ResolvePrimaryClashItem(ModelItem compositeItem, ModelItem item, ModelItemCollection selection)
         {
             if (compositeItem != null)
                 return compositeItem;
@@ -184,7 +185,7 @@ namespace NavisHelper.Agent.Services
             return null;
         }
 
-        private static void PopulateClashSideContext(
+        internal static void PopulateClashSideContext(
             ModelItem item,
             IDictionary<string, string> sourceFileCache,
             out string path,
@@ -295,17 +296,17 @@ namespace NavisHelper.Agent.Services
             return ClashCommentSelection.Select(comments, ClashWorkflowService.IgnoreCommentPrefix, 20, 1000);
         }
 
-        private static bool MatchesClashStatusFilter(List<string> statusFilters, string status)
+        internal static bool MatchesClashStatusFilter(List<string> statusFilters, string status)
         {
             return ClashStatusFilterHelper.Matches(statusFilters, status);
         }
 
-        private static List<string> NormalizeTextFilters(IEnumerable<string> filters)
+        internal static List<string> NormalizeTextFilters(IEnumerable<string> filters)
         {
             return ClashReportValueHelper.NormalizeTextFilters(filters);
         }
 
-        private static bool MatchesExcludedClashItemName(ClashResult result, IList<string> filters, IDictionary<string, int> counts)
+        internal static bool MatchesExcludedClashItemName(ClashResult result, IList<string> filters, IDictionary<string, int> counts)
         {
             if (result == null || filters == null || filters.Count == 0)
                 return false;
@@ -334,7 +335,7 @@ namespace NavisHelper.Agent.Services
             return matched;
         }
 
-        private static void IncrementStatusCount(IDictionary<string, int> counts, string status)
+        internal static void IncrementStatusCount(IDictionary<string, int> counts, string status)
         {
             ClashReportValueHelper.IncrementStatusCount(counts, status);
         }
@@ -371,7 +372,7 @@ namespace NavisHelper.Agent.Services
             return assignee.ToString() ?? string.Empty;
         }
 
-        private static List<string> GetClashItemNames(ModelItemCollection items, ModelItem fallback, int limit)
+        internal static List<string> GetClashItemNames(ModelItemCollection items, ModelItem fallback, int limit)
         {
             return ClashItemNameService.GetNames(items, fallback, limit);
         }
@@ -388,7 +389,7 @@ namespace NavisHelper.Agent.Services
             return count == 0 && fallback != null ? 1 : count;
         }
 
-        private static ClashClusterRow BuildClashClusterRow(ClashReportWorkItem workItem)
+        internal static ClashClusterRow BuildClashClusterRow(ClashReportWorkItem workItem)
         {
             var result = workItem == null ? null : workItem.Result;
             var box = BuildClashResultBox(result, 0, ClashBoxModeItems);
@@ -429,7 +430,7 @@ namespace NavisHelper.Agent.Services
             };
         }
 
-        private static ClashAssociationSide ResolveClashAssociationSide(ModelItemCollection items, ModelItem fallback, string sideName)
+        internal static ClashAssociationSide ResolveClashAssociationSide(ModelItemCollection items, ModelItem fallback, string sideName)
         {
             var representative = fallback ?? FirstModelItem(items);
             var sourceFile = TryGetSourceFile(representative);
@@ -496,7 +497,7 @@ namespace NavisHelper.Agent.Services
             };
         }
 
-        private static ModelItem FirstModelItem(ModelItemCollection items)
+        internal static ModelItem FirstModelItem(ModelItemCollection items)
         {
             if (items == null)
                 return null;
@@ -551,7 +552,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static string TryGetModelItemStableId(ModelItem item)
+        internal static string TryGetModelItemStableId(ModelItem item)
         {
             if (item == null)
                 return string.Empty;
@@ -602,7 +603,7 @@ namespace NavisHelper.Agent.Services
             return ClashClusterKeyHelper.NormalizeKey(value);
         }
 
-        private static List<ClashClusterBuild> BuildClashClusters(IList<ClashClusterRow> rows, string groupMode, double clusterDistanceUnits)
+        internal static List<ClashClusterBuild> BuildClashClusters(IList<ClashClusterRow> rows, string groupMode, double clusterDistanceUnits)
         {
             return ClashClusterConstructionService.Build(
                     rows,
@@ -618,7 +619,7 @@ namespace NavisHelper.Agent.Services
                 .ToList();
         }
 
-        private static ClashClusterSummary BuildClashClusterSummary(ClashClusterBuild cluster, string groupMode, double clusterDistanceMm, int previewRowsPerCluster)
+        internal static ClashClusterSummary BuildClashClusterSummary(ClashClusterBuild cluster, string groupMode, double clusterDistanceMm, int previewRowsPerCluster)
         {
             var rows = cluster == null || cluster.Rows == null ? new List<ClashClusterRow>() : SortClashClusterRows(cluster.Rows).ToList();
             var association = BuildClusterAssociation(rows);
@@ -893,7 +894,7 @@ namespace NavisHelper.Agent.Services
             return ClashClusterKeyHelper.StableHexHash(value);
         }
 
-        private static string FirstOrEmpty(IList<string> values)
+        internal static string FirstOrEmpty(IList<string> values)
         {
             return ClashReportValueHelper.FirstOrEmpty(values);
         }

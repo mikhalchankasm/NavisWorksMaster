@@ -11,10 +11,11 @@ using Autodesk.Navisworks.Api.Clash;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.Core;
 using Newtonsoft.Json;
+using static NavisHelper.Agent.Services.DocumentCommandService;
 
 namespace NavisHelper.Agent.Services
 {
-    internal sealed partial class DocumentCommandService
+    internal sealed partial class ClashReportService
     {
 
         private static string NormalizeClashReportOutputDirectory(Document document, string outputDirectory)
@@ -82,7 +83,7 @@ namespace NavisHelper.Agent.Services
                 Encoding.UTF8);
         }
 
-        private static double NormalizePositiveDouble(double? value, double defaultValue, string name)
+        internal static double NormalizePositiveDouble(double? value, double defaultValue, string name)
         {
             double result;
             if (!ClashNumericOptionHelper.TryNormalizePositiveDouble(value, defaultValue, out result))
@@ -90,7 +91,7 @@ namespace NavisHelper.Agent.Services
             return result;
         }
 
-        private static double NormalizeNonNegativeDouble(double value, string name)
+        internal static double NormalizeNonNegativeDouble(double value, string name)
         {
             double result;
             if (!ClashNumericOptionHelper.TryNormalizeNonNegativeDouble(value, out result))
@@ -106,7 +107,7 @@ namespace NavisHelper.Agent.Services
             return result;
         }
 
-        private static ClashTestType? NormalizeClashTestType(string value)
+        internal static ClashTestType? NormalizeClashTestType(string value)
         {
             var normalized = ClashTestTypeHelper.NormalizeTestType(value);
             switch (normalized)
@@ -128,7 +129,7 @@ namespace NavisHelper.Agent.Services
             throw new AgentCommandException(ErrorCodes.SchemaViolation, "testType must be one of: hard/intersection, hard_conservative/conservative, clearance, duplicate.");
         }
 
-        private static double? SafeDouble(Func<double> read)
+        internal static double? SafeDouble(Func<double> read)
         {
             if (read == null)
                 return null;
@@ -143,7 +144,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static double? DocUnitsToMm(double? value)
+        internal static double? DocUnitsToMm(double? value)
         {
             if (!value.HasValue)
                 return null;
@@ -151,12 +152,12 @@ namespace NavisHelper.Agent.Services
             return DocUnitsToMm(Application.ActiveDocument, value.Value);
         }
 
-        private static double DocUnitsToMm(double value)
+        internal static double DocUnitsToMm(double value)
         {
             return DocUnitsToMm(Application.ActiveDocument, value);
         }
 
-        private static double DocUnitsToMm(Document document, double value)
+        internal static double DocUnitsToMm(Document document, double value)
         {
             if (document == null)
                 throw new InvalidOperationException("No active Navisworks document is available for unit conversion.");

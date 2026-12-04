@@ -17,7 +17,7 @@ namespace NavisHelper.Agent.Services
     internal sealed partial class DocumentCommandService
     {
 
-        private static int RunClashTestsWithProgress(
+        internal static int RunClashTestsWithProgress(
             DocumentClashTests testsData,
             IList<ClashTest> tests,
             string title,
@@ -157,7 +157,7 @@ namespace NavisHelper.Agent.Services
 
 
 
-        private ClashReportOperationState StartClashReportOperation(string outputDirectory, string reportPath, string manifestPath, int resultOffset, int totalBatchCount)
+        internal ClashReportOperationState StartClashReportOperation(string outputDirectory, string reportPath, string manifestPath, int resultOffset, int totalBatchCount)
         {
             try
             {
@@ -169,22 +169,22 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private bool IsClashReportCancellationRequested(ClashReportOperationState operation)
+        internal bool IsClashReportCancellationRequested(ClashReportOperationState operation)
         {
             return _clashReportOperations.IsCancellationRequested(operation);
         }
 
-        private void UpdateClashReportOperationState(ClashReportOperationState operation, string state, string message)
+        internal void UpdateClashReportOperationState(ClashReportOperationState operation, string state, string message)
         {
             _clashReportOperations.UpdateState(operation, state, message);
         }
 
-        private void UpdateClashReportOperationBatchScope(ClashReportOperationState operation, int totalBatchCount)
+        internal void UpdateClashReportOperationBatchScope(ClashReportOperationState operation, int totalBatchCount)
         {
             _clashReportOperations.UpdateBatchScope(operation, totalBatchCount);
         }
 
-        private void UpdateClashReportOperationCurrent(ClashReportOperationState operation, ClashReportWorkItem row, int globalIndex)
+        internal void UpdateClashReportOperationCurrent(ClashReportOperationState operation, ClashReportWorkItem row, int globalIndex)
         {
             _clashReportOperations.UpdateCurrent(
                 operation,
@@ -193,7 +193,7 @@ namespace NavisHelper.Agent.Services
                 globalIndex);
         }
 
-        private void UpdateClashReportOperationProgress(ClashReportOperationState operation, ClashGenerateReportResponse response)
+        internal void UpdateClashReportOperationProgress(ClashReportOperationState operation, ClashGenerateReportResponse response)
         {
             _clashReportOperations.UpdateProgress(
                 operation,
@@ -202,12 +202,12 @@ namespace NavisHelper.Agent.Services
                 response == null ? 0 : response.ScreenshotCount);
         }
 
-        private void CompleteClashReportOperation(ClashReportOperationState operation, bool cancelled, string message)
+        internal void CompleteClashReportOperation(ClashReportOperationState operation, bool cancelled, string message)
         {
             _clashReportOperations.Complete(operation, cancelled, message);
         }
 
-        private void FailClashReportOperation(ClashReportOperationState operation, string message)
+        internal void FailClashReportOperation(ClashReportOperationState operation, string message)
         {
             _clashReportOperations.Fail(operation, message);
         }

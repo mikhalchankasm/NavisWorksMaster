@@ -747,7 +747,7 @@ namespace NavisHelper.Agent.Services
                 properties[propertyName] = Convert.ToString(value, CultureInfo.InvariantCulture);
         }
 
-        private static BoundingBoxInfo ToBoundingBoxInfo(BoundingBox3D box)
+        internal static BoundingBoxInfo ToBoundingBoxInfo(BoundingBox3D box)
         {
             if (box == null)
                 return null;
@@ -1128,7 +1128,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static Point3Info ToPoint3Info(Point3D point)
+        internal static Point3Info ToPoint3Info(Point3D point)
         {
             return new Point3Info
             {
@@ -1164,12 +1164,12 @@ namespace NavisHelper.Agent.Services
             return sourceFile;
         }
 
-        private static DataProperty TryFindSourceFileProperty(ModelItem item)
+        internal static DataProperty TryFindSourceFileProperty(ModelItem item)
         {
             return NativePropertyLookup.FindSourceFileProperty(item);
         }
 
-        private static string GetPropertyDisplayValue(DataProperty property)
+        internal static string GetPropertyDisplayValue(DataProperty property)
         {
             if (property == null)
                 return string.Empty;
@@ -1343,7 +1343,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static string BuildItemPath(ModelItem item)
+        internal static string BuildItemPath(ModelItem item)
         {
             if (item == null)
                 return string.Empty;
