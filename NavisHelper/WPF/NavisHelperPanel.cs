@@ -604,9 +604,14 @@ namespace NavisHelper.WPF
             if (_isTornDown)
                 return;
 
-            AIColorOperationCoordinator.Current.CancelCurrent();
-            _settingsTabBuilder?.CancelPendingOperations();
-            _panelLocalizationBindings.Detach();
+            _isTornDown = true;
+            _clashDocumentGeneration++;
+            try { AIColorOperationCoordinator.Current.CancelCurrent(); }
+            catch (Exception ex) { Logger.Warn("Failed to cancel AI color operation during teardown: " + ex.Message, "AI"); }
+            try { _settingsTabBuilder?.CancelPendingOperations(); }
+            catch (Exception ex) { Logger.Warn("Failed to cancel settings operations during teardown: " + ex.Message, "Settings"); }
+            try { _panelLocalizationBindings.Detach(); }
+            catch (Exception ex) { Logger.Warn("Failed to detach localization bindings during teardown: " + ex.Message, "Localization"); }
             try
             {
                 _selectionGating.Detach();
@@ -619,8 +624,14 @@ namespace NavisHelper.WPF
             try
             {
                 DetachClashUiDocumentEvents();
-                ClearClashPairIsolationForLifecycle();
-                _isTornDown = true;
+                try
+                {
+                    ClearClashPairIsolationForLifecycle();
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn("Failed to clear Clash pair isolation during panel teardown: " + ex.Message, "ClashUI");
+                }
             }
             finally
             {
@@ -660,6 +671,7 @@ namespace NavisHelper.WPF
                 _settingsTabBuilder = null;
                 Loaded -= OnPanelLoaded;
                 Unloaded -= OnPanelUnloaded;
+                _clashUiDocumentIdentity = null;
                 _panelLocalizationBindings.Dispose();
                 if (ReferenceEquals(Current, this))
                     Current = null;
