@@ -34,9 +34,9 @@ Navisworks Manage plugin and local MCP server for design engineers and BIM coord
 | Operating system | Windows x64. |
 | Autodesk application | Autodesk Navisworks **Manage** 2024, 2025, 2026, or 2027. Navisworks Simulate is not declared by the bundle. |
 | Plugin runtime | .NET Framework 4.8.1, x64. |
-| MCP server and configurator runtime | .NET 9. Framework-dependent packages require the .NET 9 runtime; self-contained packages can be produced by the repository publish script. |
+| MCP server and configurator runtime | .NET 10. Framework-dependent packages require the .NET 10 runtime; self-contained packages can be produced by the repository publish script. |
 | MCP client | An MCP client is required. The configurator has adapters for Claude Desktop, Claude Code, Codex, Cursor, OpenCode, Kimi Code, and ZCode. Minimum client versions are not specified. <!-- TODO: уточнить --> |
-| Build dependencies | Building the plugin requires Visual Studio/MSBuild, the .NET Framework 4.8.1 targeting pack, the .NET 9 SDK, and Autodesk Navisworks Manage SDK assemblies in `C:\Program Files\Autodesk\Navisworks Manage 20XX\`. |
+| Build dependencies | Building the plugin requires Visual Studio/MSBuild, the .NET Framework 4.8.1 targeting pack, the .NET 10 SDK, and Autodesk Navisworks Manage SDK assemblies in `C:\Program Files\Autodesk\Navisworks Manage 20XX\`. |
 | Declared package dependencies | MCP server: `Microsoft.Extensions.Hosting` 8.0.1 and `ModelContextProtocol` 1.2.0. Plugin: `Microsoft.Toolkit.Uwp.Notifications` 7.1.3, `Newtonsoft.Json` 13.0.3, Windows SDK Contracts 10.0.19041.1, `System.Runtime.WindowsRuntime` 4.6.0, `System.Runtime.WindowsRuntime.UI.Xaml` 4.6.0, `System.ValueTuple` 4.5.0, and reference-assembly packages. |
 | Optional script dependencies | Python is used only by some smoke/check scripts, not by the MCP runtime. The minimum Python and PowerShell versions are not specified. <!-- TODO: уточнить --> |
 | HTTP bridge port | None. The MCP client starts the server over stdio; the server connects to the Navisworks plugin through a local Windows named pipe. |
@@ -316,7 +316,7 @@ The current server registers 148 tools. Parameter types, required markers, and d
 - Direct DevExpress 25.1 references remain in the 2026/2027 project configuration although related UI imports are commented out. Whether these references are required for a public build is unresolved. <!-- TODO: уточнить -->
 - GitHub-hosted CI cannot build the complete Navisworks matrix because Autodesk SDK assemblies are unavailable on hosted runners; the full matrix and installer are built locally.
 - No public, sanitized Navisworks test model is tracked in the repository. Live smoke testing requires a user-provided test model. <!-- TODO: уточнить -->
-- `AIColorObjects` starts an asynchronous OpenRouter operation through the bundled .NET 9 `NavisHelper.AiWorker` and returns immediately. Navisworks performs no OpenRouter HTTPS itself. Document access stays on the UI dispatcher, the active document is guarded across the request, and timeout/cancellation terminates only that request's worker without a silent fallback.
+- `AIColorObjects` starts an asynchronous OpenRouter operation through the bundled .NET 10 `NavisHelper.AiWorker` and returns immediately. Navisworks performs no OpenRouter HTTPS itself. Document access stays on the UI dispatcher, the active document is guarded across the request, and timeout/cancellation terminates only that request's worker without a silent fallback.
 - Local palette coloring is a separate explicit button and is reported with `Local palette` provenance. The worker protocol uses redirected stdin/stdout; the API key is passed only in the child environment. `ColorService.exe` and temporary-file IPC are not part of the active compiled, installer, or distribution path.
 - The active panel and phase-one standalone UI surfaces use neutral English resources with matching Russian satellite resources.
 

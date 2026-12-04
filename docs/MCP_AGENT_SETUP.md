@@ -14,7 +14,7 @@ For an already open model, start Navisworks manually and let the plugin host be 
 ## Requirements
 
 - Autodesk Navisworks Manage with the NavisHelper bundle installed.
-- `.NET 9` runtime for `NavisHelper.McpServer`.
+- `.NET 10` runtime for `NavisHelper.McpServer`.
 - Matching bundle DLL for the Navisworks version being used, for example `Contents/2027/NavisHelper.dll`.
 
 ## Current Local Development Server
@@ -25,7 +25,7 @@ After building:
 {
   "mcpServers": {
     "navishelper": {
-      "command": "D:\\GitHub\\NavisWorksMaster\\NavisHelper.McpServer\\bin\\Release\\net9.0\\NavisHelper.McpServer.exe",
+      "command": "D:\\GitHub\\NavisWorksMaster\\NavisHelper.McpServer\\bin\\Release\\net10.0\\NavisHelper.McpServer.exe",
       "args": []
     }
   }
@@ -189,7 +189,7 @@ python tools\mcp_smoke_test.py --version 2027
 The intended external distribution should contain:
 
 - NavisHelper bundle for supported Navisworks versions.
-- `NavisHelper.McpServer` published self-contained or with documented `.NET 9` runtime requirement.
+- `NavisHelper.McpServer` published self-contained or with documented `.NET 10` runtime requirement.
 - A short MCP client config snippet.
 - A command guide generated from `MCP_COMMAND_OWNERSHIP.md`.
 

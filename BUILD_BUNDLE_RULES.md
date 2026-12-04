@@ -42,7 +42,7 @@
 - `Release2027` копирует DLL в `Contents/2027`
 - `NavisHelper.Contracts.dll` копируется рядом с `NavisHelper.dll`, потому что основной плагин и MCP-сервер используют общий контрактный проект `NavisHelper.Contracts`
 - русская satellite assembly копируется в `Contents/<version>/ru/NavisHelper.resources.dll`
-- общий .NET 9 worker OpenRouter размещается один раз в `Contents/AiWorker`; его нельзя дублировать по каталогам версий Navisworks
+- общий .NET 10 worker OpenRouter размещается один раз в `Contents/AiWorker`; его нельзя дублировать по каталогам версий Navisworks
 - MCP-сервер сам собирает net48 `NavisHelper.AutomationRunner` (экспорт Datasmith, #440) и кладёт `NavisHelper.AutomationRunner.exe` с `.exe.config` в `AutomationRunner\` своего build- и publish-вывода; ZIP, установщик, `.mcpb` и `McpConfigurator --install-server` копируют дерево сервера целиком и получают исполнитель без отдельного шага
 
 Важно: сборка обновляет только bundle внутри репозитория: `NavisHelper.bundle`. NavisHelper поддерживает только пользовательскую установку, поэтому Navisworks должен загружать bundle из `%APPDATA%\Autodesk\ApplicationPlugins\NavisHelper.bundle`. После локальной сборки нужно отдельно выполнить install/update шага, иначе Navisworks продолжит грузить старую установленную DLL. Старая системная копия в `ProgramData` или `Program Files` должна быть удалена перед установкой.
@@ -89,7 +89,7 @@ Installer, ZIP и dev-скрипт ставят сервер отдельно о
 ZIP явно передаёт `--install-root` и прописывает клиентам `%LOCALAPPDATA%\NavisHelper\McpServer\NavisHelper.McpServer.exe` через junction. Старые `McpServer-<version>` сохраняются; обычная legacy-папка `McpServer` переносится в version store с сохранением файлов. Если работающий legacy-сервер блокирует перенос, установка завершается с ненулевым кодом.
 Проверка дрейфа инвентаризирует стабильный путь `McpServer` и старые `McpServer-<version>`: версии читает из
 `NavisHelper.McpServer.deps.json`, а равенство проверяет по SHA-256 всего дерева файлов
-папки установленного сервера против дерева сборки чекаута `NavisHelper.McpServer/bin/Release/net9.0`.
+папки установленного сервера против дерева сборки чекаута `NavisHelper.McpServer/bin/Release/net10.0`.
 Версии остаются полезным инвентарём, но доказательством не являются: код меняется и без роста
 `AppVersion`.
 
@@ -162,7 +162,7 @@ python scripts/build_mcpb.py --server-dir <каталог сервера> --outp
 dotnet build NavisHelper.McpServer/NavisHelper.McpServer.csproj -c Release
 dotnet build NavisHelper.McpConfigurator/NavisHelper.McpConfigurator.csproj -c Release
 powershell -ExecutionPolicy Bypass -File tools\install_local_mcp_server.ps1
-& ".\NavisHelper.McpConfigurator\bin\Release\net9.0\NavisHelper.McpConfigurator.exe" --configure --clients all --mcp-server "$env:LOCALAPPDATA\NavisHelper\McpServer\NavisHelper.McpServer.exe"
+& ".\NavisHelper.McpConfigurator\bin\Release\net10.0\NavisHelper.McpConfigurator.exe" --configure --clients all --mcp-server "$env:LOCALAPPDATA\NavisHelper\McpServer\NavisHelper.McpServer.exe"
 ```
 
 Соберите сервер и конфигуратор: dev-скрипт явно сообщает об отсутствии любой из сборок.

@@ -145,7 +145,7 @@ The persisted document uses camelCase independently of the existing host protoco
 
 Unknown fields are rejected when saving or importing. This catches misspellings and prevents a newer schema from being silently weakened by an older runtime. Loading a hand-edited version-1 file reports unknown fields as an invalid-scenario error and leaves the file untouched. Every additive persisted field requires a new schema version; there are no same-version optional extensions.
 
-Parsing uses `System.Text.Json` with explicit DTOs, no polymorphic type metadata or custom type activation, a maximum depth of 32, and strict token types. Both save/import validation and normal reads use the same parser and limits in the .NET 9 MCP server. The Navisworks plugin does not parse scenario files in the MVP.
+Parsing uses `System.Text.Json` with explicit DTOs, no polymorphic type metadata or custom type activation, a maximum depth of 32, and strict token types. Both save/import validation and normal reads use the same parser and limits in the .NET 10 MCP server. The Navisworks plugin does not parse scenario files in the MVP.
 
 ### Parameters
 
@@ -417,7 +417,7 @@ The audit log records the scenario ID, scenario SHA-256, exact-replay intent, re
 
 ## Implementation status and remaining slices
 
-1. Implemented: pure .NET 9 MCP-server schema, validator, allowlist, resolver, and unit tests with no plugin dependency.
+1. Implemented: pure .NET 10 MCP-server schema, validator, allowlist, resolver, and unit tests with no plugin dependency.
 2. Implemented: atomic per-user store plus list/get/save/delete tools and contract tests.
 3. Implemented: resolve tool, matching suggestions, exact-replay instructions, and stdio MCP smoke coverage.
 4. Remaining: export/import with conflict handling and package preservation tests.

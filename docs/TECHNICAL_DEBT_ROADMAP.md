@@ -21,11 +21,11 @@
 ```mermaid
 flowchart LR
     Plugin["NavisHelper net481 / Navisworks SDK"] --> Contracts["NavisHelper.Contracts netstandard2.0"]
-    Mcp["NavisHelper.McpServer net9"] --> Contracts
-    Tests["McpServer.Tests net9"] --> Mcp
+    Mcp["NavisHelper.McpServer net10"] --> Contracts
+    Tests["McpServer.Tests net10"] --> Mcp
     Dev["NavisHelper.Dev net481"] --> Plugin
-    Config["McpConfigurator net9"]
-    Color["ColorService net9"]
+    Config["McpConfigurator net10"]
+    Color["ColorService net10"]
     Mcp --> Pipe["named pipe + discovery"]
     Pipe --> Plugin
 ```
@@ -36,7 +36,7 @@ flowchart LR
 
 - плагин `NavisHelper` на .NET Framework 4.8.1 взаимодействует с Navisworks SDK и содержит ribbon, AddInPlugin-функции, WPF-панель и MCP host;
 - `NavisHelper.Contracts` на `netstandard2.0` используется плагином и MCP-сервером;
-- MCP-сервер на .NET 9 общается с host через named pipe, discovery-файлы и общий wire-контракт;
+- MCP-сервер на .NET 10 общается с host через named pipe, discovery-файлы и общий wire-контракт;
 - тесты находятся на стороне чистых Contracts/MCP-компонентов и не требуют Navisworks SDK;
 - `NavisHelper.Dev` имеет отдельную рефлексивную runtime-связь с плагином;
 - MCP-инструменты зарегистрированы цепочкой `.WithTools<T>()`; полный список тематических контейнеров задаётся самой этой цепочкой в `NavisHelper.McpServer/Program.cs`. Общие зависимости передаются через `NavisworksToolContext`, а общий минимальный helper находится в `NavisworksToolBase`; публичные имена инструментов не изменились.

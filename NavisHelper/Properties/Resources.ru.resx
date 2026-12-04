@@ -2593,12 +2593,12 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Colors_Ai_AlreadyRunning" xml:space="preserve"><value>Операция раскраски через OpenRouter уже выполняется.</value></data>
   <data name="Panel_Colors_Ai_DocumentChanged" xml:space="preserve"><value>Активный документ изменился, поэтому операция отменена без применения цветов.</value></data>
   <data name="Panel_Colors_Ai_WorkerMissing" xml:space="preserve"><value>Worker OpenRouter отсутствует в bundle NavisHelper. Переустановите NavisHelper.</value></data>
-  <data name="Panel_Colors_Ai_WorkerRuntimeMissing" xml:space="preserve"><value>Для worker OpenRouter требуется .NET 9 Runtime. Установите runtime и повторите попытку.</value></data>
+  <data name="Panel_Colors_Ai_WorkerRuntimeMissing" xml:space="preserve"><value>Для worker OpenRouter требуется .NET 10 Runtime. Установите runtime и повторите попытку.</value></data>
   <data name="Panel_Colors_Ai_WorkerStartupFailed" xml:space="preserve"><value>Не удалось запустить worker OpenRouter.</value></data>
   <data name="Panel_Colors_Ai_WorkerFailed" xml:space="preserve"><value>Worker OpenRouter неожиданно завершился. Цвета не применялись.</value></data>
   <data name="Panel_Colors_Ai_ProtocolMismatch" xml:space="preserve"><value>Версии протокола плагина NavisHelper и worker OpenRouter не совпадают. Переустановите NavisHelper.</value></data>
   <data name="Settings_Ai_Status_WorkerMissing" xml:space="preserve"><value>Worker OpenRouter отсутствует. Переустановите NavisHelper.</value></data>
-  <data name="Settings_Ai_Status_WorkerRuntimeMissing" xml:space="preserve"><value>Отсутствует .NET 9 Runtime, необходимый для worker OpenRouter.</value></data>
+  <data name="Settings_Ai_Status_WorkerRuntimeMissing" xml:space="preserve"><value>Отсутствует .NET 10 Runtime, необходимый для worker OpenRouter.</value></data>
   <data name="Settings_Ai_Status_WorkerStartupFailed" xml:space="preserve"><value>Не удалось запустить worker OpenRouter.</value></data>
   <data name="Settings_Ai_Status_WorkerFailed" xml:space="preserve"><value>Worker OpenRouter неожиданно завершился.</value></data>
   <data name="Settings_Ai_Status_ProtocolMismatch" xml:space="preserve"><value>Несовпадение протокола worker OpenRouter. Переустановите NavisHelper.</value></data>

@@ -109,7 +109,7 @@ Observed results:
    - Live apply coverage with screenshot output remains required after any report-pipeline change.
 6. Keep installer/configurator release validation current:
    - package installation, update, and uninstall remain per-user and preserve a running versioned MCP runtime.
-   - framework-dependent packages check for .NET 9 before installation; self-contained packages do not require it.
+   - framework-dependent packages check for .NET 10 before installation; self-contained packages do not require it.
    - `tools/validate_distribution.ps1` verifies the 2024–2027 bundle payload, component-version alignment, debug-artifact exclusion, and the generated ZIP against `checksums.sha256`.
    - installer compilation rejects an `AppVersion` that differs from the bundled package version.
 7. Complete the remaining dump document-identity live check:

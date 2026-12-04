@@ -34,9 +34,9 @@
 | Операционная система | Windows x64. |
 | Приложение Autodesk | Autodesk Navisworks **Manage** 2024, 2025, 2026 или 2027. Bundle не объявляет поддержку Navisworks Simulate. |
 | Среда выполнения плагина | .NET Framework 4.8.1, x64. |
-| Среда выполнения MCP-сервера и конфигуратора | .NET 9. Для framework-dependent пакетов требуется .NET 9 runtime; скрипт публикации репозитория может создавать self-contained пакеты. |
+| Среда выполнения MCP-сервера и конфигуратора | .NET 10. Для framework-dependent пакетов требуется .NET 10 runtime; скрипт публикации репозитория может создавать self-contained пакеты. |
 | MCP-клиент | Требуется MCP-клиент. Конфигуратор содержит адаптеры для Claude Desktop, Claude Code, Codex, Cursor, OpenCode, Kimi Code и ZCode. Минимальные версии клиентов не указаны. <!-- TODO: уточнить --> |
-| Зависимости для сборки | Для сборки плагина требуются Visual Studio/MSBuild, targeting pack .NET Framework 4.8.1, .NET 9 SDK и сборки Autodesk Navisworks Manage SDK в `C:\Program Files\Autodesk\Navisworks Manage 20XX\`. |
+| Зависимости для сборки | Для сборки плагина требуются Visual Studio/MSBuild, targeting pack .NET Framework 4.8.1, .NET 10 SDK и сборки Autodesk Navisworks Manage SDK в `C:\Program Files\Autodesk\Navisworks Manage 20XX\`. |
 | Объявленные зависимости пакетов | MCP-сервер: `Microsoft.Extensions.Hosting` 8.0.1 и `ModelContextProtocol` 1.2.0. Плагин: `Microsoft.Toolkit.Uwp.Notifications` 7.1.3, `Newtonsoft.Json` 13.0.3, Windows SDK Contracts 10.0.19041.1, `System.Runtime.WindowsRuntime` 4.6.0, `System.Runtime.WindowsRuntime.UI.Xaml` 4.6.0, `System.ValueTuple` 4.5.0 и пакеты reference assemblies. |
 | Необязательные зависимости скриптов | Python используется только некоторыми smoke/check-скриптами, а не MCP runtime. Минимальные версии Python и PowerShell не указаны. <!-- TODO: уточнить --> |
 | Порт HTTP-моста | Отсутствует. MCP-клиент запускает сервер по stdio; сервер подключается к плагину Navisworks через локальный именованный канал Windows. |
@@ -316,7 +316,7 @@
 - В конфигурации проектов 2026/2027 остаются прямые ссылки на DevExpress 25.1, хотя связанные UI-imports закомментированы. Не установлено, нужны ли эти ссылки для публичной сборки. <!-- TODO: уточнить -->
 - GitHub-hosted CI не может собрать полную матрицу Navisworks из-за отсутствия сборок Autodesk SDK на hosted runners; полная матрица и installer собираются локально.
 - В репозитории нет публичной обезличенной тестовой модели Navisworks. Для live smoke testing нужна тестовая модель пользователя. <!-- TODO: уточнить -->
-- `AIColorObjects` запускает асинхронную операцию OpenRouter через включённый в bundle .NET 9 worker `NavisHelper.AiWorker` и сразу возвращает управление. Сам Navisworks не выполняет HTTPS к OpenRouter. Доступ к документу остаётся на UI dispatcher, исходный документ проверяется перед применением, а timeout/отмена завершают только worker конкретного запроса без скрытого fallback.
+- `AIColorObjects` запускает асинхронную операцию OpenRouter через включённый в bundle .NET 10 worker `NavisHelper.AiWorker` и сразу возвращает управление. Сам Navisworks не выполняет HTTPS к OpenRouter. Доступ к документу остаётся на UI dispatcher, исходный документ проверяется перед применением, а timeout/отмена завершают только worker конкретного запроса без скрытого fallback.
 - Локальная раскраска доступна только отдельной явной кнопкой **Применить локальную палитру** и отображается с источником «Локальная палитра». Протокол worker использует перенаправленные stdin/stdout, а API-ключ передаётся только через окружение дочернего процесса. `ColorService.exe` и IPC через временные файлы не входят в активный compiled/installer/distribution путь.
 - Активная панель и самостоятельные UI-поверхности первой фазы используют нейтральные английские ресурсы и соответствующую русскую satellite-сборку.
 

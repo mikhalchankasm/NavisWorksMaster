@@ -155,6 +155,47 @@ begin
   Result := ShellExec('', 'https://dotnet.microsoft.com/download/dotnet/10.0/runtime', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
 end;
 
+function IsGaDotNet10RuntimeLine(Line: string): Boolean;
+var
+  Prefix: string;
+  Rest: string;
+  SpacePos: Integer;
+  VersionPart: string;
+  DotPos: Integer;
+  MinorPart: string;
+  PatchPart: string;
+  I: Integer;
+begin
+  Result := False;
+  Prefix := 'Microsoft.NETCore.App ';
+  if Pos(Prefix, Line) <> 1 then
+    exit;
+
+  Rest := TrimLeft(Copy(Line, Length(Prefix) + 1, Length(Line)));
+  if Pos('10.', Rest) <> 1 then
+    exit;
+
+  SpacePos := Pos(' ', Rest);
+  if SpacePos <= 1 then
+    exit;
+
+  VersionPart := Copy(Rest, 4, SpacePos - 4);
+  DotPos := Pos('.', VersionPart);
+  if (DotPos <= 1) or (DotPos >= Length(VersionPart)) then
+    exit;
+
+  MinorPart := Copy(VersionPart, 1, DotPos - 1);
+  PatchPart := Copy(VersionPart, DotPos + 1, Length(VersionPart) - DotPos);
+  for I := 1 to Length(MinorPart) do
+    if (MinorPart[I] < '0') or (MinorPart[I] > '9') then
+      exit;
+  for I := 1 to Length(PatchPart) do
+    if (PatchPart[I] < '0') or (PatchPart[I] > '9') then
+      exit;
+
+  Result := True;
+end;
+
 function CheckDotNet10Runtime(DotNetExe: string): Boolean;
 var
   ResultCode: Integer;
@@ -168,7 +209,7 @@ begin
     begin
       for Index := 0 to GetArrayLength(Output.StdOut) - 1 do
       begin
-        if Pos('Microsoft.NETCore.App 10.', Output.StdOut[Index]) = 1 then
+        if IsGaDotNet10RuntimeLine(Output.StdOut[Index]) then
         begin
           Result := True;
           exit;

@@ -53,7 +53,7 @@
 ### Требования
 
 - Autodesk Navisworks Manage 2024, 2025, 2026 или 2027, Windows x64.
-- .NET 9 Runtime; если его нет, установщик предложит скачать.
+- .NET 10 Runtime; если его нет, установщик предложит скачать.
 - Для работы с AI: любая программа, которая подключает MCP-серверы (Claude Code, Claude Desktop, Codex, Cursor и другие). Панели AI не нужен.
 
 > [!IMPORTANT]

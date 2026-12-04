@@ -2593,12 +2593,12 @@ Unique names: {2}</value></data>
   <data name="Panel_Colors_Ai_AlreadyRunning" xml:space="preserve"><value>An OpenRouter coloring operation is already running.</value></data>
   <data name="Panel_Colors_Ai_DocumentChanged" xml:space="preserve"><value>The active document changed, so the coloring operation was cancelled without applying colors.</value></data>
   <data name="Panel_Colors_Ai_WorkerMissing" xml:space="preserve"><value>The OpenRouter worker is missing from the NavisHelper bundle. Reinstall NavisHelper.</value></data>
-  <data name="Panel_Colors_Ai_WorkerRuntimeMissing" xml:space="preserve"><value>The OpenRouter worker requires the .NET 9 Runtime. Install the runtime and try again.</value></data>
+  <data name="Panel_Colors_Ai_WorkerRuntimeMissing" xml:space="preserve"><value>The OpenRouter worker requires the .NET 10 Runtime. Install the runtime and try again.</value></data>
   <data name="Panel_Colors_Ai_WorkerStartupFailed" xml:space="preserve"><value>The OpenRouter worker could not be started.</value></data>
   <data name="Panel_Colors_Ai_WorkerFailed" xml:space="preserve"><value>The OpenRouter worker stopped unexpectedly. No colors were applied.</value></data>
   <data name="Panel_Colors_Ai_ProtocolMismatch" xml:space="preserve"><value>The NavisHelper plugin and OpenRouter worker protocol versions do not match. Reinstall NavisHelper.</value></data>
   <data name="Settings_Ai_Status_WorkerMissing" xml:space="preserve"><value>OpenRouter worker is missing. Reinstall NavisHelper.</value></data>
-  <data name="Settings_Ai_Status_WorkerRuntimeMissing" xml:space="preserve"><value>.NET 9 Runtime required by the OpenRouter worker is missing.</value></data>
+  <data name="Settings_Ai_Status_WorkerRuntimeMissing" xml:space="preserve"><value>.NET 10 Runtime required by the OpenRouter worker is missing.</value></data>
   <data name="Settings_Ai_Status_WorkerStartupFailed" xml:space="preserve"><value>OpenRouter worker startup failed.</value></data>
   <data name="Settings_Ai_Status_WorkerFailed" xml:space="preserve"><value>OpenRouter worker stopped unexpectedly.</value></data>
   <data name="Settings_Ai_Status_ProtocolMismatch" xml:space="preserve"><value>OpenRouter worker protocol mismatch. Reinstall NavisHelper.</value></data>

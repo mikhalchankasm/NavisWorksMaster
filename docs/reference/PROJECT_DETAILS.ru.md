@@ -9,7 +9,7 @@
 | Требование | Текущий охват |
 |---|---|
 | Host | Autodesk Navisworks Manage 2024, 2025, 2026 или 2027 под Windows x64. |
-| Runtime | .NET 9 Runtime для framework-dependent MCP-сервера в текущем пакете. |
+| Runtime | .NET 10 Runtime для framework-dependent MCP-сервера в текущем пакете. |
 | Установка | Профиль текущего пользователя; packaged installer не требует прав администратора. |
 | MCP client | Клиент, который умеет запускать локальный stdio MCP server. Поддерживаемые configurator-клиенты перечислены в distribution guide. |
 | Активная работа | Большинству model tools нужен запущенный Navisworks и открытая модель; view tools также требуют active view. |
