@@ -85,14 +85,30 @@ internal static partial class Program
 
         protected abstract bool RemoveFileEntry();
 
-        protected static string? BackupIfExists(string path)
+        internal static string? BackupIfExists(string path)
         {
             if (!File.Exists(path))
                 return null;
 
-            var backupPath = path + ".bak_navishelper_" + DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff");
-            File.Copy(path, backupPath, overwrite: false);
-            return backupPath;
+            var prefix = path + ".bak_navishelper_" + DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff");
+            for (var attempt = 0; attempt < 100; attempt++)
+            {
+                var backupPath = attempt == 0 ? prefix : prefix + "_" + attempt;
+                if (File.Exists(backupPath))
+                    continue;
+                try
+                {
+                    File.Copy(path, backupPath, overwrite: false);
+                    return backupPath;
+                }
+                catch (IOException) when (File.Exists(backupPath))
+                {
+                }
+            }
+
+            var fallbackPath = prefix + "_" + Guid.NewGuid().ToString("N");
+            File.Copy(path, fallbackPath, overwrite: false);
+            return fallbackPath;
         }
     }
 

@@ -97,17 +97,45 @@ internal static partial class Program
         public override ConfigureResult Configure(string mcpServerPath, bool dryRun, bool createMissing)
         {
             var command = _findExecutable(Executable);
-            if (command == null) return new ConfigureResult("skipped", DisplayName + " CLI was not found.");
-            var existing = ReadUserServer(_configPath, throwOnError: true);
+            if (command == null)
+                return new ConfigureResult("skipped", DisplayName + " CLI was not found.");
+
+            JsonObject? existing;
+            try
+            {
+                existing = ReadUserServer(_configPath, throwOnError: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+            {
+                return dryRun
+                    ? new ConfigureResult("dry-run", $"Cannot read {DisplayName} config at {_configPath}: {ex.Message}")
+                    : new ConfigureResult("failed", $"Could not read {DisplayName} config at {_configPath}: {ex.Message}");
+            }
+
             if (existing != null)
             {
-                try { EnsureLocalTransport(existing, "stdio"); if (existing["args"] != null && existing["args"] is not JsonArray) throw new InvalidDataException("Client configuration property 'args' must be a JSON array."); }
-                catch (InvalidDataException ex) { return new ConfigureResult("failed", ex.Message); }
-                if (existing["command"] is JsonValue cv && cv.TryGetValue<string>(out var cur) && string.Equals(cur, mcpServerPath, StringComparison.Ordinal))
+                try
+                {
+                    EnsureLocalTransport(existing, "stdio");
+                    if (existing["args"] != null && existing["args"] is not JsonArray)
+                        throw new InvalidDataException("Client configuration property 'args' must be a JSON array.");
+                }
+                catch (InvalidDataException ex)
+                {
+                    return dryRun
+                        ? new ConfigureResult("dry-run", $"Cannot configure {DisplayName} config at {_configPath}: {ex.Message}")
+                        : new ConfigureResult("failed", ex.Message);
+                }
+                if (existing["command"] is JsonValue cv &&
+                    cv.TryGetValue<string>(out var cur) &&
+                    string.Equals(cur, mcpServerPath, StringComparison.Ordinal))
+                {
                     return new ConfigureResult("configured", DisplayName + " accepted MCP server '" + ServerName + "'.");
+                }
             }
             var removeArgs = BuildRemoveArguments().ToList();
-            if (dryRun) return new ConfigureResult("dry-run", $"Would configure {DisplayName} MCP server '{ServerName}' via {command}.");
+            if (dryRun)
+                return new ConfigureResult("dry-run", $"Would configure {DisplayName} MCP server '{ServerName}' via {command}.");
 
             bool useStdin;
             try
@@ -121,10 +149,21 @@ internal static partial class Program
             }
             if (existing != null && !useStdin)
             {
-                var root = ReadJsonObject(_configPath);
-                EnsureObject(root, "mcpServers")[ServerName]!.AsObject()["command"] = mcpServerPath;
-                WriteJson(_configPath, root);
-                return new ConfigureResult("configured", DisplayName + " accepted MCP server '" + ServerName + "'.");
+                try
+                {
+                    var root = ReadJsonObject(_configPath);
+                    var servers = EnsureObject(root, "mcpServers");
+                    var entry = servers[ServerName] as JsonObject
+                        ?? throw new InvalidDataException("Client configuration property '" + ServerName + "' must be a JSON object.");
+                    entry["command"] = mcpServerPath;
+                    var backupPath = FileAdapter.BackupIfExists(_configPath);
+                    WriteJson(_configPath, root);
+                    return new ConfigureResult("configured", DisplayName + " accepted MCP server '" + ServerName + "'.", backupPath);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
+                {
+                    return new ConfigureResult("failed", $"Could not update {DisplayName} config at {_configPath}: {ex.Message}");
+                }
             }
 
             var updated = existing == null
@@ -170,6 +209,8 @@ internal static partial class Program
                 var servers = EnsureObject(root, "mcpServers");
                 if (servers[ServerName] != null && !JsonNode.DeepEquals(servers[ServerName], attempted)) return false;
                 servers[ServerName] = previous.DeepClone();
+                try { FileAdapter.BackupIfExists(_configPath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 WriteJson(_configPath, root);
                 return true;
             }
