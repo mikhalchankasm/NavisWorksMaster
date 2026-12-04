@@ -54,6 +54,8 @@
   var strip = box.querySelector(".viewer-strip");
   var current = -1;
   var returnFocus = null;
+  var nextTimer = null;
+  var background = [];
 
   clips.forEach(function (clip, i) {
     var thumb = document.createElement("button");
@@ -68,6 +70,7 @@
 
   function show(i) {
     if (i < 0 || i >= clips.length) return;
+    clearTimeout(nextTimer);
     current = i;
     var clip = clips[i];
     box.querySelector(".viewer-title .clip-kicker").textContent = clip.kicker;
@@ -88,6 +91,8 @@
 
   function open(i) {
     returnFocus = document.activeElement;
+    background = [].filter.call(document.body.children, function (el) { return el !== box && !el.inert; });
+    background.forEach(function (el) { el.inert = true; });
     box.hidden = false;
     document.documentElement.classList.add("viewer-open");
     show(i);
@@ -95,6 +100,9 @@
   }
 
   function close() {
+    clearTimeout(nextTimer);
+    background.forEach(function (el) { el.inert = false; });
+    background = [];
     if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
     player.pause();
     player.removeAttribute("src");
@@ -120,7 +128,7 @@
   });
 
   player.addEventListener("ended", function () {
-    if (auto.checked && current < clips.length - 1) setTimeout(function () { show(current + 1); }, 700);
+    if (auto.checked && current < clips.length - 1) nextTimer = setTimeout(function () { show(current + 1); }, 700);
   });
 
   document.addEventListener("keydown", function (e) {
