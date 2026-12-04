@@ -157,7 +157,7 @@ try {
 
     Assert-File (Join-Path $unpackedRoot "LICENSE") "Packaged project license"
     Assert-File (Join-Path $unpackedRoot "THIRD-PARTY-NOTICES.md") "Packaged third-party notices"
-    Assert-File (Join-Path $unpackedRoot "licenses\dotnet-runtime-9.0.18-THIRD-PARTY-NOTICES.TXT") "Packaged .NET runtime notices"
+    Assert-File (Join-Path $unpackedRoot "licenses\dotnet-runtime-10.0.15-THIRD-PARTY-NOTICES.TXT") "Packaged .NET runtime notices"
     Assert-File (Join-Path $unpackedRoot "NavisHelper.bundle\Contents\AiWorker\NavisHelper.AiWorker.exe") "Packaged OpenRouter AI worker executable"
     Assert-File (Join-Path $unpackedRoot "NavisHelper.bundle\Contents\AiWorker\NavisHelper.AiWorker.runtimeconfig.json") "Packaged OpenRouter AI worker runtime configuration"
     Assert-File (Join-Path $unpackedRoot "NavisHelper.bundle\Contents\AiWorker\Newtonsoft.Json.dll") "Packaged OpenRouter AI worker JSON dependency"
