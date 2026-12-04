@@ -464,8 +464,12 @@ namespace NavisHelper
             {
                 unverifiedColored = PanelDocumentIdentity.PartitionForRestore(ref _prevColoredItems, rootSet, _origColors, out unverifiedColors,
                     _documentIdentity);
-                unverifiedTransparent =
-                    PanelDocumentIdentity.PartitionForRestore(ref _prevTransparentItems, rootSet, _origTransparency, out unverifiedTransparencies, _transparencyDocumentIdentity);
+                unverifiedTransparent = PanelDocumentIdentity.PartitionForRestore(
+                    ref _prevTransparentItems,
+                    rootSet,
+                    _origTransparency,
+                    out unverifiedTransparencies,
+                    _transparencyDocumentIdentity);
             }
             catch
             {
@@ -1371,8 +1375,12 @@ namespace NavisHelper
                 if (!lookupFailed) ForgetDocumentState(false, true);
                 return !lookupFailed;
             }
-            var unverifiedTransparent =
-                PanelDocumentIdentity.PartitionForRestore(ref _prevTransparentItems, rootSet, _origTransparency, out var unverifiedTransparencies, _transparencyDocumentIdentity);
+            var unverifiedTransparent = PanelDocumentIdentity.PartitionForRestore(
+                ref _prevTransparentItems,
+                rootSet,
+                _origTransparency,
+                out var unverifiedTransparencies,
+                _transparencyDocumentIdentity);
             if (_prevTransparentItems == null || _prevTransparentItems.Count == 0)
             {
                 _prevTransparentItems = unverifiedTransparent;

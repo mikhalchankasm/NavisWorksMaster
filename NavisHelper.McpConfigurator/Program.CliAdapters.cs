@@ -40,7 +40,8 @@ internal static partial class Program
             {
                 return new ConfigureResult(
                     "dry-run",
-                    $"Would run: {command} {string.Join(" ", removeArgs.Select(QuoteForDisplay))}; then {command} {string.Join(" ", addArgs.Select(QuoteForDisplay))}");
+                    $"Would run: {command} {string.Join(" ", removeArgs.Select(QuoteForDisplay))}; " +
+                    $"then {command} {string.Join(" ", addArgs.Select(QuoteForDisplay))}");
             }
 
             var removeResult = RunProcess(command, removeArgs);

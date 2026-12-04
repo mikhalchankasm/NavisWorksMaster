@@ -11,14 +11,19 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         Assert.Matches(new Regex(@"OnClashUiDocumentModelsChanged\([^;]*HandleClashUiDocumentModelsChanged\("), source);
         Assert.Matches(new Regex(@"ReconcileChangedDocumentUi\(.*ApplyClashUiDocumentReset\(", RegexOptions.Singleline), staleFn);
         Assert.Matches(new Regex(
-            @"ApplyClashUiDocumentReset\(""document models changed"",\s*resetSelectionAndColor:\s*false,\s*clearSelectionMgr:\s*false,\s*forgetClashMgr:\s*false\).*if\s*\(\s*!uiMatches\s*\)\s*ReconcileChangedDocumentUi\(.*else\s*\{\s*RestoreSelectionOverrides\(",
+            @"ApplyClashUiDocumentReset\(""document models changed"",\s*resetSelectionAndColor:\s*false," +
+            @"\s*clearSelectionMgr:\s*false,\s*forgetClashMgr:\s*false\)" +
+            @".*if\s*\(\s*!uiMatches\s*\)\s*ReconcileChangedDocumentUi\(.*else\s*\{\s*RestoreSelectionOverrides\(",
             RegexOptions.Singleline), modelsBody);
         Assert.DoesNotContain(@"ApplyClashUiDocumentReset(""document models changed"", clearSelectionMgr:", modelsBody, StringComparison.Ordinal);
         Assert.Matches(new Regex(
-            @"RestoreSelectionOverrides\(doc,\s*rootSet,\s*\w+\).*PreserveOrRestoreBeforeUiReset\(doc,\s*rootSet,\s*out\s+var\s+(\w+)\).*updateIdentity:\s*\1.*!\1\s*&&\s*\w+\)\s*BeginInvokeForCurrentClashDocument\(.*clearSelectionMgr:\s*false,\s*forgetClashMgr:\s*false",
+            @"RestoreSelectionOverrides\(doc,\s*rootSet,\s*\w+\)" +
+            @".*PreserveOrRestoreBeforeUiReset\(doc,\s*rootSet,\s*out\s+var\s+(\w+)\).*updateIdentity:\s*\1" +
+            @".*!\1\s*&&\s*\w+\)\s*BeginInvokeForCurrentClashDocument\(.*clearSelectionMgr:\s*false,\s*forgetClashMgr:\s*false",
             RegexOptions.Singleline), reconcileFn);
         Assert.Matches(new Regex(
-            @"RestoreLoadedOverridesBeforeReset\(doc,\s*rootSet,\s*onlyIfIdentityChanged:\s*true\).*Dispatcher\?\.BeginInvoke\(.*ForgetOrRestoreForDocumentSwitch\(cur\)",
+            @"RestoreLoadedOverridesBeforeReset\(doc,\s*rootSet,\s*onlyIfIdentityChanged:\s*true\)" +
+            @".*Dispatcher\?\.BeginInvoke\(.*ForgetOrRestoreForDocumentSwitch\(cur\)",
             RegexOptions.Singleline), restoreFn);
         Assert.DoesNotContain("ForgetDocumentState(", restoreFn, StringComparison.Ordinal);
         Assert.Contains("ForgetOrRestoreForDocumentSwitch(", Body(source, "private void ApplyClashUiDocumentReset("), StringComparison.Ordinal);
@@ -76,7 +81,9 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
             var b = Body(clash, m);
             Assert.Contains("!TryGetLiveRestoreRootSet(", b, StringComparison.Ordinal);
             Assert.Matches(new Regex(
-                @"PartitionForRestore\(ref _prevTransparentItems, rootSet, _origTransparency, out (?:var )?unverifiedTransparencies, _transparencyDocumentIdentity\);"),
+                @"PartitionForRestore\(\s*ref\s+_prevTransparentItems,\s*rootSet,\s*_origTransparency," +
+                @"\s*out\s+(?:var\s+)?unverifiedTransparencies,\s*_transparencyDocumentIdentity\);",
+                RegexOptions.Singleline),
                 b);
             Assert.DoesNotContain("IsItemInRootSet(item", b, StringComparison.Ordinal);
             Assert.Contains("unverifiedTransparent", b, StringComparison.Ordinal);
@@ -87,7 +94,8 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         Assert.Matches(new Regex(@"RestoreOverridesForDocumentIdentity\(doc,\s*true\).*if\s*\(\s*doc\s*!=\s*null\s*&&.*ForgetDocumentState\(isoOk,\s*ovOk\);",
             RegexOptions.Singleline), Body(clash, "private HashSet<ModelItem> DiscardStaleDocumentStateIfChanged("));
         Assert.Matches(new Regex(
-            @"ActiveTryMatches\(doc,\s*rootSet,\s*out\s+previewMatches\).*return\s+previewMatches\s*\|\|\s*!RestoreLoadedOverridesBeforeReset\(doc,\s*rootSet\);",
+            @"ActiveTryMatches\(doc,\s*rootSet,\s*out\s+previewMatches\)" +
+            @".*return\s+previewMatches\s*\|\|\s*!RestoreLoadedOverridesBeforeReset\(doc,\s*rootSet\);",
             RegexOptions.Singleline), Body(clash, "internal bool PreserveOrRestoreBeforeUiReset("));
         Assert.Contains("_cameraDocumentIdentity != null", Body(clash, "private bool ActiveTryMatches("), StringComparison.Ordinal);
         Assert.Contains("requireExact: true", Body(clash, "private bool ActiveTryMatches("), StringComparison.Ordinal);
@@ -100,11 +108,18 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
             "private PanelDocumentIdentity CaptureLivePreviewIdentity(" }) Assert.Contains("LastStatus = string.Empty;", Body(clash, m),
             StringComparison.Ordinal);
         Assert.Matches(new Regex(
-            @"if\s*\(\s*!restoreCamera\s*\)\s*\{\s*_originalViewpoint\s*=\s*null;\s*_cameraDocumentIdentity\s*=\s*null;\s*\}.*!TryGetLiveRestoreRootSet\(doc.*LastSuccess\s*=\s*false;.*var\s+isoOk\s*=\s*!inactiveIsoFailed\s*&&\s*ClearPairIsolationCore\(true,\s*preCapturedRoots\);\s*var\s+restored\s*=\s*ResetOverridesCore\(.*SectionBoxHelper\.Disable\(\);.*if\s*\(\s*!isoOk\s*\|\|\s*!restored\s*\)\s*LastSuccess\s*=\s*false;.*CopyFrom\(_originalViewpoint\)",
+            @"if\s*\(\s*!restoreCamera\s*\)\s*\{\s*_originalViewpoint\s*=\s*null;\s*_cameraDocumentIdentity\s*=\s*null;\s*\}" +
+            @".*!TryGetLiveRestoreRootSet\(doc.*LastSuccess\s*=\s*false;" +
+            @".*var\s+isoOk\s*=\s*!inactiveIsoFailed\s*&&\s*ClearPairIsolationCore\(true,\s*preCapturedRoots\);" +
+            @"\s*var\s+restored\s*=\s*ResetOverridesCore\(.*SectionBoxHelper\.Disable\(\);" +
+            @".*if\s*\(\s*!isoOk\s*\|\|\s*!restored\s*\)\s*LastSuccess\s*=\s*false;.*CopyFrom\(_originalViewpoint\)",
             RegexOptions.Singleline), resetView);
         Assert.Contains("_cameraDocumentIdentity.TryHasAnyRoot(doc, camSet, out camOk)", resetView, StringComparison.Ordinal);
         Assert.Matches(new Regex(
-            @"TryResolveInactiveRoots\(.*ResetPairIsolationTracking\(\);.*!TryGetLiveRestoreRootSet\(.*PartitionForRestore<object>\(ref\s+hiddenBranches,\s*rootSet,\s*null,\s*out\s+_,\s*_pairIsolationIdentity\).*PartitionForRestore<object>\(ref\s+revealedPathItems,\s*rootSet,\s*null,\s*out\s+_,\s*_pairIsolationIdentity\).*FinishPairIsolationRestore\(",
+            @"TryResolveInactiveRoots\(.*ResetPairIsolationTracking\(\);.*!TryGetLiveRestoreRootSet\(" +
+            @".*PartitionForRestore<object>\(ref\s+hiddenBranches,\s*rootSet,\s*null,\s*out\s+_,\s*_pairIsolationIdentity\)" +
+            @".*PartitionForRestore<object>\(ref\s+revealedPathItems,\s*rootSet,\s*null,\s*out\s+_,\s*_pairIsolationIdentity\)" +
+            @".*FinishPairIsolationRestore\(",
             RegexOptions.Singleline), clearPair);
         Assert.Contains("if (lookupFailed && ReferenceEquals(isolationDocument, Application.ActiveDocument))", clearPair, StringComparison.Ordinal);
         Assert.Contains("PanelDocumentIdentity.FromRootSet(document,", applyPair, StringComparison.Ordinal);
@@ -156,9 +171,12 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         foreach (var s in new[] {
             "Matches(Document doc, HashSet<ModelItem> rootSet = null, bool requireExact = false) => CheckRoots(doc, true, rootSet, out _, requireExact);",
             "HasAnyRoot(Document doc, HashSet<ModelItem> rootSet = null) => CheckRoots(doc, false, rootSet, out _);",
-            "TryMatches(Document doc, HashSet<ModelItem> rootSet, out bool matches, bool requireExact = false) { matches = CheckRoots(doc, true, rootSet, out var failed, requireExact); return !failed; }",
             "FromDocumentUnresolved(", "RetainForRootSet(", "_unverifiedItems", "IsStaleHandleException(" }) Assert.Contains(s, identity,
             StringComparison.Ordinal);
+        Assert.Matches(new Regex(
+            @"TryMatches\(Document\s+doc,\s*HashSet<ModelItem>\s+rootSet,\s*out\s+bool\s+matches,\s*bool\s+requireExact\s*=\s*false\)" +
+            @"\s*\{\s*matches\s*=\s*CheckRoots\(doc,\s*true,\s*rootSet,\s*out\s+var\s+failed,\s*requireExact\);\s*return\s+!failed;\s*\}",
+            RegexOptions.Singleline), identity);
         foreach (var s in new[] { "requireAll && !_hasUnresolvedItem && _roots.Count == 0", "rootSet.Contains(r) != requireAll",
             "requireExact && rootSet.Count != _roots.Count", "return !requireAll;", "checkFailed = true;", "return requireAll;",
             "foreach (var u in _unverifiedItems)" }) Assert.Contains(s, checkRoots, StringComparison.Ordinal);

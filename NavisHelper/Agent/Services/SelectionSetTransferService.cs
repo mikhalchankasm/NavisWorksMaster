@@ -205,7 +205,8 @@ namespace NavisHelper.Agent.Services
             response.Message = apply
                 ? string.Format(
                     CultureInfo.InvariantCulture,
-                    "Transferred {0} Search Set(s), {1} Selection Set(s), {2} overwritten, {3} skipped, {4} folder(s). {5} ID condition(s) auto-remapped, {6} item(s) need manual remap.",
+                    "Transferred {0} Search Set(s), {1} Selection Set(s), {2} overwritten, {3} skipped, {4} folder(s). " +
+                    "{5} ID condition(s) auto-remapped, {6} item(s) need manual remap.",
                     response.CreatedSearchSetCount,
                     response.CreatedSelectionSetCount,
                     response.OverwrittenSetCount,
@@ -215,7 +216,8 @@ namespace NavisHelper.Agent.Services
                     response.TotalNeedsRemapCount)
                 : string.Format(
                     CultureInfo.InvariantCulture,
-                    "Dry-run only (apply=false): planned {0} Search Set(s), {1} Selection Set(s), {2} folder(s). {3} ID condition(s) would remap, {4} item(s) need manual remap.",
+                    "Dry-run only (apply=false): planned {0} Search Set(s), {1} Selection Set(s), {2} folder(s). " +
+                    "{3} ID condition(s) would remap, {4} item(s) need manual remap.",
                     response.PlannedSearchSetCount,
                     response.PlannedSelectionSetCount,
                     response.PlannedFolderCount,

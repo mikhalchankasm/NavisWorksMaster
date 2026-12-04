@@ -184,9 +184,12 @@ using System; using System.Collections.Generic; using Autodesk.Navisworks.Api; n
         }
         public bool Matches(Document doc, HashSet<ModelItem> rootSet = null, bool requireExact = false) => CheckRoots(doc, true, rootSet, out _, requireExact);
         public bool HasAnyRoot(Document doc, HashSet<ModelItem> rootSet = null) => CheckRoots(doc, false, rootSet, out _);
-        public bool
-            TryMatches(Document doc, HashSet<ModelItem> rootSet, out bool matches, bool requireExact = false) { matches = CheckRoots(doc, true, rootSet, out var failed, requireExact); return !failed; }
-            public bool TryHasAnyRoot(Document doc, HashSet<ModelItem> rootSet, out bool hasAny)
+        public bool TryMatches(Document doc, HashSet<ModelItem> rootSet, out bool matches, bool requireExact = false)
+        {
+            matches = CheckRoots(doc, true, rootSet, out var failed, requireExact);
+            return !failed;
+        }
+        public bool TryHasAnyRoot(Document doc, HashSet<ModelItem> rootSet, out bool hasAny)
         {
             hasAny = CheckRoots(doc, false, rootSet, out var failed);
             return !failed;
