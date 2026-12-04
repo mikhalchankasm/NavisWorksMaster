@@ -450,7 +450,10 @@ namespace NavisHelper.WPF
                 return;
 
             var action = e == null ? "changed" : e.Action.ToString();
-            BeginInvokeForCurrentClashDocument(() => ScheduleClashDataRefresh("tests data " + action), DispatcherPriority.Background);
+            var reason = "tests data " + action;
+            _pendingClashDataRefreshReason = reason;
+            _clashUiNeedsRefreshOnAttach = true;
+            BeginInvokeForCurrentClashDocument(() => ScheduleClashDataRefresh(reason), DispatcherPriority.Background);
         }
 
         private void ScheduleClashDataRefresh(string reason)
