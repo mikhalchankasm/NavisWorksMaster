@@ -35,7 +35,7 @@ public sealed class ClashTestSummaryMetricsTests
     public void AccumulateClashResults_SkipsStatusReadsWhenFastTotalOnlyMode()
     {
         var root = RepositoryPaths.Root;
-        var reportSupport = File.ReadAllText(Path.Combine(root, "NavisHelper", "Agent", "Services", "DocumentCommandService.Clash.ReportSupport.cs"));
+        var reportSupport = File.ReadAllText(Path.Combine(root, "NavisHelper", "Agent", "Services", "ClashReportService.Support.cs"));
 
         Assert.Contains("if (includeStatusCounts)", reportSupport, StringComparison.Ordinal);
         Assert.Contains("if (includeSummaryMetrics)", reportSupport, StringComparison.Ordinal);

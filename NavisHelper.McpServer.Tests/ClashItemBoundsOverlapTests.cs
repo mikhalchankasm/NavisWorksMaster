@@ -74,7 +74,7 @@ public sealed class ClashItemBoundsOverlapTests
     [Fact]
     public void TheReportFillsAndWritesTheOverlap()
     {
-        var output = Read("NavisHelper", "Agent", "Services", "DocumentCommandService.Clash.ReportOutputSupport.cs");
+        var output = Read("NavisHelper", "Agent", "Services", "ClashReportService.OutputSupport.cs");
         Assert.Contains("ClashBoundsOverlapHelper.Compute(", output, StringComparison.Ordinal);
         // An empty box (no geometry) has infinite corners and is unavailable, not an overlap (curator review).
         Assert.Contains("box == null || box.IsEmpty ? null : ToBoundingBoxInfo(box)", output, StringComparison.Ordinal);

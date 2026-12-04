@@ -11,13 +11,14 @@ using Autodesk.Navisworks.Api.Clash;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.Core;
 using Newtonsoft.Json;
+using static NavisHelper.Agent.Services.DocumentCommandService;
 
 namespace NavisHelper.Agent.Services
 {
-    internal sealed partial class DocumentCommandService
+    internal sealed partial class ClashReportService
     {
 
-        private static string NormalizeClashClusterMode(string groupMode)
+        internal static string NormalizeClashClusterMode(string groupMode)
         {
             var value = ClashClusterKeyHelper.NormalizeMode(groupMode);
             if (value == null)
@@ -59,7 +60,7 @@ namespace NavisHelper.Agent.Services
             return ClashReportOptionHelper.ClampReportLimit(limit);
         }
 
-        private static int ClampNonNegative(int? value)
+        internal static int ClampNonNegative(int? value)
         {
             return ClashNumericOptionHelper.ClampNonNegative(value);
         }
@@ -79,7 +80,7 @@ namespace NavisHelper.Agent.Services
             return ClashReportAccumulationHelper.BuildFileResponse(fileResponse, current, previous);
         }
 
-        private static void AccumulateClashResults(
+        internal static void AccumulateClashResults(
             IEnumerable<SavedItem> children,
             ClashTestSummary summary,
             bool includeStatusCounts,
@@ -130,12 +131,12 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static IEnumerable<ClashTest> ResolveClashTests(IEnumerable<ClashTest> tests, string testName)
+        internal static IEnumerable<ClashTest> ResolveClashTests(IEnumerable<ClashTest> tests, string testName)
         {
             return ResolveClashTests(tests, testName, null);
         }
 
-        private static IEnumerable<ClashTest> ResolveClashTests(IEnumerable<ClashTest> tests, string testName, IEnumerable<string> testNames)
+        internal static IEnumerable<ClashTest> ResolveClashTests(IEnumerable<ClashTest> tests, string testName, IEnumerable<string> testNames)
         {
             var list = tests == null ? new List<ClashTest>() : tests.ToList();
             var names = new List<string>();
@@ -169,7 +170,7 @@ namespace NavisHelper.Agent.Services
             return result;
         }
 
-        private static IEnumerable<ClashTest> ResolveClashTests(
+        internal static IEnumerable<ClashTest> ResolveClashTests(
             IList<ClashTest> tests,
             string testName,
             IEnumerable<string> testNames,
@@ -255,7 +256,7 @@ namespace NavisHelper.Agent.Services
             return result;
         }
 
-        private static bool HasRequestedClashTestScope(string testName, IEnumerable<string> testNames)
+        internal static bool HasRequestedClashTestScope(string testName, IEnumerable<string> testNames)
         {
             if (!string.IsNullOrWhiteSpace(testName))
                 return true;
@@ -263,7 +264,7 @@ namespace NavisHelper.Agent.Services
             return testNames != null && testNames.Any(name => !string.IsNullOrWhiteSpace(name));
         }
 
-        private static bool HasOnlyFirstNClashTestScope(ClashManageTestsRequest request)
+        internal static bool HasOnlyFirstNClashTestScope(ClashManageTestsRequest request)
         {
             if (request == null || !request.FirstN.HasValue)
                 return false;
@@ -274,7 +275,7 @@ namespace NavisHelper.Agent.Services
                    string.IsNullOrWhiteSpace(request.NamePrefix);
         }
 
-        private static void ValidateHandleOnlyClashManageScope(ClashManageTestsRequest request, IList<ClashTest> matchedTests)
+        internal static void ValidateHandleOnlyClashManageScope(ClashManageTestsRequest request, IList<ClashTest> matchedTests)
         {
             if (request == null)
                 return;
@@ -297,17 +298,17 @@ namespace NavisHelper.Agent.Services
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "Internal scope guard blocked clash_manage_tests: handle-only scope matched more tests than requested handles.");
         }
 
-        private static string FormatRequestedTestNames(string testName, IEnumerable<string> testNames, IEnumerable<string> testHandles, string namePrefix = null, int? firstN = null)
+        internal static string FormatRequestedTestNames(string testName, IEnumerable<string> testNames, IEnumerable<string> testHandles, string namePrefix = null, int? firstN = null)
         {
             return ClashScopeLabelHelper.FormatRequestedTestNames(testName, testNames, testHandles, namePrefix, firstN);
         }
 
-        private static bool TryParseClashTestHandle(string handle, out int testIndex)
+        internal static bool TryParseClashTestHandle(string handle, out int testIndex)
         {
             return ClashHandleHelper.TryParseTestHandle(handle, out testIndex);
         }
 
-        private static string NormalizeClashTestOperation(string operation)
+        internal static string NormalizeClashTestOperation(string operation)
         {
             var value = ClashManageOperationHelper.NormalizeOperation(operation);
             if (value != null)
@@ -315,7 +316,7 @@ namespace NavisHelper.Agent.Services
             throw new AgentCommandException(ErrorCodes.SchemaViolation, "operation must be one of: run, reset, compact, rename, rename_batch, delete, move, sort, set_settings.");
         }
 
-        private static ClashManageTestsResponse ClashManageMoveTest(
+        internal static ClashManageTestsResponse ClashManageMoveTest(
             DocumentClashTests testsData,
             IList<ClashTest> tests,
             ClashTest test,
@@ -364,7 +365,7 @@ namespace NavisHelper.Agent.Services
             return response;
         }
 
-        private static ClashManageTestsResponse ClashManageSortTests(
+        internal static ClashManageTestsResponse ClashManageSortTests(
             DocumentClashTests testsData,
             IList<ClashTest> tests,
             IList<ClashTest> matchedTests,
@@ -527,7 +528,7 @@ namespace NavisHelper.Agent.Services
             return false;
         }
 
-        private static int GetClashTestIndex(IList<ClashTest> tests, ClashTest target)
+        internal static int GetClashTestIndex(IList<ClashTest> tests, ClashTest target)
         {
             if (tests == null || target == null)
                 return 0;
@@ -557,17 +558,17 @@ namespace NavisHelper.Agent.Services
             return 0;
         }
 
-        private static string BuildClashTestHandle(int testIndex)
+        internal static string BuildClashTestHandle(int testIndex)
         {
             return ClashHandleHelper.BuildTestHandle(testIndex);
         }
 
-        private static string BuildClashResultHandle(int testIndex, int resultIndex)
+        internal static string BuildClashResultHandle(int testIndex, int resultIndex)
         {
             return ClashHandleHelper.BuildResultHandle(testIndex, resultIndex);
         }
 
-        private static IEnumerable<ClashResultSummary> EnumerateClashResultSummaries(
+        internal static IEnumerable<ClashResultSummary> EnumerateClashResultSummaries(
             ClashTest test,
             bool includeItemNames,
             bool includeAssignedTo,
@@ -581,7 +582,7 @@ namespace NavisHelper.Agent.Services
                 yield return row;
         }
 
-        private static IEnumerable<ClashReportWorkItem> EnumerateClashReportWorkItems(ClashTest test, string testName, string groupPath)
+        internal static IEnumerable<ClashReportWorkItem> EnumerateClashReportWorkItems(ClashTest test, string testName, string groupPath)
         {
             if (test == null)
                 yield break;

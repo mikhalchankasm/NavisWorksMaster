@@ -413,7 +413,7 @@ namespace NavisHelper.Agent.Services
             return false;
         }
 
-        private static string SafeString(Func<string> read)
+        internal static string SafeString(Func<string> read)
         {
             if (read == null)
                 return string.Empty;
