@@ -247,10 +247,10 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `start_navisworks` | Host | No | No | No |
 | `start_save_document` | Document, Files | Yes | Yes | No |
 | `start_subtree_names_dump` | Files, LocalState | Yes | Yes | No |
-| `transfer_clash_tests` | Document, Files | Yes | Yes | Yes |
-| `transfer_project_data` | Document | Yes | Yes | Yes |
-| `transfer_saved_viewpoints` | Document, Files | Yes | Yes | Yes |
-| `transfer_selection_sets` | Document, Files | Yes | Yes | Yes |
+| `transfer_clash_tests` | Document, Files, Host | Yes | Yes | Yes |
+| `transfer_project_data` | Document, Host | Yes | Yes | Yes |
+| `transfer_saved_viewpoints` | Document, Files, Host | Yes | Yes | Yes |
+| `transfer_selection_sets` | Document, Files, Host | Yes | Yes | Yes |
 | `unhide_selected` | View | Yes | Yes | Yes |
 | `viewpoint_animation` | View, Document | Yes | Yes | Yes |
 | `viewpoint_animation_export` | View, Files | Yes | Yes | Yes |
