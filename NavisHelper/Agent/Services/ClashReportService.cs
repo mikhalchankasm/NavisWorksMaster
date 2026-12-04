@@ -135,7 +135,8 @@ namespace NavisHelper.Agent.Services
                         null,
                         (test, ex) => response.Warnings.Add(((test == null ? null : test.DisplayName) ?? "clash-test") + ": " + ex.Message),
                         () => response.Warnings.Add("Clash report test run was cancelled before all matched tests were run."),
-                        () => _owner.IsClashReportCancellationRequested(operation));
+                        () => _owner.IsClashReportCancellationRequested(operation),
+                        response.Warnings);
                 }
                 else
                 {
@@ -143,7 +144,8 @@ namespace NavisHelper.Agent.Services
                         null,
                         (test, ex) => response.Warnings.Add(((test == null ? null : test.DisplayName) ?? "clash-test") + ": " + ex.Message),
                         () => response.Warnings.Add("Clash report test run was cancelled before all tests were run."),
-                        () => _owner.IsClashReportCancellationRequested(operation));
+                        () => _owner.IsClashReportCancellationRequested(operation),
+                        response.Warnings);
                 }
 
                 response.TestsRun = true;

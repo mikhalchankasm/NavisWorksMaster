@@ -622,7 +622,9 @@ namespace NavisHelper.Agent.Services
                         foreach (var item in response.Tests.Where(item => string.Equals(item.Status, "pending", StringComparison.OrdinalIgnoreCase)))
                             item.Status = "cancelled";
                         response.Warnings.Add("Clash test run was cancelled before all matched tests were run.");
-                    });
+                    },
+                    null,
+                    response.Warnings);
             }
 
             if (apply && string.Equals(operation, "delete", StringComparison.OrdinalIgnoreCase) && response.AffectedTestCount > 0)

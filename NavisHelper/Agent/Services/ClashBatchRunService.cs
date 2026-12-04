@@ -208,6 +208,7 @@ namespace NavisHelper.Agent.Services
             var stopwatch = Stopwatch.StartNew();
             var finalStatus = "completed";
             string finalError = null;
+            var runWarnings = new List<string>();
             try
             {
                 var document = Autodesk.Navisworks.Api.Application.ActiveDocument;
@@ -218,7 +219,7 @@ namespace NavisHelper.Agent.Services
                     .FirstOrDefault(candidate => string.Equals(candidate.DisplayName, row.TestName, StringComparison.OrdinalIgnoreCase));
                 if (test == null)
                     throw new InvalidOperationException("Clash test is no longer available.");
-                ClashRunPreservationService.RunTestPreservingReviewState(clash.TestsData, test);
+                ClashRunPreservationService.RunTestPreservingReviewState(clash.TestsData, test, runWarnings);
             }
             catch (Exception ex)
             {
@@ -235,6 +236,11 @@ namespace NavisHelper.Agent.Services
                     row.ErrorMessage = finalError;
                     row.ElapsedMs = stopwatch.ElapsedMilliseconds;
                     row.ExceededTimebox = stopwatch.Elapsed.TotalSeconds > operation.TimeoutSeconds;
+                    foreach (var warning in runWarnings)
+                    {
+                        if (!string.IsNullOrWhiteSpace(warning) && !operation.Warnings.Contains(warning))
+                            operation.Warnings.Add(warning);
+                    }
                     operation.BatchProcessed++;
                     operation.Current = null;
                     operation.CurrentStartedAtUtc = null;
@@ -368,6 +374,7 @@ namespace NavisHelper.Agent.Services
                         Index = test.Index, TestName = test.TestName, TestHandle = test.TestHandle, Status = test.Status,
                         ElapsedMs = test.ElapsedMs, ExceededTimebox = test.ExceededTimebox, ErrorMessage = test.ErrorMessage,
                     }).ToList(),
+                    Warnings = operation.Warnings.ToList(),
                 };
             }
         }
@@ -389,6 +396,7 @@ namespace NavisHelper.Agent.Services
             public string DocumentKey;
             public string ScheduleError;
             public readonly List<ClashRunTestResult> Tests = new List<ClashRunTestResult>();
+            public readonly List<string> Warnings = new List<string>();
         }
 
         private sealed class DocumentChangedException : InvalidOperationException
