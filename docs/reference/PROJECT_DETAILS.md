@@ -9,7 +9,7 @@ This page keeps the detailed product description, the MCP comparison and the las
 | Requirement | Current scope |
 |---|---|
 | Host | Autodesk Navisworks Manage 2024, 2025, 2026, or 2027 on Windows x64. |
-| Runtime | .NET 9 Runtime for the framework-dependent MCP server included by the current package. |
+| Runtime | .NET 10 Runtime for the framework-dependent MCP server included by the current package. |
 | Installation | Current-user profile; administrator rights are not required for the packaged installer. |
 | MCP client | A client that can start a local stdio MCP server. The packaged configurator supports the clients listed in the distribution guide. |
 | Active work | Most model tools require a running Navisworks host and an open model; view tools also require an active view. |

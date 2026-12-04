@@ -78,7 +78,7 @@
 
 - `NavisHelper` остаётся основным plugin-layer;
 - mainline transport между внешним MCP server и Navisworks host: `Named Pipe`;
-- mainline MCP runtime: `C# / .NET 9`;
+- mainline MCP runtime: `C# / .NET 10`;
 - UI-панель остаётся клиентом, а не хозяином логики.
 
 ### Что не делаем на MVP
@@ -152,7 +152,7 @@
 ### Фактические рантаймы
 
 - `NavisHelper`: `.NET Framework 4.8.1`, `LangVersion 7.3`
-- `NavisHelper.McpServer`: `.NET 9`
+- `NavisHelper.McpServer`: `.NET 10`
 
 ### Решение на MVP
 

@@ -11,7 +11,7 @@
 | `NavisHelper-full-win-x64-framework-dependent-<версия>.zip` | Для установки без EXE: вручную или AI-агентом, скриптом `Install-NavisHelperBundle.ps1` из архива. |
 | `SHA256SUMS.txt`, `release-receipt.json` | Для проверки, что файлы не повреждены и собраны из коммита `<sha>`. Обычной установке не нужны. |
 
-Перед установкой закройте Navisworks. Нужен .NET 9 Runtime: если его нет, установщик предложит открыть страницу загрузки Microsoft.
+Перед установкой закройте Navisworks. Нужен .NET 10 Runtime: если его нет, установщик предложит открыть страницу загрузки Microsoft.
 
 ## Что нового
 

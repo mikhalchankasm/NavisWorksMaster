@@ -1,6 +1,6 @@
 # AI-раскраска через OpenRouter
 
-Команда `AIColorObjects` получает цвета через отдельный .NET 9 worker
+Команда `AIColorObjects` получает цвета через отдельный .NET 10 worker
 `NavisHelper.AiWorker.exe`. Процесс Navisworks не выполняет HTTPS к OpenRouter.
 Worker получает versioned JSON-запрос через stdin и возвращает один typed
 JSON-ответ через stdout. Старый `ColorService.exe`, временные JSON-файлы и

@@ -51,7 +51,7 @@ When a legacy NavisHelper bundle or installation root is present under `ProgramD
 
 For local developer verification after a build, use `tools\install_local_bundle.ps1` from the repository instead of manually copying files into Autodesk folders. It installs only to `%APPDATA%\Autodesk\ApplicationPlugins\NavisHelper.bundle` and does not require admin rights. Remove any legacy system-wide copy before installing.
 
-For local MCP server verification, build both the server and configurator in Release, then use `tools\install_local_mcp_server.ps1`. It invokes the built configurator's `--install-server` on `NavisHelper.McpServer\bin\Release\net9.0` and prints its JSON result. Missing builds and failed installation produce explicit errors. `-Source` overrides the server source; `-Destination` becomes `--install-root`, restricted to `%LOCALAPPDATA%\NavisHelper` and its subdirectories. Activation validation is mandatory; `-SkipVersionCheck` is removed. See [Version store commands](#version-store-commands) for layout and activation behavior.
+For local MCP server verification, build both the server and configurator in Release, then use `tools\install_local_mcp_server.ps1`. It invokes the built configurator's `--install-server` on `NavisHelper.McpServer\bin\Release\net10.0` and prints its JSON result. Missing builds and failed installation produce explicit errors. `-Source` overrides the server source; `-Destination` becomes `--install-root`, restricted to `%LOCALAPPDATA%\NavisHelper` and its subdirectories. Activation validation is mandatory; `-SkipVersionCheck` is removed. See [Version store commands](#version-store-commands) for layout and activation behavior.
 
 ## Windows Installer
 
@@ -122,13 +122,13 @@ With Python 3.10 or later, package the framework-dependent output from
 python scripts/build_mcpb.py --server-dir artifacts/mcp-server/NavisHelper.McpServer-win-x64-framework-dependent --output artifacts/NavisHelper.mcpb
 ```
 
-Alternatively, pass `--server-dir NavisHelper.McpServer/bin/Release/net9.0`
+Alternatively, pass `--server-dir NavisHelper.McpServer/bin/Release/net10.0`
 after building the server. The builder uses the server project's `<Version>`
 unless `--version a.b.c.d` is supplied: `a.b.c.0` becomes `a.b.c`, and a nonzero
 revision becomes SemVer build metadata (`a.b.c+d`). It includes the server tree,
 icon and manifest in a deterministic archive and replaces the output atomically.
 
-The framework-dependent server needs the **.NET 9 runtime** on Windows. Open the
+The framework-dependent server needs the **.NET 10 runtime** on Windows. Open the
 `.mcpb` in Claude Desktop to install it under **Settings > Extensions**. Configure
 read-only mode and the tool profile there (`all` by default; `core` or server
 tool set names are also supported). The bundled server is a separate copy from

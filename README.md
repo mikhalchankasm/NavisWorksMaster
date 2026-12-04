@@ -53,7 +53,7 @@ Download `NavisHelperSetup-<version>.exe` from the [latest release](https://gith
 ### Requirements
 
 - Autodesk Navisworks Manage 2024, 2025, 2026 or 2027, Windows x64.
-- .NET 9 Runtime; the installer offers to download it if it is missing.
+- .NET 10 Runtime; the installer offers to download it if it is missing.
 - For AI: any app that connects MCP servers (Claude Code, Claude Desktop, Codex, Cursor and others). The panel works without one.
 
 > [!IMPORTANT]

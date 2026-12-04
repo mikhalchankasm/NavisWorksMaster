@@ -100,7 +100,7 @@ Implementation: [color request payload](../NavisHelper.AiWorker/OpenRouterReques
 The bundle targets Windows x64 Navisworks **Manage 2024, 2025, 2026 and 2027**.
 Simulate, Freedom and other Autodesk products are not declared targets. Each
 plugin configuration binds to its corresponding installed SDK; the in-process
-plugin targets .NET Framework 4.8.1, while the MCP server uses .NET 9. The exact
+plugin targets .NET Framework 4.8.1, while the MCP server uses .NET 10. The exact
 matrix, runtime requirements and deployment procedure belong to the
 [build/bundle rules](../BUILD_BUNDLE_RULES.md) and
 [distribution guide](MCP_DISTRIBUTION_PLAN.md).

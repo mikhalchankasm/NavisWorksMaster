@@ -221,6 +221,17 @@ public sealed class InstallerSemanticsTests
     }
 
     [Fact]
+    public void DotNet10RuntimeCheck_AcceptsOnlyGaVersions()
+    {
+        var code = GetSection(ReadInstaller(), "Code");
+        Assert.Contains("function IsGaDotNet10RuntimeLine(Line: string): Boolean;", code, StringComparison.Ordinal);
+        Assert.Contains("if IsGaDotNet10RuntimeLine(Output.StdOut[Index]) then", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pos('Microsoft.NETCore.App 10.', Output.StdOut[Index])", code, StringComparison.Ordinal);
+        Assert.Contains("if (MinorPart[I] < '0') or (MinorPart[I] > '9') then", code, StringComparison.Ordinal);
+        Assert.Contains("if (PatchPart[I] < '0') or (PatchPart[I] > '9') then", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DevInstallScriptUsesTheVersionStore()
     {
         var script = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "tools", "install_local_mcp_server.ps1"));

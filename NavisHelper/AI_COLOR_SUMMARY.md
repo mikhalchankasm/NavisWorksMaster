@@ -11,7 +11,7 @@
 - `AI/OpenRouterModelSelection.cs` — compatible filtering, restore policy и request limits;
 - `AI/AiWorkerTransport.cs` — versioned stdin/stdout transport и валидация ответа;
 - `AI/AiWorkerProcessRunner.cs` — безопасный lifecycle конкретного worker;
-- `NavisHelper.AiWorker/` — .NET 9 executable с OpenRouter HTTPS-клиентом;
+- `NavisHelper.AiWorker/` — .NET 10 executable с OpenRouter HTTPS-клиентом;
 - `AI/OpenRouterKeyStore.cs` — пользовательская, process и runtime-сессия ключа;
 - `NavisHelper.AiWorker/OpenRouterRequestFactory.cs` — strict JSON Schema payload;
 - `NavisHelper.AiWorker/OpenRouterColorResponseParser.cs` — структурный разбор и RGB-валидация;

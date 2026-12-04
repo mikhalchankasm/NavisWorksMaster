@@ -110,7 +110,7 @@ MCP-сервер хранит явно подтверждённые сценар
 MCP server:
 
 - packaged per-user install: `%LOCALAPPDATA%\NavisHelper\McpServer\NavisHelper.McpServer.exe` (junction на активную версию в `versions\<version>-<treehash8>`)
-- developer build: `NavisHelper.McpServer\bin\Release\net9.0\NavisHelper.McpServer.exe`
+- developer build: `NavisHelper.McpServer\bin\Release\net10.0\NavisHelper.McpServer.exe`
 
 Пример `stdio`-конфига:
 
@@ -118,7 +118,7 @@ MCP server:
 {
   "mcpServers": {
     "navishelper": {
-      "command": "<REPO_ROOT>\\NavisHelper.McpServer\\bin\\Release\\net9.0\\NavisHelper.McpServer.exe"
+      "command": "<REPO_ROOT>\\NavisHelper.McpServer\\bin\\Release\\net10.0\\NavisHelper.McpServer.exe"
     }
   }
 }

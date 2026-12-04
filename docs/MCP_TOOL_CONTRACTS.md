@@ -2201,7 +2201,7 @@ Output is a `clash_report_status` response. Cancellation is cooperative: the cur
 
 ## Persistent scenario library
 
-Scenario files accept schema versions 1 and 2 and live under `%APPDATA%\NavisHelper\Scenarios`. The library is implemented only in the .NET 9 MCP server; it does not add or change a Navisworks host command.
+Scenario files accept schema versions 1 and 2 and live under `%APPDATA%\NavisHelper\Scenarios`. The library is implemented only in the .NET 10 MCP server; it does not add or change a Navisworks host command.
 
 ### `list_scenarios`
 
