@@ -86,8 +86,7 @@ namespace NavisHelper.Agent.Contracts
 
         private static string EscapeCsv(string value)
         {
-            value = value ?? string.Empty;
-            return "\"" + value.Replace("\"", "\"\"") + "\"";
+            return CsvFormatHelper.Escape(value, ';', alwaysQuote: true);
         }
     }
 

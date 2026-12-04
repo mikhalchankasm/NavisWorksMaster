@@ -119,10 +119,7 @@ namespace NavisHelper.Agent.Contracts
 
         public static string EscapeCsv(string value)
         {
-            value = value ?? string.Empty;
-            if (value.IndexOfAny(new[] { ',', '"', '\r', '\n' }) < 0)
-                return value;
-            return "\"" + value.Replace("\"", "\"\"") + "\"";
+            return CsvFormatHelper.Escape(value, ',');
         }
     }
 }

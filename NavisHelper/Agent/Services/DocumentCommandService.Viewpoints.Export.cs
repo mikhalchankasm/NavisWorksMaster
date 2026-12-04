@@ -265,10 +265,7 @@ namespace NavisHelper.Agent.Services
 
         private static string EscapeSavedViewpointsCsv(string value)
         {
-            value = value ?? string.Empty;
-            if (value.IndexOfAny(new[] { ';', '"', '\r', '\n' }) < 0)
-                return value;
-            return "\"" + value.Replace("\"", "\"\"") + "\"";
+            return CsvFormatHelper.Escape(value, ';');
         }
 
         private static string EscapeMarkdown(string value)

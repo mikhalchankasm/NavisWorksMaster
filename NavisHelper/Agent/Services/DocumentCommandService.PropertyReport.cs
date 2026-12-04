@@ -489,8 +489,7 @@ namespace NavisHelper.Agent.Services
 
         private static string EscapeCsv(string value)
         {
-            value = value ?? string.Empty;
-            return "\"" + value.Replace("\"", "\"\"") + "\"";
+            return CsvFormatHelper.Escape(value, ';', alwaysQuote: true);
         }
 
         private static void WriteSelectionPropertiesXlsx(string outputPath, SelectionPropertyReportResponse report, bool includeInternalNames)

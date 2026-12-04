@@ -1478,11 +1478,7 @@ namespace NavisHelper.WPF
 
         private static string EscapeCsv(string value)
         {
-            if (value == null) return "\"\"";
-            var v = value.Replace("\"", "\"\"");
-            if (v.Contains(";") || v.Contains("\"") || v.Contains("\n") || v.Contains("\r"))
-                return $"\"{v}\"";
-            return $"\"{v}\"";
+            return NavisHelper.Agent.Contracts.CsvFormatHelper.Escape(value, ';', alwaysQuote: true);
         }
 
         private static string TryGetClashAssignedTo(ClashResult clash)

@@ -76,18 +76,21 @@ namespace NavisHelper.Agent.Contracts
             };
         }
 
+        private const int FirstNumericColumnIndex = 5;
+        private const int LastNumericColumnIndex = 11;
+
         public static void WriteCsvHeader(TextWriter writer, bool includeItemPaths)
         {
             if (writer == null)
                 throw new ArgumentNullException(nameof(writer));
-            WriteCsvLine(writer, GetHeaders(includeItemPaths));
+            WriteCsvLine(writer, GetHeaders(includeItemPaths), isDataRow: false);
         }
 
         public static void WriteCsvRow(TextWriter writer, ClashPointExportRow row, bool includeItemPaths)
         {
             if (writer == null)
                 throw new ArgumentNullException(nameof(writer));
-            WriteCsvLine(writer, ToValues(row, includeItemPaths));
+            WriteCsvLine(writer, ToValues(row, includeItemPaths), isDataRow: true);
         }
 
         public static int StreamCsv(string path, IEnumerable<ClashPointExportRow> rows, bool includeItemPaths)
@@ -113,19 +116,17 @@ namespace NavisHelper.Agent.Contracts
 
         public static string EscapeCsv(string value)
         {
-            var text = value ?? string.Empty;
-            return text.IndexOfAny(new[] { ';', '"', '\r', '\n' }) < 0
-                ? text
-                : "\"" + text.Replace("\"", "\"\"") + "\"";
+            return CsvFormatHelper.Escape(value, ';');
         }
 
-        private static void WriteCsvLine(TextWriter writer, string[] fields)
+        private static void WriteCsvLine(TextWriter writer, string[] fields, bool isDataRow)
         {
             for (var i = 0; i < fields.Length; i++)
             {
                 if (i > 0)
                     writer.Write(';');
-                writer.Write(EscapeCsv(fields[i]));
+                var guardFormula = isDataRow && (i < FirstNumericColumnIndex || i > LastNumericColumnIndex);
+                writer.Write(CsvFormatHelper.Escape(fields[i], ';', alwaysQuote: false, guardFormula: guardFormula));
             }
             writer.WriteLine();
         }
