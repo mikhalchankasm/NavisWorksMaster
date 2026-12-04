@@ -253,4 +253,34 @@ public sealed class SavedViewpointTransferTests
         Assert.Contains("2 created", resp.Message, StringComparison.Ordinal);
         Assert.Single(resp.Warnings);
     }
+
+    [Fact]
+    public void ExportModelStateCapture_DisposesWalkAndMaterialWrappersAndPlansSinglePass()
+    {
+        var servicePath = Path.Combine(
+            RepositoryPaths.Root,
+            "NavisHelper",
+            "Agent",
+            "Services",
+            "SavedViewpointTransferService.cs");
+        var statePath = Path.Combine(
+            RepositoryPaths.Root,
+            "NavisHelper",
+            "Agent",
+            "Services",
+            "SavedViewpointExportModelState.cs");
+        var serviceSource = File.ReadAllText(servicePath);
+        var stateSource = File.ReadAllText(statePath);
+
+        Assert.Contains("PlanExportActivationCaptures(", serviceSource, StringComparison.Ordinal);
+        Assert.Contains("modelState.Dispose();", serviceSource, StringComparison.Ordinal);
+        Assert.Contains("SavedViewpointExportModelState.TryDispose(originalViewpoint);", serviceSource, StringComparison.Ordinal);
+        Assert.Contains("internal sealed class SavedViewpointExportModelState : IDisposable", stateSource, StringComparison.Ordinal);
+        Assert.Contains("ownedByWalk: false", stateSource, StringComparison.Ordinal);
+        Assert.Contains("ownedByWalk: true", stateSource, StringComparison.Ordinal);
+        Assert.Contains("TryDispose(children as IDisposable);", stateSource, StringComparison.Ordinal);
+        Assert.Contains("if (entry.OwnedByWalk && !keepItem)", stateSource, StringComparison.Ordinal);
+        Assert.Contains("TryDispose(geom);", stateSource, StringComparison.Ordinal);
+        Assert.Contains("using (var collection = new ModelItemCollection())", stateSource, StringComparison.Ordinal);
+    }
 }

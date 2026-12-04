@@ -61,7 +61,7 @@ namespace NavisHelper.Agent.Services
             string originalClipPlanes = null;
             string originalRedlines = null;
             var viewTouched = false;
-            var modelState = new ExportModelStateSnapshot();
+            var modelState = new SavedViewpointExportModelState();
             var pathCache = new Dictionary<ModelItem, string>();
             var processedCount = 0;
 
@@ -72,6 +72,17 @@ namespace NavisHelper.Agent.Services
                     originalViewpoint = document.CurrentViewpoint.CreateCopy();
                     TrySafe(() => originalClipPlanes = document.ActiveView.GetClippingPlanes());
                     TrySafe(() => originalRedlines = document.ActiveView.GetRedlines());
+                }
+
+                if (includeRedlines && canReadView)
+                {
+                    PlanExportActivationCaptures(
+                        startGroup,
+                        string.Empty,
+                        hasViewFilter,
+                        request.ViewpointNames,
+                        request.NamePrefix,
+                        modelState);
                 }
 
                 CollectExportNodes(
@@ -94,11 +105,13 @@ namespace NavisHelper.Agent.Services
             }
             finally
             {
-                RestoreExportModelState(document, modelState);
+                modelState.Restore(document);
                 if (viewTouched && canReadView)
                     RestoreViewState(document, originalViewpoint, originalClipPlanes, originalRedlines);
                 if ((viewTouched || modelState.VisibilityTouched || modelState.AppearanceTouched) && document.ActiveView != null)
                     TrySafe(() => document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All));
+                modelState.Dispose();
+                SavedViewpointExportModelState.TryDispose(originalViewpoint);
             }
 
             response.Package.FolderCount = response.FolderCount;
@@ -285,7 +298,7 @@ namespace NavisHelper.Agent.Services
             int maxOverrides,
             Dictionary<ModelItem, string> pathCache,
             SavedViewpointsSnapshotExportResponse response,
-            ExportModelStateSnapshot modelState,
+            SavedViewpointExportModelState modelState,
             ref bool viewTouched,
             ref int processedCount)
         {
@@ -369,7 +382,7 @@ namespace NavisHelper.Agent.Services
             int maxOverrides,
             Dictionary<ModelItem, string> pathCache,
             SavedViewpointsSnapshotExportResponse response,
-            ExportModelStateSnapshot modelState,
+            SavedViewpointExportModelState modelState,
             ref bool viewTouched)
         {
             var camera = ReadCamera(saved.Viewpoint);
@@ -408,7 +421,7 @@ namespace NavisHelper.Agent.Services
 
             if (includeRedlines && HasRedlines(saved))
             {
-                if (PrepareForSavedViewpointActivation(document, modelState, saved))
+                if (modelState.PrepareForActivation(document, saved, ThrowIfCancelled))
                 {
                     try
                     {
@@ -1312,320 +1325,48 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private sealed class ExportModelStateSnapshot
+        private static void PlanExportActivationCaptures(
+            GroupItem group,
+            string parentRelPath,
+            bool hasViewFilter,
+            List<string> viewpointNames,
+            string namePrefix,
+            SavedViewpointExportModelState state)
         {
-            public bool VisibilityCaptureAttempted;
-            public bool AppearanceCaptureAttempted;
-            public bool VisibilityCaptured;
-            public bool AppearanceCaptured;
-            public bool VisibilityTouched;
-            public bool AppearanceTouched;
-            public List<ModelItem> HiddenItems = new List<ModelItem>();
-            public List<ModelItem> RequiredItems = new List<ModelItem>();
-            public List<Tuple<ModelItem, Color>> PermanentColors = new List<Tuple<ModelItem, Color>>();
-            public List<Tuple<ModelItem, double>> PermanentTransparencies = new List<Tuple<ModelItem, double>>();
-            public List<Tuple<ModelItem, Color>> TemporaryColors = new List<Tuple<ModelItem, Color>>();
-            public List<Tuple<ModelItem, double>> TemporaryTransparencies = new List<Tuple<ModelItem, double>>();
-        }
-
-        private static bool PrepareForSavedViewpointActivation(
-            Document document,
-            ExportModelStateSnapshot state,
-            SavedViewpoint saved)
-        {
-            if (document == null || state == null || saved == null || document.Models == null)
-                return true;
-
-            var affectsVisibility = saved.ContainsVisibilityOverrides;
-            var affectsAppearance = saved.ContainsAppearanceOverrides;
-            if (!affectsVisibility && !affectsAppearance)
-                return true;
-
-            var captureVisibility = affectsVisibility && !state.VisibilityCaptureAttempted;
-            var captureAppearance = affectsAppearance && !state.AppearanceCaptureAttempted;
-            if (captureVisibility || captureAppearance)
-            {
-                if (captureVisibility)
-                    state.VisibilityCaptureAttempted = true;
-                if (captureAppearance)
-                    state.AppearanceCaptureAttempted = true;
-                CaptureExportModelState(document, state, captureVisibility, captureAppearance);
-            }
-
-            if ((affectsVisibility && !state.VisibilityCaptured) ||
-                (affectsAppearance && !state.AppearanceCaptured))
-            {
-                return false;
-            }
-
-            if (affectsVisibility)
-                state.VisibilityTouched = true;
-            if (affectsAppearance)
-                state.AppearanceTouched = true;
-            return true;
-        }
-
-        private static void CaptureExportModelState(
-            Document document,
-            ExportModelStateSnapshot state,
-            bool captureVisibility,
-            bool captureAppearance)
-        {
-            // CaptureRuntimeOverrides() does not capture permanent material overrides (OverridePermanentColor /
-            // OverridePermanentTransparency) or required items, whereas activating a SavedViewpoint with overrides
-            // overwrites hidden/required flags and permanent/temporary materials. Walk the model tree once lazily
-            // to snapshot whichever dimensions are needed before the first override-bearing activation.
-            var hiddenItems = captureVisibility ? new List<ModelItem>() : null;
-            var requiredItems = captureVisibility ? new List<ModelItem>() : null;
-            var permanentColors = captureAppearance ? new List<Tuple<ModelItem, Color>>() : null;
-            var permanentTransparencies = captureAppearance ? new List<Tuple<ModelItem, double>>() : null;
-            var temporaryColors = captureAppearance ? new List<Tuple<ModelItem, Color>>() : null;
-            var temporaryTransparencies = captureAppearance ? new List<Tuple<ModelItem, double>>() : null;
-            var appearanceFailed = false;
-
-            try
-            {
-                WalkModelItems(document, "capturing model override state", item =>
-                {
-                    if (captureVisibility)
-                    {
-                        if (item.IsHidden)
-                            hiddenItems.Add(item);
-                        if (item.IsRequired)
-                            requiredItems.Add(item);
-                    }
-
-                    if (captureAppearance && !appearanceFailed && item.HasGeometry)
-                    {
-                        if (!CaptureGeometryMaterialState(
-                            item,
-                            permanentColors,
-                            permanentTransparencies,
-                            temporaryColors,
-                            temporaryTransparencies))
-                        {
-                            appearanceFailed = true;
-                            if (!captureVisibility)
-                                return false;
-                        }
-                    }
-
-                    return true;
-                });
-            }
-            catch (AgentCommandException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                Logger.Warn("SavedViewpointTransferService: failed to capture model override state: " + ex.Message);
+            if (group == null || state == null)
                 return;
-            }
-
-            if (captureVisibility)
-            {
-                state.HiddenItems = hiddenItems;
-                state.RequiredItems = requiredItems;
-                state.VisibilityCaptured = true;
-            }
-
-            if (captureAppearance && !appearanceFailed)
-            {
-                state.PermanentColors = permanentColors;
-                state.PermanentTransparencies = permanentTransparencies;
-                state.TemporaryColors = temporaryColors;
-                state.TemporaryTransparencies = temporaryTransparencies;
-                state.AppearanceCaptured = true;
-            }
-        }
-
-        private static void WalkModelItems(Document document, string stage, Func<ModelItem, bool> visitor)
-        {
-            if (document == null || document.Models == null)
+            if (state.PlannedCaptureVisibility && state.PlannedCaptureAppearance)
                 return;
 
-            var visited = 0;
-            var stack = new Stack<ModelItem>();
-            foreach (Model model in document.Models)
+            foreach (SavedItem child in group.Children)
             {
-                if (model != null && model.RootItem != null)
-                    stack.Push(model.RootItem);
-            }
-
-            while (stack.Count > 0)
-            {
-                visited++;
-                if ((visited & 4095) == 0)
-                    ThrowIfCancelled(stage);
-
-                var item = stack.Pop();
-                if (!visitor(item))
+                if (state.PlannedCaptureVisibility && state.PlannedCaptureAppearance)
                     return;
 
-                foreach (ModelItem child in item.Children)
+                if (child is GroupItem folder)
                 {
-                    if (child != null)
-                        stack.Push(child);
+                    var relPath = SavedViewpointTransferHelper.CombinePath(parentRelPath, folder.DisplayName ?? string.Empty);
+                    PlanExportActivationCaptures(folder, relPath, hasViewFilter, viewpointNames, namePrefix, state);
                 }
-            }
-        }
-
-        private static bool CaptureGeometryMaterialState(
-            ModelItem item,
-            List<Tuple<ModelItem, Color>> permanentColors,
-            List<Tuple<ModelItem, double>> permanentTransparencies,
-            List<Tuple<ModelItem, Color>> temporaryColors,
-            List<Tuple<ModelItem, double>> temporaryTransparencies)
-        {
-            try
-            {
-                var geom = item.Geometry;
-                if (geom == null)
-                    return true;
-
-                var originalColor = geom.OriginalColor;
-                var permanentColor = geom.PermanentColor;
-                var activeColor = geom.ActiveColor;
-                var originalTransp = geom.OriginalTransparency;
-                var permanentTransp = geom.PermanentTransparency;
-                var activeTransp = geom.ActiveTransparency;
-
-                if (permanentColor != null && ColorsDiffer(permanentColor, originalColor))
-                    permanentColors.Add(Tuple.Create(item, permanentColor));
-                if (Math.Abs(permanentTransp - originalTransp) > 1e-6)
-                    permanentTransparencies.Add(Tuple.Create(item, permanentTransp));
-                if (activeColor != null && ColorsDiffer(activeColor, permanentColor))
-                    temporaryColors.Add(Tuple.Create(item, activeColor));
-                if (Math.Abs(activeTransp - permanentTransp) > 1e-6)
-                    temporaryTransparencies.Add(Tuple.Create(item, activeTransp));
-                return true;
-            }
-            catch (Exception ex)
-            {
-                Logger.Warn("SavedViewpointTransferService: failed to inspect item material state: " + ex.Message);
-                return false;
-            }
-        }
-
-        private static bool ColorsDiffer(Color left, Color right)
-        {
-            if (left == null && right == null)
-                return false;
-            if (left == null || right == null)
-                return true;
-            return Math.Abs(left.R - right.R) > 1e-6 ||
-                   Math.Abs(left.G - right.G) > 1e-6 ||
-                   Math.Abs(left.B - right.B) > 1e-6;
-        }
-
-        private static void RestoreExportModelState(Document document, ExportModelStateSnapshot state)
-        {
-            if (document == null || state == null || document.Models == null)
-                return;
-
-            if (state.VisibilityTouched && state.VisibilityCaptured)
-            {
-                TrySafe(() => document.Models.ResetAllHidden());
-                if (state.HiddenItems.Count > 0)
+                else if (child is SavedViewpoint saved)
                 {
-                    TrySafe(() =>
-                    {
-                        var hidden = new ModelItemCollection();
-                        hidden.AddRange(state.HiddenItems);
-                        document.Models.SetHidden(hidden, true);
-                    });
+                    ThrowIfCancelled("planning saved viewpoints snapshot export");
+                    var name = saved.DisplayName ?? string.Empty;
+                    var relPath = SavedViewpointTransferHelper.CombinePath(parentRelPath, name);
+                    if (hasViewFilter && !SavedViewpointTransferHelper.MatchesViewpointFilter(name, relPath, viewpointNames, namePrefix))
+                        continue;
+                    if (!HasRedlines(saved))
+                        continue;
+                    if (!saved.ContainsVisibilityOverrides && !saved.ContainsAppearanceOverrides)
+                        continue;
+                    if (saved.Viewpoint == null)
+                        continue;
+
+                    if (saved.ContainsVisibilityOverrides)
+                        state.PlannedCaptureVisibility = true;
+                    if (saved.ContainsAppearanceOverrides)
+                        state.PlannedCaptureAppearance = true;
                 }
-
-                TrySafe(() => document.Models.ResetAllRequired());
-                if (state.RequiredItems.Count > 0)
-                {
-                    TrySafe(() =>
-                    {
-                        var required = new ModelItemCollection();
-                        required.AddRange(state.RequiredItems);
-                        document.Models.SetRequired(required, true);
-                    });
-                }
-            }
-
-            if (state.AppearanceTouched && state.AppearanceCaptured)
-            {
-                TrySafe(() => document.Models.ResetAllTemporaryMaterials());
-                TrySafe(() => document.Models.ResetAllPermanentMaterials());
-                TrySafe(() => ApplyGroupedColors(state.PermanentColors, (items, color) => document.Models.OverridePermanentColor(items, color)));
-                TrySafe(() => ApplyGroupedTransparencies(state.PermanentTransparencies, (items, transp) => document.Models.OverridePermanentTransparency(items, transp)));
-                TrySafe(() => ApplyGroupedColors(state.TemporaryColors, (items, color) => document.Models.OverrideTemporaryColor(items, color)));
-                TrySafe(() => ApplyGroupedTransparencies(state.TemporaryTransparencies, (items, transp) => document.Models.OverrideTemporaryTransparency(items, transp)));
-            }
-        }
-
-        private static long NormalizeDoubleBits(double value)
-        {
-            return BitConverter.DoubleToInt64Bits(value == 0.0 ? 0.0 : value);
-        }
-
-        private static void ApplyGroupedColors(
-            List<Tuple<ModelItem, Color>> entries,
-            Action<ModelItemCollection, Color> apply)
-        {
-            if (entries == null || entries.Count == 0)
-                return;
-
-            var buckets = new Dictionary<Tuple<long, long, long>, Tuple<Color, ModelItemCollection>>();
-            foreach (var entry in entries)
-            {
-                var color = entry.Item2;
-                if (entry.Item1 == null || color == null)
-                    continue;
-                var key = Tuple.Create(
-                    NormalizeDoubleBits(color.R),
-                    NormalizeDoubleBits(color.G),
-                    NormalizeDoubleBits(color.B));
-                Tuple<Color, ModelItemCollection> bucket;
-                if (!buckets.TryGetValue(key, out bucket))
-                {
-                    bucket = Tuple.Create(color, new ModelItemCollection());
-                    buckets[key] = bucket;
-                }
-                bucket.Item2.Add(entry.Item1);
-            }
-
-            foreach (var bucket in buckets.Values)
-            {
-                var items = bucket.Item2;
-                var color = bucket.Item1;
-                TrySafe(() => apply(items, color));
-            }
-        }
-
-        private static void ApplyGroupedTransparencies(
-            List<Tuple<ModelItem, double>> entries,
-            Action<ModelItemCollection, double> apply)
-        {
-            if (entries == null || entries.Count == 0)
-                return;
-
-            var buckets = new Dictionary<long, Tuple<double, ModelItemCollection>>();
-            foreach (var entry in entries)
-            {
-                if (entry.Item1 == null)
-                    continue;
-                var key = NormalizeDoubleBits(entry.Item2);
-                Tuple<double, ModelItemCollection> bucket;
-                if (!buckets.TryGetValue(key, out bucket))
-                {
-                    bucket = Tuple.Create(entry.Item2, new ModelItemCollection());
-                    buckets[key] = bucket;
-                }
-                bucket.Item2.Add(entry.Item1);
-            }
-
-            foreach (var bucket in buckets.Values)
-            {
-                var items = bucket.Item2;
-                var transp = bucket.Item1;
-                TrySafe(() => apply(items, transp));
             }
         }
 
