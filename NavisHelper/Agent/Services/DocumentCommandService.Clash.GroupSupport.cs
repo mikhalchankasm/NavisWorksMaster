@@ -372,17 +372,29 @@ namespace NavisHelper.Agent.Services
             var cleanNames = baseNames.ToArray();
             if (ancestor)
             {
-                // Ordinals follow result order, not group size, so a changed count cannot swap two names.
-                var nameOrder = Enumerable.Range(0, groupedRows.Count)
-                    .OrderBy(index => groupedRows[index][0].WorkItem == null ? int.MaxValue : groupedRows[index][0].WorkItem.ResultIndex)
+                // Owners with identical display paths get ordinals by model-tree position, which the
+                // grouping itself never changes; result and group order do change after an apply.
+                var pathCounts = groupedRows
+                    .GroupBy(group => ClashGroupNameHelper.NormalizeKey(group[0].OwnerPath), StringComparer.Ordinal)
+                    .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+                var childIndexCache = new Dictionary<ModelItem, Dictionary<ModelItem, int>>();
+                var treePositions = groupedRows
+                    .Select(group => pathCounts[ClashGroupNameHelper.NormalizeKey(group[0].OwnerPath)] > 1
+                        ? BuildOwnerTreePosition(group[0].Owner, childIndexCache)
+                        : new List<int>())
                     .ToList();
-                var distinctNames = ClashGroupNameHelper.BuildDistinctCleanNames(
+                var ownerKeys = groupedRows
+                    .Select((group, index) => pathCounts[ClashGroupNameHelper.NormalizeKey(group[0].OwnerPath)] < 2 ? string.Empty
+                        : (group[0].RootId ?? string.Empty) + "|" + string.Join(".",
+                            treePositions[index].Select(position => position.ToString("D9", CultureInfo.InvariantCulture))))
+                    .ToList();
+                cleanNames = ClashGroupNameHelper.BuildDistinctCleanNames(
                     nameMode,
                     groupNamePrefix,
-                    nameOrder.Select(index => groupedRows[index][0].OwnerName).ToList(),
-                    nameOrder.Select(index => groupedRows[index][0].OwnerPath).ToList());
-                for (var position = 0; position < nameOrder.Count; position++)
-                    cleanNames[nameOrder[position]] = distinctNames[position];
+                    groupedRows.Select(group => group[0].OwnerName).ToList(),
+                    groupedRows.Select(group => group[0].OwnerPath).ToList(),
+                    ownerKeys,
+                    treePositions.Select(path => path.Count == 0 || path[path.Count - 1] < 0 ? 0 : path[path.Count - 1] + 1).ToList()).ToArray();
             }
             testPlan.DisambiguatedGroupCount = baseNames.Where((name, index) => !string.Equals(name, cleanNames[index], StringComparison.Ordinal)).Count();
 
@@ -422,6 +434,41 @@ namespace NavisHelper.Agent.Services
             }
 
             return testPlan;
+        }
+
+        // Child index at each level from the model root down to the item (-1 if not found). Called only
+        // for owners whose display path another owner shares; each parent's children are scanned once.
+        private static List<int> BuildOwnerTreePosition(ModelItem item, Dictionary<ModelItem, Dictionary<ModelItem, int>> childIndexCache)
+        {
+            var indices = new List<int>();
+            var current = item;
+            while (current != null)
+            {
+                var parent = current.Parent;
+                if (parent == null)
+                    break;
+                Dictionary<ModelItem, int> childIndices;
+                if (!childIndexCache.TryGetValue(parent, out childIndices))
+                {
+                    childIndices = new Dictionary<ModelItem, int>();
+                    var childIndex = 0;
+                    foreach (var child in parent.Children)
+                    {
+                        if (!childIndices.ContainsKey(child))
+                            childIndices[child] = childIndex;
+                        childIndex++;
+                    }
+
+                    childIndexCache[parent] = childIndices;
+                }
+
+                int position;
+                indices.Add(childIndices.TryGetValue(current, out position) ? position : -1);
+                current = parent;
+            }
+
+            indices.Reverse();
+            return indices;
         }
 
         private static string BuildClashGroupKey(ClashGroupWorkItem row, string groupBy, string groupNameMode)

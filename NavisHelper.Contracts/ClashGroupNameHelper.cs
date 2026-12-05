@@ -113,12 +113,18 @@ namespace NavisHelper.Agent.Contracts
         /// In owner_name mode, owners that share a display name are told apart by the shortest tail of
         /// their parent path, as in "Facet Group (STWALL 1)". Names still equal after that, in either
         /// mode, get an ordinal " (2)". An owner whose name no other owner shares keeps its plain name.
+        /// An owner with a positive ownerPositions entry (its 1-based place among its siblings) whose name
+        /// is still shared takes that number as its ordinal, so its name does not depend on which other
+        /// owners are planned. Other ordinals are given in the order of ownerKeys (a stable owner
+        /// identity), then path, so the same owner gets the same name whatever the input order.
         /// </summary>
         public static IList<string> BuildDistinctCleanNames(
             string groupNameMode,
             string prefix,
             IList<string> ownerNames,
-            IList<string> ownerPaths)
+            IList<string> ownerPaths,
+            IList<string> ownerKeys = null,
+            IList<int> ownerPositions = null)
         {
             var count = ownerNames == null ? 0 : ownerNames.Count;
             var names = new string[count];
@@ -138,7 +144,8 @@ namespace NavisHelper.Agent.Contracts
             {
                 foreach (var bucket in shared)
                 {
-                    var contexts = DistinguishingParentTails(bucket.Select(index => ParentSegments(ItemAt(ownerPaths, index))).ToList());
+                    var contexts = DistinguishingParentTails(
+                        bucket.Select(index => ParentSegments(ItemAt(ownerPaths, index), ownerNames[index])).ToList());
                     for (var position = 0; position < bucket.Count; position++)
                     {
                         var index = bucket[position];
@@ -155,9 +162,36 @@ namespace NavisHelper.Agent.Contracts
                 buckets.Values.Where(candidate => candidate.Count == 1).Select(candidate => NormalizeKey(names[candidate[0]])),
                 StringComparer.Ordinal);
             var nextOrdinal = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var index in shared.SelectMany(candidate => candidate).OrderBy(candidate => candidate))
+            // Ordinals follow the owners' stable keys and paths, never the input order, which depends on
+            // result and group order and changes once the grouping itself has been applied.
+            var stillShared = new HashSet<string>(
+                shared
+                    .SelectMany(candidate => candidate)
+                    .GroupBy(candidate => NormalizeKey(names[candidate]), StringComparer.Ordinal)
+                    .Where(group => group.Count() > 1)
+                    .Select(group => group.Key),
+                StringComparer.Ordinal);
+            Func<int, int> positionOf = candidate =>
+                ownerPositions != null && candidate < ownerPositions.Count ? ownerPositions[candidate] : 0;
+            var ordinalOrder = shared
+                .SelectMany(candidate => candidate)
+                .OrderBy(candidate => positionOf(candidate) > 0 ? 0 : 1)
+                .ThenBy(candidate => ItemAt(ownerKeys, candidate), StringComparer.Ordinal)
+                .ThenBy(candidate => NormalizeKey(ItemAt(ownerPaths, candidate)), StringComparer.Ordinal)
+                .ThenBy(candidate => candidate);
+            foreach (var index in ordinalOrder)
             {
                 var key = NormalizeKey(names[index]);
+                if (positionOf(index) > 0 && stillShared.Contains(key))
+                {
+                    var positioned = WithOrdinal(names[index], positionOf(index));
+                    if (taken.Add(NormalizeKey(positioned)))
+                    {
+                        names[index] = positioned;
+                        continue;
+                    }
+                }
+
                 if (taken.Add(key))
                     continue;
                 int ordinal;
@@ -219,14 +253,15 @@ namespace NavisHelper.Agent.Contracts
             return string.Join("\u001f", segments.Skip(segments.Length - take).Select(NormalizeKey));
         }
 
-        private static string[] ParentSegments(string ownerPath)
+        // The owner's own name may contain " / ", so as many trailing segments as it has are dropped.
+        private static string[] ParentSegments(string ownerPath, string ownerName)
         {
             var segments = (ownerPath ?? string.Empty)
                 .Split(new[] { " / " }, StringSplitOptions.None)
                 .Select(segment => segment.Trim())
                 .ToList();
-            if (segments.Count > 0)
-                segments.RemoveAt(segments.Count - 1);
+            var own = Math.Min(segments.Count, (ownerName ?? string.Empty).Split(new[] { " / " }, StringSplitOptions.None).Length);
+            segments.RemoveRange(segments.Count - own, own);
             return segments.Where(segment => segment.Length > 0).ToArray();
         }
 
