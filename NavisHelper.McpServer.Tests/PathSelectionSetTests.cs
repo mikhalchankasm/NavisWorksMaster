@@ -157,6 +157,9 @@ public sealed class PathSelectionSetTests
         Assert.DoesNotContain("FindChildSavedItemByName(folder, segment)", afterInsert, StringComparison.Ordinal);
         Assert.Contains("folder = ResolveLiveFolder(selectionSets, segments, segmentIndex);", afterInsert, StringComparison.Ordinal);
         Assert.Contains("GroupItem folder = selectionSets.RootItem;", afterInsert, StringComparison.Ordinal);
+        // The re-resolve walks every segment up to and including the one just created.
+        Assert.Contains("for (var index = 0; index <= lastIndex && folder != null; index++)", afterInsert, StringComparison.Ordinal);
+        Assert.Contains("folder = FindChildSavedItemByName(folder, segments[index]) as GroupItem;", afterInsert, StringComparison.Ordinal);
     }
 
     [Fact]
