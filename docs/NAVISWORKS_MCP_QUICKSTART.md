@@ -259,14 +259,7 @@ Use navishelper MCP tools only. Start a subtree names dump for rootName "example
 - исключить ошибки конкретной GUI-сессии LLM-клиента
 - быстро прогнать smoke после пересборки plugin-а
 
-## С чего продолжать в следующей сессии
-
-Стартовая точка следующей сессии:
-
-1. реализовать и проверить `section_box_selection`
-2. затем реализовать и проверить `clear_section_box`
-
-То есть поиск, visibility и navigation сейчас не являются блокером для продолжения.
+## Выделение, видимость и навигация
 
 ### `select_items`
 
@@ -526,41 +519,41 @@ Use the navishelper MCP tools. Run find_items for the requested objects, then cr
 
 Это сделано специально, чтобы команды навигации вроде `zoom_to_selection` можно было стабильно вызывать после `hide_unselected` и `isolate_selected`, но при этом скрытый объект после `hide_selected` не оставался визуально подсвеченным.
 
-## Что делать дальше
+## Tools по сценариям
 
-Следующий шаг не в том, чтобы делать generic execution, а в том, чтобы наращивать typed command catalog.
-
-### Приоритетный следующий набор команд
+Полный список и схемы — в `navishelper://catalog/tools`; ниже основные tools по группам.
 
 #### Навигация и вид
 
+- `zoom_to_selection`
 - `focus_on_selection`
-- `zoom_to_match_handles`
-- `set_view_orientation`
-- `look_at_selection`
+- `fit_all`
+- `viewpoint_set_camera`
 
 #### Видимость и изоляция
 
 - `hide_selected`
 - `unhide_selected`
+- `hide_unselected`
+- `reveal_selected`
 - `isolate_selected`
-- `isolate_match_handles`
-- `show_only_selection_set`
+- `isolate_by_box`
+- `show_all`
 
 #### Сечения и обрезка
 
-- `section_box_selection`
-- `clear_section_box`
-- `enable_sectioning`
-- `disable_sectioning`
-- `top_view_section`
+- `section_box`
+- `section_planes`
+- `section_box_viewpoint`
+- `get_current_section_box`
 
 #### Наборы и точки обзора
 
 - `create_selection_set`
 - `create_search_set`
-- `save_viewpoint`
-- `apply_viewpoint`
+- `select_selection_set`
+- `create_viewpoint`
+- `activate_saved_viewpoint`
 - `markup_selection` — ортографическая точка с сохраняемыми `rectangle|target|arrow|hatch`-метками; `arrowCallout=true` добавляет стрелки из поддерживаемых линий, а `autoTopView=false` сохраняет текущий section box
 - `live_markers` — живые overlay-метки для QA; следят за 3D-моделью, но не сохраняются в файл
 

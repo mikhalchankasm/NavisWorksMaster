@@ -16,15 +16,15 @@ Navisworks Manage plugin and local MCP server for BIM coordinators working with 
 
 ### LinkedIn
 
-I built NavisHelper for my own Navisworks coordination work and am publishing it in case it is useful to others. It combines a Navisworks Manage plugin with a local MCP server for model search and selection, viewpoints, property export, and Clash Detective workflows. The current release supports Navisworks Manage 2024–2027 and provides 100 MCP tools. The plugin UI is currently Russian-only; English localization is planned but not yet implemented. Repository: https://github.com/mikhalchankasm/NavisWorksMaster
+I built NavisHelper for my own Navisworks coordination work and am publishing it in case it is useful to others. It combines a Navisworks Manage plugin with a local MCP server for model search and selection, viewpoints, property export, and Clash Detective workflows. The current release supports Navisworks Manage 2024–2027 and provides more than a hundred MCP tools. The plugin UI is available in English and Russian. Repository: https://github.com/mikhalchankasm/NavisWorksMaster
 
 ### Reddit r/bim
 
-I made a Navisworks Manage plugin and local MCP server for my own BIM coordination tasks and have put the source and installer on GitHub. It can search and select model items, manage viewpoints and sets, export properties, and work with existing Clash Detective tests and results. It supports Navisworks Manage 2024–2027 and exposes 100 MCP tools. The plugin UI is Russian-only for now, so English-speaking users should account for that. Sharing it here in case the workflow is useful to someone else: https://github.com/mikhalchankasm/NavisWorksMaster
+I made a Navisworks Manage plugin and local MCP server for my own BIM coordination tasks and have put the source and installer on GitHub. It can search and select model items, manage viewpoints and sets, export properties, and work with existing Clash Detective tests and results. It supports Navisworks Manage 2024–2027 and exposes more than a hundred MCP tools. The plugin UI is available in English and Russian. Sharing it here in case the workflow is useful to someone else: https://github.com/mikhalchankasm/NavisWorksMaster
 
 ### Telegram BIM
 
-Сделал для своих задач NavisHelper — плагин для Navisworks Manage и локальный MCP-сервер. Он позволяет через агента искать и выделять элементы модели, работать с точками обзора и наборами, экспортировать свойства, разбирать и изолировать результаты Clash Detective. Поддерживаются версии Navisworks Manage 2024–2027, зарегистрировано 100 MCP-инструментов. Выложил исходники и установщик, вдруг кому-то пригодится: https://github.com/mikhalchankasm/NavisWorksMaster
+Сделал для своих задач NavisHelper — плагин для Navisworks Manage и локальный MCP-сервер. Он позволяет через агента искать и выделять элементы модели, работать с точками обзора и наборами, экспортировать свойства, разбирать и изолировать результаты Clash Detective. Поддерживаются версии Navisworks Manage 2024–2027, зарегистрировано больше сотни MCP-инструментов. Выложил исходники и установщик, вдруг кому-то пригодится: https://github.com/mikhalchankasm/NavisWorksMaster
 
 ## Demo video script
 
