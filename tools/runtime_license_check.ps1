@@ -1,6 +1,6 @@
 param(
-    [string]$PackageRoot = "",
-    [switch]$SelfTest
+    [string]$LicenseCheckPackageRoot = "",
+    [switch]$LicenseCheckSelfTest
 )
 
 $ErrorActionPreference = "Stop"
@@ -135,8 +135,8 @@ function Invoke-RuntimeLicenseSelfTest {
     Write-Host "Runtime license self-test passed: 5 of 5 cases."
 }
 
-if ($SelfTest) {
+if ($LicenseCheckSelfTest) {
     Invoke-RuntimeLicenseSelfTest
-} elseif (-not [string]::IsNullOrWhiteSpace($PackageRoot)) {
-    Assert-RuntimeLicensesMatch $PackageRoot
+} elseif (-not [string]::IsNullOrWhiteSpace($LicenseCheckPackageRoot)) {
+    Assert-RuntimeLicensesMatch $LicenseCheckPackageRoot
 }
