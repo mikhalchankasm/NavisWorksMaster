@@ -300,8 +300,8 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         Assert.Contains("PanelCleanupGuard.Dispose(hook,", uninstallHotkeys, StringComparison.Ordinal);
         Assert.Contains("PanelCleanupGuard.Dispose(previousHook,", installHotkeys, StringComparison.Ordinal);
         Assert.Contains("PanelCleanupGuard.Dispose(hook,", installHotkeys, StringComparison.Ordinal);
-        Assert.Contains("PanelCleanupGuard.Dispose(_settingsTabBuilder,", dispose, StringComparison.Ordinal);
-        Assert.Contains("PanelCleanupGuard.Dispose(_fbxLevelExportSection,", dispose, StringComparison.Ordinal);
+        Assert.Contains("PanelCleanupGuard.Run(() => { _settingsTabBuilder?.Dispose(); },", dispose, StringComparison.Ordinal);
+        Assert.Contains("PanelCleanupGuard.Run(() => { _fbxLevelExportSection?.Dispose(); },", dispose, StringComparison.Ordinal);
         Assert.Contains("PanelCleanupGuard.Dispose(_panelLocalizationBindings,", dispose, StringComparison.Ordinal);
         Assert.DoesNotContain("interactiveBusy.Dispose();", lifecycle, StringComparison.Ordinal);
         Assert.Contains("PanelCleanupGuard.Dispose(interactiveBusy,", lifecycle, StringComparison.Ordinal);

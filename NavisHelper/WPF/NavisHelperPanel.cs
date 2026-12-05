@@ -666,8 +666,8 @@ namespace NavisHelper.WPF
             }
             finally
             {
-                PanelCleanupGuard.Dispose(_settingsTabBuilder, "settings tab builder", "PanelUI");
-                PanelCleanupGuard.Dispose(_fbxLevelExportSection, "FBX level export section", "PanelUI");
+                PanelCleanupGuard.Run(() => { _settingsTabBuilder?.Dispose(); }, "dispose settings tab builder", "PanelUI");
+                PanelCleanupGuard.Run(() => { _fbxLevelExportSection?.Dispose(); }, "dispose FBX level export section", "PanelUI");
                 _settingsTabBuilder = null;
                 Loaded -= OnPanelLoaded;
                 Unloaded -= OnPanelUnloaded;
