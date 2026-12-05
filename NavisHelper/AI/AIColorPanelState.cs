@@ -261,6 +261,8 @@ namespace NavisHelper.AI
                     return "Panel_Colors_Ai_IncompleteObjectSet";
                 case AiColorOutcomeKind.InvalidResponse:
                     return "Panel_Colors_Ai_InvalidResponse";
+                case AiColorOutcomeKind.ResponseTooLarge:
+                    return "Panel_Colors_Ai_ResponseTooLarge";
                 case AiColorOutcomeKind.WorkerMissing:
                     return "Panel_Colors_Ai_WorkerMissing";
                 case AiColorOutcomeKind.WorkerRuntimeMissing:
@@ -422,6 +424,10 @@ namespace NavisHelper.AI
                 case OpenRouterFailureKind.Timeout:
                     return new AiModelDisplay(
                         "Settings_Ai_Model_CatalogTimeout",
+                        false);
+                case OpenRouterFailureKind.ResponseTooLarge:
+                    return new AiModelDisplay(
+                        "Settings_Ai_Model_CatalogTooLarge",
                         false);
                 case OpenRouterFailureKind.Network:
                 case OpenRouterFailureKind.ServiceUnavailable:

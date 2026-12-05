@@ -408,6 +408,8 @@ namespace NavisHelper.AI
                     return AiColorOutcomeKind.StructuredPayloadInvalid;
                 case OpenRouterFailureKind.IncompleteObjectSet:
                     return AiColorOutcomeKind.IncompleteObjectSet;
+                case OpenRouterFailureKind.ResponseTooLarge:
+                    return AiColorOutcomeKind.ResponseTooLarge;
                 case OpenRouterFailureKind.WorkerMissing:
                     return AiColorOutcomeKind.WorkerMissing;
                 case OpenRouterFailureKind.WorkerRuntimeMissing:

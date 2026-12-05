@@ -2455,6 +2455,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Settings_Ai_Model_Checking" xml:space="preserve"><value>Загрузка каталога моделей OpenRouter…</value></data>
   <data name="Settings_Ai_Model_CatalogUnavailable" xml:space="preserve"><value>Каталог моделей OpenRouter недоступен. AI-раскраска отключена.</value></data>
   <data name="Settings_Ai_Model_CatalogTimeout" xml:space="preserve"><value>OpenRouter подключён, но время загрузки каталога моделей истекло. AI-раскраска недоступна, пока команда «Обновить модели» не завершится успешно.</value></data>
+  <data name="Settings_Ai_Model_CatalogTooLarge" xml:space="preserve"><value>OpenRouter подключён, но ответ с каталогом моделей превысил допустимый размер и отброшен. AI-раскраска недоступна, пока команда «Обновить модели» не завершится успешно.</value></data>
   <data name="Settings_Ai_Model_CatalogNetworkUnavailable" xml:space="preserve"><value>OpenRouter подключён, но каталог моделей недоступен по сети. AI-раскраска недоступна, пока команда «Обновить модели» не завершится успешно.</value></data>
   <data name="Settings_Ai_Model_CatalogWorkerFailure" xml:space="preserve"><value>OpenRouter подключён, но worker каталога моделей завершился с ошибкой. AI-раскраска недоступна, пока команда «Обновить модели» не завершится успешно.</value></data>
   <data name="Settings_Ai_Model_NotFound" xml:space="preserve"><value>Выбранный ID модели не найден в текущем каталоге OpenRouter.</value></data>
@@ -2471,6 +2472,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Colors_Ai_NoObjectNames" xml:space="preserve"><value>В выборке не найдены подходящие имена объектов.</value></data>
   <data name="Panel_Colors_Ai_KeyRequired" xml:space="preserve"><value>Перед AI-раскраской подключите OpenRouter на вкладке «Настройки».</value></data>
   <data name="Panel_Colors_Ai_InvalidResponse" xml:space="preserve"><value>OpenRouter вернул неполный или некорректный ответ с цветами. Локальный fallback не применялся.</value></data>
+  <data name="Panel_Colors_Ai_ResponseTooLarge" xml:space="preserve"><value>Ответ OpenRouter превысил допустимый размер и отброшен. Цвета не применялись.</value></data>
   <data name="Panel_Colors_Ai_RequestFailed" xml:space="preserve"><value>Запрос AI-раскраски к OpenRouter завершился ошибкой. Локальный fallback не применялся. Проверьте подключение и журнал.</value></data>
   <data name="Panel_Colors_Ai_NavisworksError" xml:space="preserve"><value>Navisworks не удалось применить результат AI-раскраски.</value></data>
   <data name="Panel_Colors_Ai_InvalidModelId" xml:space="preserve"><value>На вкладке «Настройки» выберите полный ID модели OpenRouter в формате provider/model.</value></data>

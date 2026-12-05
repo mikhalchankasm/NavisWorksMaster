@@ -30,7 +30,8 @@ namespace NavisHelper.AI
         ProtocolMismatch,
         StorageFailed,
         InsufficientOutputBudget,
-        UnsupportedReasoningPolicy
+        UnsupportedReasoningPolicy,
+        ResponseTooLarge
     }
 
     internal sealed class OpenRouterValidationResult
@@ -302,7 +303,8 @@ namespace NavisHelper.AI
         NavisworksError,
         AlreadyRunning,
         DocumentChanged,
-        UnsupportedReasoningPolicy
+        UnsupportedReasoningPolicy,
+        ResponseTooLarge
     }
 
     internal sealed class AiColorOutcome
