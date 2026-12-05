@@ -1,8 +1,41 @@
 """Unit tests for ported Avox curator scripts under scripts/curator/."""
 
+import json
+import subprocess
+import sys
+import time
 import unittest
+from unittest import mock
 
 from scripts.curator import cleanup_merged_branches, pr_merge, pre_pr_check, service_pr
+
+HEAD = "f" * 40
+
+
+class FakeGh(pr_merge.Gh):
+    """Answers the gh calls pr_merge.merge makes for one green, CLEAN, unmerged PR."""
+
+    def __init__(self, children):
+        super().__init__("o/r")
+        self.children, self.calls, self.merge_args = children, [], None
+
+    def run(self, *args, check=True):
+        args = list(args)
+        self.calls.append(args)
+        out = ""
+        if args[:2] == ["pr", "view"]:
+            out = json.dumps({
+                "state": "MERGED" if self.merge_args else "OPEN", "headRefOid": HEAD, "headRefName": "feat/a",
+                "mergeStateStatus": "CLEAN", "author": {"login": "curator"}, "mergeCommit": {"oid": "m" * 40},
+                "statusCheckRollup": [{"status": "COMPLETED", "conclusion": "SUCCESS"}],
+            })
+        elif args[:2] == ["pr", "list"]:
+            out = json.dumps(self.children)
+        elif args[:2] == ["api", "graphql"]:
+            out = json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": []}}}}})
+        elif args[:2] == ["pr", "merge"]:
+            self.merge_args = args
+        return subprocess.CompletedProcess(["gh", *args], 0, out, "")
 
 
 class PrePrCheckTests(unittest.TestCase):
@@ -62,6 +95,20 @@ class PrePrCheckTests(unittest.TestCase):
         )
 
 
+    def test_run_with_deadline_returns_output_and_stops_at_the_deadline(self):
+        code, output = pre_pr_check._run_with_deadline(
+            [sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr); sys.exit(3)"], ".", 60)
+        self.assertEqual(code, 3)
+        self.assertIn("out", output)
+        self.assertIn("err", output)
+        # A grandchild inherits the output handle and outlives the killed command.
+        grandchild = "import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(8)']); time.sleep(60)"
+        started = time.monotonic()
+        code, _ = pre_pr_check._run_with_deadline([sys.executable, "-c", grandchild], ".", 1)
+        self.assertIsNone(code)
+        self.assertLess(time.monotonic() - started, 6, "waited for the grandchild's output handle")
+
+
 class ServicePrTests(unittest.TestCase):
     def test_rejects_code_file_outside_service_set(self):
         diff = (
@@ -115,6 +162,38 @@ class PrMergeAndCleanupTests(unittest.TestCase):
         self.assertEqual(pr_merge.check_state({"status": "IN_PROGRESS", "conclusion": None}), "PENDING")
         self.assertEqual(pr_merge.check_state({"__typename": "StatusContext", "state": "SUCCESS"}), "SUCCESS")
         self.assertEqual(pr_merge.check_state({"__typename": "StatusContext", "state": "ERROR"}), "FAILURE")
+
+    def test_merge_keeps_head_branch_that_is_the_base_of_an_open_pr(self):
+        for children, deletes in (([{"number": 8}], False), ([], True)):
+            gh = FakeGh(children)
+            sha = pr_merge.merge(gh, 7, HEAD, sleep=lambda _: None, log=lambda _: None)
+            self.assertEqual(sha, "m" * 40)
+            self.assertEqual("--delete-branch" in gh.merge_args, deletes, children)
+            self.assertIn(["pr", "list", "-R", gh.repo, "--state", "open", "--base", "feat/a",
+                           "--json", "number"], gh.calls)
+
+    def test_service_merge_keeps_head_branch_that_is_the_base_of_an_open_pr(self):
+        for children, deletes in (('[{"number": 8}]', False), ("[]", True)):
+            calls = []
+
+            def fake_run(args, **kwargs):
+                calls.append(args)
+                if args[1:3] == ["pr", "list"]:
+                    out = children
+                elif args[1:3] == ["pr", "view"]:
+                    out = json.dumps({"headRefOid": HEAD, "mergeStateStatus": "CLEAN", "headRefName": "feat/a",
+                                      "statusCheckRollup": [{"__typename": "CheckRun", "status": "COMPLETED",
+                                                             "conclusion": "SUCCESS"}],
+                                      "mergeCommit": {"oid": "a" * 40}})
+                else:
+                    out = ""
+                return subprocess.CompletedProcess(args, 0, out, "")
+
+            with mock.patch.object(service_pr.subprocess, "run", fake_run), \
+                    mock.patch("builtins.print"):
+                self.assertEqual(service_pr.merge_service(7, "o/r", HEAD, 0), 0)
+            merge_call = next(args for args in calls if args[1:3] == ["pr", "merge"])
+            self.assertEqual("--delete-branch" in merge_call, deletes, children)
 
     def test_keep_reason_protects_default_archive_and_open_pr_branches(self):
         prs = [{"number": 42, "headRefName": "feat/a", "baseRefName": "feat/base"}]

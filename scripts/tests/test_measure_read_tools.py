@@ -19,6 +19,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -190,6 +191,13 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out), mrt.PLAN)
         self.assertEqual(len(mrt.PLAN), 39)
+
+    def test_measuring_without_model_is_refused_before_navisworks_starts(self):
+        with mock.patch.object(mrt, "run_measurements") as run, \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exit_info:
+            mrt.main([])
+        self.assertEqual(exit_info.exception.code, 2)
+        run.assert_not_called()
 
 
 class ResponseBytesTests(unittest.TestCase):

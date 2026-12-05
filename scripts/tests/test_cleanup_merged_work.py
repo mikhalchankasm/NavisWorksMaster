@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 
 from scripts.cleanup_merged_work import (
     KEEP,
@@ -143,6 +144,14 @@ class ContentMatchesMainTests(unittest.TestCase):
         self.run_git("rm", "-q", "a.txt")
         self.run_git("commit", "-q", "-m", "delete a on main")
         self.assertTrue(content_matches_main(self.repo, "remover", "main"))
+
+    def test_a_git_timeout_is_an_error_not_an_absent_file(self):
+        # check=False callers would read a converted timeout as "absent", and a file that is
+        # absent on both sides would wrongly count as already in main.
+        timeout = subprocess.TimeoutExpired(["git"], 1)
+        with unittest.mock.patch("scripts.cleanup_merged_work.subprocess.run", side_effect=timeout):
+            with self.assertRaises(RuntimeError):
+                content_matches_main(self.repo, "main", "main")
 
 
 if __name__ == "__main__":
