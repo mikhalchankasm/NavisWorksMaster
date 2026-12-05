@@ -17,6 +17,26 @@ from scripts.check_source_sizes import (
 )
 
 GIT_TIMEOUT = 300
+# AGENTS.md section 3: a new MCP tool's guard-required edits (tool counts, catalog,
+# baseline, capability table, count asserts) do not count toward the 10 files.
+MCP_TOOL_ATTRIBUTE = '[McpServerTool'
+GUARD_REQUIRED_TOOL_FILES = frozenset({
+    # documented tool counts and tool rows, checked by scripts/check_mcp_command_catalog.py
+    'README.md',
+    'README.ru.md',
+    'docs/MCP_CLIENT_GUIDE.md',
+    'docs/reference/README_FULL.md',
+    'docs/reference/README_FULL.ru.md',
+    # catalog, baseline and capability table
+    'docs/NAVISWORKS_MCP_COMMAND_CATALOG.md',
+    'docs/MCP_TOOL_BASELINE.md',
+    'docs/MCP_TOOL_CONTRACTS.md',
+    # tool-count asserts
+    'NavisHelper.McpServer.Tests/McpCatalogResourceTests.cs',
+    'NavisHelper.McpServer.Tests/McpReadOnlyModeTests.cs',
+    'NavisHelper.McpServer.Tests/McpToolAnnotationsTests.cs',
+    'NavisHelper.McpServer.Tests/ToolCapabilitiesTests.cs',
+})
 # The full L0 suite takes minutes; an hour only stops a hung test host.
 L0_TIMEOUT = 3600
 
@@ -215,6 +235,28 @@ def _size_changes(worktree, base_sha, options, changed, untracked):
     return counts
 
 
+def _adds_mcp_tool(worktree, base_sha, changed, tracked_paths):
+    """True when the changed MCP server sources carry more tool attributes than at the base."""
+    before = after = 0
+    for path in changed:
+        if not (path.startswith('NavisHelper.McpServer/') and path.endswith('.cs')):
+            continue
+        if path in tracked_paths:
+            exists = _git(worktree, 'cat-file', '-e', f'{base_sha}:{path}', allowed=(0, 128))
+            if exists.returncode == 0:
+                before += _git(worktree, 'show', f'{base_sha}:{path}').stdout.count(MCP_TOOL_ATTRIBUTE)
+        current_path = worktree / path
+        if current_path.is_file():
+            after += current_path.read_text(encoding='utf-8-sig').count(MCP_TOOL_ATTRIBUTE)
+    return after > before
+
+
+def _counted_files(size_changes, adds_tool):
+    """Files that count toward the limit, and the guard-required ones a new tool exempts."""
+    exempt = sorted(GUARD_REQUIRED_TOOL_FILES.intersection(size_changes)) if adds_tool else []
+    return len(size_changes) - len(exempt), exempt
+
+
 def _static_checks(worktree, base, findings, size_exception=None, new_code=False):
     base_tip = _git(worktree, 'rev-parse', '--verify', '--end-of-options',
                     base + '^{commit}').stdout.strip()
@@ -241,6 +283,8 @@ def _static_checks(worktree, base, findings, size_exception=None, new_code=False
 
     size_changes = _size_changes(worktree, base_sha, options, changed, untracked)
     lines = sum(size_changes.values())
+    tracked_paths = {path for path, _ in tracked}
+    files = len(size_changes)
     if size_exception:
         max_files, max_lines = 20, 900
         print(f'SIZE_EXCEPTION {size_exception}')
@@ -248,10 +292,12 @@ def _static_checks(worktree, base, findings, size_exception=None, new_code=False
         max_files, max_lines = 5, 800
     else:
         max_files, max_lines = 10, 400
-    if len(size_changes) > max_files or lines > max_lines:
-        findings.append(f'DIFF_TOO_LARGE {len(size_changes)} files {lines} lines')
+        files, exempt = _counted_files(size_changes, _adds_mcp_tool(worktree, base_sha, changed, tracked_paths))
+        if exempt:
+            print('GUARD_EDITS_EXEMPT ' + ' '.join(exempt))
+    if files > max_files or lines > max_lines:
+        findings.append(f'DIFF_TOO_LARGE {files} files {lines} lines')
 
-    tracked_paths = {path for path, _ in tracked}
     _check_cs_line_lengths(worktree, base_sha, changed, tracked_paths, findings)
     before, after = [], []
     for path in sorted(changed):
