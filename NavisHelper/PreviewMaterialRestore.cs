@@ -42,21 +42,20 @@ namespace NavisHelper
             var colorSet = new HashSet<ModelItem>((colorItems ?? new ModelItemCollection()).Where(item => item != null));
             var transparencySet = new HashSet<ModelItem>((transparencyItems ?? new ModelItemCollection()).Where(item => item != null));
             var items = colorSet.Concat(transparencySet.Where(item => !colorSet.Contains(item))).ToList();
+            var geometryItems = new List<ModelItem>();
             var states = new List<State>();
             var failures = new Failures();
             // Group nodes first: their overrides reach descendants, whose current values are read afterwards.
             foreach (var item in items)
                 failures.Run(() =>
                 {
-                    if (!item.HasGeometry)
+                    if (item.HasGeometry)
+                        geometryItems.Add(item);
+                    else
                         RestoreWithoutGeometry(doc, item, colorSet.Contains(item), colorTargets, transparencySet.Contains(item), transparencyTargets, failures);
                 });
-            foreach (var item in items)
-                failures.Run(() =>
-                {
-                    if (item.HasGeometry)
-                        states.Add(Capture(item, colorSet.Contains(item), colorTargets, transparencySet.Contains(item), transparencyTargets));
-                });
+            foreach (var item in geometryItems)
+                failures.Run(() => states.Add(Capture(item, colorSet.Contains(item), colorTargets, transparencySet.Contains(item), transparencyTargets)));
             if (states.Count > 0)
                 ResetAndApply(doc, states, failures);
             if (failures.Count > 0)
