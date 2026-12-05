@@ -594,6 +594,12 @@ namespace NavisHelper.Agent.Services
                 response.TransferredSetPaths[normRel] = actualTargetPath;
             if (!apply)
             {
+                // The deferred pass runs only on apply; report references it could never resolve now.
+                Func<string, bool> existsInTarget = normPath =>
+                    FindSelectionSetByPath(document.SelectionSets.RootItem, SavedViewpointTransferHelper.CombinePath(targetFolderPath, normPath)) != null ||
+                    FindSelectionSetByPath(document.SelectionSets.RootItem, normPath) != null;
+                foreach (var missing in TransferImportPartialHelper.FindUnresolvableScopeReferences(deferredSetPaths, packageSetPaths, existsInTarget))
+                    AddWarning(response.Warnings, TransferImportPartialHelper.MissingScopeReferenceWarning(actualTargetPath, missing));
                 AddPreview(response, node, actualTargetPath, action, condList.Count, 0, 0, remappedInSet, needsRemapInSet, null, previewLimit);
                 return;
             }
@@ -764,7 +770,11 @@ namespace NavisHelper.Agent.Services
             ref int remappedInSet,
             ref int needsRemapInSet)
         {
-            var originalMatches = FindConditionMatches(document, original);
+            // Resolve the intended anchor FIRST (excluding potentially reused ElementId: strictly GUID -> Path -> unique Name),
+            // so its membership is checked over every condition match, not only the capped sample.
+            var res = dto.IdAnchor != null && itemIndex != null ? itemIndex.Resolve(dto.IdAnchor, includeElementId: false) : null;
+            var anchorItem = res != null && res.Matched ? res.MatchedItem : null;
+            var originalMatches = FindConditionMatches(document, original, anchorItem, out var anchorMatched);
             var propLabel = string.IsNullOrWhiteSpace(dto.PropertyDisplayName) ? dto.PropertyName : dto.PropertyDisplayName;
             var oldText = FormatVariantDisplay(dto.Value);
 
@@ -789,11 +799,9 @@ namespace NavisHelper.Agent.Services
                 return original;
             }
 
-            // Resolve the intended anchor FIRST (excluding potentially reused ElementId: strictly GUID -> Path -> unique Name).
-            var res = itemIndex.Resolve(dto.IdAnchor, includeElementId: false);
-            if (res.Matched && res.MatchedItem != null)
+            if (anchorItem != null)
             {
-                if (originalMatches.Contains(res.MatchedItem))
+                if (anchorMatched)
                 {
                     response.IdConditionsKeptCount++;
                     return original;
@@ -1268,9 +1276,10 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static List<ModelItem> FindConditionMatches(Document document, SearchCondition cond)
+        private static List<ModelItem> FindConditionMatches(Document document, SearchCondition cond, ModelItem anchor, out bool anchorMatched)
         {
             var result = new List<ModelItem>();
+            anchorMatched = false;
             try
             {
                 var probe = new Search { Locations = SearchLocations.DescendantsAndSelf };
@@ -1278,14 +1287,7 @@ namespace NavisHelper.Agent.Services
                 probe.SearchConditions.Add(cond);
                 var found = probe.FindAll(document, false);
                 if (found != null)
-                {
-                    foreach (ModelItem item in found)
-                    {
-                        result.Add(item);
-                        if (result.Count >= 32)
-                            break;
-                    }
-                }
+                    result = SelectionSetTransferHelper.SampleMatchesWithAnchor(found.Cast<ModelItem>(), 32, anchor, out anchorMatched);
             }
             catch (Exception ex)
             {

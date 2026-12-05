@@ -337,6 +337,30 @@ namespace NavisHelper.Agent.Contracts
             return normalizedSet;
         }
 
+        /// <summary>
+        /// Keeps the first <paramref name="sampleLimit"/> matches as a sample, but keeps scanning past the
+        /// sample until <paramref name="anchor"/> is seen, so the anchor membership check never depends on the cap.
+        /// </summary>
+        public static List<T> SampleMatchesWithAnchor<T>(IEnumerable<T> matches, int sampleLimit, T anchor, out bool anchorMatched)
+            where T : class
+        {
+            var sample = new List<T>();
+            anchorMatched = false;
+            if (matches == null)
+                return sample;
+            var comparer = EqualityComparer<T>.Default;
+            foreach (var item in matches)
+            {
+                if (sample.Count < sampleLimit)
+                    sample.Add(item);
+                if (anchor != null && !anchorMatched && comparer.Equals(item, anchor))
+                    anchorMatched = true;
+                if (sample.Count >= sampleLimit && (anchor == null || anchorMatched))
+                    break;
+            }
+            return sample;
+        }
+
         private static bool MatchesIdToken(string value)
         {
             if (string.IsNullOrWhiteSpace(value))
