@@ -45,6 +45,20 @@ namespace NavisHelper.Agent.Contracts
             return IsRunning(state) && updatedAtUtc < nowUtc.Subtract(MaximumRunningJobAge);
         }
 
+        /// <summary>
+        /// What a cleanup pass does with one job. A running job that stopped being polled is failed but
+        /// kept: failing stamps its completion time, so it stays readable for one more
+        /// <see cref="CompletedJobRetention"/> and a later status call can still see why it stopped.
+        /// </summary>
+        public static SubtreeDumpJobCleanupAction GetCleanupAction(string state, DateTime? completedAtUtc, DateTime updatedAtUtc, DateTime nowUtc)
+        {
+            if (IsCompletedJobExpired(completedAtUtc, nowUtc))
+                return SubtreeDumpJobCleanupAction.Remove;
+            if (IsRunningJobExpired(state, updatedAtUtc, nowUtc))
+                return SubtreeDumpJobCleanupAction.FailAndRetain;
+            return SubtreeDumpJobCleanupAction.Keep;
+        }
+
         public static DumpSubtreeNamesJobStatusResponse BuildStatus(SubtreeDumpJobStatusValues values, DateTime nowUtc)
         {
             if (values == null)
@@ -95,5 +109,12 @@ namespace NavisHelper.Agent.Contracts
         public DateTime UpdatedAtUtc { get; set; }
         public DateTime? CompletedAtUtc { get; set; }
         public string ErrorMessage { get; set; }
+    }
+
+    public enum SubtreeDumpJobCleanupAction
+    {
+        Keep,
+        Remove,
+        FailAndRetain,
     }
 }

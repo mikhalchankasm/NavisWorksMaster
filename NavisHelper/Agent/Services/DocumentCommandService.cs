@@ -1214,12 +1214,6 @@ namespace NavisHelper.Agent.Services
             return search.FindAll(document, false);
         }
 
-        private static bool SelectionSetExists(DocumentSelectionSets selectionSets, string name)
-        {
-            return EnumerateSavedItems(selectionSets.RootItem)
-                .Any(item => string.Equals(item.DisplayName, name, StringComparison.OrdinalIgnoreCase));
-        }
-
         internal static bool TryResolveSavedViewpointFolder(
             DocumentSavedViewpoints savedViewpoints,
             string folderPath,

@@ -152,14 +152,8 @@ namespace NavisHelper
             {
                 try
                 {
-                    ApplyContextTransparency(doc, selection, expandedBox);
-                    // Выделенные элементы — непрозрачны
-                    var selectedGeom = new ModelItemCollection();
-                    foreach (var item in selection)
-                        foreach (var d in item.DescendantsAndSelf)
-                            if (d.HasGeometry) selectedGeom.Add(d);
-                    if (selectedGeom.Count > 0)
-                        doc.Models.OverridePermanentTransparency(selectedGeom, 0);
+                    // Selected geometry is forced opaque inside ApplyTransparencyToItems so Reset restores it too.
+                    ApplyContextTransparency(doc, selection, expandedBox, CollectSelectedGeometry(selection));
                 }
                 catch (Exception ex) { Logger.Warn("Failed to apply selection context transparency: " + ex.Message, "SelectionPreview"); }
             }
@@ -387,7 +381,7 @@ namespace NavisHelper
 
         /// <summary>Прозрачность по родителям выделенных элементов.</summary>
         private void ApplyContextTransparency(Document doc, ModelItemCollection selectedItems,
-            BoundingBox3D searchBox)
+            BoundingBox3D searchBox, ModelItemCollection selectedGeometry)
         {
             double trans = ContextTransparency;
             if (trans <= 0) return;
@@ -430,7 +424,7 @@ namespace NavisHelper
 
             if (boundsFailureCount > 0)
                 Logger.Warn($"Failed to inspect {boundsFailureCount} context item bounds; first failure: {firstBoundsException.Message}", "SelectionPreview");
-            ApplyTransparencyToItems(doc, contextItems, trans);
+            ApplyTransparencyToItems(doc, contextItems, trans, selectedGeometry);
         }
 
         /// <summary>
@@ -484,15 +478,7 @@ namespace NavisHelper
             if (boundsFailureCount > 0)
                 Logger.Warn($"Failed to inspect {boundsFailureCount} section-box item bounds; first failure: {firstBoundsException.Message}",
                     "SelectionPreview");
-            ApplyTransparencyToItems(doc, contextItems, trans);
-
-            // Выделенные — непрозрачны
-            var selectedGeom = new ModelItemCollection();
-            foreach (var s in selection)
-                foreach (var d in s.DescendantsAndSelf)
-                    if (d.HasGeometry) selectedGeom.Add(d);
-            if (selectedGeom.Count > 0)
-                doc.Models.OverridePermanentTransparency(selectedGeom, 0);
+            ApplyTransparencyToItems(doc, contextItems, trans, CollectSelectedGeometry(selection));
 
             return contextItems.Count;
         }
@@ -536,15 +522,7 @@ namespace NavisHelper
                 if (contextItems.Count > 5000) break;
             }
 
-            ApplyTransparencyToItems(doc, contextItems, trans);
-
-            // Выделенные — непрозрачны
-            var selectedGeom = new ModelItemCollection();
-            foreach (var s in selection)
-                foreach (var d in s.DescendantsAndSelf)
-                    if (d.HasGeometry) selectedGeom.Add(d);
-            if (selectedGeom.Count > 0)
-                doc.Models.OverridePermanentTransparency(selectedGeom, 0);
+            ApplyTransparencyToItems(doc, contextItems, trans, CollectSelectedGeometry(selection));
 
             return contextItems.Count;
         }
@@ -558,26 +536,90 @@ namespace NavisHelper
             return current;
         }
 
-        private void ApplyTransparencyToItems(Document doc, ModelItemCollection items, double trans)
+        /// <summary>Geometry items under the selection; they are kept opaque while the context is transparent.</summary>
+        private static ModelItemCollection CollectSelectedGeometry(ModelItemCollection selection)
         {
-            if (items.Count == 0) return;
-            var transparencyIdentity = PanelDocumentIdentity.Capture(doc, items);
-            if (transparencyIdentity == null || !transparencyIdentity.Matches(doc)) return;
+            var selectedGeometry = new ModelItemCollection();
+            foreach (var item in selection)
+            {
+                foreach (var d in item.DescendantsAndSelf)
+                {
+                    if (d.HasGeometry)
+                        selectedGeometry.Add(d);
+                }
+            }
 
-            _origTransparency = new Dictionary<ModelItem, double>();
+            return selectedGeometry;
+        }
+
+        private static bool TryTrackOriginalTransparency(Dictionary<ModelItem, double> originals, ModelItem item, ref int failureCount,
+            ref Exception firstFailure)
+        {
+            if (item == null || originals.ContainsKey(item))
+                return false;
+
+            try
+            {
+                originals[item] = item.Geometry.PermanentTransparency;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                failureCount++;
+                if (firstFailure == null)
+                    firstFailure = ex;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Makes <paramref name="items"/> transparent and <paramref name="opaqueItems"/> opaque, recording the original
+        /// transparency of both so ResetOverrides restores every item it changed (as ClashPreviewManager.ApplyOwnerTransparency does).
+        /// </summary>
+        private void ApplyTransparencyToItems(Document doc, ModelItemCollection items, double trans, ModelItemCollection opaqueItems)
+        {
+            var originals = new Dictionary<ModelItem, double>();
+            var opaque = new ModelItemCollection();
+            var transparent = new ModelItemCollection();
+            var affected = new ModelItemCollection();
             var transparencyFailureCount = 0;
             Exception firstTransparencyException = null;
+            // Opaque items first so an item in both lists ends up opaque, as before. An item whose original
+            // transparency cannot be read is left untouched: Reset could not restore it.
+            if (opaqueItems != null)
+            {
+                foreach (var item in opaqueItems)
+                {
+                    if (TryTrackOriginalTransparency(originals, item, ref transparencyFailureCount, ref firstTransparencyException))
+                    {
+                        opaque.Add(item);
+                        affected.Add(item);
+                    }
+                }
+            }
             foreach (var item in items)
             {
-                try { _origTransparency[item] = item.Geometry.PermanentTransparency; }
-                catch (Exception ex) { transparencyFailureCount++; if (firstTransparencyException == null) firstTransparencyException = ex; }
+                if (TryTrackOriginalTransparency(originals, item, ref transparencyFailureCount, ref firstTransparencyException))
+                {
+                    transparent.Add(item);
+                    affected.Add(item);
+                }
             }
             if (transparencyFailureCount > 0)
-                Logger.Warn($"Failed to capture {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}",
-                    "SelectionPreview");
+                Logger.Warn($"Skipped {transparencyFailureCount} items whose original transparency could not be read; first failure: " +
+                    firstTransparencyException.Message, "SelectionPreview");
+            if (affected.Count == 0) return;
+            var transparencyIdentity = PanelDocumentIdentity.Capture(doc, affected);
+            if (transparencyIdentity == null || !transparencyIdentity.Matches(doc)) return;
+
+            _origTransparency = originals;
             _transparencyDocumentIdentity = transparencyIdentity;
-            doc.Models.OverridePermanentTransparency(items, trans);
-            _prevTransparentItems = items;
+            // Track before overriding so a failure part-way still leaves every touched item restorable.
+            _prevTransparentItems = affected;
+            if (transparent.Count > 0)
+                doc.Models.OverridePermanentTransparency(transparent, trans);
+            if (opaque.Count > 0)
+                doc.Models.OverridePermanentTransparency(opaque, 0);
 
             try { doc.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All); }
             catch (Exception ex) { Logger.Warn("Failed to redraw selection transparency: " + ex.Message, "SelectionPreview"); }

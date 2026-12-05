@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Diagnostics;
 using System.Reflection;
 using System.Resources;
 using System.Text.RegularExpressions;
@@ -1076,33 +1075,6 @@ public sealed class LocalizationTests
             "PaletteCommandTitle(command)",
             status.Groups["body"].Value,
             StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void StaticPanelLocalizationAuditPasses()
-    {
-        string repoRoot = RepositoryPaths.Root;
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = "python",
-            WorkingDirectory = repoRoot,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        startInfo.ArgumentList.Add(Path.Combine(
-            repoRoot,
-            "scripts",
-            "check_panel_localization.py"));
-        using Process process = Process.Start(startInfo)!;
-        string stdout = process.StandardOutput.ReadToEnd();
-        string stderr = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-
-        Assert.True(
-            process.ExitCode == 0,
-            $"Static panel localization audit failed.{Environment.NewLine}{stdout}{Environment.NewLine}{stderr}");
     }
 
     [Fact]

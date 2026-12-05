@@ -22,14 +22,16 @@ namespace NavisHelper.Agent.Contracts
             totalCount = Math.Max(0, totalCount);
 
             var returnedCount = offset >= totalCount ? 0 : Math.Min(limit, totalCount - offset);
+            // offset + limit can exceed int.MaxValue; summing in int would wrap negative and report HasMore forever.
+            var end = (long)offset + limit;
             return new ClashResultPageInfo
             {
                 Offset = offset,
                 Limit = limit,
                 TotalCount = totalCount,
                 ReturnedCount = returnedCount,
-                NextOffset = Math.Min(offset + limit, totalCount),
-                HasMore = offset + limit < totalCount,
+                NextOffset = (int)Math.Min(end, totalCount),
+                HasMore = end < totalCount,
                 IsOffsetBeyondTotal = offset > totalCount,
             };
         }
@@ -41,7 +43,8 @@ namespace NavisHelper.Agent.Contracts
             totalCount = Math.Max(0, totalCount);
             returnedCount = Math.Max(0, Math.Min(returnedCount, limit));
 
-            var nextOffset = offset + returnedCount;
+            // Sum in long and clamp so an offset near int.MaxValue cannot wrap to a negative next offset.
+            var nextOffset = (int)Math.Min((long)offset + returnedCount, int.MaxValue);
             return new ClashResultPageInfo
             {
                 Offset = offset,

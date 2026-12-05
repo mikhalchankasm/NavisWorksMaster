@@ -30,6 +30,16 @@ namespace NavisHelper.Agent.Contracts
 
         public static readonly string[] DefaultStripSuffixes = { " ИЗОЛ" };
 
+        private static readonly TimeSpan PatternMatchTimeout = TimeSpan.FromMilliseconds(200);
+
+        // One pass over the template, so text substituted for a token is never re-scanned for tokens.
+        // A format may not contain braces, so "{total:{count}}" still expands the inner {count}
+        // and unclosed "{a:" fragments are rejected at the next brace instead of scanning ahead.
+        private static readonly Regex GroupNameTokenRegex = new Regex(
+            @"\{([A-Za-z0-9]+)(?::([^{}]+))?\}",
+            RegexOptions.CultureInvariant,
+            PatternMatchTimeout);
+
         private static readonly HashSet<string> ValidSortModes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "depth_desc", "depth_asc", "count_desc", "z_desc", "z_asc", "name_asc",
@@ -221,6 +231,12 @@ namespace NavisHelper.Agent.Contracts
             return false;
         }
 
+        /// <summary>
+        /// Matches a "regex:" pattern, a '*'/'?' wildcard mask, or a case-insensitive substring.
+        /// A regex or wildcard match that exceeds the 200 ms safety timeout counts as a non-match
+        /// instead of failing the whole grouping run. The engine has no per-row warnings channel
+        /// (<see cref="ClashRuleTestPlan"/> carries counts only), so the timeout is not reported.
+        /// </summary>
         public static bool MatchesPattern(string text, string pattern)
         {
             if (string.IsNullOrWhiteSpace(pattern) || string.IsNullOrEmpty(text))
@@ -232,16 +248,28 @@ namespace NavisHelper.Agent.Contracts
                 var expr = trimmed.Substring(6);
                 if (expr.Length == 0)
                     return false;
-                return Regex.IsMatch(text, expr, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+                return IsMatchWithinTimeout(text, expr);
             }
 
             if (trimmed.IndexOf('*') >= 0 || trimmed.IndexOf('?') >= 0)
             {
                 var regexPattern = "^" + Regex.Escape(trimmed).Replace("\\*", ".*").Replace("\\?", ".") + "$";
-                return Regex.IsMatch(text, regexPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+                return IsMatchWithinTimeout(text, regexPattern);
             }
 
             return text.IndexOf(trimmed, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool IsMatchWithinTimeout(string text, string regexPattern)
+        {
+            try
+            {
+                return Regex.IsMatch(text, regexPattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, PatternMatchTimeout);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
         }
 
         public static ClashRuleTestPlan PlanForTest(string testName, IList<ClashRuleInputRow> rows, ClashGroupByRulesRequest request)
@@ -610,32 +638,68 @@ namespace NavisHelper.Agent.Contracts
         public static string FormatGroupName(string template, ClashRulePlanGroupInternal group)
         {
             var raw = string.IsNullOrWhiteSpace(template) ? DefaultGroupNameTemplate : template;
-            var result = Regex.Replace(raw, @"\{index(?::([^}]+))?\}", match =>
+            string result;
+            try
             {
-                var fmt = match.Groups[1].Value;
-                if (string.IsNullOrEmpty(fmt))
-                    return group.SequenceIndex.ToString(CultureInfo.InvariantCulture);
+                result = GroupNameTokenRegex.Replace(raw, match =>
+                {
+                    var value = ResolveGroupNameToken(match.Groups[1].Value, match.Groups[2], group);
+                    return value ?? match.Value;
+                });
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                result = raw;
+            }
+
+            return result.Trim();
+        }
+
+        /// <summary>
+        /// Value of one group-name token, or null to leave the token text unchanged. Only {index}
+        /// is case-insensitive and takes a ":format"; the other tokens are exact and format-free.
+        /// </summary>
+        private static string ResolveGroupNameToken(string token, Group format, ClashRulePlanGroupInternal group)
+        {
+            var c = CultureInfo.InvariantCulture;
+            if (string.Equals(token, "index", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!format.Success)
+                    return group.SequenceIndex.ToString(c);
                 try
                 {
-                    return group.SequenceIndex.ToString(fmt, CultureInfo.InvariantCulture);
+                    return group.SequenceIndex.ToString(format.Value, c);
                 }
                 catch (FormatException)
                 {
-                    return group.SequenceIndex.ToString(CultureInfo.InvariantCulture);
+                    return group.SequenceIndex.ToString(c);
                 }
-            }, RegexOptions.IgnoreCase);
+            }
 
-            result = result
-                .Replace("{testName}", group.TestName ?? string.Empty)
-                .Replace("{count}", group.RowIndices.Count.ToString(CultureInfo.InvariantCulture))
-                .Replace("{depthMm}", group.MaxDepthMm.HasValue ? Math.Round(group.MaxDepthMm.Value, 1).ToString(CultureInfo.InvariantCulture) : "0")
-                .Replace("{item1}", group.PrimaryItem1 ?? string.Empty)
-                .Replace("{item2}", group.PrimaryItem2 ?? string.Empty)
-                .Replace("{x}", group.Centroid == null ? "0" : group.Centroid.X.ToString(CultureInfo.InvariantCulture))
-                .Replace("{y}", group.Centroid == null ? "0" : group.Centroid.Y.ToString(CultureInfo.InvariantCulture))
-                .Replace("{z}", group.Centroid == null ? "0" : group.Centroid.Z.ToString(CultureInfo.InvariantCulture));
+            if (format.Success)
+                return null;
 
-            return result.Trim();
+            switch (token)
+            {
+                case "testName":
+                    return group.TestName ?? string.Empty;
+                case "count":
+                    return group.RowIndices.Count.ToString(c);
+                case "depthMm":
+                    return group.MaxDepthMm.HasValue ? Math.Round(group.MaxDepthMm.Value, 1).ToString(c) : "0";
+                case "item1":
+                    return group.PrimaryItem1 ?? string.Empty;
+                case "item2":
+                    return group.PrimaryItem2 ?? string.Empty;
+                case "x":
+                    return group.Centroid == null ? "0" : group.Centroid.X.ToString(c);
+                case "y":
+                    return group.Centroid == null ? "0" : group.Centroid.Y.ToString(c);
+                case "z":
+                    return group.Centroid == null ? "0" : group.Centroid.Z.ToString(c);
+                default:
+                    return null;
+            }
         }
 
         private static List<ClashRulePlanGroupInternal> SortGroups(

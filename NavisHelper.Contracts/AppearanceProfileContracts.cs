@@ -35,6 +35,27 @@ namespace NavisHelper.Agent.Contracts
 
     public static class AppearanceProfileFile
     {
+        /// <summary>
+        /// Records the native loader's integer result. The loader returns 0 when it did nothing
+        /// (for example when the Appearance Profiler pane plugin is not loaded), so only a
+        /// non-zero result counts as applied; a zero result is reported as a warning.
+        /// </summary>
+        public static void RecordLoaderResult(AppearanceProfileApplyResponse response, int pluginResult)
+        {
+            if (response == null)
+                throw new ArgumentNullException(nameof(response));
+            response.PluginResult = pluginResult;
+            response.Applied = pluginResult != 0;
+            if (response.Applied)
+            {
+                response.Message = "Appearance Profiler loader completed; inspect the view to verify the overrides.";
+                return;
+            }
+            response.Message = "Appearance Profiler loader returned 0; no overrides were applied.";
+            response.Warnings.Add("The native Appearance Profiler loader returned 0 and applied nothing. "
+                + "Check that the Appearance Profiler pane plugin is enabled and loaded, then retry.");
+        }
+
         public static AppearanceProfileSummary Parse(string xml)
         {
             try

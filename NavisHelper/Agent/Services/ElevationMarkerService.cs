@@ -38,6 +38,7 @@ namespace NavisHelper.Agent.Services
             }
 
             var contractBounds = new List<ElevationBounds>();
+            var skippedWithoutGeometry = 0;
             foreach (var item in items)
             {
                 if (item == null)
@@ -45,6 +46,12 @@ namespace NavisHelper.Agent.Services
                 var bounds = item.BoundingBox();
                 if (bounds == null)
                     continue;
+                if (bounds.IsEmpty)
+                {
+                    // An item without geometry has no top to mark; one such item must not fail the batch.
+                    skippedWithoutGeometry++;
+                    continue;
+                }
 
                 contractBounds.Add(new ElevationBounds
                 {
@@ -55,6 +62,14 @@ namespace NavisHelper.Agent.Services
                     MaxY = bounds.Max.Y,
                     MaxZ = bounds.Max.Z,
                 });
+            }
+
+            if (skippedWithoutGeometry > 0)
+            {
+                Logger.Warn(
+                    "Elevation markers skipped " + skippedWithoutGeometry.ToString(CultureInfo.InvariantCulture) +
+                    " item(s) without geometry (empty bounding box).",
+                    "ElevationMarker");
             }
 
             if (contractBounds.Count == 0)
@@ -188,7 +203,7 @@ namespace NavisHelper.Agent.Services
             if (document == null || item == null)
                 return null;
             var bounds = item.BoundingBox();
-            if (bounds == null)
+            if (bounds == null || bounds.IsEmpty)
                 return null;
 
             var topZMm = DocumentUnitsToMm(document, bounds.Max.Z);

@@ -409,8 +409,14 @@ namespace NavisHelper.WPF
                 Style = UiTheme.ButtonStyle(kind)
             };
             _panelLocalizationBindings.BindToolTip(btn, toolTipResourceKey);
+            // Long Clash operations pump the dispatcher, so a click can arrive mid-operation:
+            // disable the button while busy and reject a click that still gets through.
+            RegisterClashInteractiveButton(btn);
             btn.Click += (s, e) =>
             {
+                if (RejectClashInteractiveBusy("Clash action " + textResourceKey))
+                    return;
+
                 try
                 {
                     action();
@@ -983,6 +989,10 @@ namespace NavisHelper.WPF
             _panelLocalizationBindings.BindHeader(item, resourceKey);
             item.Click += (s, e) =>
             {
+                // Long Clash operations pump the dispatcher, so the context menu stays usable mid-operation.
+                if (RejectClashInteractiveBusy("Clash result menu " + resourceKey))
+                    return;
+
                 try
                 {
                     action();
@@ -1466,7 +1476,7 @@ namespace NavisHelper.WPF
                 else
                     SetPendingClashGrouping(_pendingClashGroupingTag);
                 Mouse.OverrideCursor = previousCursor;
-                interactiveBusy.Dispose();
+                PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
         }
 
