@@ -513,6 +513,9 @@ namespace NavisHelper
     [AddInPlugin(AddInLocation.None)]
     public class ImportColors : AddInPlugin
     {
+        // Same budget as a full export walk.
+        private const int WALK_TIMEOUT_SEC = 60;
+
         public override int Execute(params string[] parameters)
         {
             IDisposable interactiveBusy = null;
@@ -611,9 +614,17 @@ namespace NavisHelper
                             continue;
                         }
 
-                        // Only this item's descendants, as deep as the export that wrote the file walked
+                        // Only this item's descendants, as deep as the export that wrote the file walked. A full-depth
+                        // file can meet a far larger subtree than it came from: bound that walk as export bounds its own.
+                        var maxDepth = ColorExportFiles.ReadMaxDepth(fileLines);
                         var descendants = new List<ModelItem>();
-                        CollectDescendantsLimited(selectedItem, descendants, 0, ColorExportFiles.ReadMaxDepth(fileLines));
+                        var walk = maxDepth.HasValue ? null : Stopwatch.StartNew();
+                        var walkTimedOut = !CollectDescendantsLimited(selectedItem, descendants, 0, maxDepth, walk);
+                        if (walkTimedOut)
+                        {
+                            descendants.Clear();
+                            CollectDescendantsLimited(selectedItem, descendants, 0, ColorExportFiles.LegacyImportDepth, null);
+                        }
 
                         // Собираем уникальные имена потомков для лога
                         var treeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -660,6 +671,9 @@ namespace NavisHelper
                         itemLog.AppendLine(string.Format("--- {0} ---", itemName));
                         itemLog.AppendLine(string.Format("Файл: {0}", colorFilePath));
                         itemLog.AppendLine(string.Format("Имён в файле: {0}", colorMap.Count));
+                        if (walkTimedOut)
+                            itemLog.AppendLine(string.Format("Обход всех уровней > {0} сек, применено до {1} ур.",
+                                WALK_TIMEOUT_SEC, ColorExportFiles.LegacyImportDepth));
                         itemLog.AppendLine(string.Format("Потомков в дереве: {0} (уник. имён: {1})", descendants.Count, treeNames.Count));
                         itemLog.AppendLine(string.Format("Совпало имён: {0}, применено к объектам: {1}", nameGroups.Count, itemApplied));
 
@@ -801,13 +815,15 @@ namespace NavisHelper
             public int R, G, B, Transparency;
         }
 
-        // maxDepth null walks every level, as a full export does.
-        private void CollectDescendantsLimited(ModelItem item, List<ModelItem> result, int depth, int? maxDepth)
+        // maxDepth null walks every level, as a full export does. Returns false once `walk` passes WALK_TIMEOUT_SEC.
+        private bool CollectDescendantsLimited(ModelItem item, List<ModelItem> result, int depth, int? maxDepth, Stopwatch walk)
         {
+            if (walk != null && walk.Elapsed.TotalSeconds >= WALK_TIMEOUT_SEC) return false;
             result.Add(item);
-            if (maxDepth.HasValue && depth >= maxDepth.Value) return;
+            if (maxDepth.HasValue && depth >= maxDepth.Value) return true;
             foreach (ModelItem child in item.Children)
-                CollectDescendantsLimited(child, result, depth + 1, maxDepth);
+                if (!CollectDescendantsLimited(child, result, depth + 1, maxDepth, walk)) return false;
+            return true;
         }
     }
 }
