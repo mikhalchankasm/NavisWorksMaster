@@ -523,14 +523,14 @@ Use the navishelper MCP tools. Run find_items for the requested objects, then cr
 
 Полный список и схемы — в `navishelper://catalog/tools`; ниже основные tools по группам.
 
-#### Навигация и вид
+### Навигация и вид
 
 - `zoom_to_selection`
 - `focus_on_selection`
 - `fit_all`
 - `viewpoint_set_camera`
 
-#### Видимость и изоляция
+### Видимость и изоляция
 
 - `hide_selected`
 - `unhide_selected`
@@ -540,14 +540,14 @@ Use the navishelper MCP tools. Run find_items for the requested objects, then cr
 - `isolate_by_box`
 - `show_all`
 
-#### Сечения и обрезка
+### Сечения и обрезка
 
 - `section_box`
 - `section_planes`
 - `section_box_viewpoint`
 - `get_current_section_box`
 
-#### Наборы и точки обзора
+### Наборы и точки обзора
 
 - `create_selection_set`
 - `create_search_set`
@@ -557,7 +557,7 @@ Use the navishelper MCP tools. Run find_items for the requested objects, then cr
 - `markup_selection` — ортографическая точка с сохраняемыми `rectangle|target|arrow|hatch`-метками; `arrowCallout=true` добавляет стрелки из поддерживаемых линий, а `autoTopView=false` сохраняет текущий section box
 - `live_markers` — живые overlay-метки для QA; следят за 3D-моделью, но не сохраняются в файл
 
-#### Clash-сценарии
+### Clash-сценарии
 
 - `clash_list_tests`
 - `clash_list_results`
