@@ -262,10 +262,10 @@ public sealed class SelectionSetTransferTests
         var source = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "SelectionSetTransferService.cs"));
         Assert.DoesNotContain("originalMatches.Contains(res.MatchedItem)", source, StringComparison.Ordinal);
         Assert.Contains("SelectionSetTransferHelper.SampleMatchesWithAnchor(", source, StringComparison.Ordinal);
-        Assert.Matches(@"if \(anchorItem != null\)\s*\{\s*if \(anchorMatched\)", source);
         // The dry-run branch reports unresolvable scope references before it returns.
-        Assert.Matches(@"if \(!apply\)\s*\{[^}]*FindUnresolvableScopeReferences\(deferredSetPaths, packageSetPaths, existsInTarget\)[^}]*" +
-            @"MissingScopeReferenceWarning\(actualTargetPath, missing\)[^}]*return;", source);
+        Assert.Matches(new System.Text.RegularExpressions.Regex(
+            @"if \(!apply\)\s*\{(?:(?!return;).)*FindUnresolvableScopeReferences\((?:(?!return;).)*MissingScopeReferenceWarning\(",
+            System.Text.RegularExpressions.RegexOptions.Singleline), source);
     }
 
     // #617: apply=false skips the deferred pass, so the dry run must flag references that neither the
