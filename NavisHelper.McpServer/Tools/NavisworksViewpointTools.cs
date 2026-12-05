@@ -45,7 +45,7 @@ internal sealed class NavisworksViewpointTools : NavisworksToolBase
     [ToolCapabilities(ToolEffects.Files, RequiresHost = true, RequiresDocument = true)]
     public Task<SavedViewpointsExportResponse> SavedViewpointsExport(
         [Description("Output file path on the Navisworks host machine. Extensions .csv, .json, .md and .xml are understood when format is empty.")] string outputPath,
-        [Description("Export format: csv, json, md or xml (Saved Viewpoints XML for saved_viewpoints_import). Default is inferred from outputPath extension, otherwise csv.")] string format = "csv",
+        [Description("Export format: csv, json, md or xml (Saved Viewpoints XML for saved_viewpoints_import). Default is inferred from outputPath extension, otherwise csv.")] string format = "",
         [Description("Include duplicate-safe itemId values. Default is true.")] bool includeItemIds = true,
         [Description("Overwrite outputPath if it already exists. Default is false.")] bool overwrite = false,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",

@@ -86,18 +86,28 @@ namespace NavisHelper.Agent.Services
 
         private static string NormalizeSavedViewpointsExportFormat(string format, string outputPath)
         {
-            var value = (format ?? string.Empty).Trim().ToLowerInvariant();
-            if (string.IsNullOrWhiteSpace(value))
-                value = (Path.GetExtension(outputPath) ?? string.Empty).TrimStart('.').ToLowerInvariant();
-            if (string.IsNullOrWhiteSpace(value))
-                value = SavedViewpointsExportFormatCsv;
-            if (value == "markdown")
-                value = SavedViewpointsExportFormatMarkdown;
-            if (value == SavedViewpointsExportFormatCsv || value == SavedViewpointsExportFormatJson || value == SavedViewpointsExportFormatMarkdown || value == SavedViewpointsExportFormatXml)
+            var value = CanonicalSavedViewpointsExportFormat(format);
+            if (value.Length == 0)
+            {
+                // No explicit format: a supported extension picks it, anything else falls back to CSV.
+                var extension = CanonicalSavedViewpointsExportFormat(Path.GetExtension(outputPath));
+                return IsSupportedSavedViewpointsExportFormat(extension) ? extension : SavedViewpointsExportFormatCsv;
+            }
+            if (IsSupportedSavedViewpointsExportFormat(value))
                 return value;
 
             throw new AgentCommandException(ErrorCodes.SchemaViolation, "Unsupported export format. Use csv, json, md, or xml.");
         }
+
+        private static string CanonicalSavedViewpointsExportFormat(string raw)
+        {
+            var value = (raw ?? string.Empty).Trim().TrimStart('.').ToLowerInvariant();
+            return value == "markdown" ? SavedViewpointsExportFormatMarkdown : value;
+        }
+
+        private static bool IsSupportedSavedViewpointsExportFormat(string value) =>
+            value == SavedViewpointsExportFormatCsv || value == SavedViewpointsExportFormatJson
+            || value == SavedViewpointsExportFormatMarkdown || value == SavedViewpointsExportFormatXml;
 
         private static List<SavedViewpointsXmlNode> BuildSavedViewpointsXmlNodes(GroupItem root, string parentPath, List<string> warnings)
         {

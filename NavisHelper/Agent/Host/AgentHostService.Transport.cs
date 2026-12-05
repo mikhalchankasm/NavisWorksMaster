@@ -67,7 +67,9 @@ namespace NavisHelper.Agent.Host
             }
             catch (Exception ex)
             {
-                Logger.Error("Pipe wait failed: " + ex.Message, "AgentHost");
+                // Stop() closes waiting pipes; on Navisworks exit that surfaces as IOException, not ObjectDisposedException.
+                if (!cancellationToken.IsCancellationRequested)
+                    Logger.Error("Pipe wait failed: " + ex.Message, "AgentHost");
                 RemoveListener(server);
                 server.Dispose();
                 StartListener();

@@ -69,6 +69,25 @@ public sealed class SavedViewpointsXmlWriterTests
         Assert.Contains("\"Unsupported export format. Use csv, json, md, or xml.\"", export, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ExportFormatIsInferredFromTheExtensionWhenTheCallerOmitsIt()
+    {
+        // L3 12-05: the tool defaulted format to "csv", so viewpoints.json came out as CSV and the
+        // plugin's extension inference never ran. The tool must forward an empty format.
+        var method = typeof(NavisHelper.McpServer.Tools.NavisworksViewpointTools).GetMethod("SavedViewpointsExport")!;
+        var format = method.GetParameters().Single(p => p.Name == "format");
+        Assert.Equal(string.Empty, format.DefaultValue);
+        var tool = Read("NavisHelper.McpServer", "Tools", "NavisworksViewpointTools.cs");
+        Assert.Matches(@"new SavedViewpointsExportRequest\s*\{\s*OutputPath = outputPath,\s*Format = format,", tool);
+
+        // With no format, the extension goes through the same supported-format check as an explicit
+        // format, and anything unsupported falls back to CSV instead of failing.
+        var export = Read("NavisHelper", "Agent", "Services", "DocumentCommandService.Viewpoints.Export.cs");
+        Assert.Contains(
+            "return IsSupportedSavedViewpointsExportFormat(extension) ? extension : SavedViewpointsExportFormatCsv;",
+            export, StringComparison.Ordinal);
+    }
+
     private static SavedViewpointCameraParseResult FullCamera() => new()
     {
         Success = true,
