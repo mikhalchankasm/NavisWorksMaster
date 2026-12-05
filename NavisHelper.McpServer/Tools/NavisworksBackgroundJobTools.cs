@@ -16,11 +16,10 @@ internal sealed class NavisworksBackgroundJobTools
     [ToolCapabilities(ToolEffects.None, RequiresHost = false, RequiresDocument = false)]
     public Task<HostBackgroundJobStatusResponse> BackgroundJobStatus(
         [Description("operationId from a background=true call.")] string operationId,
-        [Description("Seconds to wait for completion, 0-55. Default 0.")] int waitSeconds = 0,
-        CancellationToken cancellationToken = default)
+        [Description("Seconds to wait for completion, 0-55. Default 0.")] int waitSeconds = 0)
     {
         var seconds = Math.Clamp(waitSeconds, 0, 55);
         return seconds == 0 ? Task.FromResult(_jobs.Get(operationId))
-            : _jobs.WaitAsync(operationId, TimeSpan.FromSeconds(seconds), cancellationToken);
+            : _jobs.WaitAsync(operationId, TimeSpan.FromSeconds(seconds));
     }
 }
