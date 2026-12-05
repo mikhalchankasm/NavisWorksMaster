@@ -1613,6 +1613,26 @@ public sealed class ScenarioLibraryServiceTests : IDisposable
         Assert.DoesNotContain("targetInstanceId", step.PreviewArguments.Keys);
         Assert.Contains("overwriteExistingExport", step.ReviewedWrites);
         Assert.Contains(preview.PlannedWrites, w => w.Contains("overwriteExistingExport"));
+        Assert.Contains("do not apply any step", preview.AgentInstruction, StringComparison.Ordinal);
+    }
+
+    // removePreviousGenerated required a reviewedWrites declaration before #637, so a stored
+    // template that omits it was never valid and must stay rejected rather than load flagged.
+    [Fact]
+    public void LegacyTolerance_DoesNotCoverWriteArgumentsThatPredate637()
+    {
+        var arguments = new Dictionary<string, JsonElement> { ["removePreviousGenerated"] = Element(true) };
+
+        var declaredId = WriteLegacyTransferTemplateScenario(
+            arguments, "clash_create_matrix_from_selection", 2, new List<string> { "removePreviousGenerated" });
+        var declared = _service.Get(declaredId);
+        Assert.True(declared.Ok, declared.ErrorMessage);
+        Assert.False(declared.NeedsReview);
+
+        var undeclaredId = WriteLegacyTransferTemplateScenario(arguments, "clash_create_matrix_from_selection", 2);
+        var undeclared = _service.Get(undeclaredId);
+        Assert.False(undeclared.Ok);
+        Assert.Equal("scenario_invalid", undeclared.ErrorCode);
     }
 
     [Fact]
@@ -1634,7 +1654,11 @@ public sealed class ScenarioLibraryServiceTests : IDisposable
         Assert.DoesNotContain("`yes`", section, StringComparison.OrdinalIgnoreCase);
     }
 
-    private string WriteLegacyTransferTemplateScenario(Dictionary<string, JsonElement> arguments)
+    private string WriteLegacyTransferTemplateScenario(
+        Dictionary<string, JsonElement> arguments,
+        string tool = "transfer_saved_viewpoints",
+        int contractVersion = 1,
+        List<string> reviewedWrites = null)
     {
         Directory.CreateDirectory(_root);
         var scenarioId = Guid.NewGuid().ToString("D").ToLowerInvariant();
@@ -1652,8 +1676,9 @@ public sealed class ScenarioLibraryServiceTests : IDisposable
                 new()
                 {
                     StepId = "exportViewpoints",
-                    Tool = "transfer_saved_viewpoints",
-                    ScenarioContractVersion = 1,
+                    Tool = tool,
+                    ScenarioContractVersion = contractVersion,
+                    ReviewedWrites = reviewedWrites ?? new List<string>(),
                     Arguments = arguments,
                 },
             },

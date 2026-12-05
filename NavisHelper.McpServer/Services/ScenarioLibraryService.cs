@@ -53,7 +53,8 @@ internal sealed partial class ScenarioLibraryService
     };
     private static readonly HashSet<string> LegacyPre637ReviewedWriteArguments = new(StringComparer.OrdinalIgnoreCase)
     {
-        "overwriteExistingExport", "overwriteScreenshot", "removePreviousGenerated",
+        // Only write arguments that #637 newly classified; older ones were always rejected.
+        "overwriteExistingExport", "overwriteScreenshot",
     };
     private static readonly string[] CredentialNameTerms =
     {
