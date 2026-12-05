@@ -137,6 +137,7 @@ public sealed class PathSelectionSetTests
         Assert.Contains("ReleaseAbandonedMatches(resolution.UniqueMatches, startNodes,", service, StringComparison.Ordinal);
         Assert.Contains("deadline != null && deadline.ShouldStop", service, StringComparison.Ordinal);
         Assert.DoesNotContain("deadline != null && deadline.Expired", service, StringComparison.Ordinal);
+        Assert.Contains("ErrorCodes.OperationCancelled", service, StringComparison.Ordinal);
     }
 
     [Fact]

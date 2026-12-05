@@ -124,17 +124,22 @@ namespace NavisHelper.Agent.Services
     internal sealed class ClashSavedViewpointTarget
     {
         private HashSet<string> _existingNames;
+        private string _existingNamesFolderPath;
 
         public GroupItem Folder { get; set; }
         public string FolderPath { get; set; }
 
         // Names of the folder's direct children, read once per batch on first use and kept
         // current through ReserveName, because only this batch inserts into the folder.
+        // Folder is re-resolved (fresh wrapper) after the reset save, so the cache is tied to
+        // FolderPath and re-read if the target is pointed at another folder.
         internal HashSet<string> GetExistingNames()
         {
-            if (_existingNames != null)
+            var folderPath = FolderPath ?? string.Empty;
+            if (_existingNames != null && string.Equals(_existingNamesFolderPath, folderPath, StringComparison.OrdinalIgnoreCase))
                 return _existingNames;
 
+            _existingNamesFolderPath = folderPath;
             _existingNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (Folder != null && Folder.Children != null)
             {
