@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 from scripts.check_source_sizes import (
     CS_LINE_BREAK_RE,
@@ -93,6 +94,21 @@ def _git(worktree, *args, allowed=(0,), input=None):
     if result.returncode not in allowed:
         raise GitError(result.stderr.strip() or f'git exited {result.returncode}')
     return result
+
+
+def _run_with_deadline(command, cwd, timeout):
+    """Run command with stdout and stderr in a temp file; return (exit code or None on timeout, output).
+
+    Not pipes: a descendant that inherits a pipe and outlives the killed command (a test host)
+    would keep subprocess.run waiting for EOF after the deadline on Windows.
+    """
+    with tempfile.TemporaryFile() as log:
+        try:
+            code = subprocess.run(command, cwd=cwd, stdout=log, stderr=subprocess.STDOUT, timeout=timeout).returncode
+        except subprocess.TimeoutExpired:
+            code = None
+        log.seek(0)
+        return code, log.read().decode('utf-8', errors='replace')
 
 
 def _numstat(output):
@@ -285,18 +301,16 @@ def main(argv=None):
 
     if not args.static_only:
         try:
-            result = subprocess.run(
+            code, output = _run_with_deadline(
                 ['dotnet', 'test', 'NavisHelper.McpServer.Tests/NavisHelper.McpServer.Tests.csproj', '-c', 'Release', '-m:1'],
-                cwd=args.worktree, capture_output=True, encoding='utf-8', errors='replace',
-                timeout=L0_TIMEOUT,
+                args.worktree, L0_TIMEOUT,
             )
-            for output in (result.stdout, result.stderr):
-                if output:
-                    print(output.rstrip())
-            if result.returncode:
+            if output:
+                print(output.rstrip())
+            if code is None:
+                findings.append(f'L0_FAILED dotnet test timed out after {L0_TIMEOUT}s')
+            elif code:
                 findings.append('L0_FAILED')
-        except subprocess.TimeoutExpired:
-            findings.append(f'L0_FAILED dotnet test timed out after {L0_TIMEOUT}s')
         except OSError as error:
             findings.append(f'L0_FAILED {error}')
 

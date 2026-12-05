@@ -2,6 +2,8 @@
 
 import json
 import subprocess
+import sys
+import time
 import unittest
 from unittest import mock
 
@@ -91,6 +93,20 @@ class PrePrCheckTests(unittest.TestCase):
             ),
             [(1, len(edited_desc))],
         )
+
+
+    def test_run_with_deadline_returns_output_and_stops_at_the_deadline(self):
+        code, output = pre_pr_check._run_with_deadline(
+            [sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr); sys.exit(3)"], ".", 60)
+        self.assertEqual(code, 3)
+        self.assertIn("out", output)
+        self.assertIn("err", output)
+        # A grandchild inherits the output handle and outlives the killed command.
+        grandchild = "import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(8)']); time.sleep(60)"
+        started = time.monotonic()
+        code, _ = pre_pr_check._run_with_deadline([sys.executable, "-c", grandchild], ".", 1)
+        self.assertIsNone(code)
+        self.assertLess(time.monotonic() - started, 6, "waited for the grandchild's output handle")
 
 
 class ServicePrTests(unittest.TestCase):
