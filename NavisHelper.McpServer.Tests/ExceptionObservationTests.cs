@@ -39,6 +39,40 @@ public sealed class ExceptionObservationTests
         public override string ToString() => throw new InvalidOperationException("ToString was read");
     }
 
+    // Records the timeout of every managed wait on the thread it is installed on, so a
+    // test can tell a zero-timeout attempt from a real wait without timing the call.
+    private sealed class WaitRecorder : SynchronizationContext
+    {
+        private readonly List<int> _timeouts = new();
+        public WaitRecorder() => SetWaitNotificationRequired();
+        public int[] Timeouts { get { lock (_timeouts) return _timeouts.ToArray(); } }
+        public override int Wait(IntPtr[] waitHandles, bool waitAll, int millisecondsTimeout)
+        {
+            lock (_timeouts) _timeouts.Add(millisecondsTimeout);
+            return base.Wait(waitHandles, waitAll, millisecondsTimeout);
+        }
+    }
+
+    // Other tests in the run log to the same file through Logger, which holds it open for
+    // write with FileShare.ReadWrite; File.ReadAllText asks for FileShare.Read and throws.
+    private static string ReadSharedLog(string path)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var file in new[] { path, path + ".1" })
+        {
+            try
+            {
+                using var stream = new FileStream(
+                    file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                text.Append(reader.ReadToEnd());
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+        }
+        return text.ToString();
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Exception Captured(Exception error)
     {
@@ -256,8 +290,12 @@ public sealed class ExceptionObservationTests
             }
             finally { if (owns) mutex.ReleaseMutex(); }
         }) { IsBackground = true };
-        var writer = new Thread(() => Logger.Diagnostic(marker, "ExceptionObservation", mutex: mutex))
-            { IsBackground = true };
+        var waits = new WaitRecorder();
+        var writer = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(waits);
+            Logger.Diagnostic(marker, "ExceptionObservation", mutex: mutex);
+        }) { IsBackground = true };
         bool completed = false;
         bool writerStarted = false;
         holder.Start();
@@ -266,7 +304,10 @@ public sealed class ExceptionObservationTests
             Assert.True(held.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
             writer.Start();
             writerStarted = true;
-            completed = writer.Join(TimeSpan.FromSeconds(1));
+            // Generous: this only detects a writer that blocks until the holder lets go.
+            // Whether it waited at all is read from the recorded timeouts below, because a
+            // one-second Join also measured thread start-up under full-suite load.
+            completed = writer.Join(TimeSpan.FromSeconds(10));
         }
         finally
         {
@@ -274,8 +315,12 @@ public sealed class ExceptionObservationTests
             holder.Join(TimeSpan.FromSeconds(10));
             if (writerStarted) writer.Join(TimeSpan.FromSeconds(10));
         }
-        Assert.True(completed, "Diagnostic waited for the logger mutex instead of dropping the write.");
-        if (File.Exists(Logger.GetLogFilePath()))
-            Assert.DoesNotContain(marker, File.ReadAllText(Logger.GetLogFilePath()));
+        Assert.True(completed, "Diagnostic blocked on the logger mutex instead of dropping the write.");
+        var timeouts = waits.Timeouts;
+        Assert.NotEmpty(timeouts);
+        Assert.True(timeouts.All(timeout => timeout == 0),
+            "Diagnostic waited for the logger mutex instead of dropping the write: timeouts "
+            + string.Join(",", timeouts) + " ms.");
+        Assert.DoesNotContain(marker, ReadSharedLog(Logger.GetLogFilePath()));
     }
 }

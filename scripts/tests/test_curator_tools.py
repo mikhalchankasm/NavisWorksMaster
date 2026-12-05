@@ -3,8 +3,10 @@
 import json
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from scripts.curator import cleanup_merged_branches, pr_merge, pre_pr_check, service_pr
@@ -32,7 +34,7 @@ class FakeGh(pr_merge.Gh):
         elif args[:2] == ["pr", "list"]:
             out = json.dumps(self.children)
         elif args[:2] == ["api", "graphql"]:
-            out = json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": []}}}}})
+            out = json.dumps([{"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": []}}}}}])
         elif args[:2] == ["pr", "merge"]:
             self.merge_args = args
         return subprocess.CompletedProcess(["gh", *args], 0, out, "")
@@ -94,6 +96,75 @@ class PrePrCheckTests(unittest.TestCase):
             [(1, len(edited_desc))],
         )
 
+
+    def test_new_tool_flag_exempts_guard_files_only_when_the_diff_adds_a_tool(self):
+        guard = sorted(pre_pr_check.GUARD_REQUIRED_TOOL_FILES)
+        tool_path = "NavisHelper.McpServer/Tools/DemoTools.cs"
+        one_tool = "class DemoTools\n{\n    [McpServerTool]\n    public static string A() => \"a\";\n}\n"
+        two_tools = one_tool[:-2] + "    [McpServerTool]\n    public static string B() => \"b\";\n}\n"
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+            root = Path(temp)
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", *args],
+                               cwd=root, check=True, capture_output=True)
+
+            def write(path, text):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                (root / path).write_text(text, encoding="utf-8", newline="\n")
+
+            def check(**flags):
+                findings = []
+                with mock.patch("builtins.print") as printed:
+                    pre_pr_check._static_checks(root, base, findings, **flags)
+                return findings, printed
+
+            git("init", "-q")
+            for path in [tool_path, *guard]:
+                write(path, "base\n" if path != tool_path else one_tool)
+            git("add", "-A")
+            git("commit", "-q", "-m", "base")
+            base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True,
+                                  text=True).stdout.strip()
+            for path in guard:
+                write(path, "base\nedited\n")
+            too_large = [f"DIFF_TOO_LARGE {len(guard) + 1} files {len(guard) + 2} lines"]
+
+            # Without the flag the guard files are ordinary edits: 13 files is over 10.
+            write(tool_path, two_tools)
+            self.assertEqual(check()[0], too_large)
+
+            # The stated new tool takes them out of the file count and names them.
+            findings, printed = check(new_tool=True)
+            self.assertEqual(findings, [])
+            printed.assert_any_call("GUARD_EDITS_EXEMPT " + " ".join(guard))
+
+            # The flag without an added [McpServerTool] line (a commented one does not count) fails and exempts nothing.
+            write(tool_path, one_tool + "// [McpServerTool]\n")
+            findings, _ = check(new_tool=True)
+            self.assertEqual(len(findings), 2)
+            self.assertTrue(findings[0].startswith("NEW_TOOL_NOT_FOUND --new-tool was given"), findings)
+            self.assertEqual(findings[1:], [f"DIFF_TOO_LARGE {len(guard) + 1} files {len(guard) + 1} lines"])
+
+            # Editing an existing attribute line removes one copy and adds one: still no new tool.
+            write(tool_path, one_tool.replace("[McpServerTool]", "[McpServerTool] // first"))
+            self.assertTrue(check(new_tool=True)[0][0].startswith("NEW_TOOL_NOT_FOUND"))
+
+            # A combined attribute declaration is a tool attribute too.
+            write(tool_path, two_tools.replace("[McpServerTool]\n    public static string B()",
+                                               "[McpServerTool, Description(\"b\")]\n    public static string B()"))
+            self.assertIn("[McpServerTool, Description", (root / tool_path).read_text(encoding="utf-8"))
+            self.assertEqual((root / tool_path).read_text(encoding="utf-8").count("[McpServerTool]"), 1)
+            self.assertEqual(check(new_tool=True)[0], [])
+
+            # An untracked new tool file counts as adding the attribute.
+            write(tool_path, one_tool)
+            write("NavisHelper.McpServer/Tools/NewTools.cs", one_tool.replace("DemoTools", "NewTools"))
+            findings, _ = check(new_tool=True)
+            self.assertEqual(findings, [])
+
+        with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+            pre_pr_check.main(["--worktree", ".", "--new-tool", "--new-code"])
 
     def test_run_with_deadline_returns_output_and_stops_at_the_deadline(self):
         code, output = pre_pr_check._run_with_deadline(
@@ -162,6 +233,44 @@ class PrMergeAndCleanupTests(unittest.TestCase):
         self.assertEqual(pr_merge.check_state({"status": "IN_PROGRESS", "conclusion": None}), "PENDING")
         self.assertEqual(pr_merge.check_state({"__typename": "StatusContext", "state": "SUCCESS"}), "SUCCESS")
         self.assertEqual(pr_merge.check_state({"__typename": "StatusContext", "state": "ERROR"}), "FAILURE")
+
+    def test_wait_review_reads_every_comment_and_thread_page(self):
+        codex = {"user": {"login": pr_merge.CODEX}, "body": f"**Reviewed commit:** `{HEAD[:10]}` Didn't find any issues"}
+        filler = [{"user": {"login": "someone"}, "body": "note"}] * 100
+
+        def thread_page(count):
+            return {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [
+                {"isResolved": True, "comments": {"nodes": []}}] * count}}}}}
+
+        class PagedGh(pr_merge.Gh):
+            def __init__(self, comment_pages):
+                super().__init__("o/r")
+                self.comment_pages, self.calls = comment_pages, []
+
+            def run(self, *args, check=True):
+                args = list(args)
+                self.calls.append(args)
+                if args[:2] == ["pr", "view"]:
+                    out = {"headRefOid": HEAD}
+                elif args[:2] == ["api", "graphql"]:
+                    out = [thread_page(100), thread_page(1)]
+                else:
+                    out = self.comment_pages
+                return subprocess.CompletedProcess(["gh", *args], 0, json.dumps(out), "")
+
+        gh = PagedGh([filler, [codex]])
+        self.assertEqual(pr_merge.wait_review(gh, 7, sleep=lambda _: None, now=lambda: 0, log=lambda _: None), HEAD)
+        self.assertIn(["api", "--paginate", "--slurp", "repos/o/r/issues/7/comments?per_page=100"], gh.calls)
+        self.assertEqual(len(gh.review_threads(7, "isResolved")), 101)
+        graphql = next(args for args in gh.calls if args[:2] == ["api", "graphql"])
+        self.assertIn("--paginate", graphql)
+        self.assertIn("after:$endCursor", graphql[-1])
+        self.assertIn("pageInfo{hasNextPage endCursor}", graphql[-1])
+
+        # Without the page that holds the verdict the wait runs out instead.
+        gh = PagedGh([filler])
+        with self.assertRaises(pr_merge.NotMerged):
+            pr_merge.wait_review(gh, 7, sleep=lambda _: None, now=lambda: 0, log=lambda _: None)
 
     def test_merge_keeps_head_branch_that_is_the_base_of_an_open_pr(self):
         for children, deletes in (([{"number": 8}], False), ([], True)):

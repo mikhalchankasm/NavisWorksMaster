@@ -135,6 +135,7 @@ namespace NavisHelper.Agent.Host
                 _searchService.InvalidateRootSearchIndex();
                 _commandService.FailRunningSubtreeNameDumps("Agent host stopped while dump job was running.");
                 _commandService.FailRunningClashReport("Agent host stopped while clash report was running.");
+                StopBackgroundJobsForShutdown();
                 _clashIsolationService.ResetForDocumentChange(Autodesk.Navisworks.Api.Application.ActiveDocument);
                 _modelColorSchemeService.DiscardForDocumentChange();
                 DetachTrackedDocument();
@@ -150,6 +151,33 @@ namespace NavisHelper.Agent.Host
                 _isStarted = false;
 
                 Logger.Info("AgentHost stopped.", "AgentHost");
+            }
+        }
+
+        /// <summary>
+        /// Requests cooperative cancellation of every host-owned background job on Navisworks exit or plugin
+        /// unload. Nothing here waits: each job's next posted step or timer tick sees the flag and returns
+        /// without touching a document, and a pending save is dropped before it starts.
+        /// </summary>
+        private void StopBackgroundJobsForShutdown()
+        {
+            const string reason = "Agent host stopped while the job was running.";
+            RunShutdownStep(() => _clashBatchRunService.CancelAllForShutdown(reason), "clash run");
+            RunShutdownStep(() => _findItemsJobService.CancelForShutdown(reason), "find_items");
+            RunShutdownStep(() => _saveDocumentJobService.CancelForShutdown(reason), "save");
+            RunShutdownStep(() => _fbxLevelExportJobService.CancelForShutdown(reason), "item export");
+        }
+
+        private static void RunShutdownStep(Action step, string jobKind)
+        {
+            try
+            {
+                step();
+            }
+            catch (Exception ex)
+            {
+                // One job kind failing to stop must not keep the host from shutting down the others.
+                Logger.Warn("Could not cancel the " + jobKind + " job during shutdown: " + ex.Message, "AgentHost");
             }
         }
 

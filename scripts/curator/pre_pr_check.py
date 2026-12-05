@@ -17,6 +17,30 @@ from scripts.check_source_sizes import (
 )
 
 GIT_TIMEOUT = 300
+# AGENTS.md section 3: a new MCP tool's guard-required edits (tool counts, catalog,
+# baseline, capability table, count asserts) do not count toward the 10 files. The
+# curator states the new tool with --new-tool; these files then leave the file count.
+# `\b` keeps [McpServerToolType] out and lets [McpServerTool, Description(...)] in.
+_MCP_TOOL_ATTRIBUTE = re.compile(r'\[McpServerTool\b')
+GUARD_REQUIRED_TOOL_FILES = frozenset({
+    # documented tool counts and tool rows, checked by scripts/check_mcp_command_catalog.py
+    'README.md',
+    'README.ru.md',
+    'docs/MCP_CLIENT_GUIDE.md',
+    'docs/reference/README_FULL.md',
+    'docs/reference/README_FULL.ru.md',
+    # catalog, baseline and capability table
+    'docs/NAVISWORKS_MCP_COMMAND_CATALOG.md',
+    'docs/MCP_TOOL_BASELINE.md',
+    'docs/MCP_TOOL_CONTRACTS.md',
+    # tool-count asserts
+    'NavisHelper.McpServer.Tests/McpCatalogResourceTests.cs',
+    'NavisHelper.McpServer.Tests/McpReadOnlyModeTests.cs',
+    'NavisHelper.McpServer.Tests/McpToolAnnotationsTests.cs',
+    'NavisHelper.McpServer.Tests/ToolCapabilitiesTests.cs',
+    # tool profile lists
+    'NavisHelper.McpServer/Services/McpToolProfile.cs',
+})
 # The full L0 suite takes minutes; an hour only stops a hung test host.
 L0_TIMEOUT = 3600
 
@@ -215,7 +239,37 @@ def _size_changes(worktree, base_sha, options, changed, untracked):
     return counts
 
 
-def _static_checks(worktree, base, findings, size_exception=None, new_code=False):
+def _adds_mcp_tool_attribute(worktree, base_sha, options, changed, tracked_paths):
+    """True when the diff adds more `[McpServerTool]` attribute lines to the MCP server sources than it removes.
+
+    Net, so that editing an existing attribute line (a removed and an added copy) adds no tool."""
+    def is_attribute(line):
+        return bool(_MCP_TOOL_ATTRIBUTE.search(line)) and not line.lstrip().startswith('//')
+
+    net = 0
+    for path in sorted(changed):
+        if not (path.startswith('NavisHelper.McpServer/') and path.endswith('.cs')):
+            continue
+        if path in tracked_paths:
+            diff = _git(worktree, 'diff', *options, '-U0', base_sha, '--', path).stdout
+            for line in diff.splitlines():
+                if line.startswith(('+++', '---')) or line[:1] not in ('+', '-'):
+                    continue
+                net += (1 if line[0] == '+' else -1) * is_attribute(line[1:])
+        else:
+            current_path = worktree / path
+            if current_path.is_file():
+                net += sum(map(is_attribute, current_path.read_text(encoding='utf-8-sig').splitlines()))
+    return net > 0
+
+
+def _counted_files(size_changes, new_tool):
+    """Files that count toward the limit, and the guard-required files a stated new tool exempts."""
+    exempt = sorted(GUARD_REQUIRED_TOOL_FILES.intersection(size_changes)) if new_tool else []
+    return len(size_changes) - len(exempt), exempt
+
+
+def _static_checks(worktree, base, findings, size_exception=None, new_code=False, new_tool=False):
     base_tip = _git(worktree, 'rev-parse', '--verify', '--end-of-options',
                     base + '^{commit}').stdout.strip()
     base_sha = _git(worktree, 'merge-base', base_tip, 'HEAD').stdout.strip()
@@ -241,6 +295,8 @@ def _static_checks(worktree, base, findings, size_exception=None, new_code=False
 
     size_changes = _size_changes(worktree, base_sha, options, changed, untracked)
     lines = sum(size_changes.values())
+    tracked_paths = {path for path, _ in tracked}
+    files = len(size_changes)
     if size_exception:
         max_files, max_lines = 20, 900
         print(f'SIZE_EXCEPTION {size_exception}')
@@ -248,10 +304,16 @@ def _static_checks(worktree, base, findings, size_exception=None, new_code=False
         max_files, max_lines = 5, 800
     else:
         max_files, max_lines = 10, 400
-    if len(size_changes) > max_files or lines > max_lines:
-        findings.append(f'DIFF_TOO_LARGE {len(size_changes)} files {lines} lines')
+        if new_tool and not _adds_mcp_tool_attribute(worktree, base_sha, options, changed, tracked_paths):
+            findings.append('NEW_TOOL_NOT_FOUND --new-tool was given but the diff adds no [McpServerTool] attribute line '
+                            'under NavisHelper.McpServer/')
+            new_tool = False
+        files, exempt = _counted_files(size_changes, new_tool)
+        if exempt:
+            print('GUARD_EDITS_EXEMPT ' + ' '.join(exempt))
+    if files > max_files or lines > max_lines:
+        findings.append(f'DIFF_TOO_LARGE {files} files {lines} lines')
 
-    tracked_paths = {path for path, _ in tracked}
     _check_cs_line_lengths(worktree, base_sha, changed, tracked_paths, findings)
     before, after = [], []
     for path in sorted(changed):
@@ -280,6 +342,9 @@ def main(argv=None):
     parser.add_argument('--static-only', action='store_true')
     parser.add_argument('--new-code', action='store_true',
                         help='AGENTS.md section 3 new self-contained code limit (800 lines / 5 files)')
+    parser.add_argument('--new-tool', action='store_true',
+                        help='the diff adds an MCP tool: its guard-required files (tool counts, catalog, baseline, '
+                             'capability table, count asserts, tool profiles) leave the 10-file count; lines still count')
     parser.add_argument('--size-exception', metavar='REASON',
                         help='state reason for allowing up to 900 lines / 20 files')
     parser.add_argument('--allow-description-removal', metavar='REASON',
@@ -287,11 +352,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.size_exception is not None and not args.size_exception.strip():
         parser.error('--size-exception needs the reason that goes into the PR')
+    if args.new_tool and (args.new_code or args.size_exception is not None):
+        parser.error('--new-tool applies only to the default 400 lines / 10 files limit')
     if args.allow_description_removal is not None and not args.allow_description_removal.strip():
         parser.error('--allow-description-removal needs the owner-approved reason')
     findings = []
     try:
-        _static_checks(args.worktree.resolve(), args.base, findings, args.size_exception, args.new_code)
+        _static_checks(args.worktree.resolve(), args.base, findings, args.size_exception, args.new_code, args.new_tool)
     except (GitError, OSError, ValueError) as error:
         findings.append(f'STATIC_FAILED {error}')
 

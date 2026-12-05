@@ -10,6 +10,34 @@ namespace NavisHelper.Core
         private const long MaxLogFileBytes = 5 * 1024 * 1024;
         private const int BackupFileCount = 3;
         private static readonly Mutex LogMutex = new Mutex(false, @"Local\NavisHelper.Core.Logger");
+        private static readonly TimeSpan BlockingMutexWait = TimeSpan.FromSeconds(2);
+
+        /// <summary>Longest a non-blocking thread waits for the log mutex before it drops the write.</summary>
+        internal static readonly TimeSpan NonBlockingMutexWait = TimeSpan.FromMilliseconds(20);
+
+        [ThreadStatic]
+        private static bool _nonBlockingThread;
+
+        // Set after a non-blocking thread drops a write; its next attempts do not wait at all until one succeeds,
+        // so a long-held mutex costs the UI thread one short wait rather than one per log line.
+        [ThreadStatic]
+        private static bool _nonBlockingThreadContended;
+
+        private static long _droppedWriteCount;
+        private static long _unreportedDroppedWriteCount;
+
+        /// <summary>
+        /// Marks the calling thread, the Navisworks UI thread, as one that must never block on the cross-process
+        /// log mutex: its writes wait at most <see cref="NonBlockingMutexWait"/> and are dropped and counted when
+        /// another thread or process holds the mutex. Other threads keep waiting up to two seconds.
+        /// </summary>
+        public static void MarkCurrentThreadNonBlocking()
+        {
+            _nonBlockingThread = true;
+        }
+
+        /// <summary>Writes dropped since the process started because the log mutex was busy.</summary>
+        internal static long DroppedWriteCount => Interlocked.Read(ref _droppedWriteCount);
 
         public static void Info(string message, string context = null, string modelPath = null)
         {
@@ -31,24 +59,32 @@ namespace NavisHelper.Core
             WriteLog(transient ? "WARN" : "ERROR", message, context, null, waitForMutex: false, mutex: mutex);
         }
 
-        private static void WriteLog(string level, string message, string context, string modelPath, bool waitForMutex = true, Mutex mutex = null)
+        internal static void WriteLog(string level, string message, string context, string modelPath, bool waitForMutex = true, Mutex mutex = null)
         {
             bool hasMutex = false;
             var logMutex = mutex ?? LogMutex;
+            bool nonBlocking = waitForMutex && _nonBlockingThread;
 
             try
             {
                 try
                 {
-                    hasMutex = logMutex.WaitOne(waitForMutex ? TimeSpan.FromSeconds(2) : TimeSpan.Zero);
+                    hasMutex = logMutex.WaitOne(ResolveMutexWait(waitForMutex, nonBlocking));
                 }
                 catch (AbandonedMutexException)
                 {
                     hasMutex = true;
                 }
 
+                if (nonBlocking)
+                    _nonBlockingThreadContended = !hasMutex;
+
                 if (!hasMutex)
+                {
+                    Interlocked.Increment(ref _droppedWriteCount);
+                    Interlocked.Increment(ref _unreportedDroppedWriteCount);
                     return;
+                }
 
                 string logFileName = GetLogFileName(modelPath);
                 string directory = Path.GetDirectoryName(logFileName);
@@ -57,14 +93,28 @@ namespace NavisHelper.Core
 
                 RotateLogFileIfNeeded(logFileName);
 
-                string prefix = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [{level}]";
+                string timestamp = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}]";
+                string prefix = $"{timestamp} [{level}]";
                 if (!string.IsNullOrEmpty(context))
                     prefix += $" [{context}]";
 
-                using (var stream = new FileStream(logFileName, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
-                using (var writer = new StreamWriter(stream, Encoding.UTF8))
+                long dropped = Interlocked.Exchange(ref _unreportedDroppedWriteCount, 0);
+                try
                 {
-                    writer.WriteLine($"{prefix} {message}");
+                    using (var stream = new FileStream(logFileName, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                    using (var writer = new StreamWriter(stream, Encoding.UTF8))
+                    {
+                        if (dropped > 0)
+                            writer.WriteLine($"{timestamp} [WARN] [Logger] {dropped} log write(s) dropped while the log mutex was busy.");
+                        writer.WriteLine($"{prefix} {message}");
+                    }
+                }
+                catch
+                {
+                    // The notice may not have reached the file; keep the count for the next successful write.
+                    if (dropped > 0)
+                        Interlocked.Add(ref _unreportedDroppedWriteCount, dropped);
+                    throw;
                 }
             }
             catch
@@ -85,6 +135,18 @@ namespace NavisHelper.Core
                     }
                 }
             }
+        }
+
+        /// <summary>How long a write from the calling thread would wait for the log mutex right now.</summary>
+        internal static TimeSpan CurrentThreadMutexWait => ResolveMutexWait(true, _nonBlockingThread);
+
+        private static TimeSpan ResolveMutexWait(bool waitForMutex, bool nonBlocking)
+        {
+            if (!waitForMutex)
+                return TimeSpan.Zero;
+            if (!nonBlocking)
+                return BlockingMutexWait;
+            return _nonBlockingThreadContended ? TimeSpan.Zero : NonBlockingMutexWait;
         }
 
         /// <summary>

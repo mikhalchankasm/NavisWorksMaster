@@ -103,7 +103,7 @@ namespace NavisHelper.Agent.Services
             var tests = request.Package.Tests ?? new List<ClashTestTransferSnapshotItem>();
             var needsItemIndex = tests.Any(t => t != null && (HasExplicitItems(t.SideA) || HasExplicitItems(t.SideB)));
             TransferItemIndex<ModelItem> itemIndex = needsItemIndex
-                ? SavedViewpointTransferService.BuildTargetItemIndex(document)
+                ? SavedViewpointTransferService.BuildTargetItemIndex(document, apply, response.Warnings)
                 : null;
 
             var existingNames = new HashSet<string>(

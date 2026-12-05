@@ -163,6 +163,25 @@ namespace NavisHelper.Agent.Services
             }
         }
 
+        /// <summary>
+        /// Host shutdown: fails the running FBX or Datasmith export without waiting. The canceled job's next
+        /// timer tick returns without exporting another item, and the Datasmith converter is told to stop.
+        /// </summary>
+        public void CancelForShutdown(string reason)
+        {
+            FbxLevelExportJob job;
+            NavisworksFbxExportHost host;
+            lock (_sync)
+            {
+                job = _job;
+                host = _host;
+            }
+            if (job == null || host == null || !job.IsRunning)
+                return;
+            Fail(job, host, reason);
+            RaiseChanged();
+        }
+
         private FbxLevelExportJob FindJob(string operationId)
         {
             if (string.IsNullOrWhiteSpace(operationId))
