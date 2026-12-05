@@ -85,7 +85,9 @@ internal sealed partial class ScenarioLibraryService
             NeedsReview = record.NeedsReview,
             ReviewReasons = new List<string>(record.ReviewReasons),
             AgentInstruction = record.NeedsReview
-                ? "This scenario was saved under older parameter rules and needs review/migration (update path/runtime/reviewedWrites fields and re-save with save_scenario). Preview only; do not run as exact_replay until migrated."
+                ? "This scenario was saved under older parameter rules and needs review/migration " +
+                    "(update path/runtime/reviewedWrites fields and re-save with save_scenario). " +
+                    "Preview only: do not apply any step and do not run it as exact_replay until it is re-saved."
                 : exactRequested
                 ? "Exact replay was explicitly requested. Execute each returned preview call in order, substitute allowlisted $stepResult projections from actual prior responses, enforce foreach.maxIterations, verify the plan stays inside safety_envelope, then execute the same tool with apply=true and only already-approved scale gates. Do not ask follow-up questions. Stop and report on the first mismatch or failure."
                 : exact
