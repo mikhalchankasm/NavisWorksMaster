@@ -146,6 +146,17 @@ class PrePrCheckTests(unittest.TestCase):
             self.assertTrue(findings[0].startswith("NEW_TOOL_NOT_FOUND --new-tool was given"), findings)
             self.assertEqual(findings[1:], [f"DIFF_TOO_LARGE {len(guard) + 1} files {len(guard) + 1} lines"])
 
+            # Editing an existing attribute line removes one copy and adds one: still no new tool.
+            write(tool_path, one_tool.replace("[McpServerTool]", "[McpServerTool] // first"))
+            self.assertTrue(check(new_tool=True)[0][0].startswith("NEW_TOOL_NOT_FOUND"))
+
+            # A combined attribute declaration is a tool attribute too.
+            write(tool_path, two_tools.replace("[McpServerTool]\n    public static string B()",
+                                               "[McpServerTool, Description(\"b\")]\n    public static string B()"))
+            self.assertIn("[McpServerTool, Description", (root / tool_path).read_text(encoding="utf-8"))
+            self.assertEqual((root / tool_path).read_text(encoding="utf-8").count("[McpServerTool]"), 1)
+            self.assertEqual(check(new_tool=True)[0], [])
+
             # An untracked new tool file counts as adding the attribute.
             write(tool_path, one_tool)
             write("NavisHelper.McpServer/Tools/NewTools.cs", one_tool.replace("DemoTools", "NewTools"))

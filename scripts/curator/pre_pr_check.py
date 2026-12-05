@@ -20,7 +20,8 @@ GIT_TIMEOUT = 300
 # AGENTS.md section 3: a new MCP tool's guard-required edits (tool counts, catalog,
 # baseline, capability table, count asserts) do not count toward the 10 files. The
 # curator states the new tool with --new-tool; these files then leave the file count.
-_MCP_TOOL_ATTRIBUTE = re.compile(r'\[McpServerTool\]')
+# `\b` keeps [McpServerToolType] out and lets [McpServerTool, Description(...)] in.
+_MCP_TOOL_ATTRIBUTE = re.compile(r'\[McpServerTool\b')
 GUARD_REQUIRED_TOOL_FILES = frozenset({
     # documented tool counts and tool rows, checked by scripts/check_mcp_command_catalog.py
     'README.md',
@@ -239,19 +240,27 @@ def _size_changes(worktree, base_sha, options, changed, untracked):
 
 
 def _adds_mcp_tool_attribute(worktree, base_sha, options, changed, tracked_paths):
-    """True when the diff adds at least one `[McpServerTool]` attribute line to the MCP server sources."""
+    """True when the diff adds more `[McpServerTool]` attribute lines to the MCP server sources than it removes.
+
+    Net, so that editing an existing attribute line (a removed and an added copy) adds no tool."""
+    def is_attribute(line):
+        return bool(_MCP_TOOL_ATTRIBUTE.search(line)) and not line.lstrip().startswith('//')
+
+    net = 0
     for path in sorted(changed):
         if not (path.startswith('NavisHelper.McpServer/') and path.endswith('.cs')):
             continue
         if path in tracked_paths:
             diff = _git(worktree, 'diff', *options, '-U0', base_sha, '--', path).stdout
-            added = [line[1:] for line in diff.splitlines() if line.startswith('+') and not line.startswith('+++')]
+            for line in diff.splitlines():
+                if line.startswith(('+++', '---')) or line[:1] not in ('+', '-'):
+                    continue
+                net += (1 if line[0] == '+' else -1) * is_attribute(line[1:])
         else:
             current_path = worktree / path
-            added = current_path.read_text(encoding='utf-8-sig').splitlines() if current_path.is_file() else []
-        if any(_MCP_TOOL_ATTRIBUTE.search(line) and not line.lstrip().startswith('//') for line in added):
-            return True
-    return False
+            if current_path.is_file():
+                net += sum(map(is_attribute, current_path.read_text(encoding='utf-8-sig').splitlines()))
+    return net > 0
 
 
 def _counted_files(size_changes, new_tool):
