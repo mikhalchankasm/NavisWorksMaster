@@ -11,6 +11,37 @@ namespace NavisHelper.McpServer.Tests;
 public sealed partial class ScenarioLibraryServiceTests
 {
     [Fact]
+    public void StoredScenarioWithStaleContractAndRenamedArgument_StaysReadableForReview()
+    {
+        var saved = Save(CreateTemplateDraft());
+        var node = JsonNode.Parse(File.ReadAllText(saved.FilePath))!.AsObject();
+        var currentContract = node["steps"]![0]!["scenarioContractVersion"]!.GetValue<int>();
+        node["steps"]![0]!["scenarioContractVersion"] = 99;
+        node["steps"]![0]!["arguments"]!["argumentRemovedByNewContract"] = 5;
+        File.WriteAllText(saved.FilePath, node.ToJsonString());
+        var fetched = _service.Get(saved.ScenarioId);
+        Assert.True(fetched.Ok, fetched.ErrorMessage);
+        Assert.True(fetched.NeedsReview);
+        Assert.Contains(fetched.ReviewReasons, reason => reason.Contains("argumentRemovedByNewContract", StringComparison.Ordinal));
+
+        node["steps"]![0]!["scenarioContractVersion"] = currentContract;
+        File.WriteAllText(saved.FilePath, node.ToJsonString());
+        Assert.Equal("scenario_invalid", _service.Get(saved.ScenarioId).ErrorCode);
+    }
+
+    [Fact]
+    public void DeletePreview_OfUnvalidatedFile_StripsControlAndBidiCharactersFromTheName()
+    {
+        var saved = Save(CreateExactDraft(), exact: true);
+        var node = JsonNode.Parse(File.ReadAllText(saved.FilePath))!.AsObject();
+        node["name"] = "Safe\nname" + (char)0x202E;
+        File.WriteAllText(saved.FilePath, node.ToJsonString());
+        var preview = _service.Delete(saved.ScenarioId, "", false, false);
+        Assert.True(preview.Ok, preview.ErrorMessage);
+        Assert.Equal("Safename", preview.ScenarioName);
+    }
+
+    [Fact]
     public void StoredScenarioWithStaleToolContract_LoadsAsNeedsReviewAndResolvesAsContractChanged()
     {
         var saved = Save(CreateTemplateDraft());

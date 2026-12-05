@@ -456,6 +456,13 @@ internal sealed partial class ScenarioLibraryService
         }
     }
 
+    private static string StripForbiddenTextCharacters(string value)
+    {
+        if (string.IsNullOrEmpty(value) || !value.Any(IsForbiddenTextCharacter))
+            return value ?? string.Empty;
+        return new string(value.Where(character => !IsForbiddenTextCharacter(character)).ToArray());
+    }
+
     private static bool IsForbiddenTextCharacter(char character)
     {
         return char.IsControl(character) || character == '\u001b' ||

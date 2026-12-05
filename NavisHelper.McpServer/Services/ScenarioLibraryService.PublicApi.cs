@@ -214,8 +214,10 @@ internal sealed partial class ScenarioLibraryService
             return Fail(response, errorCode, errorMessage);
 
         response.Warnings.AddRange(record.Warnings);
-        response.ScenarioName = record.Scenario.Name;
-        response.ExecutionMode = record.Scenario.ExecutionMode;
+        // allowInvalid lets an unreadable file be deleted, so its text was not validated:
+        // never echo control or bidi characters back into the confirmation preview.
+        response.ScenarioName = StripForbiddenTextCharacters(record.Scenario.Name);
+        response.ExecutionMode = StripForbiddenTextCharacters(record.Scenario.ExecutionMode);
         response.Sha256 = record.Sha256;
         response.FilePath = record.FilePath;
         response.UpdatedUtc = record.Scenario.UpdatedUtc;
