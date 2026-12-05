@@ -185,8 +185,8 @@ namespace NavisHelper.WPF
                 {
                     Logger.Warn("Failed to clean up Clash GIF temporary files: " + ex, "ClashUI");
                 }
-                SetClashInteractiveControlsEnabled(true);
-                interactiveBusy.Dispose();
+                PanelCleanupGuard.Run(() => SetClashInteractiveControlsEnabled(true), "re-enable Clash controls after GIF export", "ClashUI");
+                PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
             }
         }

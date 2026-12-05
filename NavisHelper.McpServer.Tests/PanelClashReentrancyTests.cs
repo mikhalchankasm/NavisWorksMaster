@@ -80,7 +80,10 @@ public sealed class PanelClashReentrancyTests
                 RegexOptions.Singleline),
             body);
         Assert.Matches(
-            new Regex(@"finally\s*\{.*SetClashInteractiveControlsEnabled\(true\);\s*interactiveBusy\.Dispose\(\);\s*\}", RegexOptions.Singleline),
+            new Regex(
+                @"finally\s*\{.*PanelCleanupGuard\.Run\(\(\) => SetClashInteractiveControlsEnabled\(true\),.*" +
+                @"PanelCleanupGuard\.Dispose\(interactiveBusy,",
+                RegexOptions.Singleline),
             body);
     }
 
