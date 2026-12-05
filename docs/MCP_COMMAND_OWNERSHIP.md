@@ -88,7 +88,8 @@ does not accept Selection Set mutation semantics.
 
 ## Next Common-Layer Candidates
 
-These should be implemented in the host/common layer before exposing them in MCP or reusing them from WPF:
+These should be implemented in the host/common layer before exposing them in MCP or reusing them from WPF.
+Names in backticks are proposed tool names; none of them is a registered MCP tool unless the entry says what covers it:
 
 - `clash_assign_to`: explicit `testHandle`/`resultHandle`, `assignee`, dry-run/apply.
 - `clash_export_bcf`: explicit output directory/file, selected/all results mode, `testHandle`/`resultHandle` support, no SaveFileDialog.

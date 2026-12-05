@@ -77,7 +77,7 @@ Do not introduce a parallel dotted namespace such as `selection.copyNames`.
 Commands are MCP-accessible when they are exposed through:
 
 - `HostCommandNames`
-- `AgentHostService.HandleRequest`
+- a route registered in `AgentHostService.CommandRouter.cs`
 - `HostBridgeClient`
 - one of the thematic MCP tool containers registered in `Program.cs`; the
   `.WithTools<T>()` chain in `NavisHelper.McpServer/Program.cs` is the list
@@ -128,7 +128,9 @@ These commands are good candidates for MCP because they are read-only or have bo
 
 ## MCP-Safe After Parameterization
 
-These are useful, but should be exposed only after replacing UI dialogs, MessageBox-only flows, or implicit file choices with explicit request DTO fields:
+Proposed tool names for panel features that are not registered as MCP tools
+today. They should be exposed only after replacing UI dialogs, MessageBox-only
+flows, or implicit file choices with explicit request DTO fields:
 
 - `clash_export_bcf`
 - `clash_assign_to`
@@ -149,16 +151,9 @@ Keep these in the WPF panel until they have a clear non-interactive contract:
 
 ## Implementation Rule
 
-For each new MCP command:
-
-1. Add request/response DTOs in `NavisHelper.Contracts/HostContracts.cs`.
-2. Add a command name in `NavisHelper.Contracts/Statuses.cs` / `HostCommandNames`.
-3. Add implementation to `DocumentCommandService` or `SearchService`.
-4. Add dispatch in `AgentHostService.HandleRequest`.
-5. Add bridge method in `HostBridgeClient`.
-6. Add a public MCP tool in the appropriate thematic tool container registered in
-   `Program.cs`.
-7. Update docs or smoke scripts when the command becomes part of the supported surface.
+The files a new MCP command touches are listed in one place:
+[EXECUTOR_SETUP.md, section 5](EXECUTOR_SETUP.md#5-acceptance-and-limits)
+("Count every file").
 
 For UI convergence:
 
