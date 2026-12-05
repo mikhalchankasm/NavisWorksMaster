@@ -107,8 +107,10 @@ def git(repo, *args, check=True):
     try:
         result = subprocess.run(["git", "-C", repo, *args], capture_output=True, encoding="utf-8", errors="replace",
                                 timeout=GIT_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        result = subprocess.CompletedProcess(["git", *args], 124, "", f"timed out after {GIT_TIMEOUT}s")
+    except subprocess.TimeoutExpired as error:
+        # Never turn a timeout into an ordinary failed result: check=False callers read a
+        # failure as "absent" or "not an ancestor", which could mark unmerged work removable.
+        raise RuntimeError(f"git {' '.join(args)}: timed out after {GIT_TIMEOUT}s") from error
     if check and result.returncode != 0:
         raise RuntimeError("git " + " ".join(args) + ": " + result.stderr.strip())
     return result
