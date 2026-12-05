@@ -125,6 +125,11 @@ def _overlong_changed_lines(old_text, new_text, limit=CS_LINE_LIMIT):
 
 
 def _check_cs_line_lengths(worktree, base_sha, changed_paths, tracked_paths, findings):
+    """Enforce CS_LINE_LIMIT on added/modified C# lines, including lines edited in allowlisted files.
+
+    Untouched pre-existing lines in `scripts/csharp_line_length_allowlist.txt` are ignored because
+    only inserted/replaced diff lines are checked; any line actively edited in a PR must wrap.
+    """
     for path in sorted(changed_paths):
         if not is_checked_cs_path(path):
             continue
@@ -144,7 +149,10 @@ def _check_cs_line_lengths(worktree, base_sha, changed_paths, tracked_paths, fin
                 old_text = decode_cs_bytes(raw.stdout)
         violations = _overlong_changed_lines(old_text, read_cs_text(current_path))
         for line_no, length in violations:
-            print(f'CS_LINE_TOO_LONG {path}:{line_no} ({length} > {CS_LINE_LIMIT})')
+            print(
+                f'CS_LINE_TOO_LONG {path}:{line_no} ({length} > {CS_LINE_LIMIT}; '
+                'wrap added/edited lines and ratchet scripts/csharp_line_length_allowlist.txt if listed)'
+            )
         if violations:
             findings.append(f'CS_LINE_TOO_LONG {path}')
 
