@@ -62,6 +62,8 @@ namespace NavisHelper.Agent.Services
         {
             if (document == null || saved == null || document.Models == null)
                 return true;
+            if (!saved.ContainsVisibilityOverrides && !saved.ContainsAppearanceOverrides)
+                return true;
 
             return _gate.PrepareForActivation(
                 saved.ContainsVisibilityOverrides,
