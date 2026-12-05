@@ -2554,6 +2554,7 @@ Waiting for a response…
   <data name="Settings_Ai_Model_Checking" xml:space="preserve"><value>Loading the OpenRouter model catalog…</value></data>
   <data name="Settings_Ai_Model_CatalogUnavailable" xml:space="preserve"><value>The OpenRouter model catalog is unavailable. AI coloring is disabled.</value></data>
   <data name="Settings_Ai_Model_CatalogTimeout" xml:space="preserve"><value>OpenRouter is connected, but loading the model catalog timed out. AI coloring is unavailable until Refresh models succeeds.</value></data>
+  <data name="Settings_Ai_Model_CatalogTooLarge" xml:space="preserve"><value>OpenRouter is connected, but the model catalog response exceeded the size limit and was discarded. AI coloring is unavailable until Refresh models succeeds.</value></data>
   <data name="Settings_Ai_Model_CatalogNetworkUnavailable" xml:space="preserve"><value>OpenRouter is connected, but the model catalog could not be reached. AI coloring is unavailable until Refresh models succeeds.</value></data>
   <data name="Settings_Ai_Model_CatalogWorkerFailure" xml:space="preserve"><value>OpenRouter is connected, but the model-catalog worker failed. AI coloring is unavailable until Refresh models succeeds.</value></data>
   <data name="Settings_Ai_Model_NotFound" xml:space="preserve"><value>The selected model ID was not found in the current OpenRouter catalog.</value></data>
@@ -2570,6 +2571,7 @@ Waiting for a response…
   <data name="Panel_Colors_Ai_NoObjectNames" xml:space="preserve"><value>No usable object names were found in the selection.</value></data>
   <data name="Panel_Colors_Ai_KeyRequired" xml:space="preserve"><value>Connect OpenRouter on the Settings tab before running AI coloring.</value></data>
   <data name="Panel_Colors_Ai_InvalidResponse" xml:space="preserve"><value>OpenRouter returned an incomplete or invalid color response. No local fallback was applied.</value></data>
+  <data name="Panel_Colors_Ai_ResponseTooLarge" xml:space="preserve"><value>The OpenRouter response exceeded the size limit and was discarded. No colors were applied.</value></data>
   <data name="Panel_Colors_Ai_RequestFailed" xml:space="preserve"><value>The OpenRouter color request failed. No local fallback was applied. Check the connection and log.</value></data>
   <data name="Panel_Colors_Ai_NavisworksError" xml:space="preserve"><value>Navisworks could not apply the AI coloring result.</value></data>
   <data name="Panel_Colors_Ai_InvalidModelId" xml:space="preserve"><value>Choose a full OpenRouter model ID in provider/model format on the Settings tab.</value></data>
