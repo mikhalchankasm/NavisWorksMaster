@@ -108,15 +108,65 @@ namespace NavisHelper.Agent.Contracts
             return text.Length == 0 ? "unnamed" : text;
         }
 
-        /// <summary>Case-insensitive wildcard match: '*' any run, '?' one character. Tried against the raw name and its label.</summary>
+        /// <summary>
+        /// Case-insensitive wildcard match: '*' any run, '?' one character. Tried against the raw name and its label.
+        /// The matcher never backtracks exponentially, so an exclude mask always gets a definite answer.
+        /// </summary>
         public static bool MatchesMask(string displayName, string mask)
         {
             if (string.IsNullOrWhiteSpace(mask))
                 return false;
-            var pattern = "^" + Regex.Escape(mask.Trim()).Replace(@"\*", ".*").Replace(@"\?", ".") + "$";
+            var trimmedMask = mask.Trim();
             var raw = displayName ?? string.Empty;
-            return Regex.IsMatch(raw, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
-                   Regex.IsMatch(Label(raw), pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (WildcardMatch(raw, trimmedMask))
+                return true;
+            // The former "^...$" regex let '$' match just before a final '\n'; keep that.
+            if (raw.EndsWith("\n", StringComparison.Ordinal) && WildcardMatch(raw.Substring(0, raw.Length - 1), trimmedMask))
+                return true;
+            var label = Label(raw);
+            return !string.Equals(label, raw, StringComparison.Ordinal) && WildcardMatch(label, trimmedMask);
+        }
+
+        // Greedy two-pointer wildcard matching: O(text x mask) in the worst case, with no regex backtracking.
+        // Same semantics as the former "^...$" regex: '*' is ".*" and '?' is ".", neither crosses '\n'.
+        internal static bool WildcardMatch(string text, string mask)
+        {
+            int t = 0, m = 0, starMask = -1, starText = 0;
+            while (t < text.Length)
+            {
+                if (m < mask.Length && mask[m] == '*')
+                {
+                    // A '*' in the mask is always a wildcard, even when the name contains a literal '*'.
+                    starMask = m++;
+                    starText = t;
+                }
+                else if (m < mask.Length &&
+                         (mask[m] == '?' ? text[t] != '\n' : CharsEqualIgnoreCase(mask[m], text[t])))
+                {
+                    t++;
+                    m++;
+                }
+                else if (starMask >= 0 && text[starText] != '\n')
+                {
+                    m = starMask + 1;
+                    t = ++starText;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            while (m < mask.Length && mask[m] == '*')
+                m++;
+            return m == mask.Length;
+        }
+
+        // Invariant lower-case folding, as RegexOptions.IgnoreCase | CultureInvariant did on net481:
+        // KELVIN SIGN matches 'k', but final and medial sigma stay distinct.
+        private static bool CharsEqualIgnoreCase(char left, char right)
+        {
+            return left == right || char.ToLowerInvariant(left) == char.ToLowerInvariant(right);
         }
 
         /// <summary>No include masks means every name is included; an exclude mask always wins.</summary>
