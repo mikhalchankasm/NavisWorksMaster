@@ -62,8 +62,8 @@ Documentation language policy:
   technical identifiers.
 - Keep MCP/protocol/agent contract languages unchanged during UI localization.
 - Code comments, MCP tool descriptions, `docs/MCP_*`, and new agent docs are
-  English by default; user-facing README/prompts/release notes stay Russian
-  unless already English (no bulk translation).
+  English by default; user-facing README/prompts/release notes/workflow docs
+  stay Russian unless already English (no bulk translation).
 
 ## 2. What to read before a task
 
@@ -75,9 +75,9 @@ Only these:
 
 No brief means the task is not ready: return it and say what is missing.
 
-**If the brief contradicts itself, stop and escalate instead of working around it.**
-Disclose your own shortcuts the same way: state what you did, why it is a
-shortcut, and how to close it.
+**If the brief cannot hold or contradicts itself, stop and escalate instead of
+working around it.** Disclose your own shortcuts the same way: state what you
+did, why it is a shortcut, and how to close it.
 
 Read one of these only when you are changing what it describes, never as
 background:
