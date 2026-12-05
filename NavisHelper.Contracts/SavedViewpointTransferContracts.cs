@@ -27,6 +27,8 @@ namespace NavisHelper.Agent.Contracts
         public const string NameAndClass = "name_and_class";
         public const string AmbiguousName = "ambiguous_name";
         public const string NotFound = "not_found";
+        // The dry-run target index ran out of its budget, so the reference was never looked up (#656).
+        public const string NotEvaluated = "not_evaluated";
     }
 
     public sealed class TransferModelItemRef
@@ -66,6 +68,7 @@ namespace NavisHelper.Agent.Contracts
         public int MatchedByName { get; set; }
         public int AmbiguousCount { get; set; }
         public int NotFoundCount { get; set; }
+        public int NotEvaluatedCount { get; set; }
 
         public void Record(string matchKind)
         {
@@ -77,6 +80,7 @@ namespace NavisHelper.Agent.Contracts
                 case TransferItemMatchKinds.Name:
                 case TransferItemMatchKinds.NameAndClass: MatchedByName++; break;
                 case TransferItemMatchKinds.AmbiguousName: AmbiguousCount++; break;
+                case TransferItemMatchKinds.NotEvaluated: NotEvaluatedCount++; break;
                 default: NotFoundCount++; break;
             }
         }
@@ -107,6 +111,14 @@ namespace NavisHelper.Agent.Contracts
 
         public int Count { get; private set; }
 
+        /// <summary>False for an index that was never built: every lookup answers not_evaluated.</summary>
+        public bool IsEvaluated { get; private set; } = true;
+
+        public static TransferItemIndex<T> CreateNotEvaluated()
+        {
+            return new TransferItemIndex<T> { IsEvaluated = false };
+        }
+
         public void Add(TransferItemCandidate<T> candidate)
         {
             if (candidate == null)
@@ -122,6 +134,8 @@ namespace NavisHelper.Agent.Contracts
         {
             if (reference == null)
                 return NotFound(0);
+            if (!IsEvaluated)
+                return new TransferItemResolution<T> { Matched = false, MatchKind = TransferItemMatchKinds.NotEvaluated };
 
             if (TryResolveExact(_byGuid, reference.InstanceGuid, reference, TransferItemMatchKinds.Guid, out var byGuid))
                 return byGuid;
