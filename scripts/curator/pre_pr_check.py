@@ -288,12 +288,18 @@ def _guard_only_edit(diff, new_tools):
         elif hunks and line[:1] in '+-' and line[1:].strip():
             hunks[-1][line[0] == '+'].append(line[1:])
     for removed, added in hunks:
-        if len(removed) > len(added):
-            return False
-        for index, new in enumerate(added):
-            if not (any(name in new for name in names)
-                    or index < len(removed) and _count_change(removed[index], new)):
+        rewrites = 0
+        for new in added:
+            if any(name in new for name in names):
+                rewrites += 1
+                continue
+            old = next((old for old in removed if _count_change(old, new)), None)
+            if old is None:
                 return False
+            removed.remove(old)
+        # A removed line no count change took is only allowed as a line rewritten to name a new tool.
+        if len(removed) > rewrites:
+            return False
     return True
 
 

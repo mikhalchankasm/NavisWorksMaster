@@ -159,6 +159,10 @@ class PrePrCheckTests(unittest.TestCase):
         self.assertFalse(pre_pr_check._guard_only_edit(
             "@@ -1 +1 @@\n-Install Release2027\n+Remove Release2027\n", {"DemoTool"}))
         self.assertFalse(pre_pr_check._guard_only_edit("@@ -1 +0,0 @@\n-130 tools\n", {"DemoTool"}))
+        # A new-tool line inserted just before a count update shares its hunk; both are guard edits.
+        self.assertTrue(pre_pr_check._guard_only_edit(
+            "@@ -4 +4,2 @@\n-Assert.Equal(130, tools.Count);\n+Assert.Contains(\"demo_tool\", tools);\n"
+            "+Assert.Equal(131, tools.Count);\n", {"DemoTool"}))
         self.assertEqual(pre_pr_check._mcp_tool_names(two_tools), {"A", "B"})
         self.assertEqual(pre_pr_check._mcp_tool_names(
             one_tool + "// [McpServerTool]\n// public static string DemoTool() => \"demo\";\n"), {"A"})
