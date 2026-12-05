@@ -266,6 +266,24 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         }));
         Assert.Equal("primary error", primary.Message);
         Assert.Equal(3, warnings.Count);
+
+        var primaryWithThrowingLogger = Assert.Throws<InvalidOperationException>(new Action(() =>
+        {
+            try
+            {
+                throw new InvalidOperationException("primary error 2");
+            }
+            finally
+            {
+                var ok = NavisHelper.Core.PanelCleanupGuard.Dispose(
+                    throwingDisposable,
+                    "interactive busy scope",
+                    "ClashUI",
+                    (_, _) => throw new InvalidOperationException("logger boom"));
+                Assert.False(ok);
+            }
+        }));
+        Assert.Equal("primary error 2", primaryWithThrowingLogger.Message);
     }
 
     [Fact]

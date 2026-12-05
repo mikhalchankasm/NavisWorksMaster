@@ -4,42 +4,53 @@ namespace NavisHelper.Core
 {
     internal static class PanelCleanupGuard
     {
-        public static void Run(
+        public static bool Run(
             Action action,
             string operationName,
             string logCategory,
             Action<string, string> warn = null)
         {
             if (action == null)
-                return;
+                return true;
 
             try
             {
                 action();
+                return true;
             }
             catch (Exception ex)
             {
                 if (ex is OutOfMemoryException || ex is StackOverflowException)
                     throw;
 
-                var message = "Failed to " + operationName + ": " + ex.Message;
-                if (warn != null)
-                    warn(message, logCategory);
-                else
-                    Logger.Warn(message, logCategory);
+                try
+                {
+                    var message = "Failed to " + operationName + ": " + ex.Message;
+                    if (warn != null)
+                        warn(message, logCategory);
+                    else
+                        Logger.Warn(message, logCategory);
+                }
+                catch (Exception logEx)
+                {
+                    if (logEx is OutOfMemoryException || logEx is StackOverflowException)
+                        throw;
+                }
+
+                return false;
             }
         }
 
-        public static void Dispose(
+        public static bool Dispose(
             IDisposable resource,
             string resourceName,
             string logCategory,
             Action<string, string> warn = null)
         {
             if (resource == null)
-                return;
+                return true;
 
-            Run(resource.Dispose, "dispose " + resourceName, logCategory, warn);
+            return Run(resource.Dispose, "dispose " + resourceName, logCategory, warn);
         }
     }
 }

@@ -692,8 +692,11 @@ namespace NavisHelper.WPF
             if (window == null)
                 return;
 
-            PanelCleanupGuard.Run(window.Close, "close command palette during panel unload", "PanelUI");
-            if (ReferenceEquals(_commandPaletteWindow, window))
+            var closed = PanelCleanupGuard.Run(window.Close, "close command palette during panel unload", "PanelUI");
+            var stillVisible = false;
+            if (!closed)
+                PanelCleanupGuard.Run(() => stillVisible = window.IsVisible, "check command palette visibility", "PanelUI");
+            if ((closed || !stillVisible) && ReferenceEquals(_commandPaletteWindow, window))
             {
                 _commandPaletteWindow = null;
                 _commandPaletteQuery = null;
