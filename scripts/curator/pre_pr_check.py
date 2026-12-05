@@ -15,6 +15,9 @@ from scripts.check_source_sizes import (
     read_cs_text,
 )
 
+GIT_TIMEOUT = 300
+# The full L0 suite takes minutes; an hour only stops a hung test host.
+L0_TIMEOUT = 3600
 
 _CS_TOKENS = re.compile(
     r'//[^\r\n]*|/\*.*?\*/|'
@@ -79,10 +82,14 @@ class GitError(RuntimeError):
 
 
 def _git(worktree, *args, allowed=(0,), input=None):
-    result = subprocess.run(
-        ['git', '--no-optional-locks', *args], cwd=worktree,
-        capture_output=True, encoding='utf-8', errors='surrogateescape', input=input,
-    )
+    try:
+        result = subprocess.run(
+            ['git', '--no-optional-locks', *args], cwd=worktree,
+            capture_output=True, encoding='utf-8', errors='surrogateescape', input=input,
+            timeout=GIT_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise GitError(f'git {args[0] if args else ""} timed out after {GIT_TIMEOUT}s') from error
     if result.returncode not in allowed:
         raise GitError(result.stderr.strip() or f'git exited {result.returncode}')
     return result
@@ -140,10 +147,13 @@ def _check_cs_line_lengths(worktree, base_sha, changed_paths, tracked_paths, fin
         if path in tracked_paths:
             exists = _git(worktree, 'cat-file', '-e', f'{base_sha}:{path}', allowed=(0, 128))
             if exists.returncode == 0:
-                raw = subprocess.run(
-                    ['git', '--no-optional-locks', 'show', f'{base_sha}:{path}'],
-                    cwd=worktree, capture_output=True,
-                )
+                try:
+                    raw = subprocess.run(
+                        ['git', '--no-optional-locks', 'show', f'{base_sha}:{path}'],
+                        cwd=worktree, capture_output=True, timeout=GIT_TIMEOUT,
+                    )
+                except subprocess.TimeoutExpired as error:
+                    raise GitError(f'git show {path} timed out after {GIT_TIMEOUT}s') from error
                 if raw.returncode != 0:
                     raise GitError(raw.stderr.decode('utf-8', errors='replace').strip() or f'git show {path} failed')
                 old_text = decode_cs_bytes(raw.stdout)
@@ -278,12 +288,15 @@ def main(argv=None):
             result = subprocess.run(
                 ['dotnet', 'test', 'NavisHelper.McpServer.Tests/NavisHelper.McpServer.Tests.csproj', '-c', 'Release', '-m:1'],
                 cwd=args.worktree, capture_output=True, encoding='utf-8', errors='replace',
+                timeout=L0_TIMEOUT,
             )
             for output in (result.stdout, result.stderr):
                 if output:
                     print(output.rstrip())
             if result.returncode:
                 findings.append('L0_FAILED')
+        except subprocess.TimeoutExpired:
+            findings.append(f'L0_FAILED dotnet test timed out after {L0_TIMEOUT}s')
         except OSError as error:
             findings.append(f'L0_FAILED {error}')
 

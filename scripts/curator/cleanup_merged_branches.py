@@ -6,11 +6,13 @@ import subprocess
 import sys
 from urllib.parse import quote
 
+GH_TIMEOUT = 120
+
 
 def gh(*args):
     result = subprocess.run(
         ["gh", *args], capture_output=True, text=True, check=True,
-        encoding="utf-8", errors="replace",
+        encoding="utf-8", errors="replace", timeout=GH_TIMEOUT,
     )
     return result.stdout.strip()
 
@@ -106,7 +108,7 @@ def main():
             gh("api", "-X", "DELETE", f"repos/{repo}/git/refs/heads/{quote(branch, safe='/')}")
             print(f"DELETED {branch} #{pr['number']}")
         return 0
-    except (subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as error:
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError, KeyError, TypeError) as error:
         detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else str(error)
         print(f"ERROR {detail or error}", file=sys.stderr)
         return 1
