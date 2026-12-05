@@ -552,48 +552,67 @@ namespace NavisHelper
             return selectedGeometry;
         }
 
+        private static bool TryTrackOriginalTransparency(Dictionary<ModelItem, double> originals, ModelItem item, ref int failureCount,
+            ref Exception firstFailure)
+        {
+            if (item == null || originals.ContainsKey(item))
+                return false;
+
+            try
+            {
+                originals[item] = item.Geometry.PermanentTransparency;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                failureCount++;
+                if (firstFailure == null)
+                    firstFailure = ex;
+                return false;
+            }
+        }
+
         /// <summary>
         /// Makes <paramref name="items"/> transparent and <paramref name="opaqueItems"/> opaque, recording the original
         /// transparency of both so ResetOverrides restores every item it changed (as ClashPreviewManager.ApplyOwnerTransparency does).
         /// </summary>
         private void ApplyTransparencyToItems(Document doc, ModelItemCollection items, double trans, ModelItemCollection opaqueItems)
         {
-            var seen = new HashSet<ModelItem>();
+            var originals = new Dictionary<ModelItem, double>();
             var opaque = new ModelItemCollection();
             var transparent = new ModelItemCollection();
             var affected = new ModelItemCollection();
+            var transparencyFailureCount = 0;
+            Exception firstTransparencyException = null;
+            // Opaque items first so an item in both lists ends up opaque, as before. An item whose original
+            // transparency cannot be read is left untouched: Reset could not restore it.
             if (opaqueItems != null)
             {
                 foreach (var item in opaqueItems)
                 {
-                    if (item == null || !seen.Add(item))
-                        continue;
-                    opaque.Add(item);
-                    affected.Add(item);
+                    if (TryTrackOriginalTransparency(originals, item, ref transparencyFailureCount, ref firstTransparencyException))
+                    {
+                        opaque.Add(item);
+                        affected.Add(item);
+                    }
                 }
             }
             foreach (var item in items)
             {
-                if (item == null || !seen.Add(item))
-                    continue;
-                transparent.Add(item);
-                affected.Add(item);
+                if (TryTrackOriginalTransparency(originals, item, ref transparencyFailureCount, ref firstTransparencyException))
+                {
+                    transparent.Add(item);
+                    affected.Add(item);
+                }
             }
+            if (transparencyFailureCount > 0)
+                Logger.Warn($"Skipped {transparencyFailureCount} items whose original transparency could not be read; first failure: " +
+                    firstTransparencyException.Message, "SelectionPreview");
             if (affected.Count == 0) return;
             var transparencyIdentity = PanelDocumentIdentity.Capture(doc, affected);
             if (transparencyIdentity == null || !transparencyIdentity.Matches(doc)) return;
 
-            _origTransparency = new Dictionary<ModelItem, double>();
-            var transparencyFailureCount = 0;
-            Exception firstTransparencyException = null;
-            foreach (var item in affected)
-            {
-                try { _origTransparency[item] = item.Geometry.PermanentTransparency; }
-                catch (Exception ex) { transparencyFailureCount++; if (firstTransparencyException == null) firstTransparencyException = ex; }
-            }
-            if (transparencyFailureCount > 0)
-                Logger.Warn($"Failed to capture {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}",
-                    "SelectionPreview");
+            _origTransparency = originals;
             _transparencyDocumentIdentity = transparencyIdentity;
             // Track before overriding so a failure part-way still leaves every touched item restorable.
             _prevTransparentItems = affected;

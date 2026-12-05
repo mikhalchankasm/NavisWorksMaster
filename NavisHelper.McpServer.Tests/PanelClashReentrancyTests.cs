@@ -57,7 +57,7 @@ public sealed class PanelClashReentrancyTests
     }
 
     [Fact]
-    public void SelectionPreviewTracksTheSelectedGeometryItForcesOpaque()
+    public void SelectionPreviewRecordsOriginalTransparencyOfEveryItemItOverrides()
     {
         var source = Read("NavisHelper", "SelectionPreviewManager.cs");
         var apply = Body(source, "private void ApplyTransparencyToItems(");
@@ -67,14 +67,22 @@ public sealed class PanelClashReentrancyTests
         var rest = source.Replace(apply, string.Empty).Replace(reset, string.Empty);
         Assert.DoesNotContain("OverridePermanentTransparency(", rest, StringComparison.Ordinal);
 
+        // Every item that gets overridden had its original transparency captured first.
+        foreach (var list in new[] { "opaque", "transparent" })
+        {
+            Assert.Matches(
+                new Regex(
+                    @"if \(TryTrackOriginalTransparency\(originals, item, [^)]*\)\)\s*\{\s*" + list + @"\.Add\(item\);\s*affected\.Add\(item\);",
+                    RegexOptions.Singleline),
+                apply);
+        }
+
+        Assert.Contains("originals[item] = item.Geometry.PermanentTransparency;", Body(source, "private static bool TryTrackOriginalTransparency("),
+            StringComparison.Ordinal);
         Assert.Matches(
             new Regex(
-                @"foreach \(var item in affected\)\s*\{\s*try \{ _origTransparency\[item\] = item\.Geometry\.PermanentTransparency; \}",
-                RegexOptions.Singleline),
-            apply);
-        Assert.Matches(
-            new Regex(
-                @"_prevTransparentItems = affected;.*OverridePermanentTransparency\(transparent, trans\);.*OverridePermanentTransparency\(opaque, 0\);",
+                @"_origTransparency = originals;.*_prevTransparentItems = affected;" +
+                @".*OverridePermanentTransparency\(transparent, trans\);.*OverridePermanentTransparency\(opaque, 0\);",
                 RegexOptions.Singleline),
             apply);
         foreach (var caller in new[]
