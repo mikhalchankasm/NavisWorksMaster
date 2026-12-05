@@ -503,31 +503,6 @@ namespace NavisHelper.Agent.Services
                    value.Equals("убывание", StringComparison.OrdinalIgnoreCase);
         }
 
-        private static bool TryFindClashTestLocation(GroupItem parent, ClashTest target, out GroupItem targetParent, out int targetIndex)
-        {
-            targetParent = null;
-            targetIndex = -1;
-            if (parent == null || parent.Children == null || target == null)
-                return false;
-
-            for (var i = 0; i < parent.Children.Count; i++)
-            {
-                var child = parent.Children[i];
-                if (object.ReferenceEquals(child, target))
-                {
-                    targetParent = parent;
-                    targetIndex = i;
-                    return true;
-                }
-
-                var childGroup = child as GroupItem;
-                if (childGroup != null && TryFindClashTestLocation(childGroup, target, out targetParent, out targetIndex))
-                    return true;
-            }
-
-            return false;
-        }
-
         internal static int GetClashTestIndex(IList<ClashTest> tests, ClashTest target)
         {
             if (tests == null || target == null)

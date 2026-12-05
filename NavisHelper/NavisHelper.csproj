@@ -686,7 +686,6 @@
     <Compile Include="SortViewpoints.cs" />
     <Compile Include="NavisHelperDockPanePlugin.cs" />
     <Compile Include="PluginCommandExecutor.cs" />
-    <Compile Include="ShowNavisHelperPanel.cs" />
     <Compile Include="ExportImportColors.cs" />
     <Compile Include="WPF\NavisHelperPanel.cs" />
     <Compile Include="WPF\NavisHelperPanel.ShellTabs.cs" />

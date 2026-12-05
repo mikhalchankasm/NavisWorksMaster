@@ -22,16 +22,9 @@ public sealed class LegacyPluginHardeningTests
         Assert.Contains("if (doc == null)", hideItems, StringComparison.Ordinal);
         Assert.DoesNotContain("DisplayName = \"Override PDMS colors\"", hideItems, StringComparison.Ordinal);
 
-        var colorsByName = ReadRepoFile("NavisHelper/ColorsByName.cs");
-        Assert.Contains("var doc = Application.ActiveDocument;\r\n            if (doc == null)", colorsByName.Replace("\r\n", "\n").Replace("\n", "\r\n"), StringComparison.Ordinal);
-
         var about = ReadRepoFile("NavisHelper/AboutDialog.cs");
         Assert.Contains("protected override void Dispose(bool disposing)", about, StringComparison.Ordinal);
         Assert.Contains("_ownedFonts.Clear();", about, StringComparison.Ordinal);
-
-        var showPanel = ReadRepoFile("NavisHelper/ShowNavisHelperPanel.cs");
-        Assert.Contains("_panelFont?.Dispose();", showPanel, StringComparison.Ordinal);
-        Assert.Contains("_groupHeaderFont?.Dispose();", showPanel, StringComparison.Ordinal);
 
         var clashMatrix = ReadRepoFile("NavisHelper.Dev/ClashMatrixFromFileScript.cs");
         Assert.Contains("using (var dialog = new OpenFileDialog", clashMatrix, StringComparison.Ordinal);

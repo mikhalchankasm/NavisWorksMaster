@@ -281,22 +281,5 @@ namespace NavisHelper
 
             return 0;
         }
-
-        /// <summary>
-        /// Безопасное отображение уведомлений с обработкой ошибок
-        /// </summary>
-        private void ShowNotification(string title, string message)
-        {
-            try
-            {
-                // Простое логирование вместо уведомлений
-                Logger.Info($"{title}: {message}", "CopySelectedNames");
-            }
-            catch (Exception ex)
-            {
-                // Если логирование не работает, игнорируем
-                System.Diagnostics.Debug.WriteLine($"Ошибка при логировании: {ex.Message}");
-            }
-        }
     }
 } 
