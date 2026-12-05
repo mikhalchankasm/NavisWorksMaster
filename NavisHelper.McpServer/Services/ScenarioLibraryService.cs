@@ -15,6 +15,7 @@ internal sealed partial class ScenarioLibraryService
     internal const int CurrentSchemaVersion = 2;
     internal const int MaxScenarioFiles = 500;
     internal const long MaxScenarioFileBytes = 256 * 1024;
+    private const string StaleContractReasonPrefix = "scenarioContractVersion is stale for ";
 
     private static readonly object ProcessLock = new();
     private static readonly Mutex CrossProcessStoreMutex = new(false, "NavisHelperScenarioLibraryStore");
@@ -53,7 +54,8 @@ internal sealed partial class ScenarioLibraryService
     };
     private static readonly HashSet<string> LegacyPre637ReviewedWriteArguments = new(StringComparer.OrdinalIgnoreCase)
     {
-        "overwriteExistingExport", "overwriteScreenshot", "removePreviousGenerated",
+        // Only write arguments that #637 newly classified; older ones were always rejected.
+        "overwriteExistingExport", "overwriteScreenshot",
     };
     private static readonly string[] CredentialNameTerms =
     {

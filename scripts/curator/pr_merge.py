@@ -22,6 +22,7 @@ CODEX = "chatgpt-codex-connector[bot]"
 CODEX_GRAPHQL = "chatgpt-codex-connector"
 ASK_AFTER = (180, 900)
 FAILED = {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
+GH_TIMEOUT = 120
 
 
 class Gh:
@@ -29,7 +30,11 @@ class Gh:
         self.repo = repo
 
     def run(self, *args, check=True):
-        result = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", check=False)
+        try:
+            result = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8",
+                                    check=False, timeout=GH_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            result = subprocess.CompletedProcess(["gh", *args], 124, "", f"timed out after {GH_TIMEOUT}s")
         if check and result.returncode:
             raise RuntimeError(f"gh {' '.join(args[:3])}: {result.stderr.strip()}")
         return result
@@ -205,6 +210,28 @@ def resolve_fixed_threads(gh, pr, head):
         raise NotMerged(f"{remaining} unresolved review thread(s) on {head[:10]}")
 
 
+def stacked_children(gh, pr):
+    """Open PRs based on this PR's head branch; deleting that branch would close them."""
+    branch = gh.pr(pr, "headRefName")["headRefName"]
+    children = gh.json("pr", "list", "-R", gh.repo, "--state", "open", "--base", branch, "--json", "number") or []
+    return sorted(child["number"] for child in children)
+
+
+def merge_args(gh, pr, head, log=print):
+    """`gh pr merge` arguments; keep the head branch when another open PR is stacked on it."""
+    args = ["pr", "merge", str(pr), "-R", gh.repo, "--squash"]
+    try:
+        children = stacked_children(gh, pr)
+    except (RuntimeError, ValueError, KeyError, TypeError) as error:
+        log(f"keeping the head branch: stacked PRs could not be checked ({error})")
+        children = None
+    if children == []:
+        args.append("--delete-branch")
+    elif children:
+        log("keeping the head branch: it is the base of open " + ", ".join(f"#{n}" for n in children))
+    return args + ["--match-head-commit", head]
+
+
 def merge(gh, pr, approved_head, sleep=time.sleep, log=print):
     """Merge exactly the reviewed head once green; raise HeadMoved after updating a stale branch."""
     for _ in range(5):
@@ -230,7 +257,7 @@ def merge(gh, pr, approved_head, sleep=time.sleep, log=print):
             raise NotMerged("update-branch did not move the head")
         wait_green(gh, pr, head, sleep)
         resolve_fixed_threads(gh, pr, head)
-        result = gh.run("pr", "merge", str(pr), "-R", gh.repo, "--squash", "--delete-branch", "--match-head-commit", head, check=False)
+        result = gh.run(*merge_args(gh, pr, head, log), check=False)
         if result.returncode:
             log("merge refused: " + result.stderr.strip()[:200])
             sleep(20)

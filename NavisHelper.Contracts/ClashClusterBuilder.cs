@@ -44,9 +44,11 @@ namespace NavisHelper.Agent.Contracts
                 var point = points[index];
                 if (point == null)
                     continue;
-                var cellX = (int)Math.Floor(point.X / distance);
-                var cellY = (int)Math.Floor(point.Y / distance);
-                var cellZ = (int)Math.Floor(point.Z / distance);
+                // long cells, as in ClashRuleGroupingEngine: an int cast saturates for coordinates far beyond
+                // int.MaxValue cells (tiny distances), which puts every point in one cell and makes the pass O(n^2).
+                var cellX = (long)Math.Floor(point.X / distance);
+                var cellY = (long)Math.Floor(point.Y / distance);
+                var cellZ = (long)Math.Floor(point.Z / distance);
                 for (var dx = -1; dx <= 1; dx++)
                     for (var dy = -1; dy <= 1; dy++)
                         for (var dz = -1; dz <= 1; dz++)

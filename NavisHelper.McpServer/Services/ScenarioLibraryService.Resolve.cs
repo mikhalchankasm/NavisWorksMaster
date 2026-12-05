@@ -36,6 +36,19 @@ internal sealed partial class ScenarioLibraryService
         var exactRequested = string.Equals(executionIntent, "exact_replay", StringComparison.OrdinalIgnoreCase);
         if (!string.Equals(executionIntent, "preview", StringComparison.OrdinalIgnoreCase) && !exactRequested)
             return ResolveFail(record, "scenario_execution_intent_invalid", "execution_intent должен быть preview или exact_replay.");
+        var staleContracts = record.ReviewReasons
+            .Where(reason => reason.StartsWith(StaleContractReasonPrefix, StringComparison.Ordinal))
+            .Select(reason => reason.Substring(StaleContractReasonPrefix.Length))
+            .ToList();
+        if (staleContracts.Count > 0)
+        {
+            var contractFail = ResolveFail(
+                record, "scenario_tool_contract_changed", "Контракт операции изменился: " + string.Join(", ", staleContracts));
+            contractFail.NeedsReview = true;
+            contractFail.ReviewReasons.AddRange(record.ReviewReasons);
+            contractFail.Warnings.AddRange(record.Warnings);
+            return contractFail;
+        }
         if (record.NeedsReview && exactRequested)
         {
             var reviewFail = ResolveFail(
@@ -85,7 +98,9 @@ internal sealed partial class ScenarioLibraryService
             NeedsReview = record.NeedsReview,
             ReviewReasons = new List<string>(record.ReviewReasons),
             AgentInstruction = record.NeedsReview
-                ? "This scenario was saved under older parameter rules and needs review/migration (update path/runtime/reviewedWrites fields and re-save with save_scenario). Preview only; do not run as exact_replay until migrated."
+                ? "This scenario was saved under older parameter rules and needs review/migration " +
+                    "(update path/runtime/reviewedWrites fields and re-save with save_scenario). " +
+                    "Preview only: do not apply any step and do not run it as exact_replay until it is re-saved."
                 : exactRequested
                 ? "Exact replay was explicitly requested. Execute each returned preview call in order, substitute allowlisted $stepResult projections from actual prior responses, enforce foreach.maxIterations, verify the plan stays inside safety_envelope, then execute the same tool with apply=true and only already-approved scale gates. Do not ask follow-up questions. Stop and report on the first mismatch or failure."
                 : exact
@@ -96,7 +111,10 @@ internal sealed partial class ScenarioLibraryService
         if (record.Warnings.Count > 0)
             response.Warnings.AddRange(record.Warnings);
 
-        foreach (var step in scenario.Steps)
+        // foreach body steps go through the same resolution as top-level steps, so they
+        // get the same tool/contract checks, parameter errors, clamps and apply gates.
+        List<ScenarioResolvedStep> currentBody = null;
+        foreach (var (step, isBodyStep) in FlattenSteps(scenario.Steps))
         {
             if (string.Equals(step.Control, "foreach", StringComparison.Ordinal))
             {
@@ -107,7 +125,7 @@ internal sealed partial class ScenarioLibraryService
                     Over = step.Over?.Clone(),
                     As = step.As,
                     MaxIterations = step.MaxIterations,
-                    Body = ResolveControlBody(step.Body, values, exactRequested),
+                    Body = currentBody = new List<ScenarioResolvedStep>(),
                 });
                 response.PlannedWrites.Add(
                     step.StepId + ": bounded foreach, maximum " +
@@ -191,7 +209,7 @@ internal sealed partial class ScenarioLibraryService
 
             var effectiveReviewedWrites = GetEffectiveReviewedWrites(step);
             var planSha = ComputePlanSha(step.Tool, resolvedArguments);
-            response.Steps.Add(new ScenarioResolvedStep
+            (isBodyStep ? currentBody : response.Steps).Add(new ScenarioResolvedStep
             {
                 StepId = step.StepId,
                 Tool = step.Tool,
@@ -204,6 +222,9 @@ internal sealed partial class ScenarioLibraryService
                 ChangesSelection = descriptor.ChangesSelection,
                 ReviewedWrites = effectiveReviewedWrites,
             });
+            // Body writes are already summarized under their foreach step above.
+            if (isBodyStep)
+                continue;
 
             if (descriptor.MutatesModel)
                 response.PlannedWrites.Add(step.StepId + ": Navisworks document changes via " + step.Tool);
@@ -303,57 +324,20 @@ internal sealed partial class ScenarioLibraryService
         };
     }
 
-    private static List<ScenarioResolvedStep> ResolveControlBody(
-        IEnumerable<ScenarioStepDefinition> body,
-        IReadOnlyDictionary<string, JsonElement> values,
-        bool exactRequested)
+    private static IEnumerable<(ScenarioStepDefinition Step, bool IsBodyStep)> FlattenSteps(
+        IEnumerable<ScenarioStepDefinition> steps)
     {
-        var result = new List<ScenarioResolvedStep>();
-        foreach (var source in body ?? Enumerable.Empty<ScenarioStepDefinition>())
+        foreach (var step in steps)
         {
-            if (source == null)
+            yield return (step, false);
+            if (!string.Equals(step.Control, "foreach", StringComparison.Ordinal))
                 continue;
-            var descriptor = GetToolDescriptor(source.Tool)
-                ?? throw new InvalidOperationException("Scenario foreach body tool is unavailable: " + source.Tool);
-            var arguments = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
-            foreach (var argument in source.Arguments ?? new Dictionary<string, JsonElement>())
+            foreach (var bodyStep in step.Body ?? new List<ScenarioStepDefinition>())
             {
-                if (LegacyPre637RuntimeIdentityArguments.Contains(argument.Key))
-                    continue;
-                if (TryGetParameterReference(argument.Value, out var parameterName) &&
-                    values.TryGetValue(parameterName, out var value))
-                {
-                    arguments[argument.Key] = value.Clone();
-                }
-                else
-                    arguments[argument.Key] = argument.Value.Clone();
+                if (bodyStep != null)
+                    yield return (bodyStep, true);
             }
-            if (descriptor.HasApply)
-                arguments[descriptor.ApplyParameterName] = JsonSerializer.SerializeToElement(false);
-
-            var applyOverrides = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
-            if (descriptor.HasApply && exactRequested)
-            {
-                applyOverrides[descriptor.ApplyParameterName] = JsonSerializer.SerializeToElement(true);
-                foreach (var authorizationArgument in descriptor.AuthorizationArguments)
-                    applyOverrides[authorizationArgument] = JsonSerializer.SerializeToElement(true);
-            }
-
-            result.Add(new ScenarioResolvedStep
-            {
-                StepId = source.StepId,
-                Tool = source.Tool,
-                ScenarioContractVersion = source.ScenarioContractVersion,
-                PreviewArguments = arguments,
-                ApplyArgumentOverrides = applyOverrides,
-                PlanSha256 = ComputePlanSha(source.Tool, arguments),
-                MutatesModel = descriptor.MutatesModel,
-                WritesFiles = descriptor.WritesFiles,
-                ChangesSelection = descriptor.ChangesSelection,
-                ReviewedWrites = GetEffectiveReviewedWrites(source),
-            });
         }
-        return result;
     }
 
     private static List<string> GetEffectiveReviewedWrites(ScenarioStepDefinition step)

@@ -43,7 +43,7 @@ namespace NavisHelper.Agent.Host
 
                 var startedAt = DateTime.UtcNow;
                 var version = DetectNavisworksVersion();
-                var pid = Process.GetCurrentProcess().Id;
+                var pid = CurrentProcessId;
                 _startedAtUtc = startedAt;
                 _processStartedAtUtc = GetCurrentProcessStartTimeUtc();
 
@@ -82,7 +82,7 @@ namespace NavisHelper.Agent.Host
 
                 var startedAt = DateTime.UtcNow;
                 var version = DetectNavisworksVersion();
-                var pid = Process.GetCurrentProcess().Id;
+                var pid = CurrentProcessId;
                 _startedAtUtc = startedAt;
                 _processStartedAtUtc = GetCurrentProcessStartTimeUtc();
 

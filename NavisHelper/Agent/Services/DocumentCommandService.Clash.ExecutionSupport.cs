@@ -86,7 +86,8 @@ namespace NavisHelper.Agent.Services
             string title,
             Action<string> onRan,
             Action<string, Exception> onFailed,
-            Action onCancelled = null)
+            Action onCancelled = null,
+            ICollection<string> warnings = null)
         {
             if (clash == null || clash.TestsData == null)
                 throw new AgentCommandException(ErrorCodes.NoActiveDocument, "Clash Detective data is not available.");
@@ -122,7 +123,7 @@ namespace NavisHelper.Agent.Services
                         if (test == null)
                             throw new AgentCommandException(ErrorCodes.CommandFailed, "Created Clash Detective test could not be resolved for run: " + testName);
 
-                        ClashRunPreservationService.RunTestPreservingReviewState(clash.TestsData, test);
+                        ClashRunPreservationService.RunTestPreservingReviewState(clash.TestsData, test, warnings);
                         ran++;
                         if (onRan != null)
                             onRan(testName);

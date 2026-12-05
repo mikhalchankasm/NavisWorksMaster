@@ -221,6 +221,36 @@ public sealed class InstallerSemanticsTests
     }
 
     [Fact]
+    public void Uninstall_RefusesWhileNavisworksIsRunningInEnglishAndRussian()
+    {
+        var installer = ReadInstaller();
+        var code = GetSection(installer, "Code");
+        var start = code.IndexOf("function InitializeUninstall(): Boolean;", StringComparison.Ordinal);
+        Assert.True(start >= 0, "No InitializeUninstall guards the uninstaller.");
+        var end = code.IndexOf("\nend;", start, StringComparison.Ordinal);
+        var body = code.Substring(start, end - start);
+        Assert.Contains("if IsProcessRunning('Roamer.exe') then", body, StringComparison.Ordinal);
+        Assert.Contains("MsgBox(ExpandConstant('{cm:CloseNavisworksBeforeUninstall}'), mbError, MB_OK);", body, StringComparison.Ordinal);
+        Assert.Contains("Result := False;", body, StringComparison.Ordinal);
+
+        var messages = GetSection(installer, "CustomMessages");
+        Assert.Contains("english.CloseNavisworksBeforeUninstall=Close Autodesk Navisworks and remove NavisHelper again.",
+            messages, StringComparison.Ordinal);
+        Assert.Contains("russian.CloseNavisworksBeforeUninstall=Закройте Autodesk Navisworks и удалите NavisHelper ещё раз.",
+            messages, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProcessAndRuntimeChecks_UseSystemToolsAndRunHidden()
+    {
+        var code = GetSection(ReadInstaller(), "Code");
+        Assert.Contains("ExpandConstant('{sys}\\tasklist.exe')", code, StringComparison.Ordinal);
+        Assert.Contains("ExpandConstant('{sys}\\find.exe')", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("| find /I", code, StringComparison.Ordinal);
+        Assert.Contains("ExecAndCaptureOutput(DotNetExe, '--list-runtimes', '', SW_HIDE,", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DotNet10RuntimeCheck_AcceptsOnlyGaVersions()
     {
         var code = GetSection(ReadInstaller(), "Code");

@@ -25,7 +25,7 @@ namespace NavisHelper.Core
 
                 try
                 {
-                    var message = "Failed to " + operationName + ": " + ex.Message;
+                    var message = "Failed to " + operationName + ": " + ex.Message + " [" + ex.GetType().Name + "]";
                     if (warn != null)
                         warn(message, logCategory);
                     else

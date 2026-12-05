@@ -618,6 +618,12 @@ namespace NavisHelper.WPF
                             return;
                         if (_clashGrid == null || _clashGrid.SelectedItem == null)
                             return;
+                        if (NavisHelper.Agent.AgentRuntime.IsInteractiveBusy)
+                        {
+                            // A Clash operation is pumping the dispatcher; retry once it has finished.
+                            _clashPreviewDebounceTimer.Start();
+                            return;
+                        }
 
                         PreviewSelectedClash();
                     }

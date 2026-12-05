@@ -42,7 +42,7 @@ internal static class McpToolTimingFilter
                     IsError = true,
                     Content = new List<ContentBlock>
                     {
-                        new TextContentBlock { Text = ex.Message },
+                        new TextContentBlock { Text = McpToolErrors.ToClientMessage(ex) },
                     },
                 };
                 return AddTiming(result, toolName, startedAtUtc, stopwatch.ElapsedMilliseconds, ex);

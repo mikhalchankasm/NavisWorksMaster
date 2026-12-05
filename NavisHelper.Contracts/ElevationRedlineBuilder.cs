@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 
 namespace NavisHelper.Agent.Contracts
 {
@@ -408,12 +409,27 @@ namespace NavisHelper.Agent.Contracts
             if (text == null)
                 return string.Empty;
 
-            return text
-                .Replace("\\", "\\\\")
-                .Replace("\"", "\\\"")
-                .Replace("\r", "\\r")
-                .Replace("\n", "\\n")
-                .Replace("\t", "\\t");
+            // JSON forbids raw control characters in strings: every char below 0x20 must be escaped.
+            var builder = new StringBuilder(text.Length);
+            foreach (var ch in text)
+            {
+                switch (ch)
+                {
+                    case '\\': builder.Append("\\\\"); break;
+                    case '"': builder.Append("\\\""); break;
+                    case '\r': builder.Append("\\r"); break;
+                    case '\n': builder.Append("\\n"); break;
+                    case '\t': builder.Append("\\t"); break;
+                    default:
+                        if (ch < ' ')
+                            builder.Append("\\u").Append(((int)ch).ToString("x4", CultureInfo.InvariantCulture));
+                        else
+                            builder.Append(ch);
+                        break;
+                }
+            }
+
+            return builder.ToString();
         }
 
         private static void ValidateItem(ElevationProjectedItem item, int index)

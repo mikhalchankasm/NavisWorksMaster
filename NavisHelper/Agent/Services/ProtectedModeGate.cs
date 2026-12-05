@@ -1,24 +1,14 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using NavisHelper.Agent.Contracts;
 
 namespace NavisHelper.Agent.Services
 {
     internal static class ProtectedModeGate
     {
-        public static IReadOnlyCollection<string> ExemptCommands { get; } = Array.AsReadOnly(new[]
-        {
-            HostCommandNames.CancelClashReport, HostCommandNames.CancelClashRun, HostCommandNames.CancelSubtreeNamesDump,
-            HostCommandNames.ClashReportStatus, HostCommandNames.ClashRunStatus, HostCommandNames.DumpSubtreeNamesStatus,
-            HostCommandNames.LastOperationStatus, HostCommandNames.SaveDocumentStatus,
-            HostCommandNames.FbxLevelExportStatus, HostCommandNames.CancelFbxLevelExport,
-        });
-
+        // HostCommandEffects is the single source: status and cancel commands are approval-free there.
         internal static bool RequiresApproval(string command)
         {
-            return !ExemptCommands.Contains(command, StringComparer.Ordinal) && HostCommandEffects.RequiresApproval(command);
+            return HostCommandEffects.RequiresApproval(command);
         }
 
         public static ProtectedModeGateDecision Evaluate(ProtectedModeApprovals approvals,

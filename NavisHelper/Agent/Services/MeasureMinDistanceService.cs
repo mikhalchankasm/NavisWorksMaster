@@ -56,9 +56,7 @@ namespace NavisHelper.Agent.Services
 
             var useCenterlines = request.UseCenterlines == true;
             var allowHeavy = request.AllowHeavy == true;
-            var docUnitsToMm = UnitConversion.ScaleFactor(document.Units, Units.Millimeters);
-            if (double.IsNaN(docUnitsToMm) || double.IsInfinity(docUnitsToMm) || docUnitsToMm <= 0)
-                docUnitsToMm = 1000.0;
+            var docUnitsToMm = MillimetersPerDocUnit(document);
 
             var response = new MeasureMinDistanceResponse
             {
@@ -488,6 +486,22 @@ namespace NavisHelper.Agent.Services
             foreach (var entry in candidates)
                 collection.Add(entry.Candidate.Item);
             return collection;
+        }
+
+        // One conversion table for every mm <-> document-units path (#629): an unknown unit is an
+        // error, never a silent metre assumption that would scale every distance by up to 1000x.
+        private static double MillimetersPerDocUnit(Document document)
+        {
+            var units = document.Units.ToString();
+            try
+            {
+                return ClashToleranceUnitConverter.ToMillimeters(1.0, units);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                throw new AgentCommandException(ErrorCodes.CommandFailed,
+                    "Unsupported Navisworks document units: " + units + ". Distances cannot be converted to millimetres.");
+            }
         }
 
         private static void CheckStopRequested(string stage)

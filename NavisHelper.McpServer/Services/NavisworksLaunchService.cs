@@ -12,6 +12,10 @@ internal sealed class NavisworksLaunchService
     private readonly NavisworksProcessStartInfoFactory _startInfoFactory;
     private readonly INavisworksProcessLauncher _processLauncher;
     private readonly NavisworksStartupMonitor _startupMonitor;
+    private readonly Func<string, string> _roamerPathForVersion;
+    // One attach-or-launch decision at a time, held through the startup wait, so a concurrent
+    // start_navisworks attaches to the host the first one started instead of launching another.
+    private readonly SemaphoreSlim _launchGate = new(1, 1);
 
     public NavisworksLaunchService(
         HostBridgeClient hostBridgeClient,
@@ -25,7 +29,8 @@ internal sealed class NavisworksLaunchService
         HostBridgeClient hostBridgeClient,
         McpCallLogger callLogger,
         NavisworksRecentFilesService recentFilesService,
-        INavisworksProcessLauncher processLauncher)
+        INavisworksProcessLauncher processLauncher,
+        Func<string, string> roamerPathForVersion = null)
     {
         _hostBridgeClient = hostBridgeClient;
         _callLogger = callLogger;
@@ -33,6 +38,7 @@ internal sealed class NavisworksLaunchService
         _startInfoFactory = new NavisworksProcessStartInfoFactory();
         _processLauncher = processLauncher ?? new SystemNavisworksProcessLauncher();
         _startupMonitor = new NavisworksStartupMonitor();
+        _roamerPathForVersion = roamerPathForVersion ?? GetRoamerPath;
     }
 
     public async Task<StartNavisworksResponse> StartAsync(
@@ -57,8 +63,6 @@ internal sealed class NavisworksLaunchService
         if (!OperatingSystem.IsWindows())
             throw new InvalidOperationException("Navisworks launch is available only on Windows.");
 
-        var hostsBefore = _hostBridgeClient.ListNavisworksHosts().Hosts;
-
         var effectiveFilePath = (filePath ?? string.Empty).Trim();
         NavisworksRecentFileInfo recentFile = null;
         if (openLatestRecentFile && string.IsNullOrWhiteSpace(effectiveFilePath))
@@ -75,15 +79,20 @@ internal sealed class NavisworksLaunchService
                 navisworksVersion = recentFile.NavisworksVersion;
         }
 
+        // Hidden-transfer path rule: fully qualified local .nwd/.nwf/.nwc (a relative path would resolve
+        // against the server cwd; probing UNC makes Windows authenticate to that server).
         if (!string.IsNullOrWhiteSpace(effectiveFilePath))
         {
-            effectiveFilePath = Path.GetFullPath(effectiveFilePath);
-            if (!File.Exists(effectiveFilePath))
-                throw new FileNotFoundException("Navisworks model file was not found.", effectiveFilePath);
+            effectiveFilePath = HiddenFileTransferRunner.ValidateTransferFilePath(
+                effectiveFilePath, "filePath", HiddenFileTransferRunner.SourceFileExtensions, requireExists: true);
         }
 
         var version = ResolveNavisworksVersion(navisworksVersion);
         var roamerPath = ResolveRoamerPath(version);
+
+        await _launchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var launchGateLease = new GateLease(_launchGate);
+        var hostsBefore = _hostBridgeClient.ListNavisworksHosts().Hosts;
 
         response.NavisworksVersion = version;
         response.RoamerPath = roamerPath;
@@ -679,6 +688,11 @@ internal sealed class NavisworksLaunchService
         }
     }
 
+    private sealed class GateLease(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Release();
+    }
+
     private static int ClampWaitTimeoutSeconds(int timeoutSeconds) => Math.Clamp(timeoutSeconds, 1, 300);
 
     private static bool HostDocumentMatches(NavisworksHostInfo host, string expectedTitle)
@@ -689,7 +703,7 @@ internal sealed class NavisworksLaunchService
         return string.Equals(host.DocumentTitle, expectedTitle, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string ResolveNavisworksVersion(string requestedVersion)
+    private string ResolveNavisworksVersion(string requestedVersion)
     {
         if (!string.IsNullOrWhiteSpace(requestedVersion))
         {
@@ -697,24 +711,24 @@ internal sealed class NavisworksLaunchService
             if (!SupportedVersions.Contains(version, StringComparer.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Unsupported Navisworks version '" + requestedVersion + "'. Expected one of 2024, 2025, 2026, 2027.");
 
-            if (!File.Exists(GetRoamerPath(version)))
-                throw new FileNotFoundException("Navisworks Manage " + version + " was not found.", GetRoamerPath(version));
+            if (!File.Exists(_roamerPathForVersion(version)))
+                throw new FileNotFoundException("Navisworks Manage " + version + " was not found.", _roamerPathForVersion(version));
 
             return version;
         }
 
         foreach (var version in SupportedVersions)
         {
-            if (File.Exists(GetRoamerPath(version)))
+            if (File.Exists(_roamerPathForVersion(version)))
                 return version;
         }
 
         throw new FileNotFoundException("No supported Navisworks Manage installation was found.");
     }
 
-    private static string ResolveRoamerPath(string version)
+    private string ResolveRoamerPath(string version)
     {
-        var roamerPath = GetRoamerPath(version);
+        var roamerPath = _roamerPathForVersion(version);
         if (!File.Exists(roamerPath))
             throw new FileNotFoundException("Navisworks Manage " + version + " was not found.", roamerPath);
 

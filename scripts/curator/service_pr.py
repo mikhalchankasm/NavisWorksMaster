@@ -14,6 +14,7 @@ import time
 from scripts.check_version_consistency import DECLARATIONS
 
 REPO = "mikhalchankasm/NavisWorksMaster"
+GH_TIMEOUT = 120
 NOTES = re.compile(r"docs/releases/v(\d+\.\d+\.\d+\.\d+)\.md")
 VERSION_PATTERNS = {
     path: [re.compile(pattern) for pattern in patterns]
@@ -23,6 +24,15 @@ VERSION_PATTERNS = {
 
 class NotService(Exception):
     pass
+
+
+def _gh(*args):
+    """Run gh; a hung call becomes a failed result instead of blocking the curator."""
+    try:
+        return subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8",
+                              check=False, timeout=GH_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(["gh", *args], 124, "", f"gh timed out after {GH_TIMEOUT}s")
 
 
 def _files(diff):
@@ -127,22 +137,18 @@ def classify(diff, base_lengths=None):
 
 
 def pr_diff(pr, repo=REPO):
-    result = subprocess.run(["gh", "pr", "diff", str(pr), "-R", repo], capture_output=True,
-                            text=True, encoding="utf-8", check=False)
+    result = _gh("pr", "diff", str(pr), "-R", repo)
     if result.returncode:
         raise NotService(f"gh pr diff failed: {result.stderr.strip()}")
     return result.stdout
 
 
 def base_lengths(pr, diff, repo=REPO):
-    view = subprocess.run(["gh", "pr", "view", str(pr), "-R", repo, "--json", "baseRefOid", "-q", ".baseRefOid"],
-                          capture_output=True, text=True, encoding="utf-8", check=False)
+    view = _gh("pr", "view", str(pr), "-R", repo, "--json", "baseRefOid", "-q", ".baseRefOid")
     base, lengths = view.stdout.strip(), {}
     for path, block in _files(diff).items():
         if NOTES.fullmatch(path) and "\nnew file mode" not in block.split("@@", 1)[0]:
-            raw = subprocess.run(["gh", "api", f"repos/{repo}/contents/{path}?ref={base}",
-                                  "-H", "Accept: application/vnd.github.raw"],
-                                 capture_output=True, text=True, encoding="utf-8", check=False)
+            raw = _gh("api", f"repos/{repo}/contents/{path}?ref={base}", "-H", "Accept: application/vnd.github.raw")
             if raw.returncode == 0:
                 lengths[path] = len(raw.stdout.splitlines())
     return lengths
@@ -153,8 +159,7 @@ class MergeRefused(Exception):
 
 
 def _pr_view(pr, repo, fields):
-    result = subprocess.run(["gh", "pr", "view", str(pr), "-R", repo, "--json", fields],
-                            capture_output=True, text=True, encoding="utf-8", check=False)
+    result = _gh("pr", "view", str(pr), "-R", repo, "--json", fields)
     if result.returncode:
         raise MergeRefused(f"gh pr view failed: {result.stderr.strip()}")
     try:
@@ -200,6 +205,20 @@ def _checks_pending(checks):
     return pending
 
 
+def _stacked_children(pr, repo):
+    """Open PRs based on this PR's head branch; deleting that branch would close them."""
+    branch = _pr_view(pr, repo, "headRefName").get("headRefName")
+    if not isinstance(branch, str) or not branch:
+        raise MergeRefused("missing head branch name")
+    result = _gh("pr", "list", "-R", repo, "--state", "open", "--base", branch, "--json", "number")
+    if result.returncode:
+        raise MergeRefused(f"gh pr list failed: {result.stderr.strip()}")
+    try:
+        return sorted(child["number"] for child in json.loads(result.stdout or "[]"))
+    except (ValueError, KeyError, TypeError) as error:
+        raise MergeRefused("gh pr list returned invalid JSON") from error
+
+
 def merge_service(pr, repo, head, wait_minutes):
     deadline = time.monotonic() + wait_minutes * 60
     while True:
@@ -214,9 +233,15 @@ def merge_service(pr, repo, head, wait_minutes):
         time.sleep(min(15, remaining))
     if current.get("mergeStateStatus") != "CLEAN":
         raise MergeRefused(f"merge state is not CLEAN: {current.get('mergeStateStatus')}")
-    result = subprocess.run(["gh", "pr", "merge", str(pr), "-R", repo, "--squash", "--delete-branch",
-                             "--match-head-commit", head], capture_output=True,
-                            text=True, encoding="utf-8", check=False)
+    try:
+        children = _stacked_children(pr, repo)
+    except MergeRefused as error:
+        print(f"keeping the head branch: stacked PRs could not be checked ({error})")
+        children = None
+    delete = ["--delete-branch"] if children == [] else []
+    if children:
+        print("keeping the head branch: it is the base of open " + ", ".join(f"#{n}" for n in children))
+    result = _gh("pr", "merge", str(pr), "-R", repo, "--squash", *delete, "--match-head-commit", head)
     if result.returncode:
         raise MergeRefused(f"gh pr merge failed: {result.stderr.strip()}")
     merged = _pr_view(pr, repo, "mergeCommit").get("mergeCommit")

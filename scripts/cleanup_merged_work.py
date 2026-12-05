@@ -31,6 +31,8 @@ from dataclasses import dataclass
 
 PROTECTED_BRANCHES = frozenset({"main", "master"})
 FOREIGN_TOOL_MARKERS = ("/.codex/",)
+GIT_TIMEOUT = 300
+GH_TIMEOUT = 120
 
 KEEP = "keep"
 REMOVE = "remove"
@@ -102,7 +104,13 @@ def worktree_decision(worktree, keep_paths, commit_in_main, branch_removable, co
 
 
 def git(repo, *args, check=True):
-    result = subprocess.run(["git", "-C", repo, *args], capture_output=True, encoding="utf-8", errors="replace")
+    try:
+        result = subprocess.run(["git", "-C", repo, *args], capture_output=True, encoding="utf-8", errors="replace",
+                                timeout=GIT_TIMEOUT)
+    except subprocess.TimeoutExpired as error:
+        # Never turn a timeout into an ordinary failed result: check=False callers read a
+        # failure as "absent" or "not an ancestor", which could mark unmerged work removable.
+        raise RuntimeError(f"git {' '.join(args)}: timed out after {GIT_TIMEOUT}s") from error
     if check and result.returncode != 0:
         raise RuntimeError("git " + " ".join(args) + ": " + result.stderr.strip())
     return result
@@ -153,9 +161,12 @@ def list_worktrees(repo, current):
 
 def merged_pull_requests():
     """Latest pull request per head branch name, from GitHub."""
-    result = subprocess.run(["gh", "pr", "list", "--state", "all", "--limit", "1000",
-                             "--json", "headRefName,state,headRefOid,number"],
-                            capture_output=True, encoding="utf-8", errors="replace")
+    try:
+        result = subprocess.run(["gh", "pr", "list", "--state", "all", "--limit", "1000",
+                                 "--json", "headRefName,state,headRefOid,number"],
+                                capture_output=True, encoding="utf-8", errors="replace", timeout=GH_TIMEOUT)
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f"gh pr list: timed out after {GH_TIMEOUT}s") from error
     if result.returncode != 0:
         raise RuntimeError("gh pr list: " + result.stderr.strip())
     latest = {}

@@ -74,6 +74,14 @@ namespace NavisHelper.Agent.Services
                         throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to resolve the target viewpoint folder.");
                     for (var index = 0; index < items.Count; index++)
                     {
+                        var deadline = HostRequestDeadline.Current;
+                        if (deadline != null && deadline.ShouldStop)
+                        {
+                            // Keep what was saved: the view state is restored below and the
+                            // client gets a partial result instead of a timeout or cancel error.
+                            MarkNotCreated(response, index, deadline.IsCancelled);
+                            break;
+                        }
                         var item = items[index];
                         var result = response.Items[index];
                         try
@@ -136,6 +144,16 @@ namespace NavisHelper.Agent.Services
             response.Applied = response.CreatedCount > 0;
             response.Message = "Saved " + response.CreatedCount + " item viewpoints.";
             return response;
+        }
+
+        private static void MarkNotCreated(ItemViewpointsResponse response, int firstSkipped, bool cancelled)
+        {
+            var reason = cancelled ? "cancelled" : "stopped at the host request deadline";
+            response.Truncated = true;
+            for (var index = firstSkipped; index < response.Items.Count; index++)
+                response.Items[index].Error = "Not created: the request was " + reason + ".";
+            response.Warnings.Add("The request was " + reason + " after " + response.CreatedCount + " of "
+                + response.Items.Count + " viewpoints; the rest were not created.");
         }
 
         private static List<ModelItem> ResolveItems(Document document, IList<string> handles, MatchSessionStore store)

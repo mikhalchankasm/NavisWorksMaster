@@ -341,7 +341,13 @@ namespace NavisHelper.WPF
             };
             _clashGrid.BeginningEdit += OnClashGridBeginningEdit;
             _clashGrid.CellEditEnding += OnClashGridCellEditEnding;
-            _clashGrid.MouseDoubleClick += (s, e) => PreviewSelectedClash();
+            _clashGrid.MouseDoubleClick += (s, e) =>
+            {
+                if (RejectClashInteractiveBusy("Preview Clash result from grid double-click"))
+                    return;
+
+                PreviewSelectedClash();
+            };
             _clashGrid.PreviewKeyDown += OnClashGridPreviewKeyDown;
             _clashGrid.PreviewMouseRightButtonDown += OnClashResultGridRightClick;
             _clashGrid.ContextMenuOpening += OnClashResultContextMenuOpening;
