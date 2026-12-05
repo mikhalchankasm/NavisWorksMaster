@@ -225,6 +225,77 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         Assert.Contains("_clashUiNeedsRefreshOnAttach = false;", scheduleRefresh, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void PanelCleanupGuard_ContinuesRemainingStepsAndPreservesPrimaryException()
+    {
+        var warnings = new List<string>();
+        var secondRan = false;
+        var throwingDisposable = new ThrowingDisposable("dispose boom");
+
+        NavisHelper.Core.PanelCleanupGuard.Run(
+            () => throw new InvalidOperationException("close boom"),
+            "close command palette",
+            "PanelUI",
+            (msg, _) => warnings.Add(msg));
+        NavisHelper.Core.PanelCleanupGuard.Dispose(
+            throwingDisposable,
+            "keyboard hook",
+            "PanelUI",
+            (msg, _) => warnings.Add(msg));
+        secondRan = true;
+
+        Assert.True(secondRan);
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains("close command palette: close boom", warnings[0], StringComparison.Ordinal);
+        Assert.Contains("dispose keyboard hook: dispose boom", warnings[1], StringComparison.Ordinal);
+
+        var primary = Assert.Throws<InvalidOperationException>(new Action(() =>
+        {
+            try
+            {
+                throw new InvalidOperationException("primary error");
+            }
+            finally
+            {
+                NavisHelper.Core.PanelCleanupGuard.Dispose(
+                    throwingDisposable,
+                    "interactive busy scope",
+                    "ClashUI",
+                    (msg, _) => warnings.Add(msg));
+            }
+        }));
+        Assert.Equal("primary error", primary.Message);
+        Assert.Equal(3, warnings.Count);
+    }
+
+    [Fact]
+    public void PanelTeardownAndFinallyBlocks_UseDefensiveCleanupGuards()
+    {
+        var panel = Read("NavisHelper", "WPF", "NavisHelperPanel.cs");
+        var lifecycle = Read("NavisHelper", "WPF", "NavisHelperPanel.Clash.Lifecycle.cs");
+        var closePalette = Body(panel, "private void CloseCommandPaletteForUnload()");
+        var uninstallHotkeys = Body(panel, "private void UninstallGlobalHotkeys()");
+        var installHotkeys = Body(panel, "private void InstallGlobalHotkeys()");
+        var dispose = Body(panel, "public void Dispose()");
+
+        Assert.Contains("PanelCleanupGuard.Run(window.Close,", closePalette, StringComparison.Ordinal);
+        Assert.Contains("PanelCleanupGuard.Dispose(hook,", uninstallHotkeys, StringComparison.Ordinal);
+        Assert.Contains("PanelCleanupGuard.Dispose(previousHook,", installHotkeys, StringComparison.Ordinal);
+        Assert.Contains("PanelCleanupGuard.Dispose(hook,", installHotkeys, StringComparison.Ordinal);
+        Assert.Contains("PanelCleanupGuard.Dispose(_settingsTabBuilder,", dispose, StringComparison.Ordinal);
+        Assert.Contains("PanelCleanupGuard.Dispose(_fbxLevelExportSection,", dispose, StringComparison.Ordinal);
+        Assert.Contains("PanelCleanupGuard.Dispose(_panelLocalizationBindings,", dispose, StringComparison.Ordinal);
+        Assert.DoesNotContain("interactiveBusy.Dispose();", lifecycle, StringComparison.Ordinal);
+        Assert.Contains("PanelCleanupGuard.Dispose(interactiveBusy,", lifecycle, StringComparison.Ordinal);
+    }
+
+    private sealed class ThrowingDisposable : IDisposable
+    {
+        private readonly string _message;
+        public ThrowingDisposable(string message) => _message = message;
+        public void Dispose() => throw new InvalidOperationException(_message);
+    }
+
     private static string Read(params string[] parts) => File.ReadAllText(Path.Combine(new[] { RepositoryPaths.Root }.Concat(parts).ToArray()));
     private static string Body(string source, string signature)
     {

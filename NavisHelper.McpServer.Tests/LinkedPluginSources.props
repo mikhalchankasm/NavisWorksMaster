@@ -25,6 +25,8 @@
              Link="Core\PersistedModelNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\PanelTabSelection.cs"
              Link="Core\PanelTabSelection.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\PanelCleanupGuard.cs"
+             Link="Core\PanelCleanupGuard.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\ProtectedModeSettingsStore.cs"
              Link="Core\ProtectedModeSettingsStore.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Host\HostRequestJsonParser.cs"
