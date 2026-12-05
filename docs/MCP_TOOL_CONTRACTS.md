@@ -2498,8 +2498,9 @@ Outputs: `operationId`, `found`, `command`, `state` (`running|succeeded|failed`)
 response. Failure preserves a host error code or uses `command_failed` for
 other exceptions. Unknown or evicted ids return `found=false` with a message.
 
-Server-side, read-only, and requires no host or document. The last 32 jobs are
-retained in start order, including running jobs; ids do not survive a server
+Server-side, read-only, and requires no host or document. Up to 32 jobs are
+retained; a new start evicts the oldest finished job, never a running one, and is
+refused with `host_busy` while all 32 are running. Ids do not survive a server
 restart. Server disposal cancels running calls. `background=true` is supported by
 `clash_tests_export`, `clash_generate_report` and `clash_bbox_pair_plan`: each
 returns `backgroundOperationId` with `applied=false` at once and runs the host call
