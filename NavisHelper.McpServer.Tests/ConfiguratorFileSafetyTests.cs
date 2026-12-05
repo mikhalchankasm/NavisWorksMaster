@@ -239,25 +239,35 @@ public sealed class ConfiguratorFileSafetyTests : IDisposable
     }
 
     [Fact]
-    public void BackupIfExists_PrunesOldBackupsBeyondRetentionCapWithoutTouchingOtherFiles()
+    public void BackupIfExists_PrunesOldBackupsBeyondRetentionCapWithoutTouchingManualOrOtherFiles()
     {
         var cfg = Path.Combine(_directory, ".claude.json");
         File.WriteAllText(cfg, "{\"version\":1}");
         var unrelated = Path.Combine(_directory, ".claude.json.extra.bak_navishelper_20200101_000000_000");
         File.WriteAllText(unrelated, "keep");
+        var manual = Path.Combine(_directory, ".claude.json.bak_navishelper_before-migration");
+        File.WriteAllText(manual, "keep-manual");
+        var olderGenerated = Path.Combine(_directory, ".claude.json.bak_navishelper_20200101_000000_000");
+        File.WriteAllText(olderGenerated, "stale");
+        File.SetLastWriteTimeUtc(olderGenerated, DateTime.UtcNow.AddDays(5));
 
         string lastBackup = null;
-        for (var i = 0; i < Configurator.FileAdapter.MaxRetainedBackupsPerFile + 4; i++)
+        for (var i = 0; i < Configurator.FileAdapter.MaxRetainedBackupsPerFile + 2; i++)
         {
             File.WriteAllText(cfg, $"{{\"version\":{i}}}");
+            File.SetLastWriteTimeUtc(cfg, DateTime.UtcNow.AddDays(-10 - i));
             lastBackup = Configurator.FileAdapter.BackupIfExists(cfg);
             Assert.NotNull(lastBackup);
-            File.SetLastWriteTimeUtc(lastBackup, DateTime.UtcNow.AddSeconds(i));
         }
 
-        var backups = Directory.GetFiles(_directory, ".claude.json.bak_navishelper_*");
-        Assert.Equal(Configurator.FileAdapter.MaxRetainedBackupsPerFile, backups.Length);
+        var generatedBackups = Directory
+            .GetFiles(_directory, ".claude.json.bak_navishelper_*")
+            .Where(path => !string.Equals(path, manual, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        Assert.Equal(Configurator.FileAdapter.MaxRetainedBackupsPerFile, generatedBackups.Length);
         Assert.True(File.Exists(lastBackup));
+        Assert.False(File.Exists(olderGenerated));
+        Assert.True(File.Exists(manual));
         Assert.True(File.Exists(unrelated));
     }
 

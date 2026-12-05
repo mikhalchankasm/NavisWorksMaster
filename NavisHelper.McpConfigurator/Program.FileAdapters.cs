@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace NavisHelper.McpConfigurator;
 
@@ -120,10 +121,15 @@ internal static partial class Program
             return createdPath;
         }
 
+        private static readonly Regex GeneratedBackupSuffixRegex = new(
+            @"^\d{8}_\d{6}_\d{3}(?:_\d+|_[0-9a-fA-F]{32})?$",
+            RegexOptions.CultureInvariant);
+
         private static void PruneOldBackups(string configPath, string newestBackupPath)
         {
-            var directory = Path.GetDirectoryName(configPath);
-            var fileName = Path.GetFileName(configPath);
+            var fullConfigPath = Path.GetFullPath(configPath);
+            var directory = Path.GetDirectoryName(fullConfigPath);
+            var fileName = Path.GetFileName(fullConfigPath);
             if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(fileName))
                 return;
 
@@ -135,10 +141,15 @@ internal static partial class Program
                 others = Directory
                     .EnumerateFiles(directory, exactPrefix + "*")
                     .Where(candidate =>
-                        Path.GetFileName(candidate).StartsWith(exactPrefix, StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(Path.GetFullPath(candidate), newestFull, StringComparison.OrdinalIgnoreCase))
-                    .OrderByDescending(File.GetLastWriteTimeUtc)
-                    .ThenByDescending(Path.GetFileName, StringComparer.Ordinal)
+                    {
+                        var candidateName = Path.GetFileName(candidate);
+                        if (!candidateName.StartsWith(exactPrefix, StringComparison.OrdinalIgnoreCase))
+                            return false;
+                        if (string.Equals(Path.GetFullPath(candidate), newestFull, StringComparison.OrdinalIgnoreCase))
+                            return false;
+                        return GeneratedBackupSuffixRegex.IsMatch(candidateName.Substring(exactPrefix.Length));
+                    })
+                    .OrderByDescending(candidate => ParseBackupOrderKey(Path.GetFileName(candidate).Substring(exactPrefix.Length)))
                     .ToList();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -157,6 +168,17 @@ internal static partial class Program
                 {
                 }
             }
+        }
+
+        private static (string Timestamp, int Sequence, string RawSuffix) ParseBackupOrderKey(string suffix)
+        {
+            var timestamp = suffix.Length >= 19 ? suffix.Substring(0, 19) : suffix;
+            if (suffix.Length <= 20)
+                return (timestamp, 0, suffix);
+            var tail = suffix.Substring(20);
+            return int.TryParse(tail, out var attempt)
+                ? (timestamp, attempt, suffix)
+                : (timestamp, int.MaxValue, suffix);
         }
     }
 
