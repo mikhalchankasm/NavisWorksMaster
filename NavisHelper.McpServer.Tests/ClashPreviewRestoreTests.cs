@@ -30,7 +30,7 @@ public sealed class ClashPreviewRestoreTests
             Assert.DoesNotContain("OverridePermanentTransparency(", body, StringComparison.Ordinal);
         }
         Assert.DoesNotContain("Geometry.OriginalColor", clash, StringComparison.Ordinal);
-        var restore = Body(Read("PreviewMaterialRestore.cs"), "private static int ResetAndApply(");
+        var restore = Body(Read("PreviewMaterialRestore.cs"), "private static void ResetAndApply(");
         var reset = restore.IndexOf("doc.Models.ResetPermanentMaterials(", StringComparison.Ordinal);
         Assert.True(reset >= 0, "geometry items must be reset, not overridden with their captured values");
         Assert.True(restore.IndexOf("state.ColorOverride)", reset, StringComparison.Ordinal) > reset);

@@ -21,6 +21,19 @@ namespace NavisHelper
             public bool ColorChanged, TransparencyChanged, ColorOverride, TransparencyOverride;
         }
 
+        // Each write is attempted on its own, as the per-item restore did, so one failure skips nothing else.
+        private sealed class Failures
+        {
+            public int Count;
+            public Exception First;
+
+            public void Run(Action action)
+            {
+                try { action(); }
+                catch (Exception ex) { Count++; if (First == null) First = ex; }
+            }
+        }
+
         internal static void Restore(Document doc, ModelItemCollection colorItems, Dictionary<ModelItem, Color> colorTargets,
             ModelItemCollection transparencyItems, Dictionary<ModelItem, double> transparencyTargets, string logContext)
         {
@@ -28,24 +41,26 @@ namespace NavisHelper
                 return;
             var colorSet = new HashSet<ModelItem>((colorItems ?? new ModelItemCollection()).Where(item => item != null));
             var transparencySet = new HashSet<ModelItem>((transparencyItems ?? new ModelItemCollection()).Where(item => item != null));
+            var items = colorSet.Concat(transparencySet.Where(item => !colorSet.Contains(item))).ToList();
             var states = new List<State>();
-            var failures = 0;
-            Exception first = null;
-            foreach (var item in colorSet.Concat(transparencySet.Where(item => !colorSet.Contains(item))))
-            {
-                try
+            var failures = new Failures();
+            // Group nodes first: their overrides reach descendants, whose current values are read afterwards.
+            foreach (var item in items)
+                failures.Run(() =>
+                {
+                    if (!item.HasGeometry)
+                        RestoreWithoutGeometry(doc, item, colorSet.Contains(item), colorTargets, transparencySet.Contains(item), transparencyTargets, failures);
+                });
+            foreach (var item in items)
+                failures.Run(() =>
                 {
                     if (item.HasGeometry)
                         states.Add(Capture(item, colorSet.Contains(item), colorTargets, transparencySet.Contains(item), transparencyTargets));
-                    else
-                        RestoreWithoutGeometry(doc, item, colorSet.Contains(item), colorTargets, transparencySet.Contains(item), transparencyTargets);
-                }
-                catch (Exception ex) { failures++; if (first == null) first = ex; }
-            }
+                });
             if (states.Count > 0)
-                failures += ResetAndApply(doc, states, ref first);
-            if (failures > 0)
-                Logger.Warn($"Failed to restore {failures} preview materials; first failure: {first.Message}", logContext);
+                ResetAndApply(doc, states, failures);
+            if (failures.Count > 0)
+                Logger.Warn($"Failed to restore {failures.Count} preview materials; first failure: {failures.First.Message}", logContext);
         }
 
         private static State Capture(ModelItem item, bool colorChanged, Dictionary<ModelItem, Color> colorTargets,
@@ -77,49 +92,32 @@ namespace NavisHelper
 
         // The restore used before for every item: apply the captured value (transparency 0 when missing).
         private static void RestoreWithoutGeometry(Document doc, ModelItem item, bool colorChanged, Dictionary<ModelItem, Color> colorTargets,
-            bool transparencyChanged, Dictionary<ModelItem, double> transparencyTargets)
+            bool transparencyChanged, Dictionary<ModelItem, double> transparencyTargets, Failures failures)
         {
             Color color;
             if (colorChanged && colorTargets != null && colorTargets.TryGetValue(item, out color) && color != null)
-                doc.Models.OverridePermanentColor(new ModelItemCollection { item }, color);
-            double transparency;
+                failures.Run(() => doc.Models.OverridePermanentColor(new ModelItemCollection { item }, color));
+            double transparency = 0;
+            transparencyTargets?.TryGetValue(item, out transparency);
             if (transparencyChanged)
-                doc.Models.OverridePermanentTransparency(new ModelItemCollection { item },
-                    transparencyTargets != null && transparencyTargets.TryGetValue(item, out transparency) ? transparency : 0);
+                failures.Run(() => doc.Models.OverridePermanentTransparency(new ModelItemCollection { item }, transparency));
         }
 
-        private static int ResetAndApply(Document doc, List<State> states, ref Exception first)
+        private static void ResetAndApply(Document doc, List<State> states, Failures failures)
         {
-            var failures = 0;
-            try { doc.Models.ResetPermanentMaterials(ToCollection(states)); }
-            catch (Exception ex)
+            var reset = new ModelItemCollection();
+            reset.AddRange(states.Select(state => state.Item));
+            var before = failures.Count;
+            failures.Run(() => doc.Models.ResetPermanentMaterials(reset));
+            // When nothing was reset, write back explicitly only the attributes the preview changed.
+            var resetFailed = failures.Count > before;
+            foreach (var state in states)
             {
-                // Nothing was reset: write back explicitly only the attributes the preview changed.
-                failures++; if (first == null) first = ex;
-                foreach (var state in states)
-                {
-                    state.ColorOverride = state.ColorChanged && state.Color != null;
-                    state.TransparencyOverride = state.TransparencyChanged;
-                }
+                if (resetFailed ? state.ColorChanged && state.Color != null : state.ColorOverride)
+                    failures.Run(() => doc.Models.OverridePermanentColor(new ModelItemCollection { state.Item }, state.Color));
+                if (resetFailed ? state.TransparencyChanged : state.TransparencyOverride)
+                    failures.Run(() => doc.Models.OverridePermanentTransparency(new ModelItemCollection { state.Item }, state.Transparency));
             }
-            foreach (var group in states.Where(state => state.ColorOverride).GroupBy(state => new { state.Color.R, state.Color.G, state.Color.B }))
-            {
-                try { doc.Models.OverridePermanentColor(ToCollection(group), group.First().Color); }
-                catch (Exception ex) { failures++; if (first == null) first = ex; }
-            }
-            foreach (var group in states.Where(state => state.TransparencyOverride).GroupBy(state => state.Transparency))
-            {
-                try { doc.Models.OverridePermanentTransparency(ToCollection(group), group.Key); }
-                catch (Exception ex) { failures++; if (first == null) first = ex; }
-            }
-            return failures;
-        }
-
-        private static ModelItemCollection ToCollection(IEnumerable<State> states)
-        {
-            var collection = new ModelItemCollection();
-            collection.AddRange(states.Select(state => state.Item));
-            return collection;
         }
     }
 }
