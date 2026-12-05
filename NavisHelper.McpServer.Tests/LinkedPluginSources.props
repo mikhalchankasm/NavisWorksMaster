@@ -19,6 +19,8 @@
              Link="HostServices\ProtectedModeLabels.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\DocumentInstanceTracker.cs"
              Link="HostServices\DocumentInstanceTracker.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\SavedViewpointExportModelStateCore.cs"
+             Link="HostServices\SavedViewpointExportModelStateCore.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\ClashOperationProtocolReason.cs"
              Link="Core\ClashOperationProtocolReason.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\PersistedModelNames.cs"

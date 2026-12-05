@@ -543,6 +543,7 @@
     <Compile Include="Agent\Services\DuplicateGeometryService.cs" />
     <Compile Include="Agent\Services\MeasureMinDistanceService.cs" />
     <Compile Include="Agent\Services\SavedViewpointExportModelState.cs" />
+    <Compile Include="Agent\Services\SavedViewpointExportModelStateCore.cs" />
     <Compile Include="Agent\Services\SavedViewpointTransferService.cs" />
     <Compile Include="Agent\Services\SelectionSetTransferService.cs" />
     <Compile Include="Agent\Services\ClashTestTransferSnapshotService.cs" />
