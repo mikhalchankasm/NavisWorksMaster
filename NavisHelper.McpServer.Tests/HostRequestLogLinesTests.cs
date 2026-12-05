@@ -126,6 +126,23 @@ public sealed class HostRequestLogLinesTests
             transport);
     }
 
+    [Fact]
+    public void TheHostPipeDeniesNetworkLogonsAndAllowsOnlyTheCurrentUser()
+    {
+        // The pipe drives the open model; a same-account SMB connection must not reach it.
+        var transport = Read("NavisHelper", "Agent", "Host", "AgentHostService.Transport.cs");
+        Assert.Matches(
+            @"new PipeAccessRule\(\s*new SecurityIdentifier\(WellKnownSidType\.NetworkSid, null\),\s*"
+            + @"PipeAccessRights\.FullControl,\s*AccessControlType\.Deny\)",
+            transport);
+        Assert.Equal(2, Count(transport, "security.AddAccessRule("));
+        Assert.Equal(1, Count(transport, "AccessControlType.Allow"));
+        Assert.Matches(
+            @"user = identity\.User;[\s\S]*new PipeAccessRule\(\s*user,\s*"
+            + @"PipeAccessRights\.ReadWrite \| PipeAccessRights\.CreateNewInstance,\s*AccessControlType\.Allow\)",
+            transport);
+    }
+
     private static int Count(string source, string token)
     {
         var count = 0;

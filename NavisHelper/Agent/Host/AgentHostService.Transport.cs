@@ -250,6 +250,12 @@ namespace NavisHelper.Agent.Host
                 user = identity.User;
             }
             var security = new PipeSecurity();
+            // The host drives the open model, so only local processes of this user may connect.
+            // Without the deny, the same account could reach \\host\pipe\... over SMB.
+            security.AddAccessRule(new PipeAccessRule(
+                new SecurityIdentifier(WellKnownSidType.NetworkSid, null),
+                PipeAccessRights.FullControl,
+                AccessControlType.Deny));
             security.AddAccessRule(new PipeAccessRule(
                 user,
                 PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance,
