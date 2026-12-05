@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Autodesk.Navisworks.Api;
 using NavisHelper.Core;
 
@@ -38,9 +40,10 @@ namespace NavisHelper.Agent.Services
             if (target == null || target.Folder == null)
                 return new ClashSavedViewpointCreationResult();
 
-            var resetName = MakeUniqueSavedItemName(target.Folder, "0000 Базовый вид");
+            var resetName = MakeUniqueSavedItemName(target, "0000 Базовый вид");
             SectionBoxHelper.Disable();
             SavedViewpointAppearanceHelper.SaveCurrentResetViewpointAtStart(document, target.Folder, target.FolderPath, resetName);
+            target.ReserveName(resetName);
             RefreshTargetFolder(document, target);
             return new ClashSavedViewpointCreationResult
             {
@@ -57,8 +60,9 @@ namespace NavisHelper.Agent.Services
             if (target == null || target.Folder == null)
                 return new ClashSavedViewpointCreationResult();
 
-            var viewpointName = MakeUniqueSavedItemName(target.Folder, baseName);
+            var viewpointName = MakeUniqueSavedItemName(target, baseName);
             SavedViewpointAppearanceHelper.SaveCurrentViewWithAppearanceOverrides(document, target.Folder, target.FolderPath, viewpointName);
+            target.ReserveName(viewpointName);
             return new ClashSavedViewpointCreationResult
             {
                 ViewpointName = viewpointName,
@@ -91,16 +95,18 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static string MakeUniqueSavedItemName(GroupItem folder, string baseName)
+        private static string MakeUniqueSavedItemName(ClashSavedViewpointTarget target, string baseName)
         {
+            // One read of the folder per batch instead of a full Children scan per candidate.
+            var existingNames = target.GetExistingNames();
             var name = string.IsNullOrWhiteSpace(baseName) ? "Clash" : baseName;
-            if (!DocumentCommandService.SavedItemExists(folder, name))
+            if (!existingNames.Contains(name))
                 return name;
 
             for (var i = 2; i < 10000; i++)
             {
                 var candidate = name + " (" + i.ToString(CultureInfo.InvariantCulture) + ")";
-                if (!DocumentCommandService.SavedItemExists(folder, candidate))
+                if (!existingNames.Contains(candidate))
                     return candidate;
             }
 
@@ -117,8 +123,33 @@ namespace NavisHelper.Agent.Services
 
     internal sealed class ClashSavedViewpointTarget
     {
+        private HashSet<string> _existingNames;
+
         public GroupItem Folder { get; set; }
         public string FolderPath { get; set; }
+
+        // Names of the folder's direct children, read once per batch on first use and kept
+        // current through ReserveName, because only this batch inserts into the folder.
+        internal HashSet<string> GetExistingNames()
+        {
+            if (_existingNames != null)
+                return _existingNames;
+
+            _existingNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (Folder != null && Folder.Children != null)
+            {
+                foreach (var item in Folder.Children.OfType<SavedItem>())
+                    _existingNames.Add(item.DisplayName ?? string.Empty);
+            }
+
+            return _existingNames;
+        }
+
+        internal void ReserveName(string name)
+        {
+            if (!string.IsNullOrEmpty(name))
+                GetExistingNames().Add(name);
+        }
     }
 
     internal sealed class ClashSavedViewpointCreationResult
