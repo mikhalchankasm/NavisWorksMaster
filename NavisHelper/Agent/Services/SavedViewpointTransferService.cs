@@ -17,7 +17,8 @@ namespace NavisHelper.Agent.Services
     {
         private const string DisabledClipPlanesJson = "{\"Type\":\"ClipPlaneSet\",\"Version\":1,\"Enabled\":false}";
         private const string EmptyRedlinesJson = "{\"Type\":\"RedlineCollection\",\"Version\":1,\"Values\":[]}";
-        private static readonly TransferItemIndexSkipMemo DryRunIndexSkipMemo = new TransferItemIndexSkipMemo();
+        private static readonly TransferItemIndexSkipMemo<ClashIsolationDocumentIdentity> DryRunIndexSkipMemo =
+            new TransferItemIndexSkipMemo<ClashIsolationDocumentIdentity>();
         private static readonly Stopwatch DryRunIndexMemoClock = Stopwatch.StartNew();
 
         public SavedViewpointsSnapshotExportResponse ExportSnapshot(Document document, SavedViewpointsSnapshotExportRequest request)
@@ -834,11 +835,8 @@ namespace NavisHelper.Agent.Services
             if (apply)
                 return BuildTargetItemIndex(document);
 
-            var documentKey = TransferItemIndexBudget.DocumentKey(
-                document?.FileName,
-                document?.Models == null ? 0 : document.Models.Count,
-                TryGetFileWriteTicks(document?.FileName));
-            if (DryRunIndexSkipMemo.ShouldSkip(documentKey, DryRunIndexMemoClock.ElapsedMilliseconds))
+            // Same Document object, file name and model GUIDs/files: a replaced or other target is not skipped.
+            if (DryRunIndexSkipMemo.ShouldSkip(id => id.Matches(document), DryRunIndexMemoClock.ElapsedMilliseconds))
             {
                 AddWarning(warnings, TransferItemIndexBudget.DryRunSkippedWarning(-1));
                 return TransferItemIndex<ModelItem>.CreateNotEvaluated();
@@ -856,24 +854,11 @@ namespace NavisHelper.Agent.Services
                 ex.ErrorCode == ErrorCodes.RequestTimeout && (outer == null || !outer.ShouldStop))
             {
                 // Only the dry-run cap ran out; the request itself still has time to preview the rest.
-                DryRunIndexSkipMemo.Remember(documentKey, DryRunIndexMemoClock.ElapsedMilliseconds);
+                DryRunIndexSkipMemo.Remember(
+                    ClashIsolationDocumentIdentity.Capture(document),
+                    DryRunIndexMemoClock.ElapsedMilliseconds);
                 AddWarning(warnings, TransferItemIndexBudget.DryRunSkippedWarning(index.Count));
                 return TransferItemIndex<ModelItem>.CreateNotEvaluated();
-            }
-        }
-
-        private static long TryGetFileWriteTicks(string fileName)
-        {
-            try
-            {
-                return !string.IsNullOrEmpty(fileName) && System.IO.File.Exists(fileName)
-                    ? System.IO.File.GetLastWriteTimeUtc(fileName).Ticks
-                    : 0L;
-            }
-            catch (Exception ex)
-            {
-                Logger.Warn("SavedViewpointTransferService: cannot read target file time: " + ex.Message);
-                return 0L;
             }
         }
 

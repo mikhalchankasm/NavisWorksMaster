@@ -57,20 +57,18 @@ public sealed class TransferDryRunIndexBudgetTests
     }
 
     [Fact]
-    public void SkipMemo_SkipsTheSameDocumentUntilItExpires()
+    public void SkipMemo_SkipsAMatchingDocumentUntilItExpires()
     {
-        var memo = new TransferItemIndexSkipMemo();
-        var key = TransferItemIndexBudget.DocumentKey(@"D:\big.nwf", 12, 500);
-        Assert.False(memo.ShouldSkip(key, 0));
+        var memo = new TransferItemIndexSkipMemo<string>();
+        Assert.False(memo.ShouldSkip(_ => true, 0));
 
-        memo.Remember(key, 1000);
-        Assert.True(memo.ShouldSkip(TransferItemIndexBudget.DocumentKey(@"d:\BIG.nwf", 12, 500), 2000));
-        Assert.False(memo.ShouldSkip(TransferItemIndexBudget.DocumentKey(@"D:\big.nwf", 13, 500), 2000));
-        Assert.False(memo.ShouldSkip(TransferItemIndexBudget.DocumentKey(@"D:\big.nwf", 12, 501), 2000));
-        Assert.False(memo.ShouldSkip(TransferItemIndexBudget.DocumentKey(@"D:\small.nwf", 12, 500), 2000));
-        Assert.True(memo.ShouldSkip(key, 1000 + TransferItemIndexBudget.SkipMemoMs - 1));
-        Assert.False(memo.ShouldSkip(key, 1000 + TransferItemIndexBudget.SkipMemoMs));
-        Assert.False(memo.ShouldSkip(key, 1000));
+        memo.Remember("big.nwf|models-a", 1000);
+        Assert.True(memo.ShouldSkip(id => id == "big.nwf|models-a", 2000));
+        Assert.False(memo.ShouldSkip(id => id == "big.nwf|models-b", 2000));
+        Assert.True(memo.ShouldSkip(_ => true, 1000 + TransferItemIndexBudget.SkipMemoMs - 1));
+        Assert.False(memo.ShouldSkip(_ => true, 1000 + TransferItemIndexBudget.SkipMemoMs));
+        // Expiry forgets the document, so an earlier clock reading no longer skips either.
+        Assert.False(memo.ShouldSkip(_ => true, 1000));
     }
 
     [Fact]
@@ -130,6 +128,9 @@ public sealed class TransferDryRunIndexBudgetTests
             @"catch \(AgentCommandException ex\) when \(\s*ex\.ErrorCode == ErrorCodes\.RequestTimeout && " +
             @"\(outer == null \|\| !outer\.ShouldStop\)\)",
             viewpoints);
+        // The memo matches by the existing document identity (Document object, file, model GUIDs).
+        Assert.Contains("DryRunIndexSkipMemo.ShouldSkip(id => id.Matches(document)", viewpoints);
+        Assert.Contains("ClashIsolationDocumentIdentity.Capture(document)", viewpoints);
         // The deadline is checked per popped item and per queued child, so a wide parent is bounded too.
         Assert.Equal(
             2,

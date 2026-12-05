@@ -21,14 +21,6 @@ namespace NavisHelper.Agent.Contracts
         /// parts of one transfer_project_data call do not each spend the budget again.</summary>
         public const long SkipMemoMs = 300000;
 
-        /// <param name="fileWriteTicks">The target file's last write time, so a file replaced at
-        /// the same path with the same model count is not mistaken for the one that ran out.</param>
-        public static string DocumentKey(string fileName, int modelCount, long fileWriteTicks)
-        {
-            return (fileName ?? string.Empty) + "|" + modelCount.ToString(CultureInfo.InvariantCulture)
-                + "|" + fileWriteTicks.ToString(CultureInfo.InvariantCulture);
-        }
-
         /// <param name="indexedCount">Items indexed before the budget ran out, or a negative
         /// value when the walk was skipped because an earlier one on this document ran out.</param>
         public static string DryRunSkippedWarning(int indexedCount)
@@ -44,35 +36,40 @@ namespace NavisHelper.Agent.Contracts
     }
 
     /// <summary>
-    /// Remembers the one target document whose dry-run index last ran out of budget.
+    /// Remembers the one target document whose dry-run index last ran out of budget. The caller
+    /// owns the identity type and decides whether a document still matches it.
     /// Clock values are milliseconds on any monotonic clock the caller owns.
     /// </summary>
-    public sealed class TransferItemIndexSkipMemo
+    public sealed class TransferItemIndexSkipMemo<TIdentity> where TIdentity : class
     {
         private readonly object _gate = new object();
-        private string _documentKey;
+        private TIdentity _identity;
         private long _expiresAtMs;
 
-        public void Remember(string documentKey, long nowMs)
+        public void Remember(TIdentity identity, long nowMs)
         {
             lock (_gate)
             {
-                _documentKey = documentKey;
+                _identity = identity;
                 _expiresAtMs = nowMs + TransferItemIndexBudget.SkipMemoMs;
             }
         }
 
-        public bool ShouldSkip(string documentKey, long nowMs)
+        public bool ShouldSkip(Func<TIdentity, bool> matches, long nowMs)
         {
+            if (matches == null)
+                throw new ArgumentNullException(nameof(matches));
+            TIdentity identity;
             lock (_gate)
             {
-                if (_documentKey == null || nowMs >= _expiresAtMs)
+                if (_identity == null || nowMs >= _expiresAtMs)
                 {
-                    _documentKey = null;
+                    _identity = null;
                     return false;
                 }
-                return string.Equals(_documentKey, documentKey, StringComparison.OrdinalIgnoreCase);
+                identity = _identity;
             }
+            return matches(identity);
         }
     }
 }
