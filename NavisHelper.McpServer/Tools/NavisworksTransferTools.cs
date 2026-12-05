@@ -572,7 +572,14 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         response.Changed = apply ? (bool?)anyChanged : null;
         response.Partial = !string.IsNullOrEmpty(partialStopReason);
         response.StopReason = response.Partial ? partialStopReason : null;
-        if (response.Partial) { response.ExecutedOrder = executedStages; response.Message = $"Partial project data transfer ({partialStopReason}): stopped at stage '{partialStage}' ({string.Join(" -> ", executedStages)})."; MergeWarnings(response.Warnings, new[] { response.Message }); return response; }
+        if (response.Partial)
+        {
+            response.ExecutedOrder = executedStages;
+            response.Message =
+                $"Partial project data transfer ({partialStopReason}): stopped at stage '{partialStage}' ({string.Join(" -> ", executedStages)}).";
+            MergeWarnings(response.Warnings, new[] { response.Message });
+            return response;
+        }
         response.Message = apply
             ? $"Completed project data transfer ({response.Mode}) in order [{string.Join(" -> ", order)}]."
             : $"Dry-run only (apply=false): planned project data transfer ({response.Mode}) in order [{string.Join(" -> ", order)}]. Pass apply=true to apply.";
@@ -818,7 +825,18 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             CopySelectionSetImportOutcome(setsTransfer, setsImport);
             result.ReferencedSetsTransfer = setsTransfer;
             MergeWarnings(result.Warnings, setsTransfer.Warnings);
-            if (setsTransfer.Partial) { result.Applied = apply; result.Changed = apply ? (bool?)(setsTransfer.Changed == true) : null; result.TargetDocument = setsTransfer.TargetDocument; result.Partial = true; result.StopReason = setsTransfer.StopReason; result.Message = $"Partial clash tests transfer ({setsTransfer.StopReason}): stopped during referenced selection sets transfer; skipped clash test import."; MergeWarnings(result.Warnings, new[] { result.Message }); return result; }
+            if (setsTransfer.Partial)
+            {
+                result.Applied = apply;
+                result.Changed = apply ? (bool?)(setsTransfer.Changed == true) : null;
+                result.TargetDocument = setsTransfer.TargetDocument;
+                result.Partial = true;
+                result.StopReason = setsTransfer.StopReason;
+                result.Message =
+                    $"Partial clash tests transfer ({setsTransfer.StopReason}): stopped during referenced selection sets transfer; skipped clash test import.";
+                MergeWarnings(result.Warnings, new[] { result.Message });
+                return result;
+            }
 
             foreach (var kv in CollectRemappedSetPaths(setsTransfer))
                 remappedSetPaths[kv.Key] = kv.Value;
