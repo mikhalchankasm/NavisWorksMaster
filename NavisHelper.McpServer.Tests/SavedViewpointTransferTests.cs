@@ -255,6 +255,34 @@ public sealed class SavedViewpointTransferTests
         Assert.Single(resp.Warnings);
     }
 
+    // The export walk runs inside Navisworks, so L0 cannot drive it. This wiring check guards
+    // the TECH-W13 disposal rules (docs/ARCHITECTURE.md): roots are never owned, children are
+    // materialized before their collection is disposed, kept items outlive the walk until
+    // Dispose(), and the service always releases the captured state and original viewpoint.
+    [Fact]
+    public void ExportModelStateWalk_KeepsTechW13DisposalWiring()
+    {
+        var servicesRoot = Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services");
+        var serviceSource = File.ReadAllText(Path.Combine(servicesRoot, "SavedViewpointTransferService.cs"));
+        var stateSource = File.ReadAllText(Path.Combine(servicesRoot, "SavedViewpointExportModelState.cs"));
+
+        Assert.Contains("modelState.Dispose();", serviceSource, StringComparison.Ordinal);
+        Assert.Contains("SavedViewpointExportModelState.TryDispose(originalViewpoint);", serviceSource, StringComparison.Ordinal);
+        Assert.Contains("internal sealed class SavedViewpointExportModelState : IDisposable", stateSource, StringComparison.Ordinal);
+        Assert.Matches(@"new ModelWalkEntry\(model\.RootItem,\s*ownedByWalk:\s*false\)", stateSource);
+        Assert.DoesNotMatch(@"new ModelWalkEntry\(model\.RootItem,\s*ownedByWalk:\s*true\)", stateSource);
+        Assert.Contains("TryDispose(children as IDisposable);", stateSource, StringComparison.Ordinal);
+        Assert.Contains("if (entry.OwnedByWalk && !keepItem)", stateSource, StringComparison.Ordinal);
+        Assert.Contains("TryDispose(geom);", stateSource, StringComparison.Ordinal);
+
+        var childrenDispose = stateSource.IndexOf("TryDispose(children as IDisposable);", StringComparison.Ordinal);
+        var childPush = stateSource.IndexOf("ownedByWalk: true", StringComparison.Ordinal);
+        Assert.True(childPush > 0, "Walk children must be pushed as owned by the walk.");
+        Assert.True(
+            childrenDispose < childPush,
+            "Children must be materialized and their collection disposed before the children are pushed.");
+    }
+
     [Fact]
     public void ExportModelStateGate_NoOverridesSkipsCaptureAndRestore()
     {
