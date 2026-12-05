@@ -35,6 +35,34 @@ public sealed class PanelClashReentrancyTests
     }
 
     [Fact]
+    public void ClashResultMenuItemsRejectClicksWhileBusy()
+    {
+        var source = Read("NavisHelper", "WPF", "NavisHelperPanel.Clash.GroupingEngine.cs");
+        var factory = Body(source, "private MenuItem ClashResultMenuItem(");
+
+        Assert.Matches(
+            new Regex(
+                @"item\.Click \+= \(s, e\) =>\s*\{\s*(//[^\n]*\n\s*)*if \(RejectClashInteractiveBusy\([^;]*\)\)\s*return;\s*try\s*\{\s*action\(\);",
+                RegexOptions.Singleline),
+            factory);
+    }
+
+    [Fact]
+    public void ClashPreviewRefreshTimerWaitsForRunningClashOperation()
+    {
+        var source = Read("NavisHelper", "WPF", "NavisHelperPanel.Clash.PreviewState.cs");
+        var schedule = Body(source, "private void ScheduleClashPreviewRefresh(");
+
+        // The tick must not preview mid-operation; it reschedules itself and previews afterwards.
+        Assert.Matches(
+            new Regex(
+                @"if \(NavisHelper\.Agent\.AgentRuntime\.IsInteractiveBusy\)\s*\{\s*(//[^\n]*\n\s*)*_clashPreviewDebounceTimer\.Start\(\);\s*return;\s*\}" +
+                @"\s*PreviewSelectedClash\(\);",
+                RegexOptions.Singleline),
+            schedule);
+    }
+
+    [Fact]
     public void ClashOrbitGifRejectsReentryAndDisablesClashControlsWhileRunning()
     {
         var source = Read("NavisHelper", "WPF", "NavisHelperPanel.ClashOrbitExport.cs");

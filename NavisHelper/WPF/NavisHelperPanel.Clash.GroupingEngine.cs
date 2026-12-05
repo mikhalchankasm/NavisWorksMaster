@@ -989,6 +989,10 @@ namespace NavisHelper.WPF
             _panelLocalizationBindings.BindHeader(item, resourceKey);
             item.Click += (s, e) =>
             {
+                // Long Clash operations pump the dispatcher, so the context menu stays usable mid-operation.
+                if (RejectClashInteractiveBusy("Clash result menu " + resourceKey))
+                    return;
+
                 try
                 {
                     action();
