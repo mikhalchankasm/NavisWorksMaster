@@ -99,12 +99,11 @@ namespace NavisHelper.WPF
             }
             finally
             {
-                if (screenUpdates != null)
-                    screenUpdates.Dispose();
+                PanelCleanupGuard.Dispose(screenUpdates, "screen update suppressor", "ClashUI");
                 if (progress != null)
-                    NwApplication.EndProgress();
+                    PanelCleanupGuard.Run(NwApplication.EndProgress, "end Clash progress", "ClashUI");
                 SetClashInteractiveControlsEnabled(true);
-                interactiveBusy.Dispose();
+                PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
 
             RefreshClashResultsAfterTestOperation(selectedTests, selectedClash, false);
@@ -283,9 +282,9 @@ namespace NavisHelper.WPF
             finally
             {
                 if (progress != null)
-                    NwApplication.EndProgress();
+                    PanelCleanupGuard.Run(NwApplication.EndProgress, "end Clash progress", "ClashUI");
                 SetClashInteractiveControlsEnabled(true);
-                interactiveBusy.Dispose();
+                PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
 
             foreach (var key in testsToDelete.Select(GetClashTestCacheKey).Where(key => !string.IsNullOrWhiteSpace(key)).ToList())
@@ -391,12 +390,11 @@ namespace NavisHelper.WPF
             }
             finally
             {
-                if (screenUpdates != null)
-                    screenUpdates.Dispose();
+                PanelCleanupGuard.Dispose(screenUpdates, "screen update suppressor", "ClashUI");
                 if (operationProgress != null)
-                    NwApplication.EndProgress();
+                    PanelCleanupGuard.Run(NwApplication.EndProgress, "end Clash progress", "ClashUI");
                 SetClashInteractiveControlsEnabled(true);
-                interactiveBusy.Dispose();
+                PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
 
             RefreshClashResultsAfterTestOperation(selectedTestIdentities, selectedClash, string.Equals(operation, "run", StringComparison.OrdinalIgnoreCase));
@@ -1214,7 +1212,7 @@ namespace NavisHelper.WPF
             finally
             {
                 if (progress != null)
-                    NwApplication.EndProgress();
+                    PanelCleanupGuard.Run(NwApplication.EndProgress, "end Clash viewpoints progress", "ClashUI");
                 _clashMgr.UseFixedIsoView = false;
                 try
                 {
@@ -1234,7 +1232,7 @@ namespace NavisHelper.WPF
                 Mouse.OverrideCursor = previousCursor;
                 SetGlobalBusy(false);
                 SetClashInteractiveControlsEnabled(true);
-                interactiveBusy.Dispose();
+                PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
 
             object errorSummary = string.Empty;

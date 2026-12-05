@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace NavisHelper.Agent.Contracts
 {
@@ -139,6 +140,109 @@ namespace NavisHelper.Agent.Contracts
             return !autoContinue && batchProcessed >= Math.Max(1, batchSize);
         }
 
+        /// <summary>Marks a requested name whose every matching test an earlier request already claimed.</summary>
+        public const int RedundantRunTarget = -2;
+
+        /// <summary>
+        /// Maps each requested test name to a distinct position in the document's test list:
+        /// the first case-insensitive match that an earlier request has not claimed. Two requests for
+        /// a duplicated name therefore claim both tests, not the first one twice. A name with no test
+        /// gives -1; a name whose tests are all claimed gives <see cref="RedundantRunTarget"/>, and the
+        /// caller drops that request so it cannot run an already queued test again.
+        /// </summary>
+        public static int[] MatchRunTargets(IList<string> availableNames, IList<string> requestedNames)
+        {
+            var requestedCount = requestedNames == null ? 0 : requestedNames.Count;
+            var availableCount = availableNames == null ? 0 : availableNames.Count;
+            var result = new int[requestedCount];
+            var claimed = new HashSet<int>();
+            for (var requestIndex = 0; requestIndex < requestedCount; requestIndex++)
+            {
+                result[requestIndex] = -1;
+                var wanted = requestedNames[requestIndex];
+                for (var position = 0; position < availableCount; position++)
+                {
+                    if (!string.Equals(availableNames[position], wanted, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (claimed.Contains(position))
+                    {
+                        result[requestIndex] = RedundantRunTarget;
+                        continue;
+                    }
+                    claimed.Add(position);
+                    result[requestIndex] = position;
+                    break;
+                }
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Finds the test a run row was started for. A recorded Guid decides alone when it matches one
+        /// test or none: a deleted test fails its row instead of running a namesake. Without a Guid, or
+        /// when several tests share it, the position recorded at start wins while it still holds the
+        /// same name, and only then the first test with the name. Returns -1 when nothing matches.
+        /// </summary>
+        public static int ResolveRunTarget(
+            IList<Guid> availableGuids,
+            IList<string> availableNames,
+            Guid wantedGuid,
+            int startPosition,
+            string wantedName)
+        {
+            var count = availableNames == null ? 0 : availableNames.Count;
+            if (wantedGuid != Guid.Empty && availableGuids != null)
+            {
+                var match = -1;
+                var matchCount = 0;
+                for (var position = 0; position < availableGuids.Count && position < count; position++)
+                {
+                    if (availableGuids[position] != wantedGuid)
+                        continue;
+                    match = position;
+                    matchCount++;
+                }
+                if (matchCount == 1)
+                    return match;
+                if (matchCount == 0)
+                    return -1;
+            }
+            if (startPosition >= 0 && startPosition < count &&
+                string.Equals(availableNames[startPosition], wantedName, StringComparison.OrdinalIgnoreCase))
+                return startPosition;
+            for (var position = 0; position < count; position++)
+            {
+                if (string.Equals(availableNames[position], wantedName, StringComparison.OrdinalIgnoreCase))
+                    return position;
+            }
+            return -1;
+        }
+
+        /// <summary>
+        /// Picks the operation ids to drop so that one more operation fits under
+        /// <paramref name="maximumRetained"/>. Running operations are never dropped; finished ones go
+        /// first, oldest first, then paused ones, oldest first, so abandoned paused runs cannot pin the map.
+        /// </summary>
+        public static List<string> SelectOperationsToPrune(IList<ClashRunRetentionCandidate> operations, int maximumRetained)
+        {
+            var result = new List<string>();
+            var limit = Math.Max(1, maximumRetained);
+            if (operations == null || operations.Count < limit)
+                return result;
+            var excess = operations.Count - limit + 1;
+            var ordered = operations
+                .Where(item => item != null && !string.Equals(item.State, "running", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(item => string.Equals(item.State, "paused", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                .ThenBy(item => item.UpdatedAtUtc);
+            foreach (var item in ordered)
+            {
+                if (result.Count >= excess)
+                    break;
+                result.Add(item.Id);
+            }
+            return result;
+        }
+
         public static string BuildActiveJobsSaveWarning(IList<ActiveHostJobInfo> activeJobs)
         {
             if (activeJobs == null || activeJobs.Count == 0)
@@ -220,5 +324,13 @@ namespace NavisHelper.Agent.Contracts
         public long ElapsedMs { get; set; }
         public bool ExceededTimebox { get; set; }
         public string ErrorMessage { get; set; }
+    }
+
+    /// <summary>Host-side retention input for <see cref="ClashBatchRunRules.SelectOperationsToPrune"/>; never serialized.</summary>
+    public sealed class ClashRunRetentionCandidate
+    {
+        public string Id { get; set; }
+        public string State { get; set; }
+        public DateTime UpdatedAtUtc { get; set; }
     }
 }

@@ -29,7 +29,7 @@ namespace NavisHelper.Agent.Host
 
         private HostStatusResponse BuildHostStatus(Document document)
         {
-            var process = Process.GetCurrentProcess();
+            var counters = ProcessCounters.ReadCurrent();
             var hasDocument = document != null;
             var documentFileName = hasDocument ? document.FileName ?? string.Empty : string.Empty;
             var documentTitle = string.IsNullOrWhiteSpace(documentFileName)
@@ -47,21 +47,21 @@ namespace NavisHelper.Agent.Host
             {
                 ProtocolVersion = ProtocolConstants.CurrentProtocolVersion,
                 InstanceId = _instanceId ?? string.Empty,
-                Pid = process.Id,
+                Pid = CurrentProcessId,
                 NavisworksVersion = DetectNavisworksVersion(),
                 HasActiveDocument = hasDocument,
                 DocumentTitle = documentTitle,
                 DocumentFileName = documentFileName,
                 ModelCount = modelCount,
                 RootItemCount = rootItemCount,
-                WorkingSetMb = Math.Round(process.WorkingSet64 / 1024.0 / 1024.0, 1),
+                WorkingSetMb = counters.WorkingSetMb,
                 GcGen0Collections = GC.CollectionCount(0),
                 GcGen1Collections = GC.CollectionCount(1),
                 GcGen2Collections = GC.CollectionCount(2),
                 ManagedHeapMb = Math.Round(GC.GetTotalMemory(false) / 1024.0 / 1024.0, 1),
-                PrivateMemoryMb = Math.Round(process.PrivateMemorySize64 / 1024.0 / 1024.0, 1),
-                ProcessCpuMs = (long)process.TotalProcessorTime.TotalMilliseconds,
-                HandleCount = process.HandleCount,
+                PrivateMemoryMb = counters.PrivateMemoryMb,
+                ProcessCpuMs = counters.ProcessCpuMs,
+                HandleCount = counters.HandleCount,
                 PluginVersion = pluginAssembly.Version,
                 PluginAssemblyPath = pluginAssembly.Path,
                 PluginAssemblyLastWriteUtc = pluginAssembly.LastWriteUtc,
@@ -77,7 +77,7 @@ namespace NavisHelper.Agent.Host
 
         private HostStatusResponse BuildBusyHostStatus()
         {
-            var process = Process.GetCurrentProcess();
+            var counters = ProcessCounters.ReadCurrent();
             var documentFileName = _lastDocumentFileName ?? string.Empty;
             var documentTitle = !string.IsNullOrWhiteSpace(_lastDiscoveryDocumentTitle)
                 ? _lastDiscoveryDocumentTitle
@@ -89,21 +89,21 @@ namespace NavisHelper.Agent.Host
             {
                 ProtocolVersion = ProtocolConstants.CurrentProtocolVersion,
                 InstanceId = _instanceId ?? string.Empty,
-                Pid = process.Id,
+                Pid = CurrentProcessId,
                 NavisworksVersion = DetectNavisworksVersion(),
                 HasActiveDocument = hasDocument,
                 DocumentTitle = documentTitle,
                 DocumentFileName = documentFileName,
                 ModelCount = _lastKnownModelCount,
                 RootItemCount = _lastKnownRootItemCount,
-                WorkingSetMb = Math.Round(process.WorkingSet64 / 1024.0 / 1024.0, 1),
+                WorkingSetMb = counters.WorkingSetMb,
                 GcGen0Collections = GC.CollectionCount(0),
                 GcGen1Collections = GC.CollectionCount(1),
                 GcGen2Collections = GC.CollectionCount(2),
                 ManagedHeapMb = Math.Round(GC.GetTotalMemory(false) / 1024.0 / 1024.0, 1),
-                PrivateMemoryMb = Math.Round(process.PrivateMemorySize64 / 1024.0 / 1024.0, 1),
-                ProcessCpuMs = (long)process.TotalProcessorTime.TotalMilliseconds,
-                HandleCount = process.HandleCount,
+                PrivateMemoryMb = counters.PrivateMemoryMb,
+                ProcessCpuMs = counters.ProcessCpuMs,
+                HandleCount = counters.HandleCount,
                 PluginVersion = pluginAssembly.Version,
                 PluginAssemblyPath = pluginAssembly.Path,
                 PluginAssemblyLastWriteUtc = pluginAssembly.LastWriteUtc,
@@ -113,6 +113,33 @@ namespace NavisHelper.Agent.Host
                 ActiveOperation = _activeOperations.GetSnapshot(),
                 ActiveJobs = CollectActiveJobs(),
             };
+        }
+
+        /// <summary>
+        /// Memory and CPU counters that host_status reports. They change between polls, so they are read
+        /// from a fresh Process object each time, which is disposed straight away instead of being left to
+        /// the finalizer (host_status is polled by MCP clients).
+        /// </summary>
+        private struct ProcessCounters
+        {
+            public double WorkingSetMb;
+            public double PrivateMemoryMb;
+            public long ProcessCpuMs;
+            public int HandleCount;
+
+            public static ProcessCounters ReadCurrent()
+            {
+                using (var process = Process.GetCurrentProcess())
+                {
+                    return new ProcessCounters
+                    {
+                        WorkingSetMb = Math.Round(process.WorkingSet64 / 1024.0 / 1024.0, 1),
+                        PrivateMemoryMb = Math.Round(process.PrivateMemorySize64 / 1024.0 / 1024.0, 1),
+                        ProcessCpuMs = (long)process.TotalProcessorTime.TotalMilliseconds,
+                        HandleCount = process.HandleCount,
+                    };
+                }
+            }
         }
 
         private List<ActiveHostJobInfo> CollectActiveJobs()

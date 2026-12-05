@@ -140,7 +140,11 @@ var
   ResultCode: Integer;
 begin
   Result := False;
-  if Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq ' + ProcessName + '" | find /I "' + ProcessName + '"',
+  { Full paths: a tasklist.exe or find.exe earlier on PATH must not decide this. The outer quotes
+    are the pair cmd /C strips, so the quoted program paths inside reach it intact. }
+  if Exec(ExpandConstant('{cmd}'),
+    '/C ""' + ExpandConstant('{sys}\tasklist.exe') + '" /FI "IMAGENAME eq ' + ProcessName + '" | "' +
+      ExpandConstant('{sys}\find.exe') + '" /I "' + ProcessName + '""',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
   begin
     Result := ResultCode = 0;
@@ -203,7 +207,7 @@ var
   Index: Integer;
 begin
   Result := False;
-  if ExecAndCaptureOutput(DotNetExe, '--list-runtimes', '', SW_SHOWNORMAL, ewWaitUntilTerminated, ResultCode, Output) then
+  if ExecAndCaptureOutput(DotNetExe, '--list-runtimes', '', SW_HIDE, ewWaitUntilTerminated, ResultCode, Output) then
   begin
     if (ResultCode = 0) and not Output.Error then
     begin
@@ -282,6 +286,21 @@ begin
   Result := True;
 end;
 
+function InitializeUninstall(): Boolean;
+begin
+#ifndef InstallerSmokeTest
+  { Navisworks keeps the plugin DLLs loaded; removing them under it fails half-way. }
+  if IsProcessRunning('Roamer.exe') then
+  begin
+    MsgBox(ExpandConstant('{cm:CloseNavisworksBeforeUninstall}'), mbError, MB_OK);
+    Result := False;
+    exit;
+  end;
+#endif
+
+  Result := True;
+end;
+
 [CustomMessages]
 english.ConfigureMcpClients=Connect NavisHelper to the AI apps on this computer (all except Claude Desktop)
 english.ConfigureMcpShortcut=Connect NavisHelper to AI apps
@@ -289,6 +308,7 @@ english.DetectMcpShortcut=Show which AI apps were found
 english.ClaudeDesktopShortcut=NavisHelper extension for Claude Desktop
 english.McpServerActivationFailed=Could not switch your AI apps to the new NavisHelper version. Close your AI apps (Claude, Codex, Cursor and others) and run the setup again. The previous version keeps working; the new files are kept in {app}\McpServerPayload.
 english.CloseNavisworksBeforeInstall=Close Autodesk Navisworks and run the setup again.
+english.CloseNavisworksBeforeUninstall=Close Autodesk Navisworks and remove NavisHelper again.
 english.DotNet10RuntimeRequired=NavisHelper needs the free Microsoft .NET 10 Runtime to work with AI apps. Open the Microsoft download page? Install it, then run the NavisHelper setup again. Choose No to cancel.
 english.LegacyMachineWideInstallDetected=An old NavisHelper installation for all users was found in Program Files or ProgramData. The new version installs for your account only and cannot remove the old one. Ask your computer administrator to run tools\remove_machinewide_bundle.ps1 -Force from the NavisHelper ZIP in PowerShell opened as administrator, then run the setup again.
 russian.ConfigureMcpClients=Подключить NavisHelper к AI-программам на этом компьютере (кроме Claude Desktop)
@@ -297,6 +317,7 @@ russian.DetectMcpShortcut=Показать найденные AI-програм�
 russian.ClaudeDesktopShortcut=Расширение NavisHelper для Claude Desktop
 russian.McpServerActivationFailed=Не удалось переключить AI-программы на новую версию NavisHelper. Закройте AI-программы (Claude, Codex, Cursor и другие) и запустите установку ещё раз. Прежняя версия продолжает работать; новые файлы сохранены в {app}\McpServerPayload.
 russian.CloseNavisworksBeforeInstall=Закройте Autodesk Navisworks и запустите установку ещё раз.
+russian.CloseNavisworksBeforeUninstall=Закройте Autodesk Navisworks и удалите NavisHelper ещё раз.
 russian.DotNet10RuntimeRequired=Для работы NavisHelper с AI-программами нужен бесплатный компонент Microsoft .NET 10 Runtime. Открыть страницу загрузки Microsoft? Установите его и запустите установку NavisHelper ещё раз. «Нет» — отменить установку.
 russian.LegacyMachineWideInstallDetected=На компьютере осталась старая установка NavisHelper для всех пользователей (в Program Files или ProgramData). Новая версия ставится только для вашей учётной записи и не может удалить старую сама. Попросите администратора компьютера выполнить tools\remove_machinewide_bundle.ps1 -Force из ZIP-архива NavisHelper в PowerShell, запущенном от имени администратора, затем запустите установку ещё раз.
 

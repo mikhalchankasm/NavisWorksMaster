@@ -1,9 +1,3 @@
-using System.Diagnostics;
-using System.Globalization;
-using System.IO.Pipes;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.Json;
 using NavisHelper.Agent.Contracts;
 
 namespace NavisHelper.McpServer.Services;
@@ -52,6 +46,10 @@ internal sealed partial class HostBridgeClient
         return response;
     }
 
+    // Read straight from the logger: GetDiagnostics also lists hosts, which a caller that
+    // only needs the path should not pay for.
+    public string LogFilePath => _callLogger.LogFilePath;
+
     public McpDiagnosticsResponse GetDiagnostics()
     {
         var hosts = ListNavisworksHosts();
@@ -59,7 +57,7 @@ internal sealed partial class HostBridgeClient
         {
             McpServerVersion = McpServerVersion,
             ProtocolVersion = ProtocolConstants.CurrentProtocolVersion,
-            LogFilePath = _callLogger.LogFilePath,
+            LogFilePath = LogFilePath,
             InstancesDirectory = GetInstancesDirectory(),
             Hosts = hosts.Hosts,
         };

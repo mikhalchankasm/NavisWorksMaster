@@ -55,7 +55,8 @@ namespace NavisHelper.Agent.Services
 
             // Refused before reading up to 100 000 boxes; the writer checks again at the replace.
             if (File.Exists(outputPath) && !overwrite)
-                throw new IOException("Output file already exists: " + outputPath + ". Pass overwrite=true to replace it.");
+                throw new AgentCommandException(ErrorCodes.CommandFailed,
+                    "Output file already exists: " + outputPath + ". Pass overwrite=true to replace it.");
 
             var csv = new StringBuilder();
             // A byte order mark, as selection_export_properties writes: without it Excel reads

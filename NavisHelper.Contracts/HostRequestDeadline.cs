@@ -105,6 +105,7 @@ namespace NavisHelper.Agent.Contracts
         private sealed class Scope : IDisposable
         {
             private HostRequestDeadline _previous;
+            private bool _disposed;
 
             public Scope(HostRequestDeadline previous)
             {
@@ -113,6 +114,10 @@ namespace NavisHelper.Agent.Contracts
 
             public void Dispose()
             {
+                // Restore only once: a repeated Dispose must not reset _current and clobber an outer scope.
+                if (_disposed)
+                    return;
+                _disposed = true;
                 _current = _previous;
                 _previous = null;
             }

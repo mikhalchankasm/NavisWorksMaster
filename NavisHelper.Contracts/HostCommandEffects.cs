@@ -5,7 +5,9 @@ namespace NavisHelper.Agent.Contracts
 {
     public static class HostCommandEffects
     {
-        // Explicit host-command table; approval follows same-name MCP Document, Files or Host effects.
+        // Explicit host-command table; approval follows same-name MCP Document, Files or Host effects,
+        // except that status and cancel commands never need approval: they only advance or stop a job whose
+        // start command already passed the protected-mode gate.
         private static readonly Dictionary<string, bool> ApprovalTable =
             new Dictionary<string, bool>(StringComparer.Ordinal)
             {
@@ -26,8 +28,8 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.SelectionCopyNames, false },
                 { HostCommandNames.DumpSubtreeNames, true },
                 { HostCommandNames.StartSubtreeNamesDump, true },
-                { HostCommandNames.DumpSubtreeNamesStatus, true },
-                { HostCommandNames.CancelSubtreeNamesDump, true },
+                { HostCommandNames.DumpSubtreeNamesStatus, false },
+                { HostCommandNames.CancelSubtreeNamesDump, false },
                 { HostCommandNames.SelectionPropertyReport, false },
                 { HostCommandNames.SelectionExportProperties, true },
                 { HostCommandNames.SelectionExportBoundingBoxes, true },

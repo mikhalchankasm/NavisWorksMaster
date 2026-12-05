@@ -22,6 +22,23 @@ public sealed class ProtectedModeApprovalsTests
         .Where(field => field.IsLiteral && field.FieldType == typeof(string))
         .Select(field => (string)field.GetRawConstantValue()!);
 
+    // A status poll or a cancel only advances or stops a job whose start command already passed the gate.
+    // clash_set_status is not one: it writes a status onto clash results.
+    private static bool IsJobStatusOrCancel(string command) =>
+        command != HostCommandNames.ClashSetStatus &&
+        (command.EndsWith("_status", StringComparison.Ordinal) || command.StartsWith("cancel_", StringComparison.Ordinal));
+
+    [Fact]
+    public void EveryStatusAndCancelHostCommandIsApprovalFree()
+    {
+        var commands = HostCommands().Where(IsJobStatusOrCancel).ToList();
+        Assert.Contains(HostCommandNames.DumpSubtreeNamesStatus, commands);
+        Assert.Contains(HostCommandNames.CancelSubtreeNamesDump, commands);
+        var needApproval = commands.Where(command => !HostCommandEffects.IsKnown(command) ||
+            HostCommandEffects.RequiresApproval(command) || ProtectedModeGate.RequiresApproval(command)).ToList();
+        Assert.True(needApproval.Count == 0, string.Join(", ", needApproval));
+    }
+
     [Fact]
     public void ApprovalTableMatchesTheEffectsOfEveryMcpToolWithTheSameName()
     {
@@ -33,7 +50,7 @@ public sealed class ProtectedModeApprovalsTests
         {
             if (!HostCommandEffects.IsKnown(command))
                 mismatches.Add(command + " is not classified");
-            else if (effects.TryGetValue(command, out var toolEffects) &&
+            else if (!IsJobStatusOrCancel(command) && effects.TryGetValue(command, out var toolEffects) &&
                      HostCommandEffects.RequiresApproval(command) != ((toolEffects & ApprovalEffects) != 0))
                 mismatches.Add(command + " disagrees with tool effects " + toolEffects);
         }

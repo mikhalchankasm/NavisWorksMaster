@@ -19,6 +19,9 @@ internal sealed class DatasmithExportJobService : IDisposable
         lock (_gate)
             ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(request);
+        (request.SourcePath, request.OutputPath) = DatasmithExportPlan.ValidatePaths(request);
+        if (!File.Exists(request.SourcePath))
+            throw new FileNotFoundException("Saved source model not found: " + request.SourcePath, request.SourcePath);
         var timeout = DatasmithExportPlan.NormalizeTimeoutSeconds(request.TimeoutSeconds);
         var directory = DatasmithExportPlan.ResolveNavisworksDirectory(request.NavisworksVersion,
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
@@ -26,10 +29,6 @@ internal sealed class DatasmithExportJobService : IDisposable
             Environment.GetEnvironmentVariable(DatasmithExportPlan.RunnerPathEnvironmentVariable), AppContext.BaseDirectory);
         if (!File.Exists(runner))
             throw new FileNotFoundException("Automation runner not found: " + runner, runner);
-        if (string.IsNullOrWhiteSpace(request.SourcePath) || !File.Exists(request.SourcePath))
-            throw new FileNotFoundException("Saved source model not found: " + request.SourcePath, request.SourcePath);
-        if (!Path.IsPathFullyQualified(request.SourcePath) || !Path.IsPathFullyQualified(request.OutputPath ?? string.Empty))
-            throw new ArgumentException("sourcePath and outputPath must be absolute paths.");
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -37,6 +36,10 @@ internal sealed class DatasmithExportJobService : IDisposable
                 throw new InvalidOperationException("Runner cleanup failed for job " + _cleanupBlockedOperationId + "; no further export can start in this server.");
             var job = DatasmithExportJobState.StartNew("datasmith-" + Guid.NewGuid().ToString("N"),
                 request.SourcePath, request.OutputPath, _current, DateTime.UtcNow);
+            // Shared with hidden-file transfers; released when the job ends or the runner fails to start.
+            if (!HiddenFileTransferRunner.RunGate.Wait(0))
+                throw new InvalidOperationException(ErrorCodes.HostBusy +
+                    ": A hidden-file transfer is running a headless Navisworks. Wait for it to finish before starting a Datasmith export.");
             _current = job;
             _jobs.Add(job.OperationId, job);
             _history.Enqueue(job.OperationId);
@@ -83,6 +86,8 @@ internal sealed class DatasmithExportJobService : IDisposable
                 {
                     runnerJob?.Dispose();
                     process.Dispose();
+                    if (_cleanupBlockedOperationId != job.OperationId)
+                        HiddenFileTransferRunner.RunGate.Release();
                 }
                 Update(job.Fail(message, DateTime.UtcNow));
                 throw;
@@ -189,7 +194,12 @@ internal sealed class DatasmithExportJobService : IDisposable
                 try { await Task.WhenAll(stdout, stderr).ConfigureAwait(false); }
                 catch (Exception) { /* The job already carries the monitor failure. */ }
                 lock (_gate)
+                {
                     _runnerJobs.Remove(job.OperationId);
+                    // A runner whose tree could not be ended may still be alive; keep the gate.
+                    if (_cleanupBlockedOperationId != job.OperationId)
+                        HiddenFileTransferRunner.RunGate.Release();
+                }
             }
         }
     }

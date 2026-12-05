@@ -614,7 +614,7 @@ namespace NavisHelper.Agent.Services
                 }
 
                 var cleared = ClashIgnoreRuleStore.Reset(document);
-                response.Applied = true;
+                response.Applied = cleared;
                 response.RuleCount = 0;
                 response.Message = cleared
                     ? "Cleared saved document ignore rules ('" + ClashIgnoreRulePayloadRules.DataViewpointPath +

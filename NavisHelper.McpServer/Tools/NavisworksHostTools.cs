@@ -66,7 +66,7 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
             McpServerVersion = HostBridgeClient.McpServerVersion,
             ProtocolVersion = ProtocolConstants.CurrentProtocolVersion,
             ReadOnlyMode = _readOnlyMode.Enabled,
-            LogFilePath = _hostBridgeClient.GetDiagnostics().LogFilePath,
+            LogFilePath = _hostBridgeClient.LogFilePath,
         };
 
         HostStatusResponse status = null;
@@ -86,7 +86,7 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
             response.RootItemCount = status.RootItemCount;
             if (!status.HasActiveDocument)
                 throw new InvalidOperationException(ErrorCodes.NoActiveDocument + ": No active document.");
-        }).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
 
         await RunHealthStep(response, "active_model_context", async () =>
         {
@@ -113,7 +113,7 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
                 throw new InvalidOperationException(ErrorCodes.NoActiveDocument + ": Active model context has no active document.");
             if (context.RootItems == null || context.RootItems.RootItemCount < 1)
                 throw new InvalidOperationException(ErrorCodes.CommandFailed + ": Active model context returned no root items.");
-        }).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
 
         if (includeViewpointCheck)
         {
@@ -122,7 +122,7 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
                 var viewpoint = await _hostBridgeClient.CurrentViewpointInfoAsync(new CurrentViewpointInfoRequest(), cancellationToken, target).ConfigureAwait(false);
                 if (!viewpoint.HasActiveView || !viewpoint.HasCurrentViewpoint)
                     throw new InvalidOperationException(ErrorCodes.NoActiveView + ": No active view/current viewpoint.");
-            }).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
         }
 
         response.Ok = response.Checks.All(check => check.Ok);
@@ -296,7 +296,8 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion, documentTitle));
     }
 
-    private static async Task RunHealthStep(McpHealthCheckResponse response, string name, Func<Task> action)
+    internal static async Task RunHealthStep(
+        McpHealthCheckResponse response, string name, Func<Task> action, CancellationToken cancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
         var step = new McpHealthCheckStep
@@ -309,10 +310,11 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
             await action().ConfigureAwait(false);
             step.Ok = true;
         }
-        catch (Exception ex)
+        // A client that cancelled the call gets its cancellation, not a degraded verdict.
+        catch (Exception ex) when (!(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
         {
             step.Ok = false;
-            step.ErrorCode = ExtractErrorCode(ex);
+            step.ErrorCode = McpToolErrors.ExtractErrorCode(ex);
             step.ErrorMessage = ex.Message;
         }
         finally
@@ -321,19 +323,6 @@ internal sealed class NavisworksHostTools : NavisworksToolBase
             step.ElapsedMs = stopwatch.ElapsedMilliseconds;
             response.Checks.Add(step);
         }
-    }
-
-    private static string ExtractErrorCode(Exception ex)
-    {
-        if (ex is HostCallException hostCallException)
-            return hostCallException.ErrorCode;
-
-        var message = ex == null ? string.Empty : ex.Message ?? string.Empty;
-        var separatorIndex = message.IndexOf(':');
-        if (separatorIndex > 0 && separatorIndex < 80)
-            return message.Substring(0, separatorIndex);
-
-        return ex == null ? string.Empty : ex.GetType().Name;
     }
 
 }
