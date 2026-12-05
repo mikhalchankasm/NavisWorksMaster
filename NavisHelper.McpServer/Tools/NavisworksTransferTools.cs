@@ -12,7 +12,11 @@ namespace NavisHelper.McpServer.Tools;
 internal sealed class NavisworksTransferTools : NavisworksToolBase
 {
     private const int TransferHostTimeoutMs = 600000;
+    // Disk cap only: pretty-printed files are larger than the request sent to the host, which
+    // EnsureFitsHostFrame checks separately.
     private const long MaxImportFileBytes = 50L * 1024 * 1024;
+    // One host request must fit a pipe frame, less room for the envelope (ids, command, session, client).
+    internal const long MaxHostRequestBytes = ProtocolConstants.MaxFrameLengthBytes - 64 * 1024;
     private static readonly IReadOnlyList<string> JsonFileExtensions = Array.AsReadOnly(new[] { ".json" });
     private static readonly JsonSerializerOptions PackageJsonOptions = new()
     {
@@ -165,7 +169,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
 
         var targetHost = CreateTarget(targetInstanceId, targetNavisworksVersion);
         var importResponse = await _hostBridgeClient.SavedViewpointsSnapshotImportAsync(
-            new SavedViewpointsSnapshotImportRequest
+            EnsureFitsHostFrame(new SavedViewpointsSnapshotImportRequest
             {
                 Package = package,
                 TargetFolderPath = targetFolderPath,
@@ -176,7 +180,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                 IncludeOverrides = includeOverrides,
                 Apply = apply,
                 PreviewLimit = previewLimit,
-            },
+            }),
             cancellationToken,
             targetHost,
             TransferHostTimeoutMs).ConfigureAwait(false);
@@ -309,7 +313,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
 
         var targetHost = CreateTarget(targetInstanceId, targetNavisworksVersion);
         var importResponse = await _hostBridgeClient.SelectionSetsSnapshotImportAsync(
-            new SelectionSetsSnapshotImportRequest
+            EnsureFitsHostFrame(new SelectionSetsSnapshotImportRequest
             {
                 Package = package,
                 TargetFolderPath = targetFolderPath,
@@ -318,7 +322,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                 IncludeComments = includeComments,
                 Apply = apply,
                 PreviewLimit = previewLimit,
-            },
+            }),
             cancellationToken,
             targetHost,
             TransferHostTimeoutMs).ConfigureAwait(false);
@@ -603,12 +607,12 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         };
         MergeWarnings(result.Warnings, exported.Warnings);
         var importResponse = await _hostBridgeClient.SelectionSetsSnapshotImportAsync(
-            new SelectionSetsSnapshotImportRequest
+            EnsureFitsHostFrame(new SelectionSetsSnapshotImportRequest
             {
                 Package = exported.Package, TargetFolderPath = targetFolderPath, ConflictPolicy = conflictPolicy,
                 RemapIdMode = remapIdMode, IncludeComments = includeComments, Apply = apply,
                 PreviewLimit = SelectionSetTransferConstants.MaxPreviewLimit,
-            },
+            }),
             cancellationToken, CreateTarget(targetInstanceId, targetNavisworksVersion), TransferHostTimeoutMs).ConfigureAwait(false);
         CopySelectionSetImportOutcome(result, importResponse);
         return result;
@@ -632,13 +636,13 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         };
         MergeWarnings(result.Warnings, exported.Warnings);
         var importResponse = await _hostBridgeClient.SavedViewpointsSnapshotImportAsync(
-            new SavedViewpointsSnapshotImportRequest
+            EnsureFitsHostFrame(new SavedViewpointsSnapshotImportRequest
             {
                 Package = exported.Package, TargetFolderPath = targetFolderPath, ConflictPolicy = conflictPolicy,
                 IncludeSectioning = true, IncludeRedlines = true, IncludeComments = includeComments,
                 IncludeOverrides = includeOverrides, Apply = apply,
                 PreviewLimit = SavedViewpointTransferConstants.DefaultPreviewLimit,
-            },
+            }),
             cancellationToken, CreateTarget(targetInstanceId, targetNavisworksVersion), TransferHostTimeoutMs).ConfigureAwait(false);
         CopyImportOutcome(result, importResponse);
         return result;
@@ -791,10 +795,19 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             ? new Dictionary<string, string>(remappedSetPathsOverride, StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        var clashRequest = new ClashTestsSnapshotImportRequest
+        {
+            Package = package, TargetSetFolderPath = targetSetFolderPath, PlannedAvailableSetPaths = plannedAvailableSetPaths,
+            RemappedSetPaths = remappedSetPaths, ConflictPolicy = normalizedConflict, IncludeComments = includeComments,
+            Apply = apply, PreviewLimit = previewLimit,
+        };
+        // Measured once, in full, before any referenced set is imported; only the set-path collections grow later.
+        var setPathBytes = HostRequestBytes(plannedAvailableSetPaths) + HostRequestBytes(remappedSetPaths);
+        var clashRequestBytes = EnsureFitsHostFrame(HostRequestBytes(clashRequest));
         if (autoTransferReferencedSets && package.ReferencedSetsPackage != null && package.ReferencedSetsPackage.Nodes != null && package.ReferencedSetsPackage.Nodes.Count > 0)
         {
             var setsImport = await _hostBridgeClient.SelectionSetsSnapshotImportAsync(
-                new SelectionSetsSnapshotImportRequest
+                EnsureFitsHostFrame(new SelectionSetsSnapshotImportRequest
                 {
                     Package = package.ReferencedSetsPackage,
                     TargetFolderPath = targetSetFolderPath,
@@ -803,7 +816,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                     IncludeComments = includeComments,
                     Apply = apply,
                     PreviewLimit = SelectionSetTransferConstants.MaxPreviewLimit,
-                },
+                }),
                 cancellationToken,
                 targetHost,
                 TransferHostTimeoutMs).ConfigureAwait(false);
@@ -851,18 +864,9 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             }
         }
 
+        EnsureFitsHostFrame(clashRequestBytes - setPathBytes + HostRequestBytes(plannedAvailableSetPaths) + HostRequestBytes(remappedSetPaths));
         var importResponse = await _hostBridgeClient.ClashTestsSnapshotImportAsync(
-            new ClashTestsSnapshotImportRequest
-            {
-                Package = package,
-                TargetSetFolderPath = targetSetFolderPath,
-                PlannedAvailableSetPaths = plannedAvailableSetPaths,
-                RemappedSetPaths = remappedSetPaths,
-                ConflictPolicy = normalizedConflict,
-                IncludeComments = includeComments,
-                Apply = apply,
-                PreviewLimit = previewLimit,
-            },
+            clashRequest,
             cancellationToken,
             targetHost,
             TransferHostTimeoutMs).ConfigureAwait(false);
@@ -1138,6 +1142,26 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         }
         if (!hasSchema || !hasVersion || !hasCollection)
             throw new InvalidOperationException($"{label} JSON must explicitly declare 'schema', 'version', and '{collectionField}'.");
+    }
+
+    // Refuses an import request the host pipe cannot carry before it is sent, instead of a bare
+    // transport frame error. Chunked transfer is not supported, so the remedy is a narrower transfer.
+    internal static T EnsureFitsHostFrame<T>(T request) where T : class
+    {
+        EnsureFitsHostFrame(HostRequestBytes(request));
+        return request;
+    }
+
+    internal static long HostRequestBytes(object value) =>
+        JsonSerializer.SerializeToUtf8Bytes(value, value.GetType(), HostBridgeClient.RequestJsonOptions).LongLength;
+
+    private static long EnsureFitsHostFrame(long bytes)
+    {
+        if (bytes > MaxHostRequestBytes)
+            throw new InvalidOperationException(ErrorCodes.SchemaViolation +
+                $": the transfer package is {bytes / 1024} KB, over the {MaxHostRequestBytes / 1024} KB one host call can carry. " +
+                "Narrow the transfer (folderPath, viewpointNames, fewer sets or tests, lower maxOverrideItemsPerViewpoint/maxExplicitItemsPerSet) and retry.");
+        return bytes;
     }
 
     internal static (long BytesWritten, string Sha256) WriteTransferPackage(string fullPath, SavedViewpointTransferPackage package, bool overwrite) =>

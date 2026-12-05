@@ -81,7 +81,8 @@ public sealed class ClashIgnoreRuleTests
         var single = Assert.Single(warnings);
         Assert.Contains("action=reset", single);
         Assert.Contains(ClashIgnoreRulePayloadRules.DataViewpointPath, single);
-        Assert.Equal(single, ClashIgnoreRulePayloadRules.FormatRunSkipWarning("Test_001", "Invalid JSON."));
+        Assert.Equal(single, ClashIgnoreRulePayloadRules.FormatRunSkipWarning("Invalid JSON."));
+        Assert.DoesNotContain("Test_", single, StringComparison.Ordinal);
     }
 
     [Fact]

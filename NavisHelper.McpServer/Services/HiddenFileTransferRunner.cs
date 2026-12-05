@@ -16,8 +16,9 @@ internal static class HiddenFileTransferRunner
     private const long MaxBundleBytes = 100L * 1024 * 1024;
     private const string TempFolderPrefix = "NavisHelper-Transfer-";
     private static readonly Regex TempFolderPattern = new(@"\ANavisHelper-Transfer-[0-9a-f]{32}\z", RegexOptions.CultureInvariant);
-    private static readonly SemaphoreSlim RunGate = new(1, 1);
-    private static readonly IReadOnlyList<string> SourceFileExtensions = Array.AsReadOnly(new[] { ".nwd", ".nwf", ".nwc" });
+    // One headless Automation Navisworks at a time: Datasmith exports take this gate as well.
+    internal static readonly SemaphoreSlim RunGate = new(1, 1);
+    internal static readonly IReadOnlyList<string> SourceFileExtensions = Array.AsReadOnly(new[] { ".nwd", ".nwf", ".nwc" });
 
     internal delegate Task<HiddenTransferExportBundle> HiddenTransferExecutor(
         string resolvedSourcePath,
@@ -107,6 +108,11 @@ internal static class HiddenFileTransferRunner
 
     private static bool IsUncPath(string path) =>
         !string.IsNullOrEmpty(path) && path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]);
+
+    // \\server\share or a device path to UNC (\\?\UNC\, \??\UNC\); \\?\D:\ is a local extended-length path.
+    internal static bool IsNetworkPath(string path) => IsDevicePath(path)
+        ? path.Length >= 8 && path.AsSpan(4, 3).Equals("UNC", StringComparison.OrdinalIgnoreCase) && IsSeparator(path[7])
+        : IsUncPath(path);
 
     private static bool IsDevicePath(string path) =>
         !string.IsNullOrEmpty(path) && path.Length >= 4 && (
@@ -249,7 +255,8 @@ internal static class HiddenFileTransferRunner
 
         cancellationToken.ThrowIfCancellationRequested();
         if (!RunGate.Wait(0))
-            throw new InvalidOperationException("Another hidden-file transfer export is already running. Wait for it to finish before starting another.");
+            throw new InvalidOperationException(ErrorCodes.HostBusy +
+                ": Another hidden Navisworks run (file transfer or Datasmith export) is already running. Wait for it to finish before starting another.");
 
         try
         {

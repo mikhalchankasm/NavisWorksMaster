@@ -13,7 +13,6 @@ public sealed class NavisworksStartupMonitorTests
         using var process = new FakeProcess { HasExitedValue = true, ExitCodeValue = 42 };
         var monitor = new NavisworksStartupMonitor(TimeSpan.FromMilliseconds(10));
         var probes = 0;
-        var stopwatch = Stopwatch.StartNew();
 
         var result = await monitor.WaitForHostAsync(
             process,
@@ -24,12 +23,12 @@ public sealed class NavisworksStartupMonitorTests
         Assert.Equal(StartNavisworksOutcomes.ProcessExited, result.Outcome);
         Assert.True(result.ProcessExited);
         Assert.Equal(42, result.ExitCode);
+        // No probe means the exit was seen before the first poll, not after the 30 s wait.
         Assert.Equal(0, probes);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5));
     }
 
     [Fact]
-    public async Task WaitForHostAsync_RealImmediateExitFixture_ReturnsWithinSeconds()
+    public async Task WaitForHostAsync_RealImmediateExitFixture_ReturnsOnTheFirstPollAfterExit()
     {
         if (!OperatingSystem.IsWindows())
             return;
@@ -46,17 +45,24 @@ public sealed class NavisworksStartupMonitorTests
 
         using var process = new SystemNavisworksProcessLauncher().Start(startInfo);
         var monitor = new NavisworksStartupMonitor(TimeSpan.FromMilliseconds(25));
-        var stopwatch = Stopwatch.StartNew();
+        var probesAfterExit = 0;
 
         var result = await monitor.WaitForHostAsync(
             process,
-            (_, _, _) => Task.FromResult<NavisworksHostInfo>(null),
+            (_, _, _) =>
+            {
+                if (process.HasExited)
+                    probesAfterExit++;
+                return Task.FromResult<NavisworksHostInfo>(null);
+            },
             TimeSpan.FromSeconds(30),
             CancellationToken.None);
 
         Assert.Equal(StartNavisworksOutcomes.ProcessExited, result.Outcome);
         Assert.Equal(37, result.ExitCode);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(15));
+        // The exit can land between the monitor's check and its probe once; a monitor that
+        // kept polling an exited process until the timeout would probe hundreds of times.
+        Assert.InRange(probesAfterExit, 0, 1);
     }
 
     [Fact]
@@ -209,7 +215,6 @@ public sealed class NavisworksStartupMonitorTests
         using var process = new FakeProcess { HasExitedValue = true, ExitCodeValue = 5 };
         var monitor = new NavisworksStartupMonitor(TimeSpan.FromMilliseconds(5));
         var probes = 0;
-        var stopwatch = Stopwatch.StartNew();
 
         var result = await monitor.WaitForHostAsync(
             process,
@@ -218,7 +223,6 @@ public sealed class NavisworksStartupMonitorTests
             CancellationToken.None);
 
         Assert.Equal(0, probes);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5));
         Assert.Equal(StartNavisworksOutcomes.ProcessExited, result.Outcome);
         Assert.Equal(5, result.ExitCode);
     }

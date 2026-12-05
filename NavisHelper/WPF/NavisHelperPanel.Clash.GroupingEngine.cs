@@ -1476,7 +1476,7 @@ namespace NavisHelper.WPF
                 else
                     SetPendingClashGrouping(_pendingClashGroupingTag);
                 Mouse.OverrideCursor = previousCursor;
-                interactiveBusy.Dispose();
+                PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
         }
 

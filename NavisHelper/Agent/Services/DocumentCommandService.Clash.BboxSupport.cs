@@ -640,21 +640,6 @@ namespace NavisHelper.Agent.Services
             return null;
         }
 
-        private static int GetClashTestIndexByName(IList<ClashTest> tests, string expectedName)
-        {
-            if (tests == null || string.IsNullOrWhiteSpace(expectedName))
-                return 0;
-
-            for (var i = tests.Count - 1; i >= 0; i--)
-            {
-                var test = tests[i];
-                if (test != null && string.Equals(SafeString(() => test.DisplayName), expectedName, StringComparison.OrdinalIgnoreCase))
-                    return i + 1;
-            }
-
-            return 0;
-        }
-
         private static bool TryRestoreClashTestCopy(DocumentClashTests testsData, ClashTest copy)
         {
             string ignored;
@@ -678,19 +663,6 @@ namespace NavisHelper.Agent.Services
             catch (Exception ex)
             {
                 errorMessage = ex.Message;
-                return false;
-            }
-        }
-
-        private static bool TryRemoveClashTest(DocumentClashTests testsData, ClashTest test)
-        {
-            try
-            {
-                ClashTestMutationService.RemoveTest(testsData, test);
-                return true;
-            }
-            catch
-            {
                 return false;
             }
         }

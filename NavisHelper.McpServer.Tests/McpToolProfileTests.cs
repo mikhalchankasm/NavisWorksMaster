@@ -6,6 +6,8 @@ using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
 
+// ReadSpec tests set NAVISHELPER_MCP_TOOLS process-wide; the stdio tests start servers that read it.
+[Collection("MCP stdio")]
 public sealed class McpToolProfileTests
 {
     /// <summary>

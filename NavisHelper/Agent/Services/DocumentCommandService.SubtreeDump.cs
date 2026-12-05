@@ -177,6 +177,7 @@ namespace NavisHelper.Agent.Services
                     StartedAtUtc = DateTime.UtcNow,
                     UpdatedAtUtc = DateTime.UtcNow,
                     DocumentKey = BuildDumpDocumentKey(document),
+                    OwnerThreadId = Thread.CurrentThread.ManagedThreadId,
                 };
                 job.Pending.Push(new DumpTraversalFrame(rootItem, 0, false));
 
@@ -387,15 +388,11 @@ namespace NavisHelper.Agent.Services
                     var job = pair.Value;
                     lock (job.SyncRoot)
                     {
-                        if (SubtreeDumpJobPolicy.IsCompletedJobExpired(job.CompletedAtUtc, nowUtc))
-                        {
+                        var action = SubtreeDumpJobPolicy.GetCleanupAction(job.State, job.CompletedAtUtc, job.UpdatedAtUtc, nowUtc);
+                        if (action == SubtreeDumpJobCleanupAction.Remove)
                             removableJobIds.Add(pair.Key);
-                        }
-                        else if (SubtreeDumpJobPolicy.IsRunningJobExpired(job.State, job.UpdatedAtUtc, nowUtc))
-                        {
+                        else if (action == SubtreeDumpJobCleanupAction.FailAndRetain)
                             FailDumpSubtreeNamesJob(job, "Dump job expired without polling.");
-                            removableJobIds.Add(pair.Key);
-                        }
                     }
                 }
 
@@ -566,10 +563,25 @@ namespace NavisHelper.Agent.Services
             job.FileSizeBytes = GetDumpJobFileSize(job);
         }
 
+        /// <summary>
+        /// Drops the frames a stopped job never reached. Their wrappers are the walk's own
+        /// (see <see cref="ReleaseDumpFrameItem"/>), so they are released here instead of being
+        /// left to the finalizer. Only on the thread that started the job, which is the UI thread:
+        /// cancel and the cleanup it triggers arrive on a pipe thread that bypasses the request gate,
+        /// and there the frames are only cleared, as before.
+        /// </summary>
         private static void ClearDumpJobPending(DumpSubtreeNamesJob job)
         {
-            if (job != null && job.Pending != null)
-                job.Pending.Clear();
+            if (job == null || job.Pending == null)
+                return;
+
+            if (job.OwnerThreadId == Thread.CurrentThread.ManagedThreadId)
+            {
+                while (job.Pending.Count > 0)
+                    ReleaseDumpFrameItem(job.Pending.Pop());
+            }
+
+            job.Pending.Clear();
         }
 
         private static void CommitDumpOutputFile(string partialOutputPath, string outputPath, bool overwrite)
@@ -889,6 +901,9 @@ namespace NavisHelper.Agent.Services
             public bool IncludeHidden { get; set; }
             public bool Overwrite { get; set; }
             public string DocumentKey { get; set; }
+
+            /// <summary>Managed id of the (UI) thread that started the job; its wrappers are released only there.</summary>
+            public int OwnerThreadId { get; set; }
             public object SyncRoot { get; private set; } = new object();
             public Stack<DumpTraversalFrame> Pending { get; private set; } = new Stack<DumpTraversalFrame>();
             public StreamWriter Writer { get; set; }
