@@ -35,13 +35,22 @@ namespace NavisHelper
 
         public override int Execute(params string[] parameters)
         {
+            // Checked before the file dialog: without a document there is nothing to color.
+            Document doc = Application.ActiveDocument;
+            if (doc == null)
+            {
+                var ui = UiLocalizationService.Current;
+                MessageBox.Show(ui.GetString("HierarchyNoDocument"), ui.GetString("ColorsByNameProgressCaption"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return 0;
+            }
+
             string colorFilePath = GetColorFilePath(parameters);
             try
             {
                 if (string.IsNullOrEmpty(colorFilePath))
                     return 0;
 
-                Document doc = Application.ActiveDocument;
                 var lines = File.ReadAllLines(colorFilePath, Encoding.Default).ToList();
                 var notFoundNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var logLines = new List<string>();

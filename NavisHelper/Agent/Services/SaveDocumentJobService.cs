@@ -102,10 +102,31 @@ namespace NavisHelper.Agent.Services
             }
         }
 
+        /// <summary>
+        /// Host shutdown: fails a save that is still queued so its posted callback returns without touching
+        /// the closing document. A save already in progress runs on the UI thread and cannot be interrupted.
+        /// </summary>
+        public void CancelForShutdown(string reason)
+        {
+            Transition(nowUtc => _job.Fail(reason, nowUtc));
+        }
+
+        private bool IsCurrentRunningJob(SaveDocumentJobState job)
+        {
+            lock (_sync)
+            {
+                return _job != null && _job.IsRunning
+                    && string.Equals(_job.OperationId, job.OperationId, StringComparison.Ordinal);
+            }
+        }
+
         private void RunSave(SaveDocumentJobState job, string documentKey)
         {
             try
             {
+                if (!IsCurrentRunningJob(job))
+                    return;
+
                 var document = Autodesk.Navisworks.Api.Application.ActiveDocument;
                 if (!string.Equals(BuildDocumentKey(document), documentKey, StringComparison.Ordinal))
                     throw new InvalidOperationException("The active Navisworks document changed; the save was stopped without touching the new document.");
