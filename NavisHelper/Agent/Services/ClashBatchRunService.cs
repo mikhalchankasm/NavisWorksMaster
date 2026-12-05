@@ -59,12 +59,41 @@ namespace NavisHelper.Agent.Services
                     }).ToList(),
                 };
             }
-            return StartNames(selected.Select(test => test.DisplayName), batchSize, timeout, document, autoContinue);
+            var targets = selected.Select(test => new RunTarget
+            {
+                Name = test.DisplayName,
+                Position = tests.IndexOf(test),
+                TestGuid = SafeGuid(test),
+            }).ToList();
+            return StartTargets(targets, batchSize, timeout, document, autoContinue);
         }
 
         public ClashRunBatchResponse StartNames(IEnumerable<string> names, int batchSize, int timeoutSeconds, Document document = null, bool autoContinue = false)
         {
             document = document ?? Autodesk.Navisworks.Api.Application.ActiveDocument;
+            var requested = (names ?? Enumerable.Empty<string>())
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(value => value.Trim())
+                .ToList();
+            var clash = document == null ? null : document.GetClash();
+            var tests = clash == null ? new List<ClashTest>() : ClashApiCompat.GetClashTests(clash).ToList();
+            var positions = ClashBatchRunRules.MatchRunTargets(tests.Select(test => test.DisplayName).ToList(), requested);
+            var targets = new List<RunTarget>(requested.Count);
+            for (var index = 0; index < requested.Count; index++)
+            {
+                var position = positions[index];
+                targets.Add(new RunTarget
+                {
+                    Name = requested[index],
+                    Position = position,
+                    TestGuid = position < 0 ? Guid.Empty : SafeGuid(tests[position]),
+                });
+            }
+            return StartTargets(targets, batchSize, timeoutSeconds, document, autoContinue);
+        }
+
+        private ClashRunBatchResponse StartTargets(IList<RunTarget> targets, int batchSize, int timeoutSeconds, Document document, bool autoContinue)
+        {
             var operation = new Operation
             {
                 Id = "clash-run-" + Guid.NewGuid().ToString("N"),
@@ -77,9 +106,17 @@ namespace NavisHelper.Agent.Services
                 DocumentKey = BuildDocumentKey(document),
             };
             var index = 0;
-            foreach (var name in (names ?? Enumerable.Empty<string>()).Where(value => !string.IsNullOrWhiteSpace(value)))
+            foreach (var target in targets)
             {
-                operation.Tests.Add(new ClashRunTestResult { Index = ++index, TestName = name.Trim(), Status = "pending" });
+                var row = new ClashRunTestResult
+                {
+                    Index = ++index,
+                    TestName = target.Name,
+                    TestHandle = target.Position < 0 ? null : ClashHandleHelper.BuildTestHandle(target.Position + 1),
+                    Status = "pending",
+                };
+                operation.Tests.Add(row);
+                operation.Targets[row.Index] = target;
             }
             if (operation.Tests.Count == 0)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "No created tests are available for runAfterCreate.");
@@ -180,6 +217,7 @@ namespace NavisHelper.Agent.Services
         {
             var operation = Get(id);
             ClashRunTestResult row;
+            RunTarget target;
             lock (_sync)
             {
                 if (operation.CancelRequested)
@@ -199,6 +237,8 @@ namespace NavisHelper.Agent.Services
                     operation.UpdatedAtUtc = DateTime.UtcNow;
                     return;
                 }
+                if (!operation.Targets.TryGetValue(row.Index, out target))
+                    target = new RunTarget { Name = row.TestName, Position = -1, TestGuid = Guid.Empty };
                 row.Status = "running";
                 operation.Current = row.TestName;
                 operation.CurrentStartedAtUtc = DateTime.UtcNow;
@@ -208,6 +248,7 @@ namespace NavisHelper.Agent.Services
             var stopwatch = Stopwatch.StartNew();
             var finalStatus = "completed";
             string finalError = null;
+            var documentChanged = false;
             var runWarnings = new List<string>();
             try
             {
@@ -215,11 +256,18 @@ namespace NavisHelper.Agent.Services
                 if (!string.Equals(BuildDocumentKey(document), operation.DocumentKey, StringComparison.Ordinal))
                     throw new DocumentChangedException("The active Navisworks document changed; the clash run was stopped without touching the new document.");
                 var clash = document == null ? null : document.GetClash();
-                var test = clash == null ? null : ClashApiCompat.GetClashTests(clash)
-                    .FirstOrDefault(candidate => string.Equals(candidate.DisplayName, row.TestName, StringComparison.OrdinalIgnoreCase));
+                var test = clash == null ? null : FindRunTarget(ClashApiCompat.GetClashTests(clash).ToList(), target);
                 if (test == null)
                     throw new InvalidOperationException("Clash test is no longer available.");
                 ClashRunPreservationService.RunTestPreservingReviewState(clash.TestsData, test, runWarnings);
+            }
+            catch (DocumentChangedException ex)
+            {
+                // Typed, not matched by message text: the whole run stops, not just this row.
+                documentChanged = true;
+                finalStatus = "failed";
+                finalError = ex.Message;
+                Logger.Error(row.TestName + ": asynchronous clash run stopped: " + ex.Message, "ClashMcp");
             }
             catch (Exception ex)
             {
@@ -245,7 +293,7 @@ namespace NavisHelper.Agent.Services
                     operation.Current = null;
                     operation.CurrentStartedAtUtc = null;
                     operation.UpdatedAtUtc = DateTime.UtcNow;
-                    if (finalError != null && finalError.IndexOf("active Navisworks document changed", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (documentChanged)
                         Complete(operation, "failed");
                 }
             }
@@ -316,15 +364,28 @@ namespace NavisHelper.Agent.Services
 
         private void PruneOperations()
         {
-            if (_operations.Count < MaximumRetainedOperations)
-                return;
-            foreach (var id in _operations.Values
-                .Where(item => item.State != "running" && item.State != "paused")
-                .OrderBy(item => item.UpdatedAtUtc)
-                .Take(_operations.Count - MaximumRetainedOperations + 1)
-                .Select(item => item.Id)
-                .ToList())
+            var candidates = _operations.Values
+                .Select(item => new ClashRunRetentionCandidate { Id = item.Id, State = item.State, UpdatedAtUtc = item.UpdatedAtUtc })
+                .ToList();
+            foreach (var id in ClashBatchRunRules.SelectOperationsToPrune(candidates, MaximumRetainedOperations))
                 _operations.Remove(id);
+        }
+
+        private static ClashTest FindRunTarget(IList<ClashTest> tests, RunTarget target)
+        {
+            var position = ClashBatchRunRules.ResolveRunTarget(
+                tests.Select(SafeGuid).ToList(),
+                tests.Select(test => test.DisplayName).ToList(),
+                target.TestGuid,
+                target.Position,
+                target.Name);
+            return position < 0 ? null : tests[position];
+        }
+
+        private static Guid SafeGuid(SavedItem item)
+        {
+            try { return item == null ? Guid.Empty : item.Guid; }
+            catch { return Guid.Empty; }
         }
 
         private static string BuildDocumentKey(Document document)
@@ -397,6 +458,20 @@ namespace NavisHelper.Agent.Services
             public string ScheduleError;
             public readonly List<ClashRunTestResult> Tests = new List<ClashRunTestResult>();
             public readonly List<string> Warnings = new List<string>();
+
+            /// <summary>Stable identity of each row's test, keyed by row index; host-side only.</summary>
+            public readonly Dictionary<int, RunTarget> Targets = new Dictionary<int, RunTarget>();
+        }
+
+        /// <summary>
+        /// The test a row was started for. The Guid survives renames and duplicate names; the
+        /// position and name are fallbacks for tests whose Guid is empty or shared.
+        /// </summary>
+        private sealed class RunTarget
+        {
+            public string Name;
+            public int Position;
+            public Guid TestGuid;
         }
 
         private sealed class DocumentChangedException : InvalidOperationException

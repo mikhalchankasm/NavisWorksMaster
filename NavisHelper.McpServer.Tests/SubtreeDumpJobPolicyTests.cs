@@ -116,6 +116,45 @@ public sealed class SubtreeDumpJobPolicyTests
         Assert.Throws<ArgumentNullException>(() => SubtreeDumpJobPolicy.BuildStatus(null, DateTime.UtcNow));
     }
 
+    [Fact]
+    public void GetCleanupAction_FailsAnUnpolledRunningJobButKeepsItReadable()
+    {
+        var now = new DateTime(2026, 7, 13, 12, 0, 0, DateTimeKind.Utc);
+
+        Assert.Equal(SubtreeDumpJobCleanupAction.Keep, SubtreeDumpJobPolicy.GetCleanupAction("running", null, now.AddMinutes(-5), now));
+        Assert.Equal(
+            SubtreeDumpJobCleanupAction.FailAndRetain,
+            SubtreeDumpJobPolicy.GetCleanupAction("running", null, now.AddMinutes(-31), now));
+
+        // Failing stamps the completion time, so the next pass keeps the failed job for one retention window.
+        Assert.Equal(SubtreeDumpJobCleanupAction.Keep, SubtreeDumpJobPolicy.GetCleanupAction("failed", now, now, now));
+        var later = now.Add(SubtreeDumpJobPolicy.CompletedJobRetention).AddTicks(1);
+        Assert.Equal(SubtreeDumpJobCleanupAction.Remove, SubtreeDumpJobPolicy.GetCleanupAction("failed", now, now, later));
+    }
+
+    [Fact]
+    public void DumpService_UsesCleanupActionAndReleasesPendingWrappersOnTheOwnerThread()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "DocumentCommandService.SubtreeDump.cs"));
+        var cleanup = Slice(source, "private void CleanupCompletedDumpJobs()", "private void TrimDumpJobsForCapacity()");
+        var clear = Slice(source, "private static void ClearDumpJobPending(", "private static void CommitDumpOutputFile(");
+
+        Assert.Contains("SubtreeDumpJobPolicy.GetCleanupAction(", cleanup, StringComparison.Ordinal);
+        Assert.Contains("job.OwnerThreadId == Thread.CurrentThread.ManagedThreadId", clear, StringComparison.Ordinal);
+        Assert.Contains("ReleaseDumpFrameItem(job.Pending.Pop())", clear, StringComparison.Ordinal);
+        Assert.Contains("OwnerThreadId = Thread.CurrentThread.ManagedThreadId", source, StringComparison.Ordinal);
+    }
+
+    private static string Slice(string source, string startMarker, string endMarker)
+    {
+        var start = source.IndexOf(startMarker, StringComparison.Ordinal);
+        Assert.True(start >= 0, startMarker);
+        var end = source.IndexOf(endMarker, start, StringComparison.Ordinal);
+        Assert.True(end > start, endMarker);
+        return source.Substring(start, end - start);
+    }
+
     private static SubtreeDumpJobStatusValues CreateValues(DateTime started)
     {
         return new SubtreeDumpJobStatusValues
