@@ -22,6 +22,22 @@ public sealed class ColorExportFilesTests
         var stems = ColorExportFiles.AssignFileStems(new[] { "Pipe (2)", "Pipe", "Pipe", "_export_log", "_IMPORT_LOG" });
 
         Assert.Equal(new[] { "Pipe (2)", "Pipe", "Pipe (3)", "_export_log (2)", "_IMPORT_LOG (2)" }, stems);
+        // An item named "A_B (2)" keeps its own name even when it comes after the duplicate.
+        Assert.Equal(new[] { "A_B", "A_B (3)", "A_B (2)" }, ColorExportFiles.AssignFileStems(new[] { "A/B", "A_B", "A_B (2)" }));
+    }
+
+    [Fact]
+    public void SuffixedStemsFitTheFileNameLimitAndStayLinear()
+    {
+        var longName = new string('x', 251);
+        var stems = ColorExportFiles.AssignFileStems(new[] { longName, longName });
+        Assert.Equal(longName, stems[0]);
+        Assert.Equal(251, stems[1].Length);
+        Assert.EndsWith("x (2)", stems[1], StringComparison.Ordinal);
+
+        var many = ColorExportFiles.AssignFileStems(Enumerable.Repeat("Pipe", 20000).ToList());
+        Assert.Equal("Pipe (20000)", many[19999]);
+        Assert.Equal(20000, many.Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }
 
     [Fact]

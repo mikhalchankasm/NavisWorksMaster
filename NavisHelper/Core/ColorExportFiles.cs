@@ -22,6 +22,9 @@ namespace NavisHelper.Core
         // The export and import logs live in the same folder; an item with one of these names would overwrite it.
         private static readonly string[] ReservedStems = { "_export_log", "_import_log" };
 
+        // A file name component holds 255 characters, including ".txt".
+        private const int MaxStemLength = 255 - 4;
+
         internal static string SanitizeFileName(string name)
         {
             var invalid = Path.GetInvalidFileNameChars();
@@ -34,21 +37,39 @@ namespace NavisHelper.Core
         /// <summary>
         /// One file stem per name, in order, or null for a blank name. The first item with a given
         /// sanitized name keeps it unchanged, which is what earlier exports wrote; later items get
-        /// " (2)", " (3)" and so on instead of overwriting it. Names are compared case-insensitively,
-        /// as Windows compares file names. Export and import both call this on the selection order.
+        /// " (2)", " (3)" and so on instead of overwriting it. A suffix never takes a name another
+        /// selected item has on its own, so such an item still finds its legacy file. Names are
+        /// compared case-insensitively, as Windows compares file names. Export and import both call
+        /// this on the selection order.
         /// </summary>
         internal static string[] AssignFileStems(IList<string> names)
         {
             var used = new HashSet<string>(ReservedStems, StringComparer.OrdinalIgnoreCase);
+            var nextSuffix = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var stems = new string[names.Count];
             for (var i = 0; i < names.Count; i++)
             {
-                if (string.IsNullOrWhiteSpace(names[i]))
+                var sanitized = string.IsNullOrWhiteSpace(names[i]) ? null : SanitizeFileName(names[i]);
+                if (sanitized != null && used.Add(sanitized))
+                    stems[i] = sanitized;
+            }
+            for (var i = 0; i < names.Count; i++)
+            {
+                if (stems[i] != null || string.IsNullOrWhiteSpace(names[i]))
                     continue;
                 var sanitized = SanitizeFileName(names[i]);
-                var stem = sanitized;
-                for (var suffix = 2; !used.Add(stem); suffix++)
-                    stem = sanitized + " (" + suffix.ToString(CultureInfo.InvariantCulture) + ")";
+                int suffix;
+                if (!nextSuffix.TryGetValue(sanitized, out suffix))
+                    suffix = 2;
+                string stem;
+                do
+                {
+                    var tail = " (" + suffix.ToString(CultureInfo.InvariantCulture) + ")";
+                    stem = sanitized.Substring(0, Math.Min(sanitized.Length, MaxStemLength - tail.Length)) + tail;
+                    suffix++;
+                }
+                while (!used.Add(stem));
+                nextSuffix[sanitized] = suffix;
                 stems[i] = stem;
             }
             return stems;
