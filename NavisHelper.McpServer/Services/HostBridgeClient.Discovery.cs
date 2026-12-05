@@ -1,8 +1,3 @@
-using System.Diagnostics;
-using System.Globalization;
-using System.IO.Pipes;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 using NavisHelper.Agent.Contracts;
 
@@ -101,15 +96,4 @@ internal sealed partial class HostBridgeClient
         InstanceDiscoveryStore.TryDeleteIfStale(record, ResolveInstancesDirectory(), _probeHostProcess);
     }
 
-    private static void TryDelete(string filePath)
-    {
-        try
-        {
-            if (File.Exists(filePath))
-                File.Delete(filePath);
-        }
-        catch
-        {
-        }
-    }
 }

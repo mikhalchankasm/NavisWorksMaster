@@ -205,7 +205,9 @@ internal sealed partial class HostBridgeClient
             catch (Exception ex)
             {
                 stopwatch.Stop();
-                _callLogger.LogHostCall(command, requestId, record, stopwatch.ElapsedMilliseconds, cancellationToken.IsCancellationRequested ? "cancelled" : "error", ExtractErrorCode(ex), ex.Message, null);
+                var callStatus = cancellationToken.IsCancellationRequested ? "cancelled" : "error";
+                _callLogger.LogHostCall(
+                    command, requestId, record, stopwatch.ElapsedMilliseconds, callStatus, McpToolErrors.ExtractErrorCode(ex), ex.Message, null);
                 throw;
             }
         }

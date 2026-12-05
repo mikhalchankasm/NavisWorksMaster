@@ -62,17 +62,65 @@ public sealed class HostBackgroundJobTests
     }
 
     [Fact]
-    public void UnknownAndEvictedJobsAreNotFound()
+    public async Task UnknownAndEvictedJobsAreNotFound()
     {
         var store = new HostBackgroundJobStore();
         Assert.False(store.Get("job-missing").Found);
 
-        var ids = Enumerable.Range(0, HostBackgroundJobStore.Capacity + 1)
-            .Select(_ => store.Start("clash_tests_export", _ => Task.FromResult<object>(new object())).OperationId)
-            .ToList();
+        // Only a finished job gives up its slot, so each job finishes before the next starts.
+        var ids = new List<string>();
+        for (var i = 0; i <= HostBackgroundJobStore.Capacity; i++)
+        {
+            var id = store.Start("clash_tests_export", _ => Task.FromResult<object>(new object())).OperationId;
+            await store.WaitAsync(id, TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            ids.Add(id);
+        }
+
         Assert.Equal(32, HostBackgroundJobStore.Capacity);
         Assert.False(store.Get(ids[0]).Found);
         Assert.True(store.Get(ids[^1]).Found);
+    }
+
+    [Fact]
+    public async Task ARunningJobIsNeverEvictedAndAFullStoreRefusesWithHostBusy()
+    {
+        var store = new HostBackgroundJobStore();
+        var gates = new List<TaskCompletionSource<object>>();
+        var ids = new List<string>();
+        for (var i = 0; i < HostBackgroundJobStore.Capacity; i++)
+        {
+            var gate = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+            gates.Add(gate);
+            ids.Add(store.Start("clash_tests_export", _ => gate.Task).OperationId);
+        }
+
+        var refused = Assert.Throws<HostCallException>(() => store.Start("clash_tests_export", _ => Task.FromResult<object>(null)));
+        Assert.Equal(ErrorCodes.HostBusy, refused.ErrorCode);
+        Assert.All(ids, id => Assert.Equal(HostBackgroundJobStates.Running, store.Get(id).State));
+
+        gates[5].SetResult(new object());
+        await store.WaitAsync(ids[5], TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var next = store.Start("clash_tests_export", _ => Task.FromResult<object>(null));
+
+        Assert.True(store.Get(next.OperationId).Found);
+        Assert.False(store.Get(ids[5]).Found);
+        Assert.True(store.Get(ids[0]).Found);
+        foreach (var gate in gates)
+            gate.TrySetResult(null);
+    }
+
+    [Fact]
+    public async Task WaitingForAJobStopsWhenTheCallerCancels()
+    {
+        var store = new HostBackgroundJobStore();
+        var gate = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = store.Start("clash_tests_export", _ => gate.Task);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+
+        var tool = new NavisworksBackgroundJobTools(store);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => tool.BackgroundJobStatus(started.OperationId, 55, cancellation.Token));
+        gate.SetResult(null);
     }
 
     [Fact]
