@@ -9,13 +9,16 @@ namespace NavisHelper.Core
     /// </summary>
     public static class FolderPickerDialog
     {
+        // HRESULT_FROM_WIN32(ERROR_CANCELLED): IFileDialog.Show returns it when the user closes the dialog.
+        private const int ErrorCancelledHResult = unchecked((int)0x800704C7);
+
         public static string Show(string title = null, string initialPath = null)
         {
             if (string.IsNullOrEmpty(title))
                 title = UiLocalizationService.Current.GetString("Panel_ChooseFolder");
 
             IFileOpenDialog dialog = null;
-            var dialogShown = false;
+            var userAnswered = false;
             try
             {
                 dialog = (IFileOpenDialog)new FileOpenDialog();
@@ -23,18 +26,20 @@ namespace NavisHelper.Core
                 dialog.SetTitle(title);
                 SetInitialFolder(dialog, initialPath);
 
-                dialogShown = true;
                 var hr = dialog.Show(IntPtr.Zero);
-                if (hr != 0)
-                    return null; // Cancelled or closed.
+                if (hr == ErrorCancelledHResult)
+                    return null;
 
+                // Any other failure means the dialog did not open, so the catch below falls back to the legacy one.
+                Marshal.ThrowExceptionForHR(hr);
+                userAnswered = true;
                 return ReadResultPath(dialog);
             }
             catch (Exception ex)
             {
                 // Fall back to the legacy dialog only when the modern one could not be shown; once the user has
-                // seen a dialog, a second one would ask the same question twice.
-                if (dialogShown)
+                // picked a folder, a second dialog would ask the same question twice.
+                if (userAnswered)
                 {
                     Logger.Warn("Folder picker failed after the dialog was shown: " + ex.Message, "FolderPickerDialog");
                     return null;

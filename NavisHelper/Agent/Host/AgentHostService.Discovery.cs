@@ -302,12 +302,14 @@ namespace NavisHelper.Agent.Host
             return path;
         }
 
-        // The process id, executable path and start time never change while the plugin is loaded, so they are
-        // read once. host_status is polled, and each read used to allocate a Process object that was never
-        // disposed; the version read also enumerated the process modules through MainModule every time.
+        private const string UnknownNavisworksVersion = "unknown";
+
+        // The process id and executable path never change while the plugin is loaded, so they are read once.
+        // host_status is polled, and each read used to allocate a Process object that was never disposed; the
+        // version read also enumerated the process modules through MainModule every time. A failed version
+        // read is not cached, so a transient failure does not stick for the lifetime of the plugin.
         private static readonly int CurrentProcessId = ReadCurrentProcessId();
-        private static readonly Lazy<string> CurrentNavisworksVersion = new Lazy<string>(ReadNavisworksVersion);
-        private static readonly Lazy<DateTime?> CurrentProcessStartTimeUtc = new Lazy<DateTime?>(ReadCurrentProcessStartTimeUtc);
+        private static string _navisworksVersion;
 
         private static int ReadCurrentProcessId()
         {
@@ -319,7 +321,14 @@ namespace NavisHelper.Agent.Host
 
         private static string DetectNavisworksVersion()
         {
-            return CurrentNavisworksVersion.Value;
+            var version = Volatile.Read(ref _navisworksVersion);
+            if (version != null)
+                return version;
+
+            version = ReadNavisworksVersion();
+            if (version != UnknownNavisworksVersion)
+                Volatile.Write(ref _navisworksVersion, version);
+            return version;
         }
 
         private static string ReadNavisworksVersion()
@@ -341,15 +350,10 @@ namespace NavisHelper.Agent.Host
                 Logger.Warn("Could not detect Navisworks version from the process executable: " + ex.Message, "AgentHost");
             }
 
-            return "unknown";
+            return UnknownNavisworksVersion;
         }
 
         private static DateTime? GetCurrentProcessStartTimeUtc()
-        {
-            return CurrentProcessStartTimeUtc.Value;
-        }
-
-        private static DateTime? ReadCurrentProcessStartTimeUtc()
         {
             try
             {
