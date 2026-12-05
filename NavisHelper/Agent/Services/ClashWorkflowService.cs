@@ -109,8 +109,8 @@ namespace NavisHelper.Agent.Services
             if (testsData == null)
                 throw new InvalidOperationException("Clash Detective data is not available.");
             var type = testsData.GetType();
-            var key = Tuple.Create(type, name + "/" + string.Join(",", parameterCounts));
-            var method = MutationMethods.GetOrAdd(key, unused => type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            // Each mutation name is always looked up with the same parameter counts, so the name is the key.
+            var method = MutationMethods.GetOrAdd(Tuple.Create(type, name), unused => type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
                 .FirstOrDefault(candidate => candidate.Name == name && parameterCounts.Contains(candidate.GetParameters().Length)));
             if (method == null)
                 throw new MissingMethodException(testsData.GetType().FullName, name);
