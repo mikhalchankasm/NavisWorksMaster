@@ -25,6 +25,8 @@ namespace NavisHelper
 
         public override void OnLoaded()
         {
+            // Navisworks loads plugins on its UI thread; log writes from it must never wait on another process.
+            Logger.MarkCurrentThreadNonBlocking();
             StopObservationAndTimer();
             _exceptionObservation = new ExceptionObservation();
             _exceptionObservation.Start();
