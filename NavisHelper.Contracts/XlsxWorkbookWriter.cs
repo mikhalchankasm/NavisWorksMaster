@@ -196,12 +196,12 @@ namespace NavisHelper.Agent.Contracts
             var lengths = new List<int>();
             if (sheet.Columns != null)
                 for (var i = 0; i < sheet.Columns.Count; i++)
-                    Widen(lengths, i, CellTextLength(sheet.Columns[i]));
+                    Widen(lengths, i, sheet.Columns[i]);
             if (sheet.Rows != null)
                 foreach (var row in sheet.Rows)
                     if (row != null)
                         for (var i = 0; i < row.Count; i++)
-                            Widen(lengths, i, CellTextLength(row[i]));
+                            Widen(lengths, i, row[i]);
             if (lengths.Count == 0)
                 return;
 
@@ -220,10 +220,14 @@ namespace NavisHelper.Agent.Contracts
             writer.WriteEndElement();
         }
 
-        private static void Widen(List<int> lengths, int column, int length)
+        private static void Widen(List<int> lengths, int column, object value)
         {
             while (lengths.Count <= column)
                 lengths.Add(0);
+            // A column already at the cap cannot grow, so its remaining cells are not measured.
+            if (lengths[column] + 2 >= MaxFittedColumnWidth)
+                return;
+            var length = CellTextLength(value);
             if (length > lengths[column])
                 lengths[column] = length;
         }

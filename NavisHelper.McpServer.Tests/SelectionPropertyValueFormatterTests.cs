@@ -87,6 +87,8 @@ public sealed class SelectionPropertyValueFormatterTests
     [InlineData("0.66", "DisplayString")]
     [InlineData("n/a", "Double")]
     [InlineData("NaN", "Double")]
+    [InlineData("9007199254740993", "Int64")]
+    [InlineData("18446744073709551615", "Nat64")]
     public void ToXlsxCell_EverythingElseStaysText(string value, string valueType)
     {
         Assert.Equal(value, Assert.IsType<string>(SelectionPropertyValueFormatter.ToXlsxCell(value, valueType)));

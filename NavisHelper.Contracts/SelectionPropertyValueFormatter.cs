@@ -13,6 +13,9 @@ namespace NavisHelper.Agent.Contracts
     {
         public const string XlsxSheetName = "Selection Properties";
 
+        // From 2^53 on a double cannot tell neighbouring integers apart; such cells stay text.
+        private const double MaxExactInteger = 9007199254740992d;
+
         private static readonly HashSet<string> NumericValueTypes = new HashSet<string>(StringComparer.Ordinal)
         {
             "Double", "Int32", "Int64", "Nat32", "Nat64", "DoubleLength", "DoubleArea", "DoubleVolume", "DoubleAngle",
@@ -21,7 +24,8 @@ namespace NavisHelper.Agent.Contracts
         /// <summary>
         /// Formats a number with the invariant culture. A value that is exactly a single-precision float, as
         /// most model properties are, is written in its shortest float form: 0.66f reads "0.66", not
-        /// "0.660000026226044".
+        /// "0.660000026226044". The trade-off is deliberate (#657): a true double that happens to equal a float
+        /// prints like that float, a difference below single precision.
         /// </summary>
         public static string FormatNumber(double value)
         {
@@ -100,7 +104,8 @@ namespace NavisHelper.Agent.Contracts
             double number;
             if (IsNumericValueType(valueType) &&
                 double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number) &&
-                !double.IsNaN(number) && !double.IsInfinity(number))
+                !double.IsNaN(number) && !double.IsInfinity(number) &&
+                (valueType.StartsWith("Double", StringComparison.Ordinal) || Math.Abs(number) < MaxExactInteger))
                 return number;
             return value ?? string.Empty;
         }
