@@ -98,6 +98,33 @@ namespace NavisHelper.Agent.Contracts
             return value.Value > MaxIssuesPreviewLimit ? MaxIssuesPreviewLimit : value.Value;
         }
 
+        /// <summary>
+        /// Releases the matches of a resolution that will not be used, except start nodes:
+        /// the caller passed those in and may not own them (a model root must never be released).
+        /// </summary>
+        public static void ReleaseAbandonedMatches<TNode>(
+            IEnumerable<TNode> matches,
+            IEnumerable<TNode> startNodes,
+            Action<TNode> releaseNode,
+            IEqualityComparer<TNode> nodeComparer = null)
+        {
+            if (matches == null || releaseNode == null)
+                return;
+
+            var startSet = new HashSet<TNode>(nodeComparer ?? EqualityComparer<TNode>.Default);
+            foreach (var node in startNodes ?? Enumerable.Empty<TNode>())
+            {
+                if (node != null)
+                    startSet.Add(node);
+            }
+
+            foreach (var node in matches)
+            {
+                if (node != null && !startSet.Contains(node))
+                    releaseNode(node);
+            }
+        }
+
         public static List<string> SplitSegments(string rawPath)
         {
             var trimmed = (rawPath ?? string.Empty).Trim();

@@ -50,17 +50,13 @@ namespace NavisHelper.Agent.Services
             if (testsData == null || selectedTest == null || group == null)
                 return 0;
 
-            var targetIdentities = (targetResults ?? new List<ClashResult>())
-                .Where(result => result != null)
-                .Select(CreateSavedItemIdentity)
-                .Where(identity => identity != null)
-                .ToList();
-            if (targetIdentities.Count == 0)
+            var targets = TargetResultSet.Create(targetResults);
+            if (targets.IsEmpty)
                 return 0;
 
             var moved = 0;
             var staleLocations = EnumerateClashResultLocations(group)
-                .Where(location => location.Result != null && !MatchesAnySavedItemIdentity(location.Result, targetIdentities))
+                .Where(location => location.Result != null && !targets.Contains(location.Result))
                 .GroupBy(location => location.Parent)
                 .ToList();
             foreach (var parentGroup in staleLocations)
@@ -69,12 +65,14 @@ namespace NavisHelper.Agent.Services
                     testsData.TestsMove(parentGroup.Key, location.Index, selectedTest, selectedTest.Children.Count);
             }
 
+            // Parent wrappers are fresh objects on every Children access, so the target
+            // group is recognised by Equals/Guid. Results already in it must stay put:
+            // moving them to index 0 would also shift the indices of the remaining ones.
+            var groupGuid = TryGetSavedItemGuid(group);
             var locations = EnumerateClashResultLocations(selectedTest)
-                .Where(location =>
-                    location.Result != null &&
-                    !object.ReferenceEquals(location.Parent, group) &&
-                    MatchesAnySavedItemIdentity(location.Result, targetIdentities))
+                .Where(location => location.Result != null && targets.Contains(location.Result))
                 .GroupBy(location => location.Parent)
+                .Where(parentGroup => !IsSameSavedItem(parentGroup.Key, group, groupGuid))
                 .ToList();
 
             foreach (var parentGroup in locations)
@@ -194,12 +192,14 @@ namespace NavisHelper.Agent.Services
             };
         }
 
-        private static bool MatchesAnySavedItemIdentity(SavedItem item, IList<SavedItemIdentity> identities)
+        private static bool IsSameSavedItem(SavedItem item, SavedItem expected, Guid expectedGuid)
         {
-            if (item == null || identities == null || identities.Count == 0)
+            if (item == null || expected == null)
                 return false;
+            if (object.ReferenceEquals(item, expected) || item.Equals(expected))
+                return true;
 
-            return identities.Any(identity => MatchesSavedItemIdentity(item, identity));
+            return expectedGuid != Guid.Empty && TryGetSavedItemGuid(item) == expectedGuid;
         }
 
         private static bool MatchesSavedItemIdentity(SavedItem item, SavedItemIdentity identity)
@@ -269,6 +269,50 @@ namespace NavisHelper.Agent.Services
         {
             public Guid Guid;
             public SavedItem Reference;
+        }
+
+        // Target results indexed once per rebuild: each candidate's Guid is read a single
+        // time and looked up in a hash set instead of being compared with every target.
+        private sealed class TargetResultSet
+        {
+            private readonly HashSet<Guid> _guids = new HashSet<Guid>();
+            private readonly List<SavedItem> _guidlessReferences = new List<SavedItem>();
+
+            public bool IsEmpty
+            {
+                get { return _guids.Count == 0 && _guidlessReferences.Count == 0; }
+            }
+
+            public static TargetResultSet Create(IEnumerable<ClashResult> results)
+            {
+                var set = new TargetResultSet();
+                foreach (var result in results ?? Enumerable.Empty<ClashResult>())
+                {
+                    if (result == null)
+                        continue;
+
+                    var guid = TryGetSavedItemGuid(result);
+                    if (guid != Guid.Empty)
+                        set._guids.Add(guid);
+                    else
+                        set._guidlessReferences.Add(result);
+                }
+
+                return set;
+            }
+
+            public bool Contains(SavedItem item)
+            {
+                if (item == null)
+                    return false;
+
+                var guid = TryGetSavedItemGuid(item);
+                if (guid != Guid.Empty)
+                    return _guids.Contains(guid);
+
+                // Same fallback as before: an item without a Guid matches only by reference.
+                return _guidlessReferences.Any(reference => object.ReferenceEquals(reference, item));
+            }
         }
     }
 }
