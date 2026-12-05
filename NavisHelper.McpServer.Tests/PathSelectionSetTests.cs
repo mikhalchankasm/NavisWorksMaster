@@ -140,6 +140,25 @@ public sealed class PathSelectionSetTests
         Assert.Contains("ErrorCodes.OperationCancelled", service, StringComparison.Ordinal);
     }
 
+    // #653: InsertCopy leaves the parent wrapper stale, so the call that created a missing folder
+    // searched the old parent, found nothing and failed. The new folder is re-resolved from the root.
+    [Fact]
+    public void ACreatedFolderIsReResolvedFromTheLiveRoot()
+    {
+        var service = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "PathSelectionSetService.cs"));
+        int start = service.IndexOf("private static bool TryResolveSelectionSetFolder(", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        int end = service.IndexOf("private static SavedItem FindChildSavedItemByName(", start, StringComparison.Ordinal);
+        var walk = service.Substring(start, end - start);
+
+        int insert = walk.IndexOf("selectionSets.InsertCopy(folder,", StringComparison.Ordinal);
+        Assert.True(insert >= 0);
+        var afterInsert = walk.Substring(insert);
+        Assert.DoesNotContain("FindChildSavedItemByName(folder, segment)", afterInsert, StringComparison.Ordinal);
+        Assert.Contains("folder = ResolveLiveFolder(selectionSets, segments, segmentIndex);", afterInsert, StringComparison.Ordinal);
+        Assert.Contains("GroupItem folder = selectionSets.RootItem;", afterInsert, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ToolAndContractAreWiredWithDryRunDefault()
     {
