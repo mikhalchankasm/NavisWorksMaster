@@ -836,7 +836,8 @@ namespace NavisHelper.Agent.Services
 
             var documentKey = TransferItemIndexBudget.DocumentKey(
                 document?.FileName,
-                document?.Models == null ? 0 : document.Models.Count);
+                document?.Models == null ? 0 : document.Models.Count,
+                TryGetFileWriteTicks(document?.FileName));
             if (DryRunIndexSkipMemo.ShouldSkip(documentKey, DryRunIndexMemoClock.ElapsedMilliseconds))
             {
                 AddWarning(warnings, TransferItemIndexBudget.DryRunSkippedWarning(-1));
@@ -861,6 +862,21 @@ namespace NavisHelper.Agent.Services
             }
         }
 
+        private static long TryGetFileWriteTicks(string fileName)
+        {
+            try
+            {
+                return !string.IsNullOrEmpty(fileName) && System.IO.File.Exists(fileName)
+                    ? System.IO.File.GetLastWriteTimeUtc(fileName).Ticks
+                    : 0L;
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("SavedViewpointTransferService: cannot read target file time: " + ex.Message);
+                return 0L;
+            }
+        }
+
         internal static TransferItemIndex<ModelItem> BuildTargetItemIndex(Document document)
         {
             var index = new TransferItemIndex<ModelItem>();
@@ -873,7 +889,8 @@ namespace NavisHelper.Agent.Services
             if (document == null || document.Models == null)
                 return;
 
-            var visited = 0;
+            // Children count too: one parent with a huge child list must not run past the deadline unchecked.
+            var steps = 0;
             var stack = new Stack<Tuple<ModelItem, string>>();
             foreach (Model model in document.Models)
             {
@@ -883,8 +900,7 @@ namespace NavisHelper.Agent.Services
 
             while (stack.Count > 0)
             {
-                visited++;
-                if (visited % TransferItemIndexBudget.DeadlineCheckInterval == 0)
+                if (++steps % TransferItemIndexBudget.DeadlineCheckInterval == 0)
                     ThrowIfCancelled("building target model item index");
 
                 var current = stack.Pop();
@@ -902,6 +918,8 @@ namespace NavisHelper.Agent.Services
 
                 foreach (ModelItem child in item.Children)
                 {
+                    if (++steps % TransferItemIndexBudget.DeadlineCheckInterval == 0)
+                        ThrowIfCancelled("building target model item index");
                     var childName = child.DisplayName ?? string.Empty;
                     var childPath = string.IsNullOrEmpty(path) ? childName : path + "/" + childName;
                     stack.Push(Tuple.Create(child, childPath));

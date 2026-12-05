@@ -21,9 +21,12 @@ namespace NavisHelper.Agent.Contracts
         /// parts of one transfer_project_data call do not each spend the budget again.</summary>
         public const long SkipMemoMs = 300000;
 
-        public static string DocumentKey(string fileName, int modelCount)
+        /// <param name="fileWriteTicks">The target file's last write time, so a file replaced at
+        /// the same path with the same model count is not mistaken for the one that ran out.</param>
+        public static string DocumentKey(string fileName, int modelCount, long fileWriteTicks)
         {
-            return (fileName ?? string.Empty) + "|" + modelCount.ToString(CultureInfo.InvariantCulture);
+            return (fileName ?? string.Empty) + "|" + modelCount.ToString(CultureInfo.InvariantCulture)
+                + "|" + fileWriteTicks.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <param name="indexedCount">Items indexed before the budget ran out, or a negative

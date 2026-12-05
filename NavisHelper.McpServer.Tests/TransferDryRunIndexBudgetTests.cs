@@ -60,13 +60,14 @@ public sealed class TransferDryRunIndexBudgetTests
     public void SkipMemo_SkipsTheSameDocumentUntilItExpires()
     {
         var memo = new TransferItemIndexSkipMemo();
-        var key = TransferItemIndexBudget.DocumentKey(@"D:\big.nwf", 12);
+        var key = TransferItemIndexBudget.DocumentKey(@"D:\big.nwf", 12, 500);
         Assert.False(memo.ShouldSkip(key, 0));
 
         memo.Remember(key, 1000);
-        Assert.True(memo.ShouldSkip(TransferItemIndexBudget.DocumentKey(@"d:\BIG.nwf", 12), 2000));
-        Assert.False(memo.ShouldSkip(TransferItemIndexBudget.DocumentKey(@"D:\big.nwf", 13), 2000));
-        Assert.False(memo.ShouldSkip(TransferItemIndexBudget.DocumentKey(@"D:\small.nwf", 12), 2000));
+        Assert.True(memo.ShouldSkip(TransferItemIndexBudget.DocumentKey(@"d:\BIG.nwf", 12, 500), 2000));
+        Assert.False(memo.ShouldSkip(TransferItemIndexBudget.DocumentKey(@"D:\big.nwf", 13, 500), 2000));
+        Assert.False(memo.ShouldSkip(TransferItemIndexBudget.DocumentKey(@"D:\big.nwf", 12, 501), 2000));
+        Assert.False(memo.ShouldSkip(TransferItemIndexBudget.DocumentKey(@"D:\small.nwf", 12, 500), 2000));
         Assert.True(memo.ShouldSkip(key, 1000 + TransferItemIndexBudget.SkipMemoMs - 1));
         Assert.False(memo.ShouldSkip(key, 1000 + TransferItemIndexBudget.SkipMemoMs));
         Assert.False(memo.ShouldSkip(key, 1000));
@@ -129,7 +130,10 @@ public sealed class TransferDryRunIndexBudgetTests
             @"catch \(AgentCommandException ex\) when \(\s*ex\.ErrorCode == ErrorCodes\.RequestTimeout && " +
             @"\(outer == null \|\| !outer\.ShouldStop\)\)",
             viewpoints);
-        Assert.Contains("visited % TransferItemIndexBudget.DeadlineCheckInterval == 0", viewpoints);
+        // The deadline is checked per popped item and per queued child, so a wide parent is bounded too.
+        Assert.Equal(
+            2,
+            Regex.Matches(viewpoints, @"if \(\+\+steps % TransferItemIndexBudget\.DeadlineCheckInterval == 0\)").Count);
         Assert.DoesNotContain("(visited & 1023)", viewpoints);
     }
 }
