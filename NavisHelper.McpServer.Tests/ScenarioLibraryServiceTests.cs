@@ -6,7 +6,7 @@ using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
 
-public sealed class ScenarioLibraryServiceTests : IDisposable
+public sealed partial class ScenarioLibraryServiceTests : IDisposable
 {
     private readonly string _root;
     private readonly ScenarioLibraryService _service;
@@ -338,6 +338,9 @@ public sealed class ScenarioLibraryServiceTests : IDisposable
     [InlineData(@"\\server@user", "credentials in UNC")]
     [InlineData("///server@user/share/selection.csv", "UNC authority")]
     [InlineData(@"\\\server@user\share\selection.csv", "UNC authority")]
+    [InlineData(@"D:\Reports\$(whoami)\selection.csv", "environment-variable")]
+    [InlineData(@"D:\Reports\${HOME}\selection.csv", "environment-variable")]
+    [InlineData(@"D:\$env:TEMP\selection.csv", "environment-variable")]
     public void ExactReplay_RejectsUnsafePathSpellingsBeforePersistence(string path, string errorFragment)
     {
         var draft = CreateExactDraft();
@@ -363,6 +366,8 @@ public sealed class ScenarioLibraryServiceTests : IDisposable
     [InlineData("//server/share/selection.csv")]
     [InlineData(@"/\server/share\selection.csv")]
     [InlineData("//server/share/report@review.csv")]
+    [InlineData(@"\\srv\c$\Reports\selection.csv")]
+    [InlineData(@"D:\Builds$\$Archive\selection.csv")]
     public void ExactReplay_PreservesAcceptedPathSpellingAndFingerprint(string path)
     {
         var draft = CreateExactDraft();

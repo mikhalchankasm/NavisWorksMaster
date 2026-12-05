@@ -209,10 +209,11 @@ internal sealed partial class ScenarioLibraryService
         bool confirmDelete)
     {
         var response = new ScenarioMutationResponse { ScenarioId = scenarioId ?? string.Empty };
-        var record = ReadById(scenarioId, out var errorCode, out var errorMessage);
+        var record = ReadById(scenarioId, out var errorCode, out var errorMessage, allowInvalid: true);
         if (record == null)
             return Fail(response, errorCode, errorMessage);
 
+        response.Warnings.AddRange(record.Warnings);
         response.ScenarioName = record.Scenario.Name;
         response.ExecutionMode = record.Scenario.ExecutionMode;
         response.Sha256 = record.Sha256;
@@ -243,7 +244,7 @@ internal sealed partial class ScenarioLibraryService
         lock (ProcessLock)
         {
             using var storeLease = AcquireStoreMutex();
-            var current = ReadById(scenarioId, out errorCode, out errorMessage);
+            var current = ReadById(scenarioId, out errorCode, out errorMessage, allowInvalid: true);
             if (current == null)
                 return Fail(response, errorCode, errorMessage);
             if (!string.Equals(current.Sha256, NormalizeSha(expectedSha256), StringComparison.OrdinalIgnoreCase))

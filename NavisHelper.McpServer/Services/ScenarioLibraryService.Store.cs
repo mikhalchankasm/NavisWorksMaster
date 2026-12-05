@@ -44,7 +44,16 @@ internal sealed partial class ScenarioLibraryService
         return result;
     }
 
-    private ScenarioStoredRecord ReadById(string scenarioId, out string errorCode, out string errorMessage)
+    // allowInvalid is for delete only: a file that still parses as a scenario with a
+    // matching id but no longer validates (a stale tool contract, a policy tightened
+    // after it was saved) must stay removable through MCP, otherwise it can never be
+    // deleted and keeps counting toward the 500-file limit. Unsafe or corrupt JSON and
+    // a filename/scenarioId mismatch are still refused.
+    private ScenarioStoredRecord ReadById(
+        string scenarioId,
+        out string errorCode,
+        out string errorMessage,
+        bool allowInvalid = false)
     {
         errorCode = string.Empty;
         errorMessage = string.Empty;
@@ -66,7 +75,7 @@ internal sealed partial class ScenarioLibraryService
         try
         {
             EnsureSafeRoot(create: false);
-            return ReadRecord(path);
+            return ReadRecord(path, allowInvalid);
         }
         catch (Exception ex)
         {
@@ -76,7 +85,7 @@ internal sealed partial class ScenarioLibraryService
         }
     }
 
-    private ScenarioStoredRecord ReadRecord(string path)
+    private ScenarioStoredRecord ReadRecord(string path, bool allowInvalid = false)
     {
         var info = new FileInfo(path);
         if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
@@ -91,9 +100,31 @@ internal sealed partial class ScenarioLibraryService
         var fileId = Path.GetFileNameWithoutExtension(path);
         if (!string.Equals(fileId, scenario.ScenarioId, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("filename does not match scenarioId");
-        var validation = ValidateDraft(scenario, verifyExactFingerprint: true, allowLegacyClassificationReview: true);
+        ScenarioValidationResult validation;
+        try
+        {
+            validation = ValidateDraft(scenario, verifyExactFingerprint: true, allowLegacyClassificationReview: true);
+        }
+        catch (Exception ex) when (allowInvalid && ex is not OutOfMemoryException)
+        {
+            validation = new ScenarioValidationResult();
+            validation.Errors.Add(SafeMessage(ex));
+        }
         if (!validation.IsValid)
-            throw new InvalidDataException(string.Join("; ", validation.Errors.Take(5)));
+        {
+            var errors = string.Join("; ", validation.Errors.Take(5));
+            if (!allowInvalid)
+                throw new InvalidDataException(errors);
+            return new ScenarioStoredRecord
+            {
+                Scenario = scenario,
+                Sha256 = ComputeSha256(bytes),
+                FilePath = path,
+                NeedsReview = true,
+                ReviewReasons = validation.ReviewReasons,
+                Warnings = new List<string> { "Scenario no longer validates and can only be deleted: " + errors },
+            };
+        }
 
         var warnings = new List<string>(validation.Warnings);
         if (validation.ReviewReasons.Count > 0)

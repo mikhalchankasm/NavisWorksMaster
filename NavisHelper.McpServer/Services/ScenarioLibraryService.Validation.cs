@@ -306,7 +306,13 @@ internal sealed partial class ScenarioLibraryService
             return;
         }
         if (!descriptor.SupportedContractVersions.Contains(step.ScenarioContractVersion))
-            result.Errors.Add("scenarioContractVersion is stale for " + step.Tool);
+        {
+            // A stored file that was valid when saved must stay readable after a tool
+            // contract moves on: it loads as needs-review and resolve answers
+            // scenario_tool_contract_changed. New drafts are still rejected outright.
+            (allowLegacyClassificationReview ? result.ReviewReasons : result.Errors)
+                .Add(StaleContractReasonPrefix + step.Tool);
+        }
 
         step.Arguments ??= new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
         var methodParameters = descriptor.Method.GetParameters()
