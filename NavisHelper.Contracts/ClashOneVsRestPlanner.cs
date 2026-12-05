@@ -120,6 +120,9 @@ namespace NavisHelper.Agent.Contracts
             var raw = displayName ?? string.Empty;
             if (WildcardMatch(raw, trimmedMask))
                 return true;
+            // The former "^...$" regex let '$' match just before a final '\n'; keep that.
+            if (raw.EndsWith("\n", StringComparison.Ordinal) && WildcardMatch(raw.Substring(0, raw.Length - 1), trimmedMask))
+                return true;
             var label = Label(raw);
             return !string.Equals(label, raw, StringComparison.Ordinal) && WildcardMatch(label, trimmedMask);
         }

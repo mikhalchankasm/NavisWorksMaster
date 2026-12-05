@@ -28,6 +28,9 @@ public sealed class ClashOneVsRestWildcardTests
         // An exclude mask always gets a definite answer, so an adversarial name cannot slip through.
         Assert.False(ClashOneVsRestPlanner.IsIncluded(match, null, new List<string> { mask }));
         Assert.True(ClashOneVsRestPlanner.MatchesMask("/12470-00-1400/PI", "*-00-*"));
+        // Like the former "^...$" regex, a single final newline may follow the match.
+        Assert.True(ClashOneVsRestPlanner.MatchesMask("/12470-00-1400/PI\n", "/12470*"));
+        Assert.False(ClashOneVsRestPlanner.MatchesMask("/12470-00-1400/PI\n\n", "/12470*"));
     }
 
     [Theory]
