@@ -223,10 +223,10 @@ namespace NavisHelper.Agent.Services
                 var deletedCount = 0;
                 try
                 {
-                    // Fixed-width itemId segments make descending full-id order
-                    // stable: removing a later/deeper item cannot renumber any
-                    // still-pending earlier item or parent folder.
-                    foreach (var item in deletePlan.OrderByDescending(value => value.Node.Info.ItemId, StringComparer.Ordinal))
+                    // Descending numeric itemId order deletes later/deeper items first, so a
+                    // removal cannot renumber any still-pending earlier item or parent folder.
+                    // Segments are compared as numbers: D4 padding stops being fixed-width past 9999.
+                    foreach (var item in deletePlan.OrderByDescending(value => value.Node.Info.ItemId, SavedItemIdComparer.Instance))
                     {
                         var liveNode = ResolveSavedViewpointNode(
                             savedViewpoints.RootItem,

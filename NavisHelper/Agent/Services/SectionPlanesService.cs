@@ -41,12 +41,13 @@ namespace NavisHelper.Agent.Services
                     }
                 }
                 var indices = new HashSet<int>();
+                var docUnitsPerMm = DocUnitsPerMillimeter(document);
                 foreach (var spec in request.Planes ?? new List<SectionPlaneSpec>())
                 {
                     string error;
                     var resolved = SectionPlaneRules.Resolve(spec,
                         current.Planes.FirstOrDefault(plane => plane.Index == spec?.Index),
-                        minimum, maximum, SectionBoxHelper.MmToDocUnits(1.0), out error);
+                        minimum, maximum, docUnitsPerMm, out error);
                     if (resolved == null)
                         throw new AgentCommandException(ErrorCodes.SchemaViolation, error);
                     if (!indices.Add(resolved.Index))
@@ -77,6 +78,22 @@ namespace NavisHelper.Agent.Services
                 "Section planes were written, but readback differs from the requested state.";
             if (result.ReadbackMatches != true) result.Warnings.Add(result.Message);
             return result;
+        }
+
+        // Converts with the document being edited, not Application.ActiveDocument, and refuses
+        // unknown units instead of guessing a scale.
+        private static double DocUnitsPerMillimeter(Document document)
+        {
+            var units = document.Units.ToString();
+            try
+            {
+                return ClashToleranceUnitConverter.FromMillimeters(1.0, units);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                throw new AgentCommandException(ErrorCodes.CommandFailed,
+                    "Unsupported Navisworks document units: " + units + ". Section planes were not changed.");
+            }
         }
 
         private static bool Matches(SectionPlaneState expected, SectionPlaneState actual) =>

@@ -160,11 +160,16 @@ namespace NavisHelper.Agent.Services
                 var root = item;
                 for (var ancestor = parent; ancestor != null; ancestor = ancestor.Parent)
                     root = ancestor;
+                var rootKey = NodeKey(root, nodeKeys);
+                // The printed parent path alone made copies under two same-named roots (one file
+                // appended twice) count as "same parent", so excludeSameParentAndName dropped real
+                // cross-root duplicates. Qualify it with the root identity; within one root the
+                // printed path still matches stacked copies whose parent nodes differ (#381).
                 return new DuplicateGeometryCandidate
                 {
                     Index = index,
-                    RootKey = NodeKey(root, nodeKeys),
-                    ParentKey = parent == null ? string.Empty : SearchService.PrintItemPath(parent),
+                    RootKey = rootKey,
+                    ParentKey = parent == null ? string.Empty : rootKey + "|" + SearchService.PrintItemPath(parent),
                     DisplayName = item.DisplayName,
                     MinX = min.X, MinY = min.Y, MinZ = min.Z,
                     MaxX = max.X, MaxY = max.Y, MaxZ = max.Z,
