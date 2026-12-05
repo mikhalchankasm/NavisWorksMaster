@@ -189,7 +189,7 @@ An `exactReplay` document additionally contains an `exactReplay` object:
 
 - Every declared parameter must have one fixed value; the replay never prompts for missing values.
 - Fixed values use their declared JSON types and are included in the save preview.
-- Absolute local or UNC paths are allowed only here as explicitly reviewed fixed values. Environment expansions, device paths, credentials in UNC paths, and traversal segments remain forbidden.
+- Absolute local or UNC paths are allowed only here as explicitly reviewed fixed values. Environment expansions, device paths, credentials in UNC paths, and traversal segments remain forbidden. Environment expansion means any `%` (a literal `%` is refused too, so `%NAME%` cannot expand), `$(...)`, `${...}`, or a PowerShell scoped variable such as `$env:TEMP` at the start of a segment; a literal `$` elsewhere (`\\srv\c$\...`, `D:\Builds$\...`) is an ordinary path character.
 - `contextPolicy` is always `strict` in schema version 1.
 - `writePolicy` is `repeatReviewedWrites`: the later explicit replay command authorizes only the model/file writes shown when the exact scenario was saved. It does not authorize a newly introduced kind of write.
 - `safetyEnvelope.previewFingerprint` is a server-generated SHA-256 of the canonical resolved exact plan (ordered tools, contract versions, fixed arguments, and forced dry-run values). It detects hand edits or plan drift. The envelope also records explicit per-step ceilings for matched items, model writes, file writes, and scale-confirmation gates already crossed. Defaults equal the reviewed preview counts; the user may approve higher ceilings only while saving or updating the exact scenario.
@@ -212,7 +212,7 @@ An `exactReplay` document additionally contains an `exactReplay` object:
 - Outputs from one step cannot become inputs to another step in version 1. This avoids persisting transient handles and implicit control flow.
 - Conditions, loops, retries, scripts, commands, expressions, and arbitrary executable content are forbidden.
 
-For `exactReplay`, each step also stores the allowlist entry's `scenarioContractVersion`. Any change to the scenario-visible meaning, storable arguments, preview override, or write classification of that operation increments this version. A mismatch blocks exact replay instead of silently adapting the scenario.
+For `exactReplay`, each step also stores the allowlist entry's `scenarioContractVersion`. Any change to the scenario-visible meaning, storable arguments, preview override, or write classification of that operation increments this version. A mismatch blocks exact replay instead of silently adapting the scenario. A stored file whose step contract version is no longer supported still loads in `list_scenarios` and `get_scenario` with `needsReview=true` and a `scenarioContractVersion is stale` review reason; `resolve_scenario` refuses it in both intents with `scenario_tool_contract_changed` until the user re-saves it against the current contract. A new or updated draft with a stale version is rejected as `scenario_invalid`.
 
 All persisted/displayed text fields, including names, descriptions, titles, project labels, patterns, step IDs, and literal string arguments, reject C0/C1 controls, CR/LF, ANSI escape, and Unicode bidi-override/isolate controls. Normal Russian and other printable Unicode text remains supported.
 
@@ -311,7 +311,7 @@ Saving `exactReplay` requires a distinct `confirm_exact_replay=true` in addition
 
 ### `delete_scenario`
 
-Defaults to preview. Apply requires `confirm_delete=true` and `expected_sha256`. Deletion removes exactly one scenario file and does not recursively delete directories.
+Defaults to preview. Apply requires `confirm_delete=true` and `expected_sha256`. Deletion removes exactly one scenario file and does not recursively delete directories. A file that still parses as a scenario with a matching filename and `scenarioId` but no longer validates (for example a hand-edited fingerprint or a tightened policy) can still be deleted: the preview returns its `sha256` and the validation errors as warnings. Unsafe or corrupt JSON and a filename/`scenarioId` mismatch are still refused as `scenario_invalid`.
 
 ### `resolve_scenario`
 
@@ -320,6 +320,8 @@ Read-only. Accepts `scenario_id`, a parameter-value object for template mode, an
 Resolution does not call any scenario step. The client must show the plan to the user and then invoke the existing tools one by one. Mutating step arguments remain in preview mode unless the user separately approves the underlying tool's apply call.
 
 Resolve never contacts a Navisworks host. Without a version hint, version-specific host availability is `unknown`; with a hint, it is checked against static compatibility metadata shipped with the MCP server. If a tool or parameter was removed, renamed, or is known to be unavailable for that version, resolution returns a stale/unsupported validation result and no executable call plan. It never guesses a replacement. The scenario file remains unchanged until the user explicitly edits or resaves it.
+
+`foreach` body steps resolve through the same path as top-level steps: a reference to a parameter with no value fails with `scenario_parameter_missing`, and under exact replay a `stepLimits` entry for a body step clamps its `maxMatchedItems`/`maxSelectedItems` and supplies its approved scale gates.
 
 For `exact_replay`, resolve accepts no parameter overrides. It returns the stored fixed plan, its scenario SHA-256, operation contract versions, strict context requirements, reviewed write summary, and safe dry-run calls. It does not execute them.
 

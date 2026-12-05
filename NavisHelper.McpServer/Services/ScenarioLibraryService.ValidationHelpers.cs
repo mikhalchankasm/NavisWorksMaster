@@ -374,7 +374,7 @@ internal sealed partial class ScenarioLibraryService
             policyPath.StartsWith("\\\\.\\", StringComparison.Ordinal) ||
             policyPath.StartsWith("\\??\\", StringComparison.Ordinal))
             result.Errors.Add("device paths are forbidden: " + parameterName);
-        if (path.Contains("%", StringComparison.Ordinal) || path.Contains("$", StringComparison.Ordinal))
+        if (path.Contains("%", StringComparison.Ordinal) || ContainsShellVariableSyntax(path))
             legacyTarget.Add("environment-variable paths are forbidden: " + parameterName);
         if (path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(segment => segment == ".."))
             result.Errors.Add("path traversal is forbidden: " + parameterName);
@@ -387,6 +387,18 @@ internal sealed partial class ScenarioLibraryService
             if (authority.Contains('@'))
                 result.Errors.Add("credentials in UNC paths are forbidden: " + parameterName);
         }
+    }
+
+    // A literal '$' is legal in Windows paths (administrative shares such as \\srv\c$\,
+    // folder names such as Builds$), so only variable syntax is refused: $(...), ${...}
+    // and a PowerShell scoped variable such as $env:TEMP at the start of a segment.
+    private static readonly Regex ShellVariablePathRegex = new(
+        @"\$[({]|(^|[\\/])\$[A-Za-z_][A-Za-z0-9_]*:",
+        RegexOptions.CultureInvariant);
+
+    private static bool ContainsShellVariableSyntax(string path)
+    {
+        return ShellVariablePathRegex.IsMatch(path ?? string.Empty);
     }
 
     private static void ValidateContext(ScenarioContext context, ScenarioValidationResult result)
@@ -442,6 +454,13 @@ internal sealed partial class ScenarioLibraryService
                 ValidateJsonStrings(property.Value, field, result);
             }
         }
+    }
+
+    private static string StripForbiddenTextCharacters(string value)
+    {
+        if (string.IsNullOrEmpty(value) || !value.Any(IsForbiddenTextCharacter))
+            return value ?? string.Empty;
+        return new string(value.Where(character => !IsForbiddenTextCharacter(character)).ToArray());
     }
 
     private static bool IsForbiddenTextCharacter(char character)

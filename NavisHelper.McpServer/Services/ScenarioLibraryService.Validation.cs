@@ -305,8 +305,19 @@ internal sealed partial class ScenarioLibraryService
                 "]");
             return;
         }
+        var staleStoredStep = false;
         if (!descriptor.SupportedContractVersions.Contains(step.ScenarioContractVersion))
-            result.Errors.Add("scenarioContractVersion is stale for " + step.Tool);
+        {
+            // A stored file that was valid when saved must stay readable after a tool
+            // contract moves on: it loads as needs-review and resolve answers
+            // scenario_tool_contract_changed. New drafts are still rejected outright.
+            // Arguments the new contract renamed or retyped become review reasons too;
+            // safety checks (credentials, runtime identity, paths) still apply.
+            staleStoredStep = allowLegacyClassificationReview;
+            (allowLegacyClassificationReview ? result.ReviewReasons : result.Errors)
+                .Add(StaleContractReasonPrefix + step.Tool);
+        }
+        var signatureIssues = staleStoredStep ? result.ReviewReasons : result.Errors;
 
         step.Arguments ??= new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
         var methodParameters = descriptor.Method.GetParameters()
@@ -339,7 +350,18 @@ internal sealed partial class ScenarioLibraryService
             }
             if (!methodParameters.TryGetValue(argument.Key, out var methodParameter))
             {
-                result.Errors.Add("unknown tool argument " + argument.Key + " for " + step.Tool);
+                signatureIssues.Add("unknown tool argument " + argument.Key + " for " + step.Tool);
+                if (staleStoredStep)
+                {
+                    // Accepted for review only: its content must still pass the safety checks.
+                    if (ContainsForbiddenPropertyName(argument.Value, out var staleForbidden))
+                        result.Errors.Add("runtime identity or credential property cannot be stored: " + staleForbidden);
+                    ValidateJsonStrings(argument.Value, "argument " + argument.Key, result);
+                    // A declared parameter it references is still used, so it must not count as unused.
+                    if (TryGetParameterReference(argument.Value, out var staleParameter) &&
+                        parameters.TryGetValue(staleParameter, out var staleDefinition))
+                        referenced.Add(staleDefinition.Name);
+                }
                 continue;
             }
             if (ReviewedWriteBehaviorArguments.Contains(argument.Key) && !exact &&
@@ -385,7 +407,7 @@ internal sealed partial class ScenarioLibraryService
                     continue;
                 }
                 if (!ParameterTypeMatchesToolType(definition.Type, methodParameter.ParameterType))
-                    result.Errors.Add("parameter type does not match tool argument " + argument.Key);
+                    signatureIssues.Add("parameter type does not match tool argument " + argument.Key);
                 referenced.Add(definition.Name);
                 continue;
             }
@@ -431,14 +453,14 @@ internal sealed partial class ScenarioLibraryService
                 continue;
             }
             if (!CanDeserialize(argument.Value, methodParameter.ParameterType))
-                result.Errors.Add("literal value does not match tool argument type: " + argument.Key);
+                signatureIssues.Add("literal value does not match tool argument type: " + argument.Key);
             ValidateJsonStrings(argument.Value, "argument " + argument.Key, result);
         }
 
         foreach (var requiredArgument in descriptor.RequiredArguments)
         {
             if (!step.Arguments.Keys.Contains(requiredArgument, StringComparer.OrdinalIgnoreCase))
-                result.Errors.Add("required tool argument is missing: " + requiredArgument);
+                signatureIssues.Add("required tool argument is missing: " + requiredArgument);
         }
 
         step.ReviewedWrites ??= new List<string>();

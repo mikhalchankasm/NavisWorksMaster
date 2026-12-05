@@ -15,6 +15,7 @@ internal sealed partial class ScenarioLibraryService
     internal const int CurrentSchemaVersion = 2;
     internal const int MaxScenarioFiles = 500;
     internal const long MaxScenarioFileBytes = 256 * 1024;
+    private const string StaleContractReasonPrefix = "scenarioContractVersion is stale for ";
 
     private static readonly object ProcessLock = new();
     private static readonly Mutex CrossProcessStoreMutex = new(false, "NavisHelperScenarioLibraryStore");
