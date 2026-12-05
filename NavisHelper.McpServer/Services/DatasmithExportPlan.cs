@@ -9,6 +9,22 @@ internal static class DatasmithExportPlan
     internal const string DefaultNavisworksVersion = "2026";
     internal const string RunnerPathEnvironmentVariable = "NAVISHELPER_AUTOMATION_RUNNER";
     internal static IReadOnlyList<string> SupportedVersions { get; } = Array.AsReadOnly(new[] { "2024", "2025", "2026" });
+    private static readonly IReadOnlyList<string> OutputFileExtensions = Array.AsReadOnly(new[] { ".udatasmith" });
+
+    /// <summary>
+    /// The hidden-transfer path rule for both paths, checked before anything touches the file
+    /// system: fully qualified, local unless NAVISHELPER_TRANSFER_ALLOW_UNC is set, a saved
+    /// .nwd/.nwf/.nwc source and a .udatasmith output. Returns the normalized full paths.
+    /// </summary>
+    internal static (string SourcePath, string OutputPath) ValidatePaths(StartDatasmithExportRequest request, bool? allowUnc = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var source = HiddenFileTransferRunner.ValidateTransferFilePath(request.SourcePath, "sourcePath",
+            HiddenFileTransferRunner.SourceFileExtensions, allowUnc: allowUnc, expandEnvironmentVariables: false);
+        var output = HiddenFileTransferRunner.ValidateTransferFilePath(request.OutputPath, "outputPath",
+            OutputFileExtensions, allowUnc: allowUnc, expandEnvironmentVariables: false);
+        return (source, output);
+    }
 
     internal static string ResolveNavisworksDirectory(string version, string programFiles)
     {

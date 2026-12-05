@@ -259,6 +259,36 @@ public sealed class DatasmithExportJobTests
         Assert.False(statusCapabilities.RequiresHost);
     }
 
+    [Theory]
+    [InlineData(@"models\plant.nwd", Output)]
+    [InlineData(@"\\server\share\plant.nwd", Output)]
+    [InlineData(@"D:\models\plant.txt", Output)]
+    [InlineData(Source, @"out\plant.udatasmith")]
+    [InlineData(Source, @"\\server\share\plant.udatasmith")]
+    [InlineData(Source, @"D:\out\plant.fbx")]
+    public void StartRefusesPathsOutsideTheTransferPolicyBeforeTouchingTheFileSystem(string source, string output)
+    {
+        using var service = new DatasmithExportJobService();
+        var request = new StartDatasmithExportRequest { SourcePath = source, OutputPath = output };
+
+        Assert.Throws<ArgumentException>(() => DatasmithExportPlan.ValidatePaths(request, allowUnc: false));
+        if (!HiddenFileTransferRunner.ParseAllowUnc(
+                Environment.GetEnvironmentVariable(HiddenFileTransferRunner.AllowUncPathsEnvironmentVariable)))
+            Assert.Throws<ArgumentException>(() => service.Start(request));
+    }
+
+    [Fact]
+    public void ValidPathsAreNormalizedAndUncNeedsTheOptIn()
+    {
+        var request = new StartDatasmithExportRequest { SourcePath = @"\\server\share\a\..\plant.NWD", OutputPath = Output };
+
+        var (source, output) = DatasmithExportPlan.ValidatePaths(request, allowUnc: true);
+
+        Assert.Equal(@"\\server\share\plant.NWD", source);
+        Assert.Equal(Output, output);
+        Assert.Throws<ArgumentException>(() => DatasmithExportPlan.ValidatePaths(request, allowUnc: false));
+    }
+
     [Fact]
     public void TheServerOwnsTheJobAndEndsTheRunnersProcessTree()
     {
@@ -273,6 +303,7 @@ public sealed class DatasmithExportJobTests
         Assert.Contains("Kill(entireProcessTree: true)", service, StringComparison.Ordinal);
         Assert.Contains("DatasmithExportPlan.BuildRunnerArguments(", service, StringComparison.Ordinal);
         Assert.Contains("DatasmithExportPlan.ParseRunnerOutput(", service, StringComparison.Ordinal);
+        Assert.Contains("HiddenFileTransferRunner.RunGate.Wait(0)", service, StringComparison.Ordinal);
 
         var profile = File.ReadAllText(Path.Combine(root, "NavisHelper.McpServer", "Services", "McpToolProfile.cs"));
         Assert.Contains("\"start_datasmith_export\"", profile, StringComparison.Ordinal);

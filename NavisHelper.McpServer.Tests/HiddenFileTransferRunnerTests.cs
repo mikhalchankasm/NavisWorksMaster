@@ -136,6 +136,7 @@ public sealed class HiddenFileTransferRunnerTests
                         (_, _, _, _, _, _) => Task.FromResult(new HiddenTransferExportBundle()),
                         TestContext.Current.CancellationToken));
                 Assert.Contains("already running", busy.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.StartsWith(ErrorCodes.HostBusy + ":", busy.Message, StringComparison.Ordinal);
             }
             finally
             {
@@ -157,11 +158,55 @@ public sealed class HiddenFileTransferRunnerTests
                 (_, _, _, _, _, _) => Task.FromResult(new HiddenTransferExportBundle { SourceDocument = "ok" }),
                 TestContext.Current.CancellationToken);
             Assert.Equal("ok", afterFailure.SourceDocument);
+
+            // A running Datasmith export holds the same gate, so a hidden transfer is refused as busy.
+            Assert.True(HiddenFileTransferRunner.RunGate.Wait(0));
+            try
+            {
+                var shared = await Assert.ThrowsAsync<InvalidOperationException>(() => HiddenFileTransferRunner.ExportFromFileAsync(
+                    sourcePath, request, "", "", 0, (_, _, _, _, _, _) => throw new InvalidOperationException("executor reached"),
+                    TestContext.Current.CancellationToken));
+                Assert.StartsWith(ErrorCodes.HostBusy + ":", shared.Message, StringComparison.Ordinal);
+            }
+            finally
+            {
+                HiddenFileTransferRunner.RunGate.Release();
+            }
         }
         finally
         {
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TransferTools_RefusePackagesLargerThanOneHostFrameBeforeCallingTheHost()
+    {
+        var tempRoot = Directory.CreateTempSubdirectory("nh_hidden_frame_").FullName;
+        try
+        {
+            var sourcePath = CreateTempSourceFile(tempRoot);
+            var oversized = new string('x', ProtocolConstants.MaxFrameLengthBytes);
+            var tools = CreateTransferTools((_, _, _, _, _, _) => Task.FromResult(new HiddenTransferExportBundle
+            {
+                SourceDocument = sourcePath,
+                Viewpoints = new() { Package = new SavedViewpointTransferPackage { SourceDocument = oversized } },
+            }));
+
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => tools.TransferSavedViewpoints(
+                targetInstanceId: "target-1", sourceFilePath: sourcePath, cancellationToken: TestContext.Current.CancellationToken));
+            Assert.StartsWith(ErrorCodes.SchemaViolation + ":", error.Message, StringComparison.Ordinal);
+            Assert.Contains("Narrow the transfer", error.Message, StringComparison.Ordinal);
+
+            var importPath = Path.Combine(tempRoot, "big.json");
+            File.WriteAllText(importPath, "{\"schema\":\"navishelper_viewpoints_v1\",\"version\":1,\"viewpoints\":[]}" + oversized);
+            var tooLarge = Assert.Throws<InvalidOperationException>(() => NavisworksTransferTools.ReadTransferPackage(importPath));
+            Assert.Contains("maximum supported size", tooLarge.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
         }
     }
 
