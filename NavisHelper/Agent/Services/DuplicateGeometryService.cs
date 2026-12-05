@@ -169,7 +169,7 @@ namespace NavisHelper.Agent.Services
                 {
                     Index = index,
                     RootKey = rootKey,
-                    ParentKey = parent == null ? string.Empty : rootKey + "|" + SearchService.PrintItemPath(parent),
+                    ParentKey = rootKey + "|" + (parent == null ? string.Empty : SearchService.PrintItemPath(parent)),
                     DisplayName = item.DisplayName,
                     MinX = min.X, MinY = min.Y, MinZ = min.Z,
                     MaxX = max.X, MaxY = max.Y, MaxZ = max.Z,

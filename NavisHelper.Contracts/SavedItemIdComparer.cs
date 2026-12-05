@@ -18,8 +18,15 @@ namespace NavisHelper.Agent.Contracts
         {
             List<long> left;
             List<long> right;
-            if (!TryParseSegments(x, out left) || !TryParseSegments(y, out right))
+            var leftParsed = TryParseSegments(x, out left);
+            var rightParsed = TryParseSegments(y, out right);
+            // Keep the order total and transitive: numeric ids first, then any malformed ids ordinally.
+            if (!leftParsed || !rightParsed)
+            {
+                if (leftParsed != rightParsed)
+                    return leftParsed ? -1 : 1;
                 return string.CompareOrdinal(x, y);
+            }
 
             var count = Math.Min(left.Count, right.Count);
             for (var i = 0; i < count; i++)

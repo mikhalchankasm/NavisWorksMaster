@@ -16,7 +16,7 @@ public sealed class DocumentUnitsConversionSourceTests
         var service = ReadService("SectionPlanesService.cs");
         Assert.DoesNotContain("SectionBoxHelper.MmToDocUnits(1.0)", service, StringComparison.Ordinal);
         Assert.Contains("ClashToleranceUnitConverter.FromMillimeters(1.0, units)", service, StringComparison.Ordinal);
-        Assert.Contains("var docUnitsPerMm = DocUnitsPerMillimeter(document);", service, StringComparison.Ordinal);
+        Assert.Contains("docUnitsPerMm = docUnitsPerMm ?? DocUnitsPerMillimeter(document);", service, StringComparison.Ordinal);
     }
 
     [Fact]

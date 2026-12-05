@@ -29,9 +29,13 @@ public sealed class SavedItemIdComparerTests
     }
 
     [Fact]
-    public void UnparsableIdsFallBackToOrdinalComparison()
+    public void MalformedIdsSortAfterNumericOnesSoTheOrderStaysTransitive()
     {
-        Assert.Equal(string.CompareOrdinal("sv:abc", "sv:0001") > 0, SavedItemIdComparer.Instance.Compare("sv:abc", "sv:0001") > 0);
-        Assert.Equal(0, SavedItemIdComparer.Instance.Compare("sv:0007", "sv:7"));
+        var comparer = SavedItemIdComparer.Instance;
+        Assert.True(comparer.Compare("sv:9999", "sv:10000") < 0);
+        Assert.True(comparer.Compare("sv:10000", "sv:2x") < 0);
+        Assert.True(comparer.Compare("sv:9999", "sv:2x") < 0);
+        Assert.True(comparer.Compare("sv:2x", "sv:3x") < 0);
+        Assert.Equal(0, comparer.Compare("sv:0007", "sv:7"));
     }
 }

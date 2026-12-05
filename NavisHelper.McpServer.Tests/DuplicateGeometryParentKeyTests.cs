@@ -25,7 +25,7 @@ public sealed class DuplicateGeometryParentKeyTests
     public void ParentKeysAreQualifiedByTheirRootIdentity()
     {
         var service = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "DuplicateGeometryService.cs"));
-        Assert.Contains("rootKey + \"|\" + SearchService.PrintItemPath(parent)", service, StringComparison.Ordinal);
+        Assert.Contains("rootKey + \"|\" + (parent == null ? string.Empty : SearchService.PrintItemPath(parent))", service, StringComparison.Ordinal);
         var contracts = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "docs", "MCP_TOOL_CONTRACTS.md"));
         Assert.Contains("printed parent paths within the same root", contracts, StringComparison.Ordinal);
     }

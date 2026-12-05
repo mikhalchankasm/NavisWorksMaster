@@ -41,13 +41,15 @@ namespace NavisHelper.Agent.Services
                     }
                 }
                 var indices = new HashSet<int>();
-                var docUnitsPerMm = DocUnitsPerMillimeter(document);
+                double? docUnitsPerMm = null;
                 foreach (var spec in request.Planes ?? new List<SectionPlaneSpec>())
                 {
                     string error;
+                    // Converted on first use, so a request without plane specs never needs the units.
+                    docUnitsPerMm = docUnitsPerMm ?? DocUnitsPerMillimeter(document);
                     var resolved = SectionPlaneRules.Resolve(spec,
                         current.Planes.FirstOrDefault(plane => plane.Index == spec?.Index),
-                        minimum, maximum, docUnitsPerMm, out error);
+                        minimum, maximum, docUnitsPerMm.Value, out error);
                     if (resolved == null)
                         throw new AgentCommandException(ErrorCodes.SchemaViolation, error);
                     if (!indices.Add(resolved.Index))
