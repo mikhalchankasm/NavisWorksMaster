@@ -1577,6 +1577,118 @@ public sealed class ScenarioLibraryServiceTests : IDisposable
         Assert.Equal("scenario_invalid", fetched.ErrorCode);
     }
 
+    [Theory]
+    [InlineData(@"exports\vp.json")]
+    [InlineData(@"%TEMP%\vp.json")]
+    public void LegacyScenario_WithRelativeOrEnvVarTransferPath_LoadsAsNeedsReview(string legacyPath)
+    {
+        Directory.CreateDirectory(_root);
+        var scenarioId = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        var doc = new ScenarioDocument
+        {
+            ScenarioId = scenarioId,
+            SchemaVersion = 2,
+            ExecutionMode = "template",
+            Name = "Legacy Path Scenario",
+            Description = "Saved before #637 path rules.",
+            CreatedUtc = DateTime.UtcNow,
+            UpdatedUtc = DateTime.UtcNow,
+            Steps = new List<ScenarioStepDefinition>
+            {
+                new()
+                {
+                    StepId = "exportViewpoints",
+                    Tool = "transfer_saved_viewpoints",
+                    ScenarioContractVersion = 1,
+                    Arguments = new Dictionary<string, JsonElement>
+                    {
+                        ["exportPath"] = Element(legacyPath),
+                    },
+                },
+            },
+        };
+        var json = JsonSerializer.Serialize(doc, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            WriteIndented = true,
+        });
+        File.WriteAllText(Path.Combine(_root, scenarioId + ".json"), json);
+
+        var fetched = _service.Get(scenarioId);
+        Assert.True(fetched.Ok, fetched.ErrorMessage);
+        Assert.True(fetched.NeedsReview);
+
+        var preview = _service.Resolve(scenarioId, null, "preview", "2027", null, "");
+        Assert.True(preview.Ok, preview.ErrorMessage);
+        Assert.True(preview.NeedsReview);
+    }
+
+    [Fact]
+    public void LegacyScenario_PreviewOmitsStaleInstanceIdsAndSurfacesOverwriteExistingExport()
+    {
+        Directory.CreateDirectory(_root);
+        var scenarioId = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        var doc = new ScenarioDocument
+        {
+            ScenarioId = scenarioId,
+            SchemaVersion = 2,
+            ExecutionMode = "template",
+            Name = "Legacy Transfer Template",
+            Description = "Stored instanceId and overwriteExistingExport before #637.",
+            CreatedUtc = DateTime.UtcNow,
+            UpdatedUtc = DateTime.UtcNow,
+            Steps = new List<ScenarioStepDefinition>
+            {
+                new()
+                {
+                    StepId = "exportViewpoints",
+                    Tool = "transfer_saved_viewpoints",
+                    ScenarioContractVersion = 1,
+                    Arguments = new Dictionary<string, JsonElement>
+                    {
+                        ["sourceInstanceId"] = Element("nw-2027-stale-1"),
+                        ["targetInstanceId"] = Element("nw-2027-stale-2"),
+                        ["exportPath"] = Element(@"C:\Exports\vp.json"),
+                        ["overwriteExistingExport"] = Element(true),
+                    },
+                },
+            },
+        };
+        var json = JsonSerializer.Serialize(doc, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+            WriteIndented = true,
+        });
+        File.WriteAllText(Path.Combine(_root, scenarioId + ".json"), json);
+
+        var preview = _service.Resolve(scenarioId, null, "preview", "2027", null, "");
+        Assert.True(preview.Ok, preview.ErrorMessage);
+        Assert.True(preview.NeedsReview);
+        var step = Assert.Single(preview.Steps);
+        Assert.DoesNotContain("sourceInstanceId", step.PreviewArguments.Keys);
+        Assert.DoesNotContain("targetInstanceId", step.PreviewArguments.Keys);
+        Assert.Contains("overwriteExistingExport", step.ReviewedWrites);
+        Assert.Contains(preview.PlannedWrites, w => w.Contains("overwriteExistingExport"));
+    }
+
+    [Fact]
+    public void TransferPathPolicyDoc_MatchesParseAllowUncAcceptedValues()
+    {
+        Assert.True(HiddenFileTransferRunner.ParseAllowUnc("1"));
+        Assert.True(HiddenFileTransferRunner.ParseAllowUnc("true"));
+        Assert.False(HiddenFileTransferRunner.ParseAllowUnc("yes"));
+
+        var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+        var doc = File.ReadAllText(Path.Combine(repoRoot, "docs", "MCP_TOOL_CONTRACTS.md"));
+        var sectionStart = doc.IndexOf("## Transfer tool path policy", StringComparison.Ordinal);
+        Assert.True(sectionStart >= 0);
+        var section = doc.Substring(sectionStart);
+        Assert.Contains("NAVISHELPER_TRANSFER_ALLOW_UNC=1", section);
+        Assert.DoesNotContain("yes", section, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static JsonElement ParameterReference(string name)
     {
         return Element(new Dictionary<string, string> { ["$parameter"] = name });

@@ -357,20 +357,25 @@ internal sealed partial class ScenarioLibraryService
         return false;
     }
 
-    private static void ValidateFixedPath(JsonElement value, string parameterName, ScenarioValidationResult result)
+    private static void ValidateFixedPath(
+        JsonElement value,
+        string parameterName,
+        ScenarioValidationResult result,
+        bool routeLegacyPolicyToReview = false)
     {
         var path = value.GetString() ?? string.Empty;
         // Windows treats both separators alike; compare one spelling without
         // changing the reviewed value used by persistence and fingerprints.
         var policyPath = path.Replace('/', '\\');
+        var legacyTarget = routeLegacyPolicyToReview ? result.ReviewReasons : result.Errors;
         if (string.IsNullOrWhiteSpace(path) || (!Path.IsPathFullyQualified(path) && !path.StartsWith("\\\\", StringComparison.Ordinal)))
-            result.Errors.Add("exactReplay path must be absolute: " + parameterName);
+            legacyTarget.Add("exactReplay path must be absolute: " + parameterName);
         if (policyPath.StartsWith("\\\\?\\", StringComparison.Ordinal) ||
             policyPath.StartsWith("\\\\.\\", StringComparison.Ordinal) ||
             policyPath.StartsWith("\\??\\", StringComparison.Ordinal))
             result.Errors.Add("device paths are forbidden: " + parameterName);
         if (path.Contains("%", StringComparison.Ordinal) || path.Contains("$", StringComparison.Ordinal))
-            result.Errors.Add("environment-variable paths are forbidden: " + parameterName);
+            legacyTarget.Add("environment-variable paths are forbidden: " + parameterName);
         if (path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(segment => segment == ".."))
             result.Errors.Add("path traversal is forbidden: " + parameterName);
         if (policyPath.StartsWith("\\\\", StringComparison.Ordinal))

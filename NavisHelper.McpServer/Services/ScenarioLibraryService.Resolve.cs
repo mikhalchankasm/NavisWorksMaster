@@ -119,6 +119,12 @@ internal sealed partial class ScenarioLibraryService
                         response.PlannedWrites.Add(step.StepId + "/" + bodyStep.StepId + ": Navisworks document changes via " + bodyStep.Tool);
                     if (bodyDescriptor?.WritesFiles == true)
                         response.PlannedWrites.Add(step.StepId + "/" + bodyStep.StepId + ": file output via " + bodyStep.Tool);
+                    foreach (var reviewedWrite in GetEffectiveReviewedWrites(bodyStep))
+                    {
+                        response.PlannedWrites.Add(
+                            step.StepId + "/" + bodyStep.StepId + ": reviewed write behavior '" +
+                            reviewedWrite + "' will be previewed and requires the normal apply gate");
+                    }
                 }
                 continue;
             }
@@ -132,6 +138,8 @@ internal sealed partial class ScenarioLibraryService
             var resolvedArguments = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
             foreach (var argument in step.Arguments)
             {
+                if (LegacyPre637RuntimeIdentityArguments.Contains(argument.Key))
+                    continue;
                 if (TryGetParameterReference(argument.Value, out var parameterName))
                 {
                     if (!values.TryGetValue(parameterName, out var value))
@@ -181,6 +189,7 @@ internal sealed partial class ScenarioLibraryService
                 }
             }
 
+            var effectiveReviewedWrites = GetEffectiveReviewedWrites(step);
             var planSha = ComputePlanSha(step.Tool, resolvedArguments);
             response.Steps.Add(new ScenarioResolvedStep
             {
@@ -193,7 +202,7 @@ internal sealed partial class ScenarioLibraryService
                 MutatesModel = descriptor.MutatesModel,
                 WritesFiles = descriptor.WritesFiles,
                 ChangesSelection = descriptor.ChangesSelection,
-                ReviewedWrites = step.ReviewedWrites.ToList(),
+                ReviewedWrites = effectiveReviewedWrites,
             });
 
             if (descriptor.MutatesModel)
@@ -202,7 +211,7 @@ internal sealed partial class ScenarioLibraryService
                 response.PlannedWrites.Add(step.StepId + ": file output via " + step.Tool);
             if (descriptor.ChangesSelection)
                 response.PlannedWrites.Add(step.StepId + ": current Navisworks selection changes via " + step.Tool);
-            foreach (var reviewedWrite in step.ReviewedWrites)
+            foreach (var reviewedWrite in effectiveReviewedWrites)
                 response.PlannedWrites.Add(step.StepId + ": reviewed write behavior '" + reviewedWrite + "' will be previewed and requires the normal apply gate");
         }
 
@@ -309,6 +318,8 @@ internal sealed partial class ScenarioLibraryService
             var arguments = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
             foreach (var argument in source.Arguments ?? new Dictionary<string, JsonElement>())
             {
+                if (LegacyPre637RuntimeIdentityArguments.Contains(argument.Key))
+                    continue;
                 if (TryGetParameterReference(argument.Value, out var parameterName) &&
                     values.TryGetValue(parameterName, out var value))
                 {
@@ -339,9 +350,32 @@ internal sealed partial class ScenarioLibraryService
                 MutatesModel = descriptor.MutatesModel,
                 WritesFiles = descriptor.WritesFiles,
                 ChangesSelection = descriptor.ChangesSelection,
-                ReviewedWrites = source.ReviewedWrites.ToList(),
+                ReviewedWrites = GetEffectiveReviewedWrites(source),
             });
         }
         return result;
+    }
+
+    private static List<string> GetEffectiveReviewedWrites(ScenarioStepDefinition step)
+    {
+        var writes = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (step?.ReviewedWrites != null)
+        {
+            foreach (var item in step.ReviewedWrites)
+            {
+                if (!string.IsNullOrWhiteSpace(item) && seen.Add(item))
+                    writes.Add(item);
+            }
+        }
+        if (step?.Arguments != null)
+        {
+            foreach (var key in step.Arguments.Keys)
+            {
+                if (LegacyPre637ReviewedWriteArguments.Contains(key) && seen.Add(key))
+                    writes.Add(key);
+            }
+        }
+        return writes;
     }
 }

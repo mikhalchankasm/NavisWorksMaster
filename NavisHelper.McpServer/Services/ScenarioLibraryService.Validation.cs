@@ -423,7 +423,7 @@ internal sealed partial class ScenarioLibraryService
                         "legacy literal path argument requires migration to a declared path parameter: " + argument.Key);
                     var literalPath = argument.Value.GetString() ?? string.Empty;
                     if (!string.IsNullOrWhiteSpace(literalPath))
-                        ValidateFixedPath(argument.Value, argument.Key, result);
+                        ValidateFixedPath(argument.Value, argument.Key, result, routeLegacyPolicyToReview: true);
                     ValidateJsonStrings(argument.Value, "argument " + argument.Key, result);
                     continue;
                 }
