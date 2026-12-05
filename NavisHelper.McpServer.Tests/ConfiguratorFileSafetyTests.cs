@@ -200,7 +200,7 @@ public sealed class ConfiguratorFileSafetyTests : IDisposable
     [InlineData("{not-valid-json")]
     [InlineData("{\"mcpServers\":[]}")]
     [InlineData("{\"mcpServers\":{\"navishelper\":{\"type\":\"http\",\"url\":\"https://example.com\"}}}")]
-    public void ClaudeCodeCliAdapter_DryRunOnMalformedOrInvalidFileReturnsResultWithoutThrowing(string content)
+    public void ClaudeCodeCliAdapter_DryRunOnMalformedOrInvalidFileFailsWithoutThrowing(string content)
     {
         var cfg = Path.Combine(_directory, ".claude.json");
         File.WriteAllText(cfg, content);
@@ -212,11 +212,53 @@ public sealed class ConfiguratorFileSafetyTests : IDisposable
 
         var result = adapter.Configure(@"C:\New.exe", dryRun: true, createMissing: false);
 
-        Assert.Equal("dry-run", result.Status);
+        Assert.Equal("failed", result.Status);
         Assert.False(string.IsNullOrWhiteSpace(result.Detail));
         Assert.Null(result.BackupPath);
         Assert.Equal(content, File.ReadAllText(cfg));
         Assert.Single(Directory.GetFiles(_directory));
+    }
+
+    [Fact]
+    public void ClaudeCodeCliAdapter_DryRunOnUnreadableFileFailsWithoutThrowing()
+    {
+        var cfg = Path.Combine(_directory, ".claude.json");
+        File.WriteAllText(cfg, "{\"mcpServers\":{}}");
+        using var lockStream = new FileStream(cfg, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var adapter = new Configurator.ClaudeCodeCliAdapter(
+            cfg,
+            _ => "claude.cmd",
+            (_, _, _) => throw new InvalidOperationException("CLI should not be invoked during dry-run"));
+
+        var result = adapter.Configure(@"C:\New.exe", dryRun: true, createMissing: false);
+
+        Assert.Equal("failed", result.Status);
+        Assert.False(string.IsNullOrWhiteSpace(result.Detail));
+        Assert.Null(result.BackupPath);
+    }
+
+    [Fact]
+    public void BackupIfExists_PrunesOldBackupsBeyondRetentionCapWithoutTouchingOtherFiles()
+    {
+        var cfg = Path.Combine(_directory, ".claude.json");
+        File.WriteAllText(cfg, "{\"version\":1}");
+        var unrelated = Path.Combine(_directory, ".claude.json.extra.bak_navishelper_20200101_000000_000");
+        File.WriteAllText(unrelated, "keep");
+
+        string lastBackup = null;
+        for (var i = 0; i < Configurator.FileAdapter.MaxRetainedBackupsPerFile + 4; i++)
+        {
+            File.WriteAllText(cfg, $"{{\"version\":{i}}}");
+            lastBackup = Configurator.FileAdapter.BackupIfExists(cfg);
+            Assert.NotNull(lastBackup);
+            File.SetLastWriteTimeUtc(lastBackup, DateTime.UtcNow.AddSeconds(i));
+        }
+
+        var backups = Directory.GetFiles(_directory, ".claude.json.bak_navishelper_*");
+        Assert.Equal(Configurator.FileAdapter.MaxRetainedBackupsPerFile, backups.Length);
+        Assert.True(File.Exists(lastBackup));
+        Assert.True(File.Exists(unrelated));
     }
 
     public void Dispose() => Directory.Delete(_directory, true);

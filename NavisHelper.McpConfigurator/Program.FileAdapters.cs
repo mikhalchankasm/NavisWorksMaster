@@ -85,12 +85,15 @@ internal static partial class Program
 
         protected abstract bool RemoveFileEntry();
 
+        internal const int MaxRetainedBackupsPerFile = 5;
+
         internal static string? BackupIfExists(string path)
         {
             if (!File.Exists(path))
                 return null;
 
             var prefix = path + ".bak_navishelper_" + DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff");
+            string? createdPath = null;
             for (var attempt = 0; attempt < 100; attempt++)
             {
                 var backupPath = attempt == 0 ? prefix : prefix + "_" + attempt;
@@ -99,16 +102,61 @@ internal static partial class Program
                 try
                 {
                     File.Copy(path, backupPath, overwrite: false);
-                    return backupPath;
+                    createdPath = backupPath;
+                    break;
                 }
                 catch (IOException) when (File.Exists(backupPath))
                 {
                 }
             }
 
-            var fallbackPath = prefix + "_" + Guid.NewGuid().ToString("N");
-            File.Copy(path, fallbackPath, overwrite: false);
-            return fallbackPath;
+            if (createdPath == null)
+            {
+                createdPath = prefix + "_" + Guid.NewGuid().ToString("N");
+                File.Copy(path, createdPath, overwrite: false);
+            }
+
+            PruneOldBackups(path, createdPath);
+            return createdPath;
+        }
+
+        private static void PruneOldBackups(string configPath, string newestBackupPath)
+        {
+            var directory = Path.GetDirectoryName(configPath);
+            var fileName = Path.GetFileName(configPath);
+            if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(fileName))
+                return;
+
+            var exactPrefix = fileName + ".bak_navishelper_";
+            var newestFull = Path.GetFullPath(newestBackupPath);
+            List<string> others;
+            try
+            {
+                others = Directory
+                    .EnumerateFiles(directory, exactPrefix + "*")
+                    .Where(candidate =>
+                        Path.GetFileName(candidate).StartsWith(exactPrefix, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(Path.GetFullPath(candidate), newestFull, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(File.GetLastWriteTimeUtc)
+                    .ThenByDescending(Path.GetFileName, StringComparer.Ordinal)
+                    .ToList();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return;
+            }
+
+            var keepOthers = Math.Max(0, MaxRetainedBackupsPerFile - 1);
+            foreach (var stale in others.Skip(keepOthers))
+            {
+                try
+                {
+                    File.Delete(stale);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
         }
     }
 

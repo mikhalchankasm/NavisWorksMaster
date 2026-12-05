@@ -108,9 +108,9 @@ internal static partial class Program
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
             {
-                return dryRun
-                    ? new ConfigureResult("dry-run", $"Cannot read {DisplayName} config at {_configPath}: {ex.Message}")
-                    : new ConfigureResult("failed", $"Could not read {DisplayName} config at {_configPath}: {ex.Message}");
+                return new ConfigureResult(
+                    "failed",
+                    $"Could not read {DisplayName} config at {_configPath}: {ex.Message}");
             }
 
             if (existing != null)
@@ -123,9 +123,7 @@ internal static partial class Program
                 }
                 catch (InvalidDataException ex)
                 {
-                    return dryRun
-                        ? new ConfigureResult("dry-run", $"Cannot configure {DisplayName} config at {_configPath}: {ex.Message}")
-                        : new ConfigureResult("failed", ex.Message);
+                    return new ConfigureResult("failed", ex.Message);
                 }
                 if (existing["command"] is JsonValue cv &&
                     cv.TryGetValue<string>(out var cur) &&
