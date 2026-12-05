@@ -409,8 +409,14 @@ namespace NavisHelper.WPF
                 Style = UiTheme.ButtonStyle(kind)
             };
             _panelLocalizationBindings.BindToolTip(btn, toolTipResourceKey);
+            // Long Clash operations pump the dispatcher, so a click can arrive mid-operation:
+            // disable the button while busy and reject a click that still gets through.
+            RegisterClashInteractiveButton(btn);
             btn.Click += (s, e) =>
             {
+                if (RejectClashInteractiveBusy("Clash action " + textResourceKey))
+                    return;
+
                 try
                 {
                     action();
