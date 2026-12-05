@@ -27,6 +27,15 @@ public sealed partial class ScenarioLibraryServiceTests
         node["steps"]![0]!["scenarioContractVersion"] = currentContract;
         File.WriteAllText(saved.FilePath, node.ToJsonString());
         Assert.Equal("scenario_invalid", _service.Get(saved.ScenarioId).ErrorCode);
+
+        // A stale step's unknown argument still has to pass the content safety checks.
+        foreach (var unsafeValue in new[] { "{\"nested\":{\"apiKey\":\"x\"}}", "\"line\\nbreak\"" })
+        {
+            node["steps"]![0]!["scenarioContractVersion"] = 99;
+            node["steps"]![0]!["arguments"]!["argumentRemovedByNewContract"] = JsonNode.Parse(unsafeValue);
+            File.WriteAllText(saved.FilePath, node.ToJsonString());
+            Assert.Equal("scenario_invalid", _service.Get(saved.ScenarioId).ErrorCode);
+        }
     }
 
     [Fact]

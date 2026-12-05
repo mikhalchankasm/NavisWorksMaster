@@ -351,6 +351,13 @@ internal sealed partial class ScenarioLibraryService
             if (!methodParameters.TryGetValue(argument.Key, out var methodParameter))
             {
                 signatureIssues.Add("unknown tool argument " + argument.Key + " for " + step.Tool);
+                if (staleStoredStep)
+                {
+                    // Accepted for review only: its content must still pass the safety checks.
+                    if (ContainsForbiddenPropertyName(argument.Value, out var staleForbidden))
+                        result.Errors.Add("runtime identity or credential property cannot be stored: " + staleForbidden);
+                    ValidateJsonStrings(argument.Value, "argument " + argument.Key, result);
+                }
                 continue;
             }
             if (ReviewedWriteBehaviorArguments.Contains(argument.Key) && !exact &&
