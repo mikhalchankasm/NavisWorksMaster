@@ -315,9 +315,10 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         }
 
         // A throwing EndProgress/suppressor dispose must not skip the busy-scope release after it.
+        // These calls only appear in cleanup paths, so any direct call (braced or not) is a regression.
         var operations = Read("NavisHelper", "WPF", "NavisHelperPanel.Clash.Operations.cs");
-        Assert.DoesNotMatch(new Regex(@"finally\s*\{[^{}]*\bNwApplication\.EndProgress\(\);"), operations);
-        Assert.DoesNotMatch(new Regex(@"finally\s*\{[^{}]*\bscreenUpdates\.Dispose\(\);"), operations);
+        Assert.DoesNotMatch(new Regex(@"\bNwApplication\s*\.\s*EndProgress\s*\(\s*\)\s*;"), operations);
+        Assert.DoesNotMatch(new Regex(@"\bscreenUpdates\s*\??\.\s*Dispose\s*\("), operations);
     }
 
     [Fact]
