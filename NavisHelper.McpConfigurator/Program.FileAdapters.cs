@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace NavisHelper.McpConfigurator;
 
@@ -85,12 +86,15 @@ internal static partial class Program
 
         protected abstract bool RemoveFileEntry();
 
+        internal const int MaxRetainedBackupsPerFile = 5;
+
         internal static string? BackupIfExists(string path)
         {
             if (!File.Exists(path))
                 return null;
 
             var prefix = path + ".bak_navishelper_" + DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff");
+            string? createdPath = null;
             for (var attempt = 0; attempt < 100; attempt++)
             {
                 var backupPath = attempt == 0 ? prefix : prefix + "_" + attempt;
@@ -99,16 +103,82 @@ internal static partial class Program
                 try
                 {
                     File.Copy(path, backupPath, overwrite: false);
-                    return backupPath;
+                    createdPath = backupPath;
+                    break;
                 }
                 catch (IOException) when (File.Exists(backupPath))
                 {
                 }
             }
 
-            var fallbackPath = prefix + "_" + Guid.NewGuid().ToString("N");
-            File.Copy(path, fallbackPath, overwrite: false);
-            return fallbackPath;
+            if (createdPath == null)
+            {
+                createdPath = prefix + "_" + Guid.NewGuid().ToString("N");
+                File.Copy(path, createdPath, overwrite: false);
+            }
+
+            PruneOldBackups(path, createdPath);
+            return createdPath;
+        }
+
+        private static readonly Regex GeneratedBackupSuffixRegex = new(
+            @"^\d{8}_\d{6}_\d{3}(?:_\d+|_[0-9a-fA-F]{32})?$",
+            RegexOptions.CultureInvariant);
+
+        private static void PruneOldBackups(string configPath, string newestBackupPath)
+        {
+            var fullConfigPath = Path.GetFullPath(configPath);
+            var directory = Path.GetDirectoryName(fullConfigPath);
+            var fileName = Path.GetFileName(fullConfigPath);
+            if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(fileName))
+                return;
+
+            var exactPrefix = fileName + ".bak_navishelper_";
+            var newestFull = Path.GetFullPath(newestBackupPath);
+            List<string> others;
+            try
+            {
+                others = Directory
+                    .EnumerateFiles(directory, exactPrefix + "*")
+                    .Where(candidate =>
+                    {
+                        var candidateName = Path.GetFileName(candidate);
+                        if (!candidateName.StartsWith(exactPrefix, StringComparison.OrdinalIgnoreCase))
+                            return false;
+                        if (string.Equals(Path.GetFullPath(candidate), newestFull, StringComparison.OrdinalIgnoreCase))
+                            return false;
+                        return GeneratedBackupSuffixRegex.IsMatch(candidateName.Substring(exactPrefix.Length));
+                    })
+                    .OrderByDescending(candidate => ParseBackupOrderKey(Path.GetFileName(candidate).Substring(exactPrefix.Length)))
+                    .ToList();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return;
+            }
+
+            var keepOthers = Math.Max(0, MaxRetainedBackupsPerFile - 1);
+            foreach (var stale in others.Skip(keepOthers))
+            {
+                try
+                {
+                    File.Delete(stale);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+
+        private static (string Timestamp, int Sequence, string RawSuffix) ParseBackupOrderKey(string suffix)
+        {
+            var timestamp = suffix.Length >= 19 ? suffix.Substring(0, 19) : suffix;
+            if (suffix.Length <= 20)
+                return (timestamp, 0, suffix);
+            var tail = suffix.Substring(20);
+            return int.TryParse(tail, out var attempt)
+                ? (timestamp, attempt, suffix)
+                : (timestamp, int.MaxValue, suffix);
         }
     }
 
