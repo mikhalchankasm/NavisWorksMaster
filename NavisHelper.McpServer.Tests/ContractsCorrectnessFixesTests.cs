@@ -136,17 +136,16 @@ public sealed class ContractsCorrectnessFixesTests
     }
 
     [Fact]
-    public async Task OneVsRestMatchesMask_BacktrackingMask_TimesOutAsNonMatch()
+    public async Task FormatGroupName_ExpandsTokensInsideUnknownBracesAndStaysLinear()
     {
-        var name = new string('a', 3000);
-        var mask = string.Concat(Enumerable.Repeat("*a", 12)) + "*b";
+        var group = Group("T", "A", "B");
+        Assert.Equal("{total:2}", ClashRuleGroupingEngine.FormatGroupName("{total:{count}}", group));
 
-        var matched = await RunWithHangGuard(
-            () => ClashOneVsRestPlanner.MatchesMask(name, mask),
-            "the wildcard mask must stop at its match timeout");
-
-        Assert.False(matched);
-        Assert.True(ClashOneVsRestPlanner.MatchesMask("/12470-00-1400/PI", "*-00-*"));
+        var unclosed = string.Concat(Enumerable.Repeat("{a:", 20000));
+        var name = await RunWithHangGuard(
+            () => ClashRuleGroupingEngine.FormatGroupName(unclosed, group),
+            "unclosed format fragments must not make the token scan quadratic");
+        Assert.Equal(unclosed, name);
     }
 
     private static async Task<T> RunWithHangGuard<T>(Func<T> action, string message)

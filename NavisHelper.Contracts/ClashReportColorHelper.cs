@@ -23,8 +23,13 @@ namespace NavisHelper.Agent.Contracts
                 value = value.Substring(1);
             if (value.Length != 6)
                 return false;
+            // int.TryParse ignores trailing NULs and HexNumber accepts white space, so check every digit first.
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (!Uri.IsHexDigit(value[i]))
+                    return false;
+            }
 
-            // AllowHexSpecifier alone: HexNumber also accepts white space inside the digits, e.g. "12 345".
             int r;
             int g;
             int b;

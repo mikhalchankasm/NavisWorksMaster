@@ -33,8 +33,10 @@ namespace NavisHelper.Agent.Contracts
         private static readonly TimeSpan PatternMatchTimeout = TimeSpan.FromMilliseconds(200);
 
         // One pass over the template, so text substituted for a token is never re-scanned for tokens.
+        // A format may not contain braces, so "{total:{count}}" still expands the inner {count}
+        // and unclosed "{a:" fragments are rejected at the next brace instead of scanning ahead.
         private static readonly Regex GroupNameTokenRegex = new Regex(
-            @"\{([A-Za-z0-9]+)(?::([^}]+))?\}",
+            @"\{([A-Za-z0-9]+)(?::([^{}]+))?\}",
             RegexOptions.CultureInvariant,
             PatternMatchTimeout);
 
@@ -636,11 +638,19 @@ namespace NavisHelper.Agent.Contracts
         public static string FormatGroupName(string template, ClashRulePlanGroupInternal group)
         {
             var raw = string.IsNullOrWhiteSpace(template) ? DefaultGroupNameTemplate : template;
-            var result = GroupNameTokenRegex.Replace(raw, match =>
+            string result;
+            try
             {
-                var value = ResolveGroupNameToken(match.Groups[1].Value, match.Groups[2], group);
-                return value ?? match.Value;
-            });
+                result = GroupNameTokenRegex.Replace(raw, match =>
+                {
+                    var value = ResolveGroupNameToken(match.Groups[1].Value, match.Groups[2], group);
+                    return value ?? match.Value;
+                });
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                result = raw;
+            }
 
             return result.Trim();
         }

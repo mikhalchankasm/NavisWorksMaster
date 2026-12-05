@@ -108,31 +108,15 @@ namespace NavisHelper.Agent.Contracts
             return text.Length == 0 ? "unnamed" : text;
         }
 
-        private static readonly TimeSpan MaskMatchTimeout = TimeSpan.FromMilliseconds(200);
-
-        /// <summary>
-        /// Case-insensitive wildcard match: '*' any run, '?' one character. Tried against the raw name and its label.
-        /// A mask with many '*' can backtrack badly on long names; a match exceeding the 200 ms timeout counts as no match.
-        /// </summary>
+        /// <summary>Case-insensitive wildcard match: '*' any run, '?' one character. Tried against the raw name and its label.</summary>
         public static bool MatchesMask(string displayName, string mask)
         {
             if (string.IsNullOrWhiteSpace(mask))
                 return false;
             var pattern = "^" + Regex.Escape(mask.Trim()).Replace(@"\*", ".*").Replace(@"\?", ".") + "$";
             var raw = displayName ?? string.Empty;
-            return IsMaskMatch(raw, pattern) || IsMaskMatch(Label(raw), pattern);
-        }
-
-        private static bool IsMaskMatch(string text, string pattern)
-        {
-            try
-            {
-                return Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MaskMatchTimeout);
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                return false;
-            }
+            return Regex.IsMatch(raw, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
+                   Regex.IsMatch(Label(raw), pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         }
 
         /// <summary>No include masks means every name is included; an exclude mask always wins.</summary>

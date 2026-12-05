@@ -41,6 +41,7 @@ public sealed class ClashReportColorHelperTests
     [InlineData("12 345")]
     [InlineData("1 23 4")]
     [InlineData("# 12345")]
+    [InlineData("12345\0")]
     public void TryParseHexRgb_RejectsInvalidValues(string value)
     {
         var ok = ClashReportColorHelper.TryParseHexRgb(value, out var color);
