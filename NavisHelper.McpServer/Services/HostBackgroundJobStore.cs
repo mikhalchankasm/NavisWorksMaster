@@ -14,7 +14,9 @@ internal sealed class HostBackgroundJobStore : IDisposable
     private sealed class Job
     {
         public HostBackgroundJobStatusResponse Status { get; init; }
-        public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Carries the final status, so a waiter never has to look an evicted job up again.
+        public TaskCompletionSource<HostBackgroundJobStatusResponse> Completion { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     public HostBackgroundJobStatusResponse Start(string command, Func<CancellationToken, Task<object>> run)
@@ -80,7 +82,7 @@ internal sealed class HostBackgroundJobStore : IDisposable
             job.Status.ErrorCode = errorCode;
             job.Status.ErrorMessage = errorMessage;
             job.Status.CompletedAtUtc = DateTime.UtcNow;
-            job.Completion.SetResult();
+            job.Completion.SetResult(Snapshot(job.Status));
         }
     }
 
@@ -99,16 +101,16 @@ internal sealed class HostBackgroundJobStore : IDisposable
     public async Task<HostBackgroundJobStatusResponse> WaitAsync(
         string operationId, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
-        Task completion;
+        Task<HostBackgroundJobStatusResponse> completion;
         lock (_gate)
         {
             if (operationId == null || !_jobs.TryGetValue(operationId, out var job) || timeout <= TimeSpan.Zero)
                 return Get(operationId);
             completion = job.Completion.Task;
         }
-        try { await completion.WaitAsync(timeout, cancellationToken).ConfigureAwait(false); }
-        catch (TimeoutException) { }
-        return Get(operationId);
+        try { return await completion.WaitAsync(timeout, cancellationToken).ConfigureAwait(false); }
+        // Still running, and a running job is never evicted.
+        catch (TimeoutException) { return Get(operationId); }
     }
 
     private static HostBackgroundJobStatusResponse Snapshot(HostBackgroundJobStatusResponse status) => new()
