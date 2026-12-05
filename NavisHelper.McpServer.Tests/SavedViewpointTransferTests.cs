@@ -256,32 +256,57 @@ public sealed class SavedViewpointTransferTests
     }
 
     [Fact]
-    public void ExportModelStateCapture_DisposesWalkAndMaterialWrappersAndPlansSinglePass()
+    public void ExportModelStateGate_NoOverridesSkipsCaptureAndRestore()
     {
-        var servicePath = Path.Combine(
-            RepositoryPaths.Root,
-            "NavisHelper",
-            "Agent",
-            "Services",
-            "SavedViewpointTransferService.cs");
-        var statePath = Path.Combine(
-            RepositoryPaths.Root,
-            "NavisHelper",
-            "Agent",
-            "Services",
-            "SavedViewpointExportModelState.cs");
-        var serviceSource = File.ReadAllText(servicePath);
-        var stateSource = File.ReadAllText(statePath);
+        var gate = new NavisHelper.Agent.Services.SavedViewpointExportModelStateGate();
+        var calls = 0;
+        var ok = gate.PrepareForActivation(false, false, (_, _) => { calls++; return new(true, true); });
+        Assert.True(ok);
+        Assert.Equal(0, calls);
+        Assert.False(gate.ShouldRestoreVisibility);
+        Assert.False(gate.ShouldRestoreAppearance);
+    }
 
-        Assert.Contains("PlanExportActivationCaptures(", serviceSource, StringComparison.Ordinal);
-        Assert.Contains("modelState.Dispose();", serviceSource, StringComparison.Ordinal);
-        Assert.Contains("SavedViewpointExportModelState.TryDispose(originalViewpoint);", serviceSource, StringComparison.Ordinal);
-        Assert.Contains("internal sealed class SavedViewpointExportModelState : IDisposable", stateSource, StringComparison.Ordinal);
-        Assert.Contains("ownedByWalk: false", stateSource, StringComparison.Ordinal);
-        Assert.Contains("ownedByWalk: true", stateSource, StringComparison.Ordinal);
-        Assert.Contains("TryDispose(children as IDisposable);", stateSource, StringComparison.Ordinal);
-        Assert.Contains("if (entry.OwnedByWalk && !keepItem)", stateSource, StringComparison.Ordinal);
-        Assert.Contains("TryDispose(geom);", stateSource, StringComparison.Ordinal);
-        Assert.Contains("using (var collection = new ModelItemCollection())", stateSource, StringComparison.Ordinal);
+    [Fact]
+    public void ExportModelStateGate_PlannedMixedOverridesCaptureOnceAndFailedCaptureSkipsRestore()
+    {
+        var gate = new NavisHelper.Agent.Services.SavedViewpointExportModelStateGate();
+        gate.Plan(affectsVisibility: true, affectsAppearance: false);
+        gate.Plan(affectsVisibility: false, affectsAppearance: true);
+
+        var captures = new List<(bool Vis, bool App)>();
+        Assert.True(gate.PrepareForActivation(true, false, (vis, app) => { captures.Add((vis, app)); return new(vis, app); }));
+        Assert.True(gate.PrepareForActivation(false, true, (vis, app) => { captures.Add((vis, app)); return new(vis, app); }));
+        Assert.Equal((true, true), Assert.Single(captures));
+        Assert.True(gate.ShouldRestoreVisibility);
+        Assert.True(gate.ShouldRestoreAppearance);
+
+        var failingGate = new NavisHelper.Agent.Services.SavedViewpointExportModelStateGate();
+        Assert.False(failingGate.PrepareForActivation(false, true, (_, _) => new(false, false)));
+        Assert.False(failingGate.ShouldRestoreAppearance);
+        Assert.False(failingGate.AppearanceTouched);
+    }
+
+    [Fact]
+    public void MaterialOverrideClassifier_SeparatesPermanentAndTemporaryOverridesWithAliasSafeDisposal()
+    {
+        var orig = new NavisHelper.Agent.Services.ExportRgbColor(0.2, 0.2, 0.2);
+        var perm = new NavisHelper.Agent.Services.ExportRgbColor(1.0, 0.0, 0.0);
+        var temp = new NavisHelper.Agent.Services.ExportRgbColor(0.0, 0.5, 1.0);
+
+        var both = NavisHelper.Agent.Services.SavedViewpointMaterialOverrideClassifier.Classify(
+            0.0, 0.25, 0.6, orig, perm, temp, false, false, false);
+        Assert.True(both.KeepPermanentTransparency && both.KeepTemporaryTransparency);
+        Assert.True(both.KeepPermanentColor && both.KeepTemporaryColor && both.KeepItem);
+        Assert.True(both.DisposeOriginalColor && !both.DisposePermanentColor && !both.DisposeActiveColor);
+
+        var aliased = NavisHelper.Agent.Services.SavedViewpointMaterialOverrideClassifier.Classify(
+            0.0, 0.0, 0.0, orig, perm, perm, false, false, true);
+        Assert.True(aliased.KeepPermanentColor && !aliased.KeepTemporaryColor);
+        Assert.True(aliased.DisposeOriginalColor && !aliased.DisposePermanentColor && !aliased.DisposeActiveColor);
+
+        Assert.Equal(
+            NavisHelper.Agent.Services.SavedViewpointMaterialOverrideClassifier.ColorKey(-0.0, 0.5, 1.0),
+            NavisHelper.Agent.Services.SavedViewpointMaterialOverrideClassifier.ColorKey(0.0, 0.5, 1.0));
     }
 }

@@ -12,14 +12,22 @@ namespace NavisHelper.Agent.Services
     /// </summary>
     internal sealed class SavedViewpointExportModelState : IDisposable
     {
-        public bool PlannedCaptureVisibility;
-        public bool PlannedCaptureAppearance;
-        public bool VisibilityCaptureAttempted;
-        public bool AppearanceCaptureAttempted;
-        public bool VisibilityCaptured;
-        public bool AppearanceCaptured;
-        public bool VisibilityTouched;
-        public bool AppearanceTouched;
+        private readonly SavedViewpointExportModelStateGate _gate = new SavedViewpointExportModelStateGate();
+
+        public bool PlannedCaptureVisibility
+        {
+            get { return _gate.PlannedCaptureVisibility; }
+            set { _gate.PlannedCaptureVisibility = value; }
+        }
+
+        public bool PlannedCaptureAppearance
+        {
+            get { return _gate.PlannedCaptureAppearance; }
+            set { _gate.PlannedCaptureAppearance = value; }
+        }
+
+        public bool VisibilityTouched { get { return _gate.VisibilityTouched; } }
+        public bool AppearanceTouched { get { return _gate.AppearanceTouched; } }
         public List<ModelItem> HiddenItems = new List<ModelItem>();
         public List<ModelItem> RequiredItems = new List<ModelItem>();
         public List<Tuple<ModelItem, Color>> PermanentColors = new List<Tuple<ModelItem, Color>>();
@@ -55,26 +63,11 @@ namespace NavisHelper.Agent.Services
             if (document == null || saved == null || document.Models == null)
                 return true;
 
-            var affectsVisibility = saved.ContainsVisibilityOverrides;
-            var affectsAppearance = saved.ContainsAppearanceOverrides;
-            if (!affectsVisibility && !affectsAppearance)
-                return true;
-
-            var captureVisibility = (affectsVisibility || PlannedCaptureVisibility) && !VisibilityCaptureAttempted;
-            var captureAppearance = (affectsAppearance || PlannedCaptureAppearance) && !AppearanceCaptureAttempted;
-            if (captureVisibility || captureAppearance)
-            {
-                if (captureVisibility) VisibilityCaptureAttempted = true;
-                if (captureAppearance) AppearanceCaptureAttempted = true;
-                Capture(document, captureVisibility, captureAppearance, throwIfCancelled);
-            }
-
-            if ((affectsVisibility && !VisibilityCaptured) || (affectsAppearance && !AppearanceCaptured))
-                return false;
-
-            if (affectsVisibility) VisibilityTouched = true;
-            if (affectsAppearance) AppearanceTouched = true;
-            return true;
+            return _gate.PrepareForActivation(
+                saved.ContainsVisibilityOverrides,
+                saved.ContainsAppearanceOverrides,
+                (captureVisibility, captureAppearance) =>
+                    Capture(document, captureVisibility, captureAppearance, throwIfCancelled));
         }
 
         public void Restore(Document document)
@@ -82,7 +75,7 @@ namespace NavisHelper.Agent.Services
             if (document == null || document.Models == null)
                 return;
 
-            if (VisibilityTouched && VisibilityCaptured)
+            if (_gate.ShouldRestoreVisibility)
             {
                 RestoreFlagSet(
                     () => document.Models.ResetAllHidden(),
@@ -94,7 +87,7 @@ namespace NavisHelper.Agent.Services
                     items => document.Models.SetRequired(items, true));
             }
 
-            if (AppearanceTouched && AppearanceCaptured)
+            if (_gate.ShouldRestoreAppearance)
             {
                 TrySafe(() => document.Models.ResetAllTemporaryMaterials());
                 TrySafe(() => document.Models.ResetAllPermanentMaterials());
@@ -104,7 +97,7 @@ namespace NavisHelper.Agent.Services
                     (items, color) => document.Models.OverridePermanentColor(items, color)));
                 TrySafe(() => ApplyGrouped(
                     PermanentTransparencies,
-                    NormalizeDoubleBits,
+                    SavedViewpointMaterialOverrideClassifier.NormalizeDoubleBits,
                     (items, transp) => document.Models.OverridePermanentTransparency(items, transp)));
                 TrySafe(() => ApplyGrouped(
                     TemporaryColors,
@@ -112,7 +105,7 @@ namespace NavisHelper.Agent.Services
                     (items, color) => document.Models.OverrideTemporaryColor(items, color)));
                 TrySafe(() => ApplyGrouped(
                     TemporaryTransparencies,
-                    NormalizeDoubleBits,
+                    SavedViewpointMaterialOverrideClassifier.NormalizeDoubleBits,
                     (items, transp) => document.Models.OverrideTemporaryTransparency(items, transp)));
             }
         }
@@ -125,7 +118,7 @@ namespace NavisHelper.Agent.Services
             catch (Exception ex) { Logger.Warn("SavedViewpointExportModelState: failed to dispose wrapper: " + ex.Message); }
         }
 
-        private void Capture(
+        private ExportCaptureOutcome Capture(
             Document document,
             bool captureVisibility,
             bool captureAppearance,
@@ -209,7 +202,7 @@ namespace NavisHelper.Agent.Services
             catch (Exception ex)
             {
                 Logger.Warn("SavedViewpointExportModelState: failed to capture model override state: " + ex.Message);
-                return;
+                return new ExportCaptureOutcome(false, false);
             }
             finally
             {
@@ -220,11 +213,13 @@ namespace NavisHelper.Agent.Services
                 }
             }
 
+            var capturedVisibility = false;
+            var capturedAppearance = false;
             if (captureVisibility)
             {
                 HiddenItems = hiddenItems;
                 RequiredItems = requiredItems;
-                VisibilityCaptured = true;
+                capturedVisibility = true;
             }
 
             if (captureAppearance && !appearanceFailed)
@@ -234,17 +229,19 @@ namespace NavisHelper.Agent.Services
                 TemporaryColors = temporaryColors;
                 TemporaryTransparencies = temporaryTransparencies;
                 OwnedColors.AddRange(ownedColors);
-                AppearanceCaptured = true;
+                capturedAppearance = true;
             }
             else
             {
                 DisposeAll(ownedColors);
             }
 
-            if (VisibilityCaptured || AppearanceCaptured)
+            if (capturedVisibility || capturedAppearance)
                 OwnedWalkItems.AddRange(ownedWalkItems);
             else
                 DisposeAll(ownedWalkItems);
+
+            return new ExportCaptureOutcome(capturedVisibility, capturedAppearance);
         }
 
         private static void WalkModelItems(
@@ -344,8 +341,8 @@ namespace NavisHelper.Agent.Services
             Color originalColor = null;
             Color permanentColor = null;
             Color activeColor = null;
-            var keepPermanentColor = false;
-            var keepActiveColor = false;
+            var classification = new MaterialOverrideClassification();
+            var classified = false;
             try
             {
                 if (!item.HasGeometry)
@@ -358,35 +355,37 @@ namespace NavisHelper.Agent.Services
                 var originalTransp = geom.OriginalTransparency;
                 var permanentTransp = geom.PermanentTransparency;
                 var activeTransp = geom.ActiveTransparency;
-                if (Math.Abs(permanentTransp - originalTransp) > 1e-6)
-                {
-                    permanentTransparencies.Add(Tuple.Create(item, permanentTransp));
-                    keptItem = true;
-                }
-                if (Math.Abs(activeTransp - permanentTransp) > 1e-6)
-                {
-                    temporaryTransparencies.Add(Tuple.Create(item, activeTransp));
-                    keptItem = true;
-                }
-
                 originalColor = geom.OriginalColor;
                 permanentColor = geom.PermanentColor;
                 activeColor = geom.ActiveColor;
 
-                if (permanentColor != null && ColorsDiffer(permanentColor, originalColor))
+                classification = SavedViewpointMaterialOverrideClassifier.Classify(
+                    originalTransp,
+                    permanentTransp,
+                    activeTransp,
+                    ToRgb(originalColor),
+                    ToRgb(permanentColor),
+                    ToRgb(activeColor),
+                    ReferenceEquals(originalColor, permanentColor),
+                    ReferenceEquals(originalColor, activeColor),
+                    ReferenceEquals(permanentColor, activeColor));
+                classified = true;
+
+                if (classification.KeepPermanentTransparency)
+                    permanentTransparencies.Add(Tuple.Create(item, permanentTransp));
+                if (classification.KeepTemporaryTransparency)
+                    temporaryTransparencies.Add(Tuple.Create(item, activeTransp));
+                if (classification.KeepPermanentColor)
                 {
                     permanentColors.Add(Tuple.Create(item, permanentColor));
                     ownedColors.Add(permanentColor);
-                    keepPermanentColor = true;
-                    keptItem = true;
                 }
-                if (activeColor != null && ColorsDiffer(activeColor, permanentColor))
+                if (classification.KeepTemporaryColor)
                 {
                     temporaryColors.Add(Tuple.Create(item, activeColor));
                     ownedColors.Add(activeColor);
-                    keepActiveColor = true;
-                    keptItem = true;
                 }
+                keptItem = classification.KeepItem;
                 return true;
             }
             catch (Exception ex)
@@ -396,43 +395,35 @@ namespace NavisHelper.Agent.Services
             }
             finally
             {
-                if (originalColor != null &&
-                    (!keepPermanentColor || !ReferenceEquals(originalColor, permanentColor)) &&
-                    (!keepActiveColor || !ReferenceEquals(originalColor, activeColor)))
+                if (classified)
+                {
+                    if (classification.DisposeOriginalColor)
+                        TryDispose(originalColor);
+                    if (classification.DisposePermanentColor)
+                        TryDispose(permanentColor);
+                    if (classification.DisposeActiveColor)
+                        TryDispose(activeColor);
+                }
+                else
+                {
                     TryDispose(originalColor);
-
-                if (permanentColor != null &&
-                    !keepPermanentColor &&
-                    !ReferenceEquals(permanentColor, originalColor) &&
-                    (!keepActiveColor || !ReferenceEquals(permanentColor, activeColor)))
-                    TryDispose(permanentColor);
-
-                if (activeColor != null &&
-                    !keepActiveColor &&
-                    !ReferenceEquals(activeColor, originalColor) &&
-                    !ReferenceEquals(activeColor, permanentColor))
-                    TryDispose(activeColor);
+                    if (!ReferenceEquals(permanentColor, originalColor))
+                        TryDispose(permanentColor);
+                    if (!ReferenceEquals(activeColor, originalColor) && !ReferenceEquals(activeColor, permanentColor))
+                        TryDispose(activeColor);
+                }
 
                 TryDispose(geom);
             }
         }
 
-        private static bool ColorsDiffer(Color left, Color right)
+        private static ExportRgbColor? ToRgb(Color color)
         {
-            if (left == null && right == null)
-                return false;
-            if (left == null || right == null)
-                return true;
-            return Math.Abs(left.R - right.R) > 1e-6 ||
-                   Math.Abs(left.G - right.G) > 1e-6 ||
-                   Math.Abs(left.B - right.B) > 1e-6;
+            return color == null ? (ExportRgbColor?)null : new ExportRgbColor(color.R, color.G, color.B);
         }
 
-        private static long NormalizeDoubleBits(double value) =>
-            BitConverter.DoubleToInt64Bits(value == 0.0 ? 0.0 : value);
-
         private static Tuple<long, long, long> ColorKey(Color color) =>
-            Tuple.Create(NormalizeDoubleBits(color.R), NormalizeDoubleBits(color.G), NormalizeDoubleBits(color.B));
+            SavedViewpointMaterialOverrideClassifier.ColorKey(color.R, color.G, color.B);
 
         private static void ApplyGrouped<TKey, TValue>(
             List<Tuple<ModelItem, TValue>> entries,
