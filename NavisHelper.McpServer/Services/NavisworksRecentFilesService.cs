@@ -64,10 +64,6 @@ internal sealed class NavisworksRecentFilesService
                     continue;
 
                 var displayName = (slotKey.GetValue("DisplayName") as string ?? string.Empty).Trim();
-                var exists = File.Exists(path);
-                if (existingOnly && !exists)
-                    continue;
-
                 var lastOpenedUtc = ReadFileTime(slotKey.GetValue("LastOpened"));
                 files.Add(new NavisworksRecentFileInfo
                 {
@@ -78,19 +74,41 @@ internal sealed class NavisworksRecentFilesService
                     Path = path,
                     LastOpenedUtc = lastOpenedUtc,
                     LastOpenedLocal = lastOpenedUtc.HasValue ? lastOpenedUtc.Value.ToLocalTime() : null,
-                    Exists = exists,
                 });
             }
         }
 
-        response.Files = files
-            .OrderByDescending(file => file.LastOpenedUtc ?? DateTime.MinValue)
-            .ThenBy(file => file.NavisworksVersion)
-            .ThenBy(file => file.Slot)
-            .Take(limit)
-            .ToList();
+        response.Files = SelectRecentFiles(files, limit, existingOnly,
+            HiddenFileTransferRunner.ParseAllowUnc(Environment.GetEnvironmentVariable(HiddenFileTransferRunner.AllowUncPathsEnvironmentVariable)),
+            File.Exists, response.Warnings);
         response.ReturnedFileCount = response.Files.Count;
         return response;
+    }
+
+    // Newest first, probing existence only as far as the limit needs. Probing a UNC path makes
+    // Windows authenticate to that server, so UNC entries are skipped unless the opt-in is set.
+    internal static List<NavisworksRecentFileInfo> SelectRecentFiles(
+        IEnumerable<NavisworksRecentFileInfo> entries, int limit, bool existingOnly, bool allowUnc,
+        Func<string, bool> fileExists, List<string> warnings)
+    {
+        var selected = new List<NavisworksRecentFileInfo>();
+        var skippedUnc = 0;
+        var ordered = entries
+            .OrderByDescending(file => file.LastOpenedUtc ?? DateTime.MinValue)
+            .ThenBy(file => file.NavisworksVersion)
+            .ThenBy(file => file.Slot);
+        foreach (var file in ordered.TakeWhile(_ => selected.Count < limit))
+        {
+            if (!allowUnc && HiddenFileTransferRunner.IsNetworkPath(file.Path))
+                skippedUnc++;
+            else if ((file.Exists = fileExists(file.Path)) || !existingOnly)
+                selected.Add(file);
+        }
+
+        if (skippedUnc > 0)
+            warnings?.Add(skippedUnc + " recent file(s) on UNC paths were skipped; set "
+                + HiddenFileTransferRunner.AllowUncPathsEnvironmentVariable + "=1 to include them.");
+        return selected;
     }
 
     public NavisworksRecentFileInfo GetLatestRecentFile(string navisworksVersion, bool existingOnly, out List<string> warnings)
