@@ -117,6 +117,24 @@ function Invoke-RuntimeLicenseSelfTest {
             }
         }
 
+        # Every deps.json path is read: a self-contained server or worker on another patch must fail too.
+        foreach ($mixed in @(
+            @{ Name = "server on a newer runtime fails"; Rel = $script:RuntimeDepsFiles[1] },
+            @{ Name = "AI worker on a newer runtime fails"; Rel = $script:RuntimeDepsFiles[2] }
+        )) {
+            Set-Fixture "10.0.15" @("10.0.15") "10.0.15"
+            $mixedPath = Join-Path $root $mixed.Rel
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $mixedPath) | Out-Null
+            $mixedDeps = '{"libraries":{"runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.16":{"type":"runtimepack"}}}'
+            Set-Content -LiteralPath $mixedPath -Value $mixedDeps
+            $threw = $false
+            try { Assert-RuntimeLicensesMatch $root } catch { $threw = $true }
+            if (-not $threw) {
+                $failures += $mixed.Name
+            }
+            Remove-Item -LiteralPath $mixedPath -Force
+        }
+
         Get-ChildItem -LiteralPath $configuratorDir -File | Remove-Item -Force
         $threw = $false
         try { Assert-RuntimeLicensesMatch $root } catch { $threw = $true }
@@ -132,7 +150,7 @@ function Invoke-RuntimeLicenseSelfTest {
     if ($failures.Count -gt 0) {
         throw "Runtime license self-test failed: $($failures -join '; ')"
     }
-    Write-Host "Runtime license self-test passed: 5 of 5 cases."
+    Write-Host "Runtime license self-test passed: 7 of 7 cases."
 }
 
 if ($LicenseCheckSelfTest) {
