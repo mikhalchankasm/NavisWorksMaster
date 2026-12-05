@@ -125,22 +125,25 @@ namespace NavisHelper.Agent.Contracts
         }
 
         // Greedy two-pointer wildcard matching: O(text x mask) in the worst case, with no regex backtracking.
+        // Same semantics as the former "^...$" regex: '*' is ".*" and '?' is ".", neither crosses '\n'.
         internal static bool WildcardMatch(string text, string mask)
         {
             int t = 0, m = 0, starMask = -1, starText = 0;
             while (t < text.Length)
             {
-                if (m < mask.Length && (mask[m] == '?' || CharsEqualIgnoreCase(mask[m], text[t])))
+                if (m < mask.Length && mask[m] == '*')
+                {
+                    // A '*' in the mask is always a wildcard, even when the name contains a literal '*'.
+                    starMask = m++;
+                    starText = t;
+                }
+                else if (m < mask.Length &&
+                         (mask[m] == '?' ? text[t] != '\n' : CharsEqualIgnoreCase(mask[m], text[t])))
                 {
                     t++;
                     m++;
                 }
-                else if (m < mask.Length && mask[m] == '*')
-                {
-                    starMask = m++;
-                    starText = t;
-                }
-                else if (starMask >= 0)
+                else if (starMask >= 0 && text[starText] != '\n')
                 {
                     m = starMask + 1;
                     t = ++starText;
@@ -156,9 +159,12 @@ namespace NavisHelper.Agent.Contracts
             return m == mask.Length;
         }
 
+        // Upper- and lower-case folding both count, as RegexOptions.IgnoreCase did (e.g. KELVIN SIGN vs 'k').
         private static bool CharsEqualIgnoreCase(char left, char right)
         {
-            return left == right || char.ToUpperInvariant(left) == char.ToUpperInvariant(right);
+            return left == right ||
+                   char.ToUpperInvariant(left) == char.ToUpperInvariant(right) ||
+                   char.ToLowerInvariant(left) == char.ToLowerInvariant(right);
         }
 
         /// <summary>No include masks means every name is included; an exclude mask always wins.</summary>

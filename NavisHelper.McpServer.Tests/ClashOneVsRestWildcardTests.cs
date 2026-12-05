@@ -40,6 +40,12 @@ public sealed class ClashOneVsRestWildcardTests
     [InlineData("a.b", "a.b", true)]
     [InlineData("axb", "a.b", false)]
     [InlineData("a[1]+", "a[1]+", true)]
+    [InlineData("*Xabc", "*abc", true)]
+    [InlineData("*X", "**", true)]
+    [InlineData("Kelvin", "kelvin", true)]
+    [InlineData("A\nB", "A?B", false)]
+    [InlineData("A\nB", "A*B", false)]
+    [InlineData("AB\n", "AB*", false)]
     public void WildcardMatch_TreatsOnlyStarAndQuestionAsSpecial(string text, string mask, bool expected)
     {
         Assert.Equal(expected, ClashOneVsRestPlanner.WildcardMatch(text, mask));
