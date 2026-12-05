@@ -40,6 +40,10 @@ The bundle's `PackageContents.xml` registers `NavisHelper.dll` for each supporte
 ### Core Utilities
 
 - `Core/Logger.cs` — Static file-based logger writing to temp directory or alongside the model file.
+  Writes are serialized by a cross-process mutex. `RibbonLoader` marks the Navisworks UI thread
+  non-blocking: its writes wait at most 20 ms (none after a timeout, until one succeeds) and are
+  dropped and counted otherwise; the next successful write logs how many were dropped. Other
+  threads still wait up to 2 s.
 - `Core/ExceptionObservation.cs` — Passive `AppDomain.UnhandledException` and
   `TaskScheduler.UnobservedTaskException` subscriptions owned by `RibbonLoader`
   and detached on unload. Global reports require a stack frame from the plugin
