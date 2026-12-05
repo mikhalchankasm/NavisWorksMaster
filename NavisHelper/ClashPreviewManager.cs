@@ -66,8 +66,10 @@ namespace NavisHelper
 
             var items1 = new ModelItemCollection();
             var items2 = new ModelItemCollection();
-            AddClashSideItems(items1, cr.Item1, cr.Selection1);
-            AddClashSideItems(items2, cr.Item2, cr.Selection2);
+            var seen1 = new HashSet<ModelItem>();
+            var seen2 = new HashSet<ModelItem>();
+            AddClashSideItems(items1, seen1, cr.Item1, cr.Selection1);
+            AddClashSideItems(items2, seen2, cr.Item2, cr.Selection2);
 
             if ((items1 == null || items1.Count == 0) && (items2 == null || items2.Count == 0))
             {
@@ -175,9 +177,7 @@ namespace NavisHelper
 
                     // Добавляем clash items в _prevTransparentItems для корректного reset
                     if (_prevTransparentItems == null) _prevTransparentItems = new ModelItemCollection();
-                    foreach (var item in allItems)
-                        if (!_prevTransparentItems.Contains(item))
-                            _prevTransparentItems.Add(item);
+                    AddUniqueItems(_prevTransparentItems, allItems);
                     CaptureTransparencyIdentity(incomingIdentity);
                 }
                 catch (Exception ex) { Logger.Warn("Failed to apply Clash context transparency: " + ex.Message, "ClashPreview"); }
@@ -246,28 +246,30 @@ namespace NavisHelper
 
             var items1 = new ModelItemCollection();
             var items2 = new ModelItemCollection();
+            var seen1 = new HashSet<ModelItem>();
+            var seen2 = new HashSet<ModelItem>();
 
             if (groupItem != null && groupItemIsA.HasValue)
             {
                 if (groupItemIsA.Value)
                 {
-                    AddGeometryItems(items1, groupItem);
+                    AddGeometryItems(items1, seen1, groupItem);
                     foreach (var result in list)
-                        AddClashSideItems(items2, result.Item2, result.Selection2);
+                        AddClashSideItems(items2, seen2, result.Item2, result.Selection2);
                 }
                 else
                 {
                     foreach (var result in list)
-                        AddClashSideItems(items1, result.Item1, result.Selection1);
-                    AddGeometryItems(items2, groupItem);
+                        AddClashSideItems(items1, seen1, result.Item1, result.Selection1);
+                    AddGeometryItems(items2, seen2, groupItem);
                 }
             }
             else
             {
                 foreach (var result in list)
                 {
-                    AddClashSideItems(items1, result.Item1, result.Selection1);
-                    AddClashSideItems(items2, result.Item2, result.Selection2);
+                    AddClashSideItems(items1, seen1, result.Item1, result.Selection1);
+                    AddClashSideItems(items2, seen2, result.Item2, result.Selection2);
                 }
             }
 
@@ -365,9 +367,7 @@ namespace NavisHelper
                     doc.Models.OverridePermanentTransparency(allItems, 0);
 
                     if (_prevTransparentItems == null) _prevTransparentItems = new ModelItemCollection();
-                    foreach (var item in allItems)
-                        if (!_prevTransparentItems.Contains(item))
-                            _prevTransparentItems.Add(item);
+                    AddUniqueItems(_prevTransparentItems, allItems);
                     CaptureTransparencyIdentity(incomingIdentity);
                 }
                 catch (Exception ex) { Logger.Warn("Failed to apply Clash group context transparency: " + ex.Message, "ClashPreview"); }
@@ -476,78 +476,8 @@ namespace NavisHelper
                 _prevColoredItems = prevColored; throw;
             }
 
-            // Восстанавливаем оригинальные цвета
-            if (_prevColoredItems != null && _prevColoredItems.Count > 0)
-            {
-                var colorFailureCount = 0;
-                Exception firstColorException = null;
-                foreach (var item in _prevColoredItems)
-                {
-                    try
-                    {
-                        Color orig;
-                        if (_origColors != null && _origColors.TryGetValue(item, out orig))
-                            doc.Models.OverridePermanentColor(new ModelItemCollection { item }, orig);
-                        else
-                        {
-                            // Fallback: берём текущий цвет геометрии
-                            if (item.HasGeometry && item.Geometry.OriginalColor != null)
-                                doc.Models.OverridePermanentColor(new ModelItemCollection { item }, item.Geometry.OriginalColor);
-                        }
-                    }
-                    catch (Exception ex) { colorFailureCount++; if (firstColorException == null) firstColorException = ex; }
-                }
-                if (colorFailureCount > 0)
-                    Logger.Warn($"Failed to restore {colorFailureCount} original colors; first failure: {firstColorException.Message}", "ClashPreview");
-                _origColors = null;
-                _prevColoredItems = null;
-            }
-
-            // Восстанавливаем оригинальную прозрачность
-            if (_prevTransparentItems != null && _prevTransparentItems.Count > 0)
-            {
-                if (_origTransparency != null && _origTransparency.Count > 0)
-                {
-                    var transparencyFailureCount = 0;
-                    Exception firstTransparencyException = null;
-                    foreach (var item in _prevTransparentItems)
-                    {
-                        try
-                        {
-                            double orig;
-                            if (_origTransparency.TryGetValue(item, out orig))
-                                doc.Models.OverridePermanentTransparency(new ModelItemCollection { item }, orig);
-                            else
-                                doc.Models.OverridePermanentTransparency(new ModelItemCollection { item }, 0);
-                        }
-                        catch (Exception ex) { transparencyFailureCount++; if (firstTransparencyException == null) firstTransparencyException = ex; }
-                    }
-                    if (transparencyFailureCount > 0)
-                        Logger.Warn(
-                            $"Failed to restore {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}",
-                            "ClashPreview");
-                }
-                else
-                {
-                    try
-                    {
-                        doc.Models.OverridePermanentTransparency(_prevTransparentItems, 0);
-                    }
-                    catch
-                    {
-                        if (unverifiedColored != null)
-                        {
-                            _prevColoredItems = unverifiedColored;
-                            _origColors = unverifiedColors;
-                        }
-                        if (unverifiedTransparent !=
-                            null) foreach (var u in unverifiedTransparent) if (!_prevTransparentItems.Contains(u)) _prevTransparentItems.Add(u);
-                        throw;
-                    }
-                }
-                _origTransparency = null;
-                _prevTransparentItems = null;
-            }
+            // Restore what the preview overrode, leaving no override on items that had none before it.
+            PreviewMaterialRestore.Restore(doc, _prevColoredItems, _origColors, _prevTransparentItems, _origTransparency, "ClashPreview");
             _prevColoredItems = unverifiedColored;
             _origColors = unverifiedColors;
             _prevTransparentItems = unverifiedTransparent;
@@ -883,13 +813,16 @@ namespace NavisHelper
                 return null;
 
             var items = new ModelItemCollection();
-            AddClashSideItems(items, result.Item1, result.Selection1);
-            AddClashSideItems(items, result.Item2, result.Selection2);
+            var seen = new HashSet<ModelItem>();
+            AddClashSideItems(items, seen, result.Item1, result.Selection1);
+            AddClashSideItems(items, seen, result.Item2, result.Selection2);
             var itemBox = items.Count == 0 ? null : items.BoundingBox();
             return BuildClashBox(result, itemBox, SectionBoxHelper.MmToDocUnits(offsetMm), boxMode);
         }
 
-        private static void AddClashSideItems(ModelItemCollection target, ModelItem primaryItem, ModelItemCollection sideItems)
+        // `seen` mirrors `target`: ModelItemCollection.Contains is a linear scan, quadratic in a loop.
+        private static void AddClashSideItems(ModelItemCollection target, HashSet<ModelItem> seen, ModelItem primaryItem,
+            ModelItemCollection sideItems)
         {
             if (target == null)
                 return;
@@ -898,25 +831,26 @@ namespace NavisHelper
             if (sideItems != null)
             {
                 foreach (var item in sideItems)
-                    AddGeometryItems(target, item);
+                    AddGeometryItems(target, seen, item);
             }
 
             if (primaryItem != null)
-                AddGeometryItems(target, primaryItem);
+                AddGeometryItems(target, seen, primaryItem);
 
             if (target.Count == before && sideItems != null)
-                AddUniqueItems(target, sideItems);
+                foreach (var item in sideItems)
+                    AddUniqueItem(target, seen, item);
         }
 
-        private static void AddUniqueItem(ModelItemCollection target, ModelItem item)
+        private static void AddUniqueItem(ModelItemCollection target, HashSet<ModelItem> seen, ModelItem item)
         {
-            if (target == null || item == null || target.Contains(item))
+            if (target == null || item == null || !seen.Add(item))
                 return;
 
             target.Add(item);
         }
 
-        private static void AddGeometryItems(ModelItemCollection target, ModelItem item)
+        private static void AddGeometryItems(ModelItemCollection target, HashSet<ModelItem> seen, ModelItem item)
         {
             if (target == null || item == null)
                 return;
@@ -935,7 +869,7 @@ namespace NavisHelper
 
                     if (descendant != null && descendant.HasGeometry)
                     {
-                        AddUniqueItem(target, descendant);
+                        AddUniqueItem(target, seen, descendant);
                         added = true;
                     }
                 }
@@ -952,7 +886,7 @@ namespace NavisHelper
             }
 
             if (!added && !capped)
-                AddUniqueItem(target, item);
+                AddUniqueItem(target, seen, item);
         }
 
         private static void AddUniqueItems(ModelItemCollection target, ModelItemCollection source)
@@ -960,9 +894,11 @@ namespace NavisHelper
             if (target == null || source == null)
                 return;
 
+            var seen = new HashSet<ModelItem>();
+            foreach (var item in target)
+                seen.Add(item);
             foreach (var item in source)
-                if (item != null && !target.Contains(item))
-                    target.Add(item);
+                AddUniqueItem(target, seen, item);
         }
 
         private static Point3D GetClusterCenter(IList<ClashResult> results, BoundingBox3D fallbackBox)
@@ -1296,8 +1232,9 @@ namespace NavisHelper
             if (!RestorePreviousTransparency(doc, preCapturedRoots)) return 0;
 
             var ownerItems = new ModelItemCollection();
+            var ownerSeen = new HashSet<ModelItem>();
             foreach (var item in sourceItems)
-                AddUniqueItem(ownerItems, GetAncestorUp(item, 2) ?? item);
+                AddUniqueItem(ownerItems, ownerSeen, GetAncestorUp(item, 2) ?? item);
 
             if (ownerItems.Count == 0)
             {
@@ -1308,22 +1245,24 @@ namespace NavisHelper
             }
 
             var opaqueCollection = new ModelItemCollection();
+            var opaqueSeen = new HashSet<ModelItem>();
             if (opaqueItems != null)
                 foreach (var item in opaqueItems)
-                    AddUniqueItem(opaqueCollection, item);
+                    AddUniqueItem(opaqueCollection, opaqueSeen, item);
 
             _origTransparency = new Dictionary<ModelItem, double>();
             var affected = new ModelItemCollection();
+            var affectedSeen = new HashSet<ModelItem>();
             var transparencyFailureCount = 0;
             Exception firstTransparencyException = null;
             foreach (var item in ownerItems)
             {
-                AddUniqueItem(affected, item);
+                AddUniqueItem(affected, affectedSeen, item);
                 CaptureOriginalTransparency(_origTransparency, item, ref transparencyFailureCount, ref firstTransparencyException);
             }
             foreach (var item in opaqueCollection)
             {
-                AddUniqueItem(affected, item);
+                AddUniqueItem(affected, affectedSeen, item);
                 CaptureOriginalTransparency(_origTransparency, item, ref transparencyFailureCount, ref firstTransparencyException);
             }
             if (transparencyFailureCount > 0)
@@ -1389,39 +1328,7 @@ namespace NavisHelper
                 return _prevTransparentItems == null;
             }
 
-            if (_origTransparency != null)
-            {
-                var transparencyFailureCount = 0;
-                Exception firstTransparencyException = null;
-                foreach (var item in _prevTransparentItems)
-                {
-                    try
-                    {
-                        double orig;
-                        if (_origTransparency.TryGetValue(item, out orig))
-                            doc.Models.OverridePermanentTransparency(new ModelItemCollection { item }, orig);
-                        else
-                            doc.Models.OverridePermanentTransparency(new ModelItemCollection { item }, 0);
-                    }
-                    catch (Exception ex) { transparencyFailureCount++; if (firstTransparencyException == null) firstTransparencyException = ex; }
-                }
-                if (transparencyFailureCount > 0)
-                    Logger.Warn($"Failed to restore {transparencyFailureCount} original transparencies; first failure: {firstTransparencyException.Message}",
-                        "ClashPreview");
-            }
-            else
-            {
-                try
-                {
-                    doc.Models.OverridePermanentTransparency(_prevTransparentItems, 0);
-                }
-                catch
-                {
-                    if (unverifiedTransparent !=
-                        null) foreach (var u in unverifiedTransparent) if (!_prevTransparentItems.Contains(u)) _prevTransparentItems.Add(u);
-                    throw;
-                }
-            }
+            PreviewMaterialRestore.Restore(doc, null, null, _prevTransparentItems, _origTransparency, "ClashPreview");
 
             _prevTransparentItems = unverifiedTransparent;
             _origTransparency = unverifiedTransparencies;
