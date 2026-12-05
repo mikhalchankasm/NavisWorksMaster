@@ -281,11 +281,7 @@ public sealed class DatasmithExportJobTests
     public void ValidPathsAreNormalizedAndUncNeedsTheOptIn()
     {
         var request = new StartDatasmithExportRequest { SourcePath = @"\\server\share\a\..\plant.NWD", OutputPath = Output };
-
-        var (source, output) = DatasmithExportPlan.ValidatePaths(request, allowUnc: true);
-
-        Assert.Equal(@"\\server\share\plant.NWD", source);
-        Assert.Equal(Output, output);
+        Assert.Equal((@"\\server\share\plant.NWD", Output), DatasmithExportPlan.ValidatePaths(request, allowUnc: true));
         Assert.Throws<ArgumentException>(() => DatasmithExportPlan.ValidatePaths(request, allowUnc: false));
     }
 

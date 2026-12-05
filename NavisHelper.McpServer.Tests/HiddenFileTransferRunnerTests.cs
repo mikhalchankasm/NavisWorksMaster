@@ -199,10 +199,26 @@ public sealed class HiddenFileTransferRunnerTests
             Assert.StartsWith(ErrorCodes.SchemaViolation + ":", error.Message, StringComparison.Ordinal);
             Assert.Contains("Narrow the transfer", error.Message, StringComparison.Ordinal);
 
-            var importPath = Path.Combine(tempRoot, "big.json");
-            File.WriteAllText(importPath, "{\"schema\":\"navishelper_viewpoints_v1\",\"version\":1,\"viewpoints\":[]}" + oversized);
-            var tooLarge = Assert.Throws<InvalidOperationException>(() => NavisworksTransferTools.ReadTransferPackage(importPath));
-            Assert.Contains("maximum supported size", tooLarge.Message, StringComparison.Ordinal);
+            // Files on disk keep the generous cap: an export-only package may exceed one frame.
+            var exportPath = Path.Combine(tempRoot, "big.json");
+            NavisworksTransferTools.WriteTransferPackage(exportPath, new SavedViewpointTransferPackage { SourceDocument = oversized }, overwrite: false);
+            Assert.Equal(oversized, NavisworksTransferTools.ReadTransferPackage(exportPath).SourceDocument);
+
+            // Clash: the package alone fits with 100 bytes to spare, the full request with a 1000-char set
+            // folder does not, and that must be known before any referenced set is imported.
+            var clashes = new ClashTestTransferSnapshotPackage
+            {
+                SourceDocument = string.Empty,
+                ReferencedSetsPackage = new SelectionSetTransferPackage { Nodes = { new SelectionSetTransferNode { Name = "set" } } },
+            };
+            var packageOnly = NavisworksTransferTools.HostRequestBytes(new ClashTestsSnapshotImportRequest { Package = clashes });
+            clashes.SourceDocument = new string('x', (int)(NavisworksTransferTools.MaxHostRequestBytes - packageOnly - 100));
+            var clashTools = CreateTransferTools((_, _, _, _, _, _) =>
+                Task.FromResult(new HiddenTransferExportBundle { SourceDocument = sourcePath, ClashTests = new() { Package = clashes } }));
+            var clashError = await Assert.ThrowsAsync<InvalidOperationException>(() => clashTools.TransferClashTests(
+                targetInstanceId: "target-1", sourceFilePath: sourcePath, targetSetFolderPath: new string('f', 1000), apply: true,
+                cancellationToken: TestContext.Current.CancellationToken));
+            Assert.StartsWith(ErrorCodes.SchemaViolation + ":", clashError.Message, StringComparison.Ordinal);
         }
         finally
         {

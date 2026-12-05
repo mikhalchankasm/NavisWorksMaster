@@ -12,11 +12,11 @@ namespace NavisHelper.McpServer.Tools;
 internal sealed class NavisworksTransferTools : NavisworksToolBase
 {
     private const int TransferHostTimeoutMs = 600000;
-    // A package that does not fit one host pipe frame can never reach the host, so a larger
-    // file is refused on read instead of after the work of loading it.
-    private const long MaxImportFileBytes = ProtocolConstants.MaxFrameLengthBytes;
-    // Room for the request envelope (ids, command, session and client names) around the payload.
-    private const int HostFrameEnvelopeMarginBytes = 64 * 1024;
+    // Disk cap only: pretty-printed files are larger than the request sent to the host, which
+    // EnsureFitsHostFrame checks separately.
+    private const long MaxImportFileBytes = 50L * 1024 * 1024;
+    // One host request must fit a pipe frame, less room for the envelope (ids, command, session, client).
+    internal const long MaxHostRequestBytes = ProtocolConstants.MaxFrameLengthBytes - 64 * 1024;
     private static readonly IReadOnlyList<string> JsonFileExtensions = Array.AsReadOnly(new[] { ".json" });
     private static readonly JsonSerializerOptions PackageJsonOptions = new()
     {
@@ -795,8 +795,15 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             ? new Dictionary<string, string>(remappedSetPathsOverride, StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        // The clash import carries the whole package; refuse it before the referenced sets are imported.
-        EnsureFitsHostFrame(new ClashTestsSnapshotImportRequest { Package = package });
+        var clashRequest = new ClashTestsSnapshotImportRequest
+        {
+            Package = package, TargetSetFolderPath = targetSetFolderPath, PlannedAvailableSetPaths = plannedAvailableSetPaths,
+            RemappedSetPaths = remappedSetPaths, ConflictPolicy = normalizedConflict, IncludeComments = includeComments,
+            Apply = apply, PreviewLimit = previewLimit,
+        };
+        // Measured once, in full, before any referenced set is imported; only the set-path collections grow later.
+        var setPathBytes = HostRequestBytes(plannedAvailableSetPaths) + HostRequestBytes(remappedSetPaths);
+        var clashRequestBytes = EnsureFitsHostFrame(HostRequestBytes(clashRequest));
         if (autoTransferReferencedSets && package.ReferencedSetsPackage != null && package.ReferencedSetsPackage.Nodes != null && package.ReferencedSetsPackage.Nodes.Count > 0)
         {
             var setsImport = await _hostBridgeClient.SelectionSetsSnapshotImportAsync(
@@ -857,18 +864,9 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             }
         }
 
+        EnsureFitsHostFrame(clashRequestBytes - setPathBytes + HostRequestBytes(plannedAvailableSetPaths) + HostRequestBytes(remappedSetPaths));
         var importResponse = await _hostBridgeClient.ClashTestsSnapshotImportAsync(
-            EnsureFitsHostFrame(new ClashTestsSnapshotImportRequest
-            {
-                Package = package,
-                TargetSetFolderPath = targetSetFolderPath,
-                PlannedAvailableSetPaths = plannedAvailableSetPaths,
-                RemappedSetPaths = remappedSetPaths,
-                ConflictPolicy = normalizedConflict,
-                IncludeComments = includeComments,
-                Apply = apply,
-                PreviewLimit = previewLimit,
-            }),
+            clashRequest,
             cancellationToken,
             targetHost,
             TransferHostTimeoutMs).ConfigureAwait(false);
@@ -1146,20 +1144,24 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             throw new InvalidOperationException($"{label} JSON must explicitly declare 'schema', 'version', and '{collectionField}'.");
     }
 
-    /// <summary>
-    /// Refuses an import request the host pipe cannot carry, before it is sent. Without this the
-    /// request fails inside the transport with a bare frame-length error, possibly after a long
-    /// hidden-file run. Chunked transfer is not supported, so the remedy is a narrower transfer.
-    /// </summary>
+    // Refuses an import request the host pipe cannot carry before it is sent, instead of a bare
+    // transport frame error. Chunked transfer is not supported, so the remedy is a narrower transfer.
     internal static T EnsureFitsHostFrame<T>(T request) where T : class
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(request, request.GetType(), HostBridgeClient.RequestJsonOptions).LongLength;
-        var limit = ProtocolConstants.MaxFrameLengthBytes - HostFrameEnvelopeMarginBytes;
-        if (bytes > limit)
-            throw new InvalidOperationException(ErrorCodes.SchemaViolation +
-                $": the transfer package is {bytes / 1024} KB, over the {limit / 1024} KB one host call can carry. " +
-                "Narrow the transfer (folderPath, viewpointNames, fewer sets or tests, lower maxOverrideItemsPerViewpoint/maxExplicitItemsPerSet) and retry.");
+        EnsureFitsHostFrame(HostRequestBytes(request));
         return request;
+    }
+
+    internal static long HostRequestBytes(object value) =>
+        JsonSerializer.SerializeToUtf8Bytes(value, value.GetType(), HostBridgeClient.RequestJsonOptions).LongLength;
+
+    private static long EnsureFitsHostFrame(long bytes)
+    {
+        if (bytes > MaxHostRequestBytes)
+            throw new InvalidOperationException(ErrorCodes.SchemaViolation +
+                $": the transfer package is {bytes / 1024} KB, over the {MaxHostRequestBytes / 1024} KB one host call can carry. " +
+                "Narrow the transfer (folderPath, viewpointNames, fewer sets or tests, lower maxOverrideItemsPerViewpoint/maxExplicitItemsPerSet) and retry.");
+        return bytes;
     }
 
     internal static (long BytesWritten, string Sha256) WriteTransferPackage(string fullPath, SavedViewpointTransferPackage package, bool overwrite) =>

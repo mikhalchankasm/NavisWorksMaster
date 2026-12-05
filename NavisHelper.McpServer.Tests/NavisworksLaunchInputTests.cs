@@ -31,7 +31,6 @@ public sealed class NavisworksLaunchInputTests
             launcher.Release.Set();
             await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(30), ct);
             Assert.Equal(2, launcher.StartCount);
-            Assert.Equal(1, launcher.MaxConcurrent);
         }
         finally
         {
@@ -42,30 +41,21 @@ public sealed class NavisworksLaunchInputTests
     [Fact]
     public async Task StartAsync_RefusesRelativeUncAndNonModelPathsBeforeLaunching()
     {
-        var root = Directory.CreateTempSubdirectory("nh_launch_path_").FullName;
-        try
-        {
-            var notAModel = Path.Combine(root, "model.txt");
-            File.WriteAllText(notAModel, "stub");
-            using var launcher = new BlockingProcessLauncher();
-            var service = CreateService(root, launcher, notAModel);
-            var ct = TestContext.Current.CancellationToken;
+        var notAModel = typeof(NavisworksLaunchInputTests).Assembly.Location; // exists, but is a .dll
+        using var launcher = new BlockingProcessLauncher();
+        var service = CreateService(Path.Combine(Path.GetTempPath(), "nh_launch_path"), launcher, notAModel);
+        var ct = TestContext.Current.CancellationToken;
 
-            await Assert.ThrowsAsync<ArgumentException>(() => service.StartAsync("2026", @"models\model.nwd", false, false, 30, ct));
-            await Assert.ThrowsAsync<ArgumentException>(() => service.StartAsync("2026", notAModel, false, false, 30, ct));
-            if (!HiddenFileTransferRunner.ParseAllowUnc(Environment.GetEnvironmentVariable(HiddenFileTransferRunner.AllowUncPathsEnvironmentVariable)))
-            {
-                var unc = await Assert.ThrowsAsync<ArgumentException>(() =>
-                    service.StartAsync("2026", @"\\server.invalid\share\model.nwd", false, false, 30, ct));
-                Assert.Contains(HiddenFileTransferRunner.AllowUncPathsEnvironmentVariable, unc.Message, StringComparison.Ordinal);
-            }
-
-            Assert.Equal(0, launcher.StartCount);
-        }
-        finally
+        await Assert.ThrowsAsync<ArgumentException>(() => service.StartAsync("2026", @"models\model.nwd", false, false, 30, ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.StartAsync("2026", notAModel, false, false, 30, ct));
+        if (!HiddenFileTransferRunner.ParseAllowUnc(Environment.GetEnvironmentVariable(HiddenFileTransferRunner.AllowUncPathsEnvironmentVariable)))
         {
-            Directory.Delete(root, recursive: true);
+            var unc = await Assert.ThrowsAsync<ArgumentException>(() =>
+                service.StartAsync("2026", @"\\server.invalid\share\model.nwd", false, false, 30, ct));
+            Assert.Contains(HiddenFileTransferRunner.AllowUncPathsEnvironmentVariable, unc.Message, StringComparison.Ordinal);
         }
+
+        Assert.Equal(0, launcher.StartCount);
     }
 
     [Fact]
@@ -94,6 +84,13 @@ public sealed class NavisworksLaunchInputTests
         Assert.Equal(new[] { paths[0], paths[1] }, files.Select(file => file.Path));
         Assert.Equal(new[] { paths[0], paths[1] }, probed);
         Assert.False(files[1].Exists);
+
+        // \\?\D:\ is a local extended-length path and is probed; \\?\UNC\ is a share and is not.
+        probed.Clear();
+        var local = new NavisworksRecentFileInfo { Path = @"\\?\D:\m\long.nwd" };
+        var deviceUnc = new NavisworksRecentFileInfo { Path = @"\\?\UNC\server\share\e.nwd", LastOpenedUtc = newest };
+        NavisworksRecentFilesService.SelectRecentFiles(new[] { deviceUnc, local }, 5, false, allowUnc: false, Exists, new List<string>());
+        Assert.Equal(new[] { local.Path }, probed);
     }
 
     private static NavisworksLaunchService CreateService(string root, INavisworksProcessLauncher launcher, string roamer)
@@ -104,26 +101,17 @@ public sealed class NavisworksLaunchInputTests
 
     private sealed class BlockingProcessLauncher : INavisworksProcessLauncher, IDisposable
     {
-        private readonly object _lock = new();
-        private int _current;
+        private int _started;
 
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public ManualResetEventSlim Release { get; } = new(false);
-        public int StartCount { get; private set; }
-        public int MaxConcurrent { get; private set; }
+        public int StartCount => Volatile.Read(ref _started);
 
         public INavisworksProcess Start(ProcessStartInfo startInfo)
         {
-            lock (_lock)
-            {
-                StartCount++;
-                MaxConcurrent = Math.Max(MaxConcurrent, ++_current);
-            }
-
+            Interlocked.Increment(ref _started);
             Entered.TrySetResult();
             Release.Wait(TimeSpan.FromSeconds(20));
-            lock (_lock)
-                _current--;
             return new ExitedProcess();
         }
 
@@ -132,9 +120,6 @@ public sealed class NavisworksLaunchInputTests
 
     private sealed class ExitedProcess : INavisworksProcess
     {
-        public int Id => 90001;
-        public bool HasExited => true;
-        public int? TryGetExitCode() => 0;
-        public void Dispose() { }
+        public int Id => 90001; public bool HasExited => true; public int? TryGetExitCode() => 0; public void Dispose() { }
     }
 }

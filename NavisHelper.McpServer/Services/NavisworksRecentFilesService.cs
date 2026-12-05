@@ -97,20 +97,12 @@ internal sealed class NavisworksRecentFilesService
             .OrderByDescending(file => file.LastOpenedUtc ?? DateTime.MinValue)
             .ThenBy(file => file.NavisworksVersion)
             .ThenBy(file => file.Slot);
-        foreach (var file in ordered)
+        foreach (var file in ordered.TakeWhile(_ => selected.Count < limit))
         {
-            if (selected.Count >= limit)
-                break;
-            if (!allowUnc && HiddenFileTransferRunner.IsUncPath(file.Path))
-            {
+            if (!allowUnc && HiddenFileTransferRunner.IsNetworkPath(file.Path))
                 skippedUnc++;
-                continue;
-            }
-
-            file.Exists = fileExists(file.Path);
-            if (existingOnly && !file.Exists)
-                continue;
-            selected.Add(file);
+            else if ((file.Exists = fileExists(file.Path)) || !existingOnly)
+                selected.Add(file);
         }
 
         if (skippedUnc > 0)

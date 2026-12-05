@@ -106,8 +106,13 @@ internal static class HiddenFileTransferRunner
 
     private static bool IsSeparator(char c) => c == '\\' || c == '/';
 
-    internal static bool IsUncPath(string path) =>
+    private static bool IsUncPath(string path) =>
         !string.IsNullOrEmpty(path) && path.Length >= 2 && IsSeparator(path[0]) && IsSeparator(path[1]);
+
+    // \\server\share or a device path to UNC (\\?\UNC\, \??\UNC\); \\?\D:\ is a local extended-length path.
+    internal static bool IsNetworkPath(string path) => IsDevicePath(path)
+        ? path.Length >= 8 && path.AsSpan(4, 3).Equals("UNC", StringComparison.OrdinalIgnoreCase) && IsSeparator(path[7])
+        : IsUncPath(path);
 
     private static bool IsDevicePath(string path) =>
         !string.IsNullOrEmpty(path) && path.Length >= 4 && (
