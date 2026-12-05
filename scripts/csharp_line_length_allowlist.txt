@@ -20,7 +20,6 @@ NavisHelper.McpServer.Tests/SavedViewpointRedlineXmlParserTests.cs=6:274
 NavisHelper.McpServer/Prompts/NavisworksWorkflowPrompts.cs=30:600
 NavisHelper.McpServer/Services/HostBridgeClient.Commands.cs=12:230
 NavisHelper.McpServer/Services/HostBridgeClient.Diagnostics.cs=18:299
-NavisHelper.McpServer/Services/HostBridgeClient.Transport.cs=1:206
 NavisHelper.McpServer/Services/ScenarioLibraryService.Resolve.cs=3:420
 NavisHelper.McpServer/Services/ScenarioLibraryService.ToolCatalog.cs=5:226
 NavisHelper.McpServer/Tools/NavisworksAppearanceProfileTools.cs=1:472

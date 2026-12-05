@@ -442,7 +442,8 @@ namespace NavisHelper.Agent.Services
                         }
                         response.Warnings.Add(testName + ": " + ex.Message);
                     },
-                    () => response.Warnings.Add("Run after create was cancelled before all created tests were run."));
+                    () => response.Warnings.Add("Run after create was cancelled before all created tests were run."),
+                    response.Warnings);
             }
 
             response.Message = "Created " + response.CreatedTestCount.ToString(CultureInfo.InvariantCulture) +

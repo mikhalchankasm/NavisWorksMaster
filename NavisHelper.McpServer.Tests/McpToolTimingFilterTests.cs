@@ -107,7 +107,7 @@ public sealed class McpToolTimingFilterTests
         var result = await handler(Context("failing_tool"), CancellationToken.None);
 
         Assert.True(result.IsError);
-        Assert.Equal("boom", ((TextContentBlock)result.Content[0]).Text);
+        Assert.Equal("command_failed: boom", ((TextContentBlock)result.Content[0]).Text);
 
         var timing = MetaTiming(result);
         Assert.Equal("error", timing.GetProperty("status").GetString());
@@ -115,6 +115,65 @@ public sealed class McpToolTimingFilterTests
         Assert.Equal(JsonValueKind.Null, timing.GetProperty("tool_error_code").ValueKind);
         Assert.Equal("InvalidOperationException", timing.GetProperty("error_type").GetString());
         Assert.Contains("failed", timing.GetProperty("user_message").GetString());
+    }
+
+    // A tool exception that does not come from the host reaches the client with an
+    // error-contract code, and ArgumentException does not leak its C# parameter name.
+    [Fact]
+    public async Task ArgumentException_BecomesSchemaViolationWithoutParameterSuffix()
+    {
+        var text = await ErrorTextAsync(new ArgumentException("outputPath must be absolute.", "outputPath"));
+
+        Assert.Equal("schema_violation: outputPath must be absolute.", text);
+    }
+
+    [Fact]
+    public async Task PrefixedArgumentException_KeepsItsCodeAndLosesTheParameterSuffix()
+    {
+        var text = await ErrorTextAsync(new ArgumentException("no_selection: select items first.", "request"));
+
+        Assert.Equal("no_selection: select items first.", text);
+    }
+
+    [Theory]
+    [InlineData(typeof(FileNotFoundException))]
+    [InlineData(typeof(DirectoryNotFoundException))]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(InvalidOperationException))]
+    public async Task IoAndInvalidOperationExceptions_BecomeCommandFailed(Type exceptionType)
+    {
+        var exception = (Exception)Activator.CreateInstance(exceptionType, @"C:\work\model.nwd: not available.");
+
+        var text = await ErrorTextAsync(exception);
+
+        Assert.Equal(@"command_failed: C:\work\model.nwd: not available.", text);
+    }
+
+    [Fact]
+    public async Task JsonException_BecomesSchemaViolation()
+    {
+        var text = await ErrorTextAsync(new JsonException("bad json"));
+
+        Assert.Equal("schema_violation: bad json", text);
+    }
+
+    [Fact]
+    public async Task MessagesWithAKnownCodeAndHostErrors_AreLeftAsTheyAre()
+    {
+        Assert.Equal(
+            "no_active_document: No active document.",
+            await ErrorTextAsync(new InvalidOperationException("no_active_document: No active document.")));
+        Assert.Equal(
+            "host_busy: busy with find_items.",
+            await ErrorTextAsync(new HostCallException("host_busy", "busy with find_items.")));
+    }
+
+    [Fact]
+    public async Task OperationCanceledException_IsNotWrapped()
+    {
+        var text = await ErrorTextAsync(new OperationCanceledException("The host did not answer in time."));
+
+        Assert.Equal("The host did not answer in time.", text);
     }
 
     [Fact]
@@ -230,6 +289,15 @@ public sealed class McpToolTimingFilterTests
         });
 
         Assert.Equal(12, MetaTiming(result).GetProperty("response_bytes").GetInt32());
+    }
+
+    private static async Task<string> ErrorTextAsync(Exception exception)
+    {
+        var handler = McpToolTimingFilter.Create(
+            (context, cancellationToken) => ValueTask.FromException<CallToolResult>(exception));
+        var result = await handler(Context("failing_tool"), CancellationToken.None);
+        Assert.True(result.IsError);
+        return ((TextContentBlock)result.Content[0]).Text;
     }
 
     private static async Task<CallToolResult> InvokeAsync(CallToolResult inner)

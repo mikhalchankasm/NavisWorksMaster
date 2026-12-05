@@ -87,13 +87,22 @@ namespace NavisHelper.Agent.Services
                 () =>
                 {
                     var deadline = HostRequestDeadline.Current;
-                    return deadline != null && deadline.Expired;
+                    return deadline != null && deadline.ShouldStop;
                 });
 
             if (resolution.StoppedByBudget)
             {
-                foreach (var kept in resolution.UniqueMatches)
-                    ReleaseModelItem(kept);
+                // Start nodes include model.RootItem objects this walk does not own (TECH-W13).
+                PathSelectionSetRules.ReleaseAbandonedMatches(resolution.UniqueMatches, startNodes, ReleaseModelItem);
+                var stopDeadline = HostRequestDeadline.Current;
+                if (stopDeadline != null && stopDeadline.IsCancelled)
+                {
+                    throw new AgentCommandException(
+                        ErrorCodes.OperationCancelled,
+                        "create_selection_set_from_paths was cancelled after scanning " +
+                        resolution.ScannedNodeCount.ToString(CultureInfo.InvariantCulture) + " nodes.");
+                }
+
                 throw new AgentCommandException(
                     ErrorCodes.RequestTimeout,
                     "create_selection_set_from_paths exceeded the host request deadline after scanning " +

@@ -129,16 +129,9 @@ namespace NavisHelper.Core
             if (document == null || document.SavedViewpoints == null || folder == null || savedViewpoint == null)
                 return;
 
-            var index = -1;
-            for (var i = 0; i < folder.Children.Count; i++)
-            {
-                if (ReferenceEquals(folder.Children[i], savedViewpoint))
-                {
-                    index = i;
-                    break;
-                }
-            }
-
+            // Children returns fresh wrappers on every access, so identity must be
+            // compared by value (IndexOf uses Equals), never by reference.
+            var index = folder.Children.IndexOf(savedViewpoint);
             if (index > 0)
                 document.SavedViewpoints.Move(folder, index, folder, 0);
         }

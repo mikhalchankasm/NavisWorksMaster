@@ -35,8 +35,11 @@ namespace NavisHelper.Agent.Services
             foreach (var item in EnumerateScope(targets))
             {
                 var deadline = HostRequestDeadline.Current;
-                if (deadline != null && deadline.Expired)
+                if (deadline != null && deadline.ShouldStop)
                 {
+                    // Checked after ShouldStop: cancellation never clears, so a cancel seen there is seen here.
+                    if (deadline.IsCancelled)
+                        throw new AgentCommandException(ErrorCodes.OperationCancelled, "find_duplicate_geometry was cancelled.");
                     response.ScanTruncated = true;
                     response.Warnings.Add("Geometry scan stopped at the host request deadline; results cover scanned items only.");
                     break;

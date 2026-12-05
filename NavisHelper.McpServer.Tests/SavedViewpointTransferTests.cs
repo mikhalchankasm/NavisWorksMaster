@@ -255,6 +255,49 @@ public sealed class SavedViewpointTransferTests
         Assert.Single(resp.Warnings);
     }
 
+    // The export walk runs inside Navisworks, so L0 cannot drive it. This wiring check guards
+    // the TECH-W13 disposal rules (docs/ARCHITECTURE.md): roots are never owned, children are
+    // materialized before their collection is disposed, kept items outlive the walk until
+    // Dispose(), and the service always releases the captured state and original viewpoint.
+    [Fact]
+    public void ExportModelStateWalk_KeepsTechW13DisposalWiring()
+    {
+        var servicesRoot = Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services");
+        var serviceSource = File.ReadAllText(Path.Combine(servicesRoot, "SavedViewpointTransferService.cs"));
+        var stateSource = File.ReadAllText(Path.Combine(servicesRoot, "SavedViewpointExportModelState.cs"));
+
+        // Both releases must run on the exception path too, so they sit in the same finally block.
+        Assert.Matches(
+            new System.Text.RegularExpressions.Regex(
+                @"finally\s*\{[^{}]*modelState\.Restore\(document\);[^{}]*modelState\.Dispose\(\);\s*" +
+                @"SavedViewpointExportModelState\.TryDispose\(originalViewpoint\);\s*\}"),
+            serviceSource);
+        // Dispose() must release the wrappers the walk kept and the colours it owns.
+        Assert.Matches(
+            new System.Text.RegularExpressions.Regex(
+                @"public void Dispose\(\)\s*\{[^{}]*DisposeAll\(OwnedColors\);[^{}]*DisposeAll\(OwnedWalkItems\);"),
+            stateSource);
+        Assert.Contains("ownedWalkItems.Add(item);", stateSource, StringComparison.Ordinal);
+        Assert.Contains("internal sealed class SavedViewpointExportModelState : IDisposable", stateSource, StringComparison.Ordinal);
+        Assert.Matches(@"new ModelWalkEntry\(model\.RootItem,\s*ownedByWalk:\s*false\)", stateSource);
+        Assert.DoesNotMatch(@"new ModelWalkEntry\(model\.RootItem,\s*ownedByWalk:\s*true\)", stateSource);
+        Assert.Contains("TryDispose(children as IDisposable);", stateSource, StringComparison.Ordinal);
+        Assert.Contains("if (entry.OwnedByWalk && !keepItem)", stateSource, StringComparison.Ordinal);
+        Assert.Contains("TryDispose(geom);", stateSource, StringComparison.Ordinal);
+
+        // Materialize (enumerate into the buffer) -> dispose the collection -> push from the buffer.
+        var materialize = stateSource.IndexOf("foreach (ModelItem child in children)", StringComparison.Ordinal);
+        var buffered = stateSource.IndexOf("childrenBuffer.Add(child);", StringComparison.Ordinal);
+        Assert.True(materialize < buffered, "Each enumerated child must be added to the buffer.");
+        var childrenDispose = stateSource.IndexOf("TryDispose(children as IDisposable);", StringComparison.Ordinal);
+        var childPush = stateSource.IndexOf("new ModelWalkEntry(childrenBuffer[i], ownedByWalk: true)", StringComparison.Ordinal);
+        Assert.True(materialize > 0 && childPush > 0, "The walk must buffer children and push them as owned by the walk.");
+        Assert.True(
+            materialize < childrenDispose && childrenDispose < childPush,
+            "Children must be enumerated into the buffer before their collection is disposed, and pushed after.");
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(stateSource, @"\bin children\b"));
+    }
+
     [Fact]
     public void ExportModelStateGate_NoOverridesSkipsCaptureAndRestore()
     {

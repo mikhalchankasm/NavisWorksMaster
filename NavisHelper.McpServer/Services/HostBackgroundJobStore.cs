@@ -7,14 +7,16 @@ internal sealed class HostBackgroundJobStore : IDisposable
     public const int Capacity = 32;
     private readonly object _gate = new();
     private readonly Dictionary<string, Job> _jobs = new(StringComparer.Ordinal);
-    private readonly Queue<string> _order = new();
+    private readonly List<string> _order = new();
     private readonly CancellationTokenSource _lifetime = new();
     private bool _disposed;
 
     private sealed class Job
     {
         public HostBackgroundJobStatusResponse Status { get; init; }
-        public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Carries the final status, so a waiter never has to look an evicted job up again.
+        public TaskCompletionSource<HostBackgroundJobStatusResponse> Completion { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     public HostBackgroundJobStatusResponse Start(string command, Func<CancellationToken, Task<object>> run)
@@ -23,6 +25,8 @@ internal sealed class HostBackgroundJobStore : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_jobs.Count >= Capacity)
+                EvictOldestFinishedJob();
             var job = new Job
             {
                 Status = new HostBackgroundJobStatusResponse
@@ -33,14 +37,28 @@ internal sealed class HostBackgroundJobStore : IDisposable
                 },
             };
             _jobs.Add(job.Status.OperationId, job);
-            _order.Enqueue(job.Status.OperationId);
-            if (_jobs.Count > Capacity)
-                _jobs.Remove(_order.Dequeue());
+            _order.Add(job.Status.OperationId);
             var started = Snapshot(job.Status);
             var token = _lifetime.Token;
             _ = Task.Run(() => RunAsync(job, run, token));
             return started;
         }
+    }
+
+    // A running job keeps its slot: evicting it would lose a result the host is still producing
+    // and that the client can only read through background_job_status.
+    private void EvictOldestFinishedJob()
+    {
+        var index = _order.FindIndex(id => _jobs[id].Status.State != HostBackgroundJobStates.Running);
+        if (index < 0)
+        {
+            throw new HostCallException(
+                ErrorCodes.HostBusy,
+                "All " + Capacity + " background job slots are running. Wait for one with background_job_status, then retry.");
+        }
+
+        _jobs.Remove(_order[index]);
+        _order.RemoveAt(index);
     }
 
     private async Task RunAsync(Job job, Func<CancellationToken, Task<object>> run, CancellationToken token)
@@ -64,7 +82,7 @@ internal sealed class HostBackgroundJobStore : IDisposable
             job.Status.ErrorCode = errorCode;
             job.Status.ErrorMessage = errorMessage;
             job.Status.CompletedAtUtc = DateTime.UtcNow;
-            job.Completion.SetResult();
+            job.Completion.SetResult(Snapshot(job.Status));
         }
     }
 
@@ -80,18 +98,19 @@ internal sealed class HostBackgroundJobStore : IDisposable
                 };
     }
 
-    public async Task<HostBackgroundJobStatusResponse> WaitAsync(string operationId, TimeSpan timeout)
+    public async Task<HostBackgroundJobStatusResponse> WaitAsync(
+        string operationId, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
-        Task completion;
+        Task<HostBackgroundJobStatusResponse> completion;
         lock (_gate)
         {
             if (operationId == null || !_jobs.TryGetValue(operationId, out var job) || timeout <= TimeSpan.Zero)
                 return Get(operationId);
             completion = job.Completion.Task;
         }
-        try { await completion.WaitAsync(timeout).ConfigureAwait(false); }
-        catch (TimeoutException) { }
-        return Get(operationId);
+        try { return await completion.WaitAsync(timeout, cancellationToken).ConfigureAwait(false); }
+        // Still running, and a running job is never evicted.
+        catch (TimeoutException) { return Get(operationId); }
     }
 
     private static HostBackgroundJobStatusResponse Snapshot(HostBackgroundJobStatusResponse status) => new()

@@ -161,6 +161,32 @@ public sealed class AppearanceProfileTests
     }
 
     [Fact]
+    public void ZeroLoaderResultIsNotReportedAsApplied()
+    {
+        // The native loader returns 0 when it did nothing; that must not read as applied.
+        var response = new AppearanceProfileApplyResponse { Apply = true };
+
+        AppearanceProfileFile.RecordLoaderResult(response, 0);
+
+        Assert.False(response.Applied);
+        Assert.Equal(0, response.PluginResult);
+        Assert.Contains(response.Warnings, warning => warning.Contains("returned 0", StringComparison.Ordinal));
+        Assert.Contains("no overrides", response.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NonZeroLoaderResultIsReportedAsApplied()
+    {
+        var response = new AppearanceProfileApplyResponse { Apply = true };
+
+        AppearanceProfileFile.RecordLoaderResult(response, 1);
+
+        Assert.True(response.Applied);
+        Assert.Equal(1, response.PluginResult);
+        Assert.Empty(response.Warnings);
+    }
+
+    [Fact]
     public void ToolIsDryRunFirstAndExplainsHowToUndo()
     {
         var method = McpReadOnlyMode.RegisteredToolMethods().Single(candidate => candidate.Name == "AppearanceProfileApply");

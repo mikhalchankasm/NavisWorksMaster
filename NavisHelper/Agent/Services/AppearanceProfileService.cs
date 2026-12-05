@@ -79,13 +79,14 @@ namespace NavisHelper.Agent.Services
                 EnsureProfilerPaneLoaded(response);
                 // The loader reads the exact bytes that were validated: a private .xml copy, so a
                 // file replaced after validation cannot reach Navisworks unchecked.
+                int pluginResult;
                 var snapshot = Path.Combine(Path.GetTempPath(), "NavisHelper", "AppearanceProfiles",
                     Guid.NewGuid().ToString("N") + ".xml");
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(snapshot));
                     File.WriteAllBytes(snapshot, profileBytes);
-                    response.PluginResult = Autodesk.Navisworks.Api.Application.Plugins.ExecuteAddInPlugin(
+                    pluginResult = Autodesk.Navisworks.Api.Application.Plugins.ExecuteAddInPlugin(
                         "AutoAppearanceLoader.Navisworks", snapshot);
                 }
                 catch (Exception exception)
@@ -103,8 +104,7 @@ namespace NavisHelper.Agent.Services
                         Logger.Warn("Could not delete the profile snapshot " + snapshot + ": " + exception.Message, "AppearanceProfile");
                     }
                 }
-                response.Applied = true;
-                response.Message = "Appearance Profiler loader completed; inspect the view to verify the overrides.";
+                AppearanceProfileFile.RecordLoaderResult(response, pluginResult);
                 try
                 {
                     if (document != null && document.ActiveView != null)

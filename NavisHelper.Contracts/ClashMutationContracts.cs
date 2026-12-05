@@ -575,11 +575,6 @@ namespace NavisHelper.Agent.Contracts
                 WithRecoveryHint(loadError);
         }
 
-        public static string FormatRunSkipWarning(string testName, string loadError)
-        {
-            return FormatRunSkipWarning(loadError);
-        }
-
         public static bool AddRunSkipWarning(ICollection<string> warnings, string loadError, out string warning)
         {
             warning = FormatRunSkipWarning(loadError);

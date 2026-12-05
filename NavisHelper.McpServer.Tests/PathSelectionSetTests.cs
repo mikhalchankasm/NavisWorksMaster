@@ -109,6 +109,38 @@ public sealed class PathSelectionSetTests
     }
 
     [Fact]
+    public void AbandonedMatchesAreReleasedExceptStartNodes()
+    {
+        var pipe = new FakeNode { Name = "PIPE-1" };
+        var root = new FakeNode { Name = "MODEL.rvm" };
+        root.Children.Add(pipe);
+
+        var trie = new PathSelectionTrie(ignoreCase: true);
+        trie.AddPath("MODEL.rvm", PathSelectionSetRules.SplitSegments("MODEL.rvm"));
+        trie.AddPath("MODEL.rvm / PIPE-1", PathSelectionSetRules.SplitSegments("MODEL.rvm / PIPE-1"));
+        var startNodes = new[] { root };
+        var resolution = trie.Resolve(startNodes, n => n.Name, n => n.Children, n => n.Disposed = true);
+        Assert.Contains(root, resolution.UniqueMatches);
+        Assert.Contains(pipe, resolution.UniqueMatches);
+
+        PathSelectionSetRules.ReleaseAbandonedMatches(resolution.UniqueMatches, startNodes, n => n.Disposed = true);
+
+        // The start node stands for model.RootItem, which the walk must never dispose (TECH-W13).
+        Assert.False(root.Disposed);
+        Assert.True(pipe.Disposed);
+    }
+
+    [Fact]
+    public void TimeoutPathKeepsStartNodesAndHonoursCancellation()
+    {
+        var service = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "PathSelectionSetService.cs"));
+        Assert.Contains("ReleaseAbandonedMatches(resolution.UniqueMatches, startNodes,", service, StringComparison.Ordinal);
+        Assert.Contains("deadline != null && deadline.ShouldStop", service, StringComparison.Ordinal);
+        Assert.DoesNotContain("deadline != null && deadline.Expired", service, StringComparison.Ordinal);
+        Assert.Contains("ErrorCodes.OperationCancelled", service, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ToolAndContractAreWiredWithDryRunDefault()
     {
         var method = typeof(NavisworksPathSelectionTools).GetMethod("CreateSelectionSetFromPaths", BindingFlags.Public | BindingFlags.Instance);

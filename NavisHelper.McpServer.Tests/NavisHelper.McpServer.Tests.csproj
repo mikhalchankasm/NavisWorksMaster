@@ -4,7 +4,11 @@
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>disable</Nullable>
+    <!-- Annotations only: the `?` markers in test code compile without CS8632, and no flow analysis runs. -->
+    <Nullable>annotations</Nullable>
+    <!-- xUnit1012 flags [InlineData(null)] for parameters without `?`; it never fired while nullable was
+         disabled, and the null cases are deliberate inputs, so keep the old behaviour. -->
+    <NoWarn>$(NoWarn);xUnit1012</NoWarn>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
