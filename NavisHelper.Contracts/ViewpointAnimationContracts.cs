@@ -146,6 +146,34 @@ namespace NavisHelper.Agent.Contracts
                 + (height == 0 ? 0 : height).ToString(CultureInfo.InvariantCulture);
         }
 
+        public const int MaxNamedProjectionChanges = 10;
+
+        // #655: Navisworks interpolates between a perspective and an orthographic keyframe as a zoom-out
+        // and an upside-down flip, so a change of projection between consecutive frames is reported.
+        public static bool[] ProjectionChanges(IList<bool> orthographic)
+        {
+            if (orthographic == null) throw new ArgumentNullException(nameof(orthographic));
+            var changes = new bool[orthographic.Count];
+            for (var index = 1; index < orthographic.Count; index++)
+                changes[index] = orthographic[index] != orthographic[index - 1];
+            return changes;
+        }
+
+        public static string ProjectionChangeWarning(IList<string> names, IList<bool> projectionChanged, bool cut)
+        {
+            if (names == null || projectionChanged == null || names.Count != projectionChanged.Count)
+                throw new ArgumentException("Names and projection changes must have equal lengths.");
+            var changed = Enumerable.Range(0, names.Count).Where(index => projectionChanged[index]).ToList();
+            if (changed.Count == 0) return null;
+            var listed = string.Join(", ", changed.Take(MaxNamedProjectionChanges).Select(index => "'" + names[index] + "'"));
+            if (changed.Count > MaxNamedProjectionChanges)
+                listed += " and " + (changed.Count - MaxNamedProjectionChanges).ToString(CultureInfo.InvariantCulture) + " more";
+            return "Camera projection changes between perspective and orthographic before " + listed
+                + "; Navisworks interpolates that move as a zoom-out and flip. " + (cut
+                    ? "Instant cuts were planned there."
+                    : "Pass cutOnClipChange=true to cut there, or save the frames in one projection.");
+        }
+
         public static (double? Linear, double? Angular) StepSpeeds(double distance, double angleRadians, double stepSeconds)
         {
             return (stepSeconds > 1e-9 && distance > 1e-9 ? (double?)(distance / stepSeconds) : null,
