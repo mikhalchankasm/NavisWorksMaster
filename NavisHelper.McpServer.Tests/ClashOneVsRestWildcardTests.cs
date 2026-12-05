@@ -43,6 +43,7 @@ public sealed class ClashOneVsRestWildcardTests
     [InlineData("*Xabc", "*abc", true)]
     [InlineData("*X", "**", true)]
     [InlineData("Kelvin", "kelvin", true)]
+    [InlineData("ς", "σ", false)]
     [InlineData("A\nB", "A?B", false)]
     [InlineData("A\nB", "A*B", false)]
     [InlineData("AB\n", "AB*", false)]

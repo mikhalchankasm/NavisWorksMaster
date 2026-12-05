@@ -159,12 +159,11 @@ namespace NavisHelper.Agent.Contracts
             return m == mask.Length;
         }
 
-        // Upper- and lower-case folding both count, as RegexOptions.IgnoreCase did (e.g. KELVIN SIGN vs 'k').
+        // Invariant lower-case folding, as RegexOptions.IgnoreCase | CultureInvariant did on net481:
+        // KELVIN SIGN matches 'k', but final and medial sigma stay distinct.
         private static bool CharsEqualIgnoreCase(char left, char right)
         {
-            return left == right ||
-                   char.ToUpperInvariant(left) == char.ToUpperInvariant(right) ||
-                   char.ToLowerInvariant(left) == char.ToLowerInvariant(right);
+            return left == right || char.ToLowerInvariant(left) == char.ToLowerInvariant(right);
         }
 
         /// <summary>No include masks means every name is included; an exclude mask always wins.</summary>
