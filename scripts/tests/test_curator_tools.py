@@ -121,7 +121,7 @@ class PrePrCheckTests(unittest.TestCase):
             base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True,
                                   text=True).stdout.strip()
             for path in guard:
-                write(path, "base\nedited\n")
+                write(path, "base\n134 tools\n")
 
             # Without a new tool the guard files are ordinary edits: 12 files is over 10.
             write(tool_path, one_tool.replace('"a"', '"a2"'))
@@ -129,6 +129,13 @@ class PrePrCheckTests(unittest.TestCase):
             with mock.patch("builtins.print"):
                 pre_pr_check._static_checks(root, base, findings)
             self.assertEqual(findings, [f"DIFF_TOO_LARGE {len(guard) + 1} files {len(guard) + 2} lines"])
+
+            # A [McpServerToolType] class is not a tool: still no new tool, still 12 + 1 files.
+            write(tool_path, "[McpServerToolType]\n" + one_tool.replace('"a"', '"a2"'))
+            findings = []
+            with mock.patch("builtins.print"):
+                pre_pr_check._static_checks(root, base, findings)
+            self.assertEqual(findings, [f"DIFF_TOO_LARGE {len(guard) + 1} files {len(guard) + 3} lines"])
 
             # A new [McpServerTool] exempts them, so only the tool file counts.
             write(tool_path, two_tools)
@@ -138,8 +145,16 @@ class PrePrCheckTests(unittest.TestCase):
             self.assertEqual(findings, [])
             printed.assert_any_call("GUARD_EDITS_EXEMPT " + " ".join(guard))
 
-        self.assertEqual(pre_pr_check._counted_files({"a.cs": 1, "README.md": 1}, False), (2, []))
-        self.assertEqual(pre_pr_check._counted_files({"a.cs": 1, "README.md": 1}, True), (1, ["README.md"]))
+        diffs = {"README.md": "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-130 tools\n+131 tools\n",
+                 "docs/MCP_TOOL_CONTRACTS.md": "@@ -5,0 +6 @@\n+| `demo_tool` | read |\n",
+                 "docs/MCP_TOOL_BASELINE.md": "@@ -9,0 +10,2 @@\n+| `demo_tool` | new |\n+An unrelated paragraph.\n"}
+        sizes = {"a.cs": 1, **{path: 2 for path in diffs}}
+        self.assertEqual(pre_pr_check._counted_files(sizes, set(), diffs.get), (4, []))
+        # A guard file with an unrelated line still counts; a tool's PascalCase or snake_case name both qualify.
+        self.assertEqual(pre_pr_check._counted_files(sizes, {"DemoTool"}, diffs.get),
+                         (2, ["README.md", "docs/MCP_TOOL_CONTRACTS.md"]))
+        self.assertEqual(pre_pr_check._mcp_tool_names(two_tools), {"A", "B"})
+        self.assertEqual(pre_pr_check._mcp_tool_names("[McpServerToolType]\npublic static class T\n{\n}\n"), set())
 
     def test_run_with_deadline_returns_output_and_stops_at_the_deadline(self):
         code, output = pre_pr_check._run_with_deadline(
