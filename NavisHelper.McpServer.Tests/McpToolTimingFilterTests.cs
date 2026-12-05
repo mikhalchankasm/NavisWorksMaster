@@ -150,6 +150,14 @@ public sealed class McpToolTimingFilterTests
     }
 
     [Fact]
+    public async Task JsonException_BecomesSchemaViolation()
+    {
+        var text = await ErrorTextAsync(new JsonException("bad json"));
+
+        Assert.Equal("schema_violation: bad json", text);
+    }
+
+    [Fact]
     public async Task MessagesWithAKnownCodeAndHostErrors_AreLeftAsTheyAre()
     {
         Assert.Equal(

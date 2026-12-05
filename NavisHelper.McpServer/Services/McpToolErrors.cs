@@ -39,7 +39,8 @@ internal static class McpToolErrors
             return string.Empty;
         if (ex is HostCallException hostCallException)
             return hostCallException.ErrorCode;
-        if (ex is EndOfStreamException || ex is IOException)
+        // EndOfStreamException is an IOException too.
+        if (ex is IOException)
             return ErrorCodes.TransportConnectFailed;
         if (ex is JsonException)
             return ErrorCodes.SchemaViolation;
@@ -69,6 +70,8 @@ internal static class McpToolErrors
 
         if (TryReadKnownPrefix(message, out _))
             return message;
+        if (ex is JsonException)
+            return ErrorCodes.SchemaViolation + ": " + message;
         if (ex is IOException || ex is InvalidOperationException)
             return ErrorCodes.CommandFailed + ": " + message;
 
