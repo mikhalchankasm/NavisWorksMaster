@@ -123,7 +123,11 @@ foreach ($depsRel in @(
         continue
     }
     foreach ($prop in $depsJson.libraries.PSObject.Properties) {
-        $match = [regex]::Match($prop.Name, '^runtimepack\.Microsoft\.NETCore\.App\.Runtime\.[^/]+/(.+)$')
+        $match = [regex]::Match(
+            $prop.Name,
+            '^runtimepack\.Microsoft\.NETCore\.App\.Runtime\.[^/]+/(.+)$',
+            [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+        )
         if ($match.Success) {
             [void]$bundledRuntimeVersions.Add($match.Groups[1].Value)
         }
@@ -155,8 +159,8 @@ if (($licenseVersions -join ',') -ne ($expectedRuntimeVersions -join ',') -or
 
 $thirdPartyNoticesText = Get-Content -LiteralPath (Join-Path $packageRoot "THIRD-PARTY-NOTICES.md") -Raw
 foreach ($runtimeVer in $expectedRuntimeVersions) {
-    if ($thirdPartyNoticesText -notmatch [regex]::Escape("dotnet-runtime-$runtimeVer-LICENSE.TXT") -or
-        $thirdPartyNoticesText -notmatch [regex]::Escape("dotnet-runtime-$runtimeVer-THIRD-PARTY-NOTICES.TXT")) {
+    if ($thirdPartyNoticesText -notmatch [regex]::Escape("licenses/dotnet-runtime-$runtimeVer-LICENSE.TXT") -or
+        $thirdPartyNoticesText -notmatch [regex]::Escape("licenses/dotnet-runtime-$runtimeVer-THIRD-PARTY-NOTICES.TXT")) {
         throw "THIRD-PARTY-NOTICES.md does not reference licenses/dotnet-runtime-$runtimeVer-* files."
     }
 }
