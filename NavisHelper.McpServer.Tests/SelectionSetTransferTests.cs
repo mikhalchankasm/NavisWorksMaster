@@ -229,6 +229,60 @@ public sealed class SelectionSetTransferTests
         Assert.Contains("F", warnings[1], StringComparison.Ordinal);
     }
 
+    // #617: an ID condition can match more items than the 32-item sample; the anchor sitting past
+    // the cap must still count as a match, otherwise the condition is remapped for nothing.
+    [Fact]
+    public void SampleMatchesWithAnchor_FindsAnchorPastTheSampleCapAndStopsWhenDone()
+    {
+        var items = Enumerable.Range(0, 40).Select(i => "item-" + i).ToList();
+        var consumed = 0;
+        IEnumerable<string> Track() { foreach (var item in items) { consumed++; yield return item; } }
+
+        var sample = SelectionSetTransferHelper.SampleMatchesWithAnchor(Track(), 32, "item-35", out var anchorMatched);
+        Assert.True(anchorMatched);
+        Assert.Equal(32, sample.Count);
+        Assert.Equal(36, consumed);
+
+        consumed = 0;
+        sample = SelectionSetTransferHelper.SampleMatchesWithAnchor(Track(), 32, "absent", out anchorMatched);
+        Assert.False(anchorMatched);
+        Assert.Equal(32, sample.Count);
+        Assert.Equal(40, consumed);
+
+        consumed = 0;
+        sample = SelectionSetTransferHelper.SampleMatchesWithAnchor(Track(), 32, null, out anchorMatched);
+        Assert.False(anchorMatched);
+        Assert.Equal(32, consumed);
+        Assert.Empty(SelectionSetTransferHelper.SampleMatchesWithAnchor<string>(null, 32, "item-1", out anchorMatched));
+    }
+
+    [Fact]
+    public void ImportSearchSet_ChecksAnchorMembershipBeyondTheSampleAndWarnsDuringDryRun()
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "SelectionSetTransferService.cs"));
+        Assert.DoesNotContain("originalMatches.Contains(res.MatchedItem)", source, StringComparison.Ordinal);
+        Assert.Contains("SelectionSetTransferHelper.SampleMatchesWithAnchor(", source, StringComparison.Ordinal);
+        Assert.Matches(@"if \(anchorItem != null\)\s*\{\s*if \(anchorMatched\)", source);
+        // The dry-run branch reports unresolvable scope references before it returns.
+        Assert.Matches(@"if \(!apply\)\s*\{[^}]*FindUnresolvableScopeReferences\(deferredSetPaths, packageSetPaths, existsInTarget\)[^}]*" +
+            @"MissingScopeReferenceWarning\(actualTargetPath, missing\)[^}]*return;", source);
+    }
+
+    // #617: apply=false skips the deferred pass, so the dry run must flag references that neither the
+    // package nor the target can provide, with the same wording the apply pass uses.
+    [Fact]
+    public void FindUnresolvableScopeReferences_ReportsOnlyReferencesMissingFromPackageAndTarget()
+    {
+        var pkgPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Pkg/A" };
+        var target = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Existing/B" };
+        var missing = TransferImportPartialHelper.FindUnresolvableScopeReferences(
+            new[] { "pkg/a", "Existing/B", "Gone/C", "/Gone/D/" }, pkgPaths, target.Contains);
+        Assert.Equal(new[] { "Gone/C", "/Gone/D/" }, missing);
+        Assert.Empty(TransferImportPartialHelper.FindUnresolvableScopeReferences(null, pkgPaths, target.Contains));
+        Assert.Equal("Search Set 'X/Y' scope reference 'Gone/C' was not found in target; scope remains empty.",
+            TransferImportPartialHelper.MissingScopeReferenceWarning("X/Y", "Gone/C"));
+    }
+
     [Fact]
     public void ApplyPartialOutcome_SetsPartialMetadataAndCountsForSelectionSets()
     {

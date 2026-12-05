@@ -84,11 +84,32 @@ namespace NavisHelper.Agent.Contracts
                         missing) + "] could not be resolved after early stop.");
                     continue;
                 }
-                foreach (var m in missing) addWarning("Search Set '" + entry.FullPath + "' scope reference '" + m +
-                    "' was not found in target; scope remains empty.");
+                foreach (var m in missing) addWarning(MissingScopeReferenceWarning(entry.FullPath, m));
                 if (sources.Count > 0 && !applyScope(entry, sources)) CascadeRollback(entry,
                     "Search Set '" + entry.FullPath + "' was rolled back because its deferred scope could not be applied.");
             }
+        }
+
+        public static string MissingScopeReferenceWarning(string fullPath, string scopePath) =>
+            "Search Set '" + fullPath + "' scope reference '" + scopePath + "' was not found in target; scope remains empty.";
+
+        /// <summary>
+        /// Dry-run counterpart of the deferred pass: returns the scope references that neither the package
+        /// will create nor the target already holds, so apply=false reports the same missing references.
+        /// </summary>
+        public static List<string> FindUnresolvableScopeReferences(IEnumerable<string> scopePaths, ISet<string> packageSetPaths,
+            Func<string, bool> existsInTarget)
+        {
+            var missing = new List<string>();
+            foreach (var raw in scopePaths ?? Enumerable.Empty<string>())
+            {
+                var norm = SavedViewpointTransferHelper.NormalizeRelativePath(raw);
+                if (!string.IsNullOrEmpty(norm) && packageSetPaths != null && packageSetPaths.Contains(norm))
+                    continue;
+                if (existsInTarget == null || !existsInTarget(norm))
+                    missing.Add(raw);
+            }
+            return missing;
         }
 
         private static List<string> ResolvePaths<TSet>(DeferredScopeResolutionEntry<TSet> entry, ISet<string> packageSetPaths, HashSet<string> invalidated,
