@@ -876,7 +876,7 @@ namespace NavisHelper.WPF
                 SetGlobalBusy(false);
                 SetClashInteractiveControlsEnabled(true);
                 Mouse.OverrideCursor = previousCursor;
-                interactiveBusy.Dispose();
+                PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
 
             ScheduleLocalClashMutationRefresh(
@@ -1012,7 +1012,7 @@ namespace NavisHelper.WPF
                 SetGlobalBusy(false);
                 SetClashInteractiveControlsEnabled(true);
                 Mouse.OverrideCursor = previousCursor;
-                interactiveBusy.Dispose();
+                PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
 
             try

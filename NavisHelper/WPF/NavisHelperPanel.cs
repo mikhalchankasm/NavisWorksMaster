@@ -666,13 +666,13 @@ namespace NavisHelper.WPF
             }
             finally
             {
-                _settingsTabBuilder?.Dispose();
-                _fbxLevelExportSection?.Dispose();
+                PanelCleanupGuard.Run(() => { _settingsTabBuilder?.Dispose(); }, "dispose settings tab builder", "PanelUI");
+                PanelCleanupGuard.Run(() => { _fbxLevelExportSection?.Dispose(); }, "dispose FBX level export section", "PanelUI");
                 _settingsTabBuilder = null;
                 Loaded -= OnPanelLoaded;
                 Unloaded -= OnPanelUnloaded;
                 _clashUiDocumentIdentity = null;
-                _panelLocalizationBindings.Dispose();
+                PanelCleanupGuard.Dispose(_panelLocalizationBindings, "panel localization bindings", "PanelUI");
                 if (ReferenceEquals(Current, this))
                     Current = null;
                 _isDisposed = true;
@@ -692,8 +692,11 @@ namespace NavisHelper.WPF
             if (window == null)
                 return;
 
-            window.Close();
-            if (ReferenceEquals(_commandPaletteWindow, window))
+            var closed = PanelCleanupGuard.Run(window.Close, "close command palette during panel unload", "PanelUI");
+            var stillVisible = false;
+            if (!closed)
+                PanelCleanupGuard.Run(() => stillVisible = window.IsVisible, "check command palette visibility", "PanelUI");
+            if ((closed || !stillVisible) && ReferenceEquals(_commandPaletteWindow, window))
             {
                 _commandPaletteWindow = null;
                 _commandPaletteQuery = null;
@@ -716,7 +719,7 @@ namespace NavisHelper.WPF
                     _hookOwner = null;
                     if (previousOwner != null)
                         previousHook.KeyPressed -= previousOwner.OnGlobalKeyPressed;
-                    previousHook.Dispose();
+                    PanelCleanupGuard.Dispose(previousHook, "previous global keyboard hook", "PanelUI");
                 }
 
                 var hook = new KeyboardHook();
@@ -728,7 +731,7 @@ namespace NavisHelper.WPF
                 catch
                 {
                     hook.KeyPressed -= OnGlobalKeyPressed;
-                    hook.Dispose();
+                    PanelCleanupGuard.Dispose(hook, "failed global keyboard hook", "PanelUI");
                     throw;
                 }
 
@@ -751,7 +754,7 @@ namespace NavisHelper.WPF
                     return;
 
                 hook.KeyPressed -= OnGlobalKeyPressed;
-                hook.Dispose();
+                PanelCleanupGuard.Dispose(hook, "global keyboard hook", "PanelUI");
             }
         }
 
