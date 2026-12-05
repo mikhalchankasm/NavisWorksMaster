@@ -98,13 +98,23 @@ namespace NavisHelper.Core
                 if (!string.IsNullOrEmpty(context))
                     prefix += $" [{context}]";
 
-                using (var stream = new FileStream(logFileName, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
-                using (var writer = new StreamWriter(stream, Encoding.UTF8))
+                long dropped = Interlocked.Exchange(ref _unreportedDroppedWriteCount, 0);
+                try
                 {
-                    long dropped = Interlocked.Exchange(ref _unreportedDroppedWriteCount, 0);
+                    using (var stream = new FileStream(logFileName, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                    using (var writer = new StreamWriter(stream, Encoding.UTF8))
+                    {
+                        if (dropped > 0)
+                            writer.WriteLine($"{timestamp} [WARN] [Logger] {dropped} log write(s) dropped while the log mutex was busy.");
+                        writer.WriteLine($"{prefix} {message}");
+                    }
+                }
+                catch
+                {
+                    // The notice may not have reached the file; keep the count for the next successful write.
                     if (dropped > 0)
-                        writer.WriteLine($"{timestamp} [WARN] [Logger] {dropped} log write(s) dropped while the log mutex was busy.");
-                    writer.WriteLine($"{prefix} {message}");
+                        Interlocked.Add(ref _unreportedDroppedWriteCount, dropped);
+                    throw;
                 }
             }
             catch
@@ -126,6 +136,9 @@ namespace NavisHelper.Core
                 }
             }
         }
+
+        /// <summary>How long a write from the calling thread would wait for the log mutex right now.</summary>
+        internal static TimeSpan CurrentThreadMutexWait => ResolveMutexWait(true, _nonBlockingThread);
 
         private static TimeSpan ResolveMutexWait(bool waitForMutex, bool nonBlocking)
         {

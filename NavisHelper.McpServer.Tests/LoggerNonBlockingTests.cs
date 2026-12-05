@@ -31,9 +31,40 @@ public sealed class LoggerNonBlockingTests
             });
         }
 
-        Assert.True(elapsed < TimeSpan.FromSeconds(1), "A non-blocking write waited " + elapsed + " for the log mutex.");
+        // The bound is 20 ms; 250 ms leaves room for a loaded runner while still failing a half-second wait.
+        Assert.True(elapsed < TimeSpan.FromMilliseconds(250), "A non-blocking write waited " + elapsed + " for the log mutex.");
         Assert.True(Logger.DroppedWriteCount > droppedBefore, "The dropped write was not counted.");
         Assert.DoesNotContain(marker, log.ReadAll());
+    }
+
+    [Fact]
+    public void Wait_is_short_on_a_marked_thread_and_zero_after_a_drop_until_a_write_succeeds()
+    {
+        using var log = new IsolatedLog();
+        using var mutex = new Mutex(false);
+        var waits = new List<TimeSpan>();
+
+        RunOnThread(() =>
+        {
+            waits.Add(Logger.CurrentThreadMutexWait);
+            Logger.MarkCurrentThreadNonBlocking();
+            waits.Add(Logger.CurrentThreadMutexWait);
+            using (MutexHolder.Hold(mutex))
+            {
+                Logger.WriteLog("INFO", "first", "LoggerTest", log.ModelPath, mutex: mutex);
+                waits.Add(Logger.CurrentThreadMutexWait);
+                Logger.WriteLog("INFO", "second", "LoggerTest", log.ModelPath, mutex: mutex);
+                waits.Add(Logger.CurrentThreadMutexWait);
+            }
+            Logger.WriteLog("INFO", "third", "LoggerTest", log.ModelPath, mutex: mutex);
+            waits.Add(Logger.CurrentThreadMutexWait);
+        });
+
+        Assert.Equal(TimeSpan.FromSeconds(2), waits[0]);
+        Assert.Equal(TimeSpan.FromMilliseconds(20), waits[1]);
+        Assert.Equal(TimeSpan.Zero, waits[2]);
+        Assert.Equal(TimeSpan.Zero, waits[3]);
+        Assert.Equal(TimeSpan.FromMilliseconds(20), waits[4]);
     }
 
     [Fact]
