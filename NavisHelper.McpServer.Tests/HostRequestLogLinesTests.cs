@@ -115,6 +115,17 @@ public sealed class HostRequestLogLinesTests
         Assert.Equal(4, Count(transport, "Logger.Info("));
     }
 
+    [Fact]
+    public void AClosedPipeDuringShutdownIsNotLoggedAsAnError()
+    {
+        // L3 12-05: every Navisworks exit logged "Pipe wait failed" twice at ERROR level, because
+        // Stop() disposes the waiting pipes and WaitForConnection surfaces that as IOException.
+        var transport = Read("NavisHelper", "Agent", "Host", "AgentHostService.Transport.cs");
+        Assert.Matches(
+            @"if \(!cancellationToken\.IsCancellationRequested\)\s*Logger\.Error\(""Pipe wait failed: """,
+            transport);
+    }
+
     private static int Count(string source, string token)
     {
         var count = 0;

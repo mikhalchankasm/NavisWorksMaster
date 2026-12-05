@@ -88,9 +88,14 @@ namespace NavisHelper.Agent.Services
         {
             var value = (format ?? string.Empty).Trim().ToLowerInvariant();
             if (string.IsNullOrWhiteSpace(value))
-                value = (Path.GetExtension(outputPath) ?? string.Empty).TrimStart('.').ToLowerInvariant();
-            if (string.IsNullOrWhiteSpace(value))
-                value = SavedViewpointsExportFormatCsv;
+            {
+                // No explicit format: a known extension picks it, anything else falls back to CSV.
+                var extension = (Path.GetExtension(outputPath) ?? string.Empty).TrimStart('.').ToLowerInvariant();
+                value = extension == SavedViewpointsExportFormatJson || extension == SavedViewpointsExportFormatMarkdown
+                        || extension == "markdown" || extension == SavedViewpointsExportFormatXml
+                    ? extension
+                    : SavedViewpointsExportFormatCsv;
+            }
             if (value == "markdown")
                 value = SavedViewpointsExportFormatMarkdown;
             if (value == SavedViewpointsExportFormatCsv || value == SavedViewpointsExportFormatJson || value == SavedViewpointsExportFormatMarkdown || value == SavedViewpointsExportFormatXml)
