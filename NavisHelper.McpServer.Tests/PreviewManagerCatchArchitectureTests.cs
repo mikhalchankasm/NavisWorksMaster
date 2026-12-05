@@ -16,6 +16,7 @@ public sealed class PreviewManagerCatchArchitectureTests
 
     [Theory]
     [InlineData("ClashPreviewManager.cs")]
+    [InlineData("PreviewMaterialRestore.cs")]
     [InlineData("SelectionPreviewManager.cs")]
     [InlineData("WPF/NavisHelperPanel.ClashOrbitExport.cs")]
     [InlineData("WPF/NavisHelperPanel.Clash.Lifecycle.cs")]

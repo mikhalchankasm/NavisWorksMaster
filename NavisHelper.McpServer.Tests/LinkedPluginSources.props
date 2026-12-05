@@ -25,6 +25,8 @@
              Link="Core\ClashOperationProtocolReason.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\PersistedModelNames.cs"
              Link="Core\PersistedModelNames.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\PreviewMaterialRestorePlan.cs"
+             Link="Core\PreviewMaterialRestorePlan.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\PanelTabSelection.cs"
              Link="Core\PanelTabSelection.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\PanelCleanupGuard.cs"
