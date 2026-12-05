@@ -67,19 +67,21 @@ public sealed class ClashIgnoreRuleTests
     }
 
     [Fact]
-    public void FormatRunSkipWarning_DeduplicatesAcrossBatchTestsAndIncludesRecoveryHint()
+    public void AddRunSkipWarning_DeduplicatesAcrossBatchTestsAndIncludesRecoveryHint()
     {
         var warnings = new List<string>();
+        var addedCount = 0;
         for (var i = 0; i < 10; i++)
         {
-            var warning = ClashIgnoreRulePayloadRules.FormatRunSkipWarning($"Test_{i:D3}", "Invalid JSON.");
-            if (!warnings.Contains(warning))
-                warnings.Add(warning);
+            if (ClashIgnoreRulePayloadRules.AddRunSkipWarning(warnings, "Invalid JSON.", out _))
+                addedCount++;
         }
 
+        Assert.Equal(1, addedCount);
         var single = Assert.Single(warnings);
         Assert.Contains("action=reset", single);
         Assert.Contains(ClashIgnoreRulePayloadRules.DataViewpointPath, single);
+        Assert.Equal(single, ClashIgnoreRulePayloadRules.FormatRunSkipWarning("Test_001", "Invalid JSON."));
     }
 
     [Fact]

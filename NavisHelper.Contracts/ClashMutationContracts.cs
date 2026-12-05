@@ -579,5 +579,16 @@ namespace NavisHelper.Agent.Contracts
         {
             return FormatRunSkipWarning(loadError);
         }
+
+        public static bool AddRunSkipWarning(ICollection<string> warnings, string loadError, out string warning)
+        {
+            warning = FormatRunSkipWarning(loadError);
+            if (warnings == null)
+                return true;
+            if (warnings.Contains(warning))
+                return false;
+            warnings.Add(warning);
+            return true;
+        }
     }
 }

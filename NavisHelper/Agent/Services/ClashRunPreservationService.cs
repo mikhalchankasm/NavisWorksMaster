@@ -49,14 +49,9 @@ namespace NavisHelper.Agent.Services
 
             if (!loaded)
             {
-                var warning = ClashIgnoreRulePayloadRules.FormatRunSkipWarning(loadError);
-                var alreadyReported = warnings != null && warnings.Contains(warning);
-                if (!alreadyReported)
-                {
+                string warning;
+                if (ClashIgnoreRulePayloadRules.AddRunSkipWarning(warnings, loadError, out warning))
                     Logger.Warn(warning, "ClashMcp");
-                    if (warnings != null)
-                        warnings.Add(warning);
-                }
                 return;
             }
 
