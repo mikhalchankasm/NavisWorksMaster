@@ -157,7 +157,21 @@ try {
 
     Assert-File (Join-Path $unpackedRoot "LICENSE") "Packaged project license"
     Assert-File (Join-Path $unpackedRoot "THIRD-PARTY-NOTICES.md") "Packaged third-party notices"
-    Assert-File (Join-Path $unpackedRoot "licenses\dotnet-runtime-10.0.15-THIRD-PARTY-NOTICES.TXT") "Packaged .NET runtime notices"
+    $cfgDepsPath = Join-Path $unpackedRoot "McpConfigurator\NavisHelper.McpConfigurator.deps.json"
+    Assert-File $cfgDepsPath "Packaged MCP configurator deps.json"
+    $cfgDeps = Get-Content -LiteralPath $cfgDepsPath -Raw | ConvertFrom-Json
+    $runtimePackVersion = @(
+        $cfgDeps.libraries.PSObject.Properties |
+            ForEach-Object {
+                if ($_.Name -match '^runtimepack\.Microsoft\.NETCore\.App\.Runtime\.[^/]+/(.+)$') { $Matches[1] }
+            } | Select-Object -Unique
+    )
+    if ($runtimePackVersion.Count -eq 0) {
+        throw "Could not determine bundled .NET runtime version from $cfgDepsPath"
+    }
+    foreach ($runtimeVer in $runtimePackVersion) {
+        Assert-File (Join-Path $unpackedRoot "licenses\dotnet-runtime-$runtimeVer-THIRD-PARTY-NOTICES.TXT") "Packaged .NET runtime $runtimeVer notices"
+    }
     Assert-File (Join-Path $unpackedRoot "NavisHelper.bundle\Contents\AiWorker\NavisHelper.AiWorker.exe") "Packaged OpenRouter AI worker executable"
     Assert-File (Join-Path $unpackedRoot "NavisHelper.bundle\Contents\AiWorker\NavisHelper.AiWorker.runtimeconfig.json") "Packaged OpenRouter AI worker runtime configuration"
     Assert-File (Join-Path $unpackedRoot "NavisHelper.bundle\Contents\AiWorker\Newtonsoft.Json.dll") "Packaged OpenRouter AI worker JSON dependency"

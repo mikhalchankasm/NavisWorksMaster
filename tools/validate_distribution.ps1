@@ -73,8 +73,6 @@ $requiredFiles = @(
     "licenses/ModelContextProtocol-2.2.0-THIRD-PARTY-NOTICES.txt",
     "licenses/dotnet-extensions-10.8.3-LICENSE",
     "licenses/dotnet-extensions-10.8.3-THIRD-PARTY-NOTICES.TXT",
-    "licenses/dotnet-runtime-10.0.15-LICENSE.TXT",
-    "licenses/dotnet-runtime-10.0.15-THIRD-PARTY-NOTICES.TXT",
     "licenses/Microsoft-DotNet-Library-License.html",
     "manifest.json",
     "mcp-client-config.example.json",
@@ -100,12 +98,70 @@ $requiredFiles = @(
     "McpServer/NavisHelper.McpServer.dll",
     "McpServer/AutomationRunner/NavisHelper.AutomationRunner.exe",
     "McpConfigurator/NavisHelper.McpConfigurator.exe",
-    "McpConfigurator/NavisHelper.McpConfigurator.dll"
+    "McpConfigurator/NavisHelper.McpConfigurator.dll",
+    "McpConfigurator/NavisHelper.McpConfigurator.deps.json"
 )
 foreach ($requiredFile in $requiredFiles) {
     $fullPath = Join-Path $packageRoot $requiredFile
     if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) {
         throw "Distribution package is missing required file: $requiredFile"
+    }
+}
+
+$bundledRuntimeVersions = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($depsRel in @(
+    "McpConfigurator/NavisHelper.McpConfigurator.deps.json",
+    "McpServer/NavisHelper.McpServer.deps.json",
+    "NavisHelper.bundle/Contents/AiWorker/NavisHelper.AiWorker.deps.json"
+)) {
+    $depsFull = Join-Path $packageRoot $depsRel
+    if (-not (Test-Path -LiteralPath $depsFull -PathType Leaf)) {
+        continue
+    }
+    $depsJson = Get-Content -LiteralPath $depsFull -Raw | ConvertFrom-Json
+    if ($null -eq $depsJson.libraries) {
+        continue
+    }
+    foreach ($prop in $depsJson.libraries.PSObject.Properties) {
+        $match = [regex]::Match(
+            $prop.Name,
+            '^runtimepack\.Microsoft\.NETCore\.App\.Runtime\.[^/]+/(.+)$',
+            [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
+        )
+        if ($match.Success) {
+            [void]$bundledRuntimeVersions.Add($match.Groups[1].Value)
+        }
+    }
+}
+if ($bundledRuntimeVersions.Count -eq 0) {
+    throw "Could not determine bundled .NET runtime version from packaged .deps.json files."
+}
+
+$licensesDir = Join-Path $packageRoot "licenses"
+$licenseVersions = @(
+    Get-ChildItem -LiteralPath $licensesDir -File -Filter "dotnet-runtime-*-LICENSE.TXT" |
+        ForEach-Object {
+            if ($_.Name -match '^dotnet-runtime-(.+)-LICENSE\.TXT$') { $Matches[1] }
+        } | Sort-Object -Unique
+)
+$noticeVersions = @(
+    Get-ChildItem -LiteralPath $licensesDir -File -Filter "dotnet-runtime-*-THIRD-PARTY-NOTICES.TXT" |
+        ForEach-Object {
+            if ($_.Name -match '^dotnet-runtime-(.+)-THIRD-PARTY-NOTICES\.TXT$') { $Matches[1] }
+        } | Sort-Object -Unique
+)
+$expectedRuntimeVersions = @($bundledRuntimeVersions | Sort-Object)
+if (($licenseVersions -join ',') -ne ($expectedRuntimeVersions -join ',') -or
+    ($noticeVersions -join ',') -ne ($expectedRuntimeVersions -join ',')) {
+    throw ("Bundled .NET runtime version(s) [$($expectedRuntimeVersions -join ', ')] do not match " +
+        "licenses/ files (LICENSE=[$($licenseVersions -join ', ')], NOTICES=[$($noticeVersions -join ', ')]).")
+}
+
+$thirdPartyNoticesText = Get-Content -LiteralPath (Join-Path $packageRoot "THIRD-PARTY-NOTICES.md") -Raw
+foreach ($runtimeVer in $expectedRuntimeVersions) {
+    if ($thirdPartyNoticesText -notmatch [regex]::Escape("licenses/dotnet-runtime-$runtimeVer-LICENSE.TXT") -or
+        $thirdPartyNoticesText -notmatch [regex]::Escape("licenses/dotnet-runtime-$runtimeVer-THIRD-PARTY-NOTICES.TXT")) {
+        throw "THIRD-PARTY-NOTICES.md does not reference licenses/dotnet-runtime-$runtimeVer-* files."
     }
 }
 
