@@ -78,11 +78,19 @@ namespace NavisHelper.Agent.Services
                 throw new AgentCommandException(ErrorCodes.SavedViewpointNotFound, "The source folder has no direct saved viewpoints.");
             var cameras = sources.Select(node => ((SavedViewpoint)node.Item).Viewpoint).ToList();
             var keys = cameras.Select(CameraKey).ToList();
-            var clipChanged = ClipChanges(cameras, request.CutOnClipChange == true, response);
+            var cutOnChange = request.CutOnClipChange == true;
+            var clipChanged = ClipChanges(cameras, cutOnChange, response);
+            var projectionChanged = ViewpointAnimationRules.ProjectionChanges(
+                cameras.Select(camera => camera.Projection == ViewpointProjection.Orthographic).ToList());
+            var projectionWarning = ViewpointAnimationRules.ProjectionChangeWarning(
+                sources.Select(node => node.Path).ToList(), projectionChanged, cutOnChange);
+            if (projectionWarning != null) Warn(response, projectionWarning);
+            // #655: a projection change is cut like a clipping change, because interpolating it zooms out and flips.
+            var changed = clipChanged.Zip(projectionChanged, (clip, projection) => clip || projection).ToList();
             // Index tokens preserve distinct source states even when siblings have identical display paths.
             var tokens = Enumerable.Range(0, sources.Count).Select(index => index.ToString(CultureInfo.InvariantCulture)).ToList();
-            var plan = ViewpointAnimationRules.PlanFrames(tokens, keys, clipChanged,
-                request.HoldSeconds ?? 0, request.PauseSeconds ?? 2, request.CutOnClipChange == true);
+            var plan = ViewpointAnimationRules.PlanFrames(tokens, keys, changed,
+                request.HoldSeconds ?? 0, request.PauseSeconds ?? 2, cutOnChange);
             response.CutCount = plan.Count(frame => frame.Kind == "cut");
             response.FrameCount = plan.Count - response.CutCount;
             response.TotalPauseSeconds = plan.Sum(frame => frame.DelaySeconds ?? 0);
