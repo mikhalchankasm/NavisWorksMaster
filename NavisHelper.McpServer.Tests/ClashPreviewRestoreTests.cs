@@ -3,9 +3,7 @@ using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
 
-// Leaving a clash preview must put back the permanent materials it changed and nothing more. The
-// restore used to write every captured value back as a new override, so items without an override
-// before the preview kept one afterwards.
+// Leaving a clash preview must put back the permanent materials it changed, and leave no new overrides.
 public sealed class ClashPreviewRestoreTests
 {
     [Fact]
@@ -16,8 +14,8 @@ public sealed class ClashPreviewRestoreTests
         Assert.Equal(0.9, PreviewMaterialRestorePlan.Target(false, true, 0.4, 0.0, 0.9));
         Assert.False(PreviewMaterialRestorePlan.ColorNeedsOverride(0.2, 0.3, 0.4, 0.2, 0.3, 0.4));
         Assert.True(PreviewMaterialRestorePlan.ColorNeedsOverride(0.2, 0.3, 0.4001, 0.2, 0.3, 0.4));
-        Assert.False(PreviewMaterialRestorePlan.TransparencyNeedsOverride(0.5, 0.5 + 1e-9));
-        Assert.True(PreviewMaterialRestorePlan.TransparencyNeedsOverride(0.5, 0.0));
+        Assert.False(PreviewMaterialRestorePlan.TransparencyNeedsOverride(0.5, 0.5));
+        Assert.True(PreviewMaterialRestorePlan.TransparencyNeedsOverride(0.0000005, 0.0));
     }
 
     [Fact]
@@ -42,8 +40,7 @@ public sealed class ClashPreviewRestoreTests
     [Fact]
     public void PreviewItemSetsUseHashLookupsNotCollectionScans()
     {
-        // ModelItemCollection.Contains is a linear scan: inside a loop over up to 2000 items per
-        // side it made filling and restoring a preview quadratic.
+        // ModelItemCollection.Contains is a linear scan: quadratic inside loops of up to 2000 items per side.
         var clash = Read("ClashPreviewManager.cs");
         Assert.DoesNotContain("_prevTransparentItems.Contains(", clash, StringComparison.Ordinal);
         Assert.DoesNotContain("target.Contains(item)", clash, StringComparison.Ordinal);

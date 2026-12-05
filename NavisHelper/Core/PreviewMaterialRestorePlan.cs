@@ -1,5 +1,3 @@
-using System;
-
 namespace NavisHelper.Core
 {
     /// <summary>
@@ -16,7 +14,7 @@ namespace NavisHelper.Core
             return captured ? capturedValue : originalValue;
         }
 
-        // Exact on purpose: a sub-byte permanent override must still be applied again.
+        // Exact on purpose: both values come from Navisworks, and a tiny permanent override must still be applied again.
         internal static bool ColorNeedsOverride(double r, double g, double b, double originalR, double originalG, double originalB)
         {
             return r != originalR || g != originalG || b != originalB;
@@ -24,7 +22,7 @@ namespace NavisHelper.Core
 
         internal static bool TransparencyNeedsOverride(double transparency, double originalTransparency)
         {
-            return Math.Abs(transparency - originalTransparency) > 0.000001;
+            return transparency != originalTransparency;
         }
     }
 }

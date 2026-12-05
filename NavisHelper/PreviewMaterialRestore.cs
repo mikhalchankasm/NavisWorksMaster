@@ -18,7 +18,7 @@ namespace NavisHelper
             public ModelItem Item;
             public Color Color;
             public double Transparency;
-            public bool ColorOverride, TransparencyOverride;
+            public bool ColorChanged, TransparencyChanged, ColorOverride, TransparencyOverride;
         }
 
         internal static void Restore(Document doc, ModelItemCollection colorItems, Dictionary<ModelItem, Color> colorTargets,
@@ -67,6 +67,8 @@ namespace NavisHelper
                 Item = item,
                 Color = color,
                 Transparency = transparency,
+                ColorChanged = colorChanged,
+                TransparencyChanged = transparencyChanged,
                 ColorOverride = color != null && (originalColor == null ||
                     PreviewMaterialRestorePlan.ColorNeedsOverride(color.R, color.G, color.B, originalColor.R, originalColor.G, originalColor.B)),
                 TransparencyOverride = PreviewMaterialRestorePlan.TransparencyNeedsOverride(transparency, originalTransparency),
@@ -92,9 +94,13 @@ namespace NavisHelper
             try { doc.Models.ResetPermanentMaterials(ToCollection(states)); }
             catch (Exception ex)
             {
-                // The preview values are still on the items: write every target back explicitly instead.
+                // Nothing was reset: write back explicitly only the attributes the preview changed.
                 failures++; if (first == null) first = ex;
-                foreach (var state in states) { state.ColorOverride = state.Color != null; state.TransparencyOverride = true; }
+                foreach (var state in states)
+                {
+                    state.ColorOverride = state.ColorChanged && state.Color != null;
+                    state.TransparencyOverride = state.TransparencyChanged;
+                }
             }
             foreach (var group in states.Where(state => state.ColorOverride).GroupBy(state => new { state.Color.R, state.Color.G, state.Color.B }))
             {
