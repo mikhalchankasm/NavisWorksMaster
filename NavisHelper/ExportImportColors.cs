@@ -614,11 +614,11 @@ namespace NavisHelper
                             continue;
                         }
 
-                        // Only this item's descendants, as deep as the export that wrote the file walked. A full-depth
-                        // file can meet a far larger subtree than it came from: bound that walk as export bounds its own.
+                        // Only this item's descendants, as deep as the export that wrote the file walked. A walk deeper than
+                        // the legacy depth can meet a far larger subtree than it came from: bound it as export bounds its own.
                         var maxDepth = ColorExportFiles.ReadMaxDepth(fileLines);
                         var descendants = new List<ModelItem>();
-                        var walk = maxDepth.HasValue ? null : Stopwatch.StartNew();
+                        var walk = maxDepth <= ColorExportFiles.LegacyImportDepth ? null : Stopwatch.StartNew();
                         var walkTimedOut = !CollectDescendantsLimited(selectedItem, descendants, 0, maxDepth, walk);
                         if (walkTimedOut)
                         {
