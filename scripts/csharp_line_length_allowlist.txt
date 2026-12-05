@@ -84,7 +84,6 @@ NavisHelper/Agent/Services/DocumentCommandService.Clash.Listing.cs=1:211
 NavisHelper/Agent/Services/DocumentCommandService.Clash.Matrix.cs=3:340
 NavisHelper/Agent/Services/DocumentCommandService.Clash.Workflow.cs=1:208
 NavisHelper/Agent/Services/DocumentCommandService.Markup.cs=1:212
-NavisHelper/Agent/Services/DocumentCommandService.PropertyReport.cs=3:321
 NavisHelper/Agent/Services/DocumentCommandService.SelectionSetManagement.cs=1:217
 NavisHelper/Agent/Services/DocumentCommandService.SelectionSetQueries.cs=3:237
 NavisHelper/Agent/Services/DocumentCommandService.SelectionSets.cs=1:207

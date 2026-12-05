@@ -16,6 +16,9 @@ namespace NavisHelper.Agent.Contracts
         public string Name { get; set; }
         public IList<string> Columns { get; set; }
         public IList<IList<object>> Rows { get; set; }
+
+        /// <summary>Size each column to its longest header or cell text, within a fixed cap.</summary>
+        public bool FitColumnWidths { get; set; }
     }
 
     public static class XlsxWorkbookWriter
@@ -27,6 +30,8 @@ namespace NavisHelper.Agent.Contracts
         private const int MaxCellText = 32767;
         private const int MaxRows = 1048576;
         private const int MaxColumns = 16384;
+        private const double MinFittedColumnWidth = 8;
+        private const double MaxFittedColumnWidth = 60;
         // SpreadsheetML reads "_xHHHH_" in cell text as an escaped character; a literal one is
         // written with its underscore escaped as "_x005F_".
         private static readonly Regex EscapeLike = new Regex("_(x[0-9A-Fa-f]{4}_)", RegexOptions.CultureInvariant);
@@ -158,6 +163,8 @@ namespace NavisHelper.Agent.Contracts
                 writer.WriteEndElement();
                 writer.WriteEndElement();
             }
+            if (sheet.FitColumnWidths)
+                WriteColumnWidths(writer, sheet);
             writer.WriteStartElement("sheetData", Main.NamespaceName);
             var rowNumber = 1;
             if (hasHeader)
@@ -182,6 +189,55 @@ namespace NavisHelper.Agent.Contracts
             }
             writer.WriteEndElement();
             writer.WriteEndElement();
+        }
+
+        private static void WriteColumnWidths(XmlWriter writer, XlsxSheet sheet)
+        {
+            var lengths = new List<int>();
+            if (sheet.Columns != null)
+                for (var i = 0; i < sheet.Columns.Count; i++)
+                    Widen(lengths, i, CellTextLength(sheet.Columns[i]));
+            if (sheet.Rows != null)
+                foreach (var row in sheet.Rows)
+                    if (row != null)
+                        for (var i = 0; i < row.Count; i++)
+                            Widen(lengths, i, CellTextLength(row[i]));
+            if (lengths.Count == 0)
+                return;
+
+            writer.WriteStartElement("cols", Main.NamespaceName);
+            for (var i = 0; i < lengths.Count; i++)
+            {
+                // Two characters of padding leave room for the bold header and the filter arrow.
+                var width = Math.Min(MaxFittedColumnWidth, Math.Max(MinFittedColumnWidth, lengths[i] + 2));
+                writer.WriteStartElement("col", Main.NamespaceName);
+                writer.WriteAttributeString("min", Invariant(i + 1));
+                writer.WriteAttributeString("max", Invariant(i + 1));
+                writer.WriteAttributeString("width", width.ToString(CultureInfo.InvariantCulture));
+                writer.WriteAttributeString("customWidth", "1");
+                writer.WriteEndElement();
+            }
+            writer.WriteEndElement();
+        }
+
+        private static void Widen(List<int> lengths, int column, int length)
+        {
+            while (lengths.Count <= column)
+                lengths.Add(0);
+            if (length > lengths[column])
+                lengths[column] = length;
+        }
+
+        private static int CellTextLength(object value)
+        {
+            if (value == null)
+                return 0;
+            if (value is string)
+                return ((string)value).Length;
+            if (value is bool)
+                return 5;
+            var formattable = value as IFormattable;
+            return formattable == null ? 0 : formattable.ToString(null, CultureInfo.InvariantCulture).Length;
         }
 
         private static void StartRow(XmlWriter writer, int number)
