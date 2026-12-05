@@ -77,10 +77,15 @@ public sealed class SavedViewpointsXmlWriterTests
         var method = typeof(NavisHelper.McpServer.Tools.NavisworksViewpointTools).GetMethod("SavedViewpointsExport")!;
         var format = method.GetParameters().Single(p => p.Name == "format");
         Assert.Equal(string.Empty, format.DefaultValue);
+        var tool = Read("NavisHelper.McpServer", "Tools", "NavisworksViewpointTools.cs");
+        Assert.Matches(@"new SavedViewpointsExportRequest\s*\{\s*OutputPath = outputPath,\s*Format = format,", tool);
 
-        // With no format, an unknown extension falls back to CSV instead of failing.
+        // With no format, the extension goes through the same supported-format check as an explicit
+        // format, and anything unsupported falls back to CSV instead of failing.
         var export = Read("NavisHelper", "Agent", "Services", "DocumentCommandService.Viewpoints.Export.cs");
-        Assert.Contains(": SavedViewpointsExportFormatCsv;", export, StringComparison.Ordinal);
+        Assert.Contains(
+            "return IsSupportedSavedViewpointsExportFormat(extension) ? extension : SavedViewpointsExportFormatCsv;",
+            export, StringComparison.Ordinal);
     }
 
     private static SavedViewpointCameraParseResult FullCamera() => new()
