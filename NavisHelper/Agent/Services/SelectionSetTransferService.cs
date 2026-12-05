@@ -109,7 +109,7 @@ namespace NavisHelper.Agent.Services
             var nodes = request.Package.Nodes ?? new List<SelectionSetTransferNode>();
             var needsItemIndex = nodes.Any(n => NeedsTargetItemIndex(n, remapIdMode));
             TransferItemIndex<ModelItem> itemIndex = needsItemIndex
-                ? SavedViewpointTransferService.BuildTargetItemIndex(document)
+                ? SavedViewpointTransferService.BuildTargetItemIndex(document, apply, response.Warnings)
                 : null;
 
             if (apply && !string.IsNullOrEmpty(targetFolderPath))
@@ -810,7 +810,9 @@ namespace NavisHelper.Agent.Services
                 }
                 response.ItemMatchStats.Record(res.MatchKind);
                 needsRemapInSet++;
-                var reason = originalMatches.Count > 0 ? "reused_id_anchor_not_found" : res.MatchKind;
+                var reason = originalMatches.Count > 0 && res.MatchKind != TransferItemMatchKinds.NotEvaluated
+                    ? "reused_id_anchor_not_found"
+                    : res.MatchKind;
                 RecordNeedsRemap(response, fullTargetPath, "search_id_condition[" + condIndex + "]:" + propLabel,
                     dto.IdAnchor, reason, res.CandidateCount);
                 return original;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
@@ -16,6 +17,9 @@ namespace NavisHelper.Agent.Services
     {
         private const string DisabledClipPlanesJson = "{\"Type\":\"ClipPlaneSet\",\"Version\":1,\"Enabled\":false}";
         private const string EmptyRedlinesJson = "{\"Type\":\"RedlineCollection\",\"Version\":1,\"Values\":[]}";
+        private static readonly TransferItemIndexSkipMemo<ClashIsolationDocumentIdentity> DryRunIndexSkipMemo =
+            new TransferItemIndexSkipMemo<ClashIsolationDocumentIdentity>();
+        private static readonly Stopwatch DryRunIndexMemoClock = Stopwatch.StartNew();
 
         public SavedViewpointsSnapshotExportResponse ExportSnapshot(Document document, SavedViewpointsSnapshotExportRequest request)
         {
@@ -164,7 +168,7 @@ namespace NavisHelper.Agent.Services
 
             TransferItemIndex<ModelItem> itemIndex = null;
             if (needsItemIndex)
-                itemIndex = BuildTargetItemIndex(document);
+                itemIndex = BuildTargetItemIndex(document, apply, response.Warnings);
 
             var canUseActiveView = document.ActiveView != null && document.CurrentViewpoint != null;
             Viewpoint originalViewpoint = null;
@@ -820,13 +824,58 @@ namespace NavisHelper.Agent.Services
                 AddWarning(warnings, "Viewpoint '" + relPath + "' overrides exceeded maxOverrideItemsPerViewpoint (" + maxOverrides + ") and were truncated.");
         }
 
+        /// <summary>
+        /// Apply builds the full index under the host budget. A dry-run caps the walk at
+        /// <see cref="TransferItemIndexBudget.DryRunBudgetMs"/> (#656): when that runs out it returns
+        /// an index that answers not_evaluated, warns, and skips the walk on the same document for
+        /// a while so the next parts of one transfer do not spend the budget again.
+        /// </summary>
+        internal static TransferItemIndex<ModelItem> BuildTargetItemIndex(Document document, bool apply, List<string> warnings)
+        {
+            if (apply)
+                return BuildTargetItemIndex(document);
+
+            // Same Document object, file name and model GUIDs/files: a replaced or other target is not skipped.
+            if (DryRunIndexSkipMemo.ShouldSkip(id => id.Matches(document), DryRunIndexMemoClock.ElapsedMilliseconds))
+            {
+                AddWarning(warnings, TransferItemIndexBudget.DryRunSkippedWarning(-1));
+                return TransferItemIndex<ModelItem>.CreateNotEvaluated();
+            }
+
+            var outer = HostRequestDeadline.Current;
+            var index = new TransferItemIndex<ModelItem>();
+            try
+            {
+                using (HostRequestDeadline.BeginWithCap(TransferItemIndexBudget.DryRunBudgetMs))
+                    FillTargetItemIndex(document, index);
+                return index;
+            }
+            catch (AgentCommandException ex) when (
+                ex.ErrorCode == ErrorCodes.RequestTimeout && (outer == null || !outer.ShouldStop))
+            {
+                // Only the dry-run cap ran out; the request itself still has time to preview the rest.
+                DryRunIndexSkipMemo.Remember(
+                    ClashIsolationDocumentIdentity.Capture(document),
+                    DryRunIndexMemoClock.ElapsedMilliseconds);
+                AddWarning(warnings, TransferItemIndexBudget.DryRunSkippedWarning(index.Count));
+                return TransferItemIndex<ModelItem>.CreateNotEvaluated();
+            }
+        }
+
         internal static TransferItemIndex<ModelItem> BuildTargetItemIndex(Document document)
         {
             var index = new TransferItemIndex<ModelItem>();
-            if (document == null || document.Models == null)
-                return index;
+            FillTargetItemIndex(document, index);
+            return index;
+        }
 
-            var visited = 0;
+        private static void FillTargetItemIndex(Document document, TransferItemIndex<ModelItem> index)
+        {
+            if (document == null || document.Models == null)
+                return;
+
+            // Children count too: one parent with a huge child list must not run past the deadline unchecked.
+            var steps = 0;
             var stack = new Stack<Tuple<ModelItem, string>>();
             foreach (Model model in document.Models)
             {
@@ -836,8 +885,7 @@ namespace NavisHelper.Agent.Services
 
             while (stack.Count > 0)
             {
-                visited++;
-                if ((visited & 1023) == 0)
+                if (++steps % TransferItemIndexBudget.DeadlineCheckInterval == 0)
                     ThrowIfCancelled("building target model item index");
 
                 var current = stack.Pop();
@@ -855,13 +903,13 @@ namespace NavisHelper.Agent.Services
 
                 foreach (ModelItem child in item.Children)
                 {
+                    if (++steps % TransferItemIndexBudget.DeadlineCheckInterval == 0)
+                        ThrowIfCancelled("building target model item index");
                     var childName = child.DisplayName ?? string.Empty;
                     var childPath = string.IsNullOrEmpty(path) ? childName : path + "/" + childName;
                     stack.Push(Tuple.Create(child, childPath));
                 }
             }
-
-            return index;
         }
 
         internal static TransferModelItemRef BuildModelItemRef(ModelItem item, Dictionary<ModelItem, string> pathCache)
