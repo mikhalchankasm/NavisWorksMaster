@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Autodesk.Navisworks.Api;
@@ -15,6 +17,13 @@ namespace NavisHelper.Agent.Services
 {
     internal sealed partial class SearchService
     {
+        // Numeric matching probes VariantData members by name for every value of every item;
+        // the lookups are resolved once per (type, member) instead. A null entry means "absent".
+        private static readonly ConcurrentDictionary<Tuple<Type, string>, PropertyInfo> VariantBooleanProperties =
+            new ConcurrentDictionary<Tuple<Type, string>, PropertyInfo>();
+        private static readonly ConcurrentDictionary<Tuple<Type, string>, MethodInfo> VariantMethods =
+            new ConcurrentDictionary<Tuple<Type, string>, MethodInfo>();
+
         private FindItemsResult FindSingle(
             Document document,
             FindItemsSearch search,
@@ -991,8 +1000,13 @@ namespace NavisHelper.Agent.Services
 
             try
             {
-                var property = value.GetType().GetProperty(propertyName);
-                if (property == null || property.PropertyType != typeof(bool))
+                var type = value.GetType();
+                var property = VariantBooleanProperties.GetOrAdd(Tuple.Create(type, propertyName), unused =>
+                {
+                    var candidate = type.GetProperty(propertyName);
+                    return candidate != null && candidate.PropertyType == typeof(bool) ? candidate : null;
+                });
+                if (property == null)
                     return false;
 
                 return (bool)property.GetValue(value, null);
@@ -1011,7 +1025,8 @@ namespace NavisHelper.Agent.Services
 
             try
             {
-                var method = value.GetType().GetMethod(methodName, Type.EmptyTypes);
+                var type = value.GetType();
+                var method = VariantMethods.GetOrAdd(Tuple.Create(type, methodName), unused => type.GetMethod(methodName, Type.EmptyTypes));
                 if (method == null)
                     return false;
 

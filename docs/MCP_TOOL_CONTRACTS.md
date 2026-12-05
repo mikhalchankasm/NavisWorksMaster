@@ -73,7 +73,7 @@ The template must contain `{name}` and may contain `{index}` (one-based). Both p
 
 Apply selects each item, places a top plane `planeOffsetMm` above its bounding-box maximum or a box padded by `boxOffsetMm` (or disables sectioning), fits the preset camera to the box padded by `contextMm`, builds the mark, and saves through the existing viewpoint creation path. Surrounding geometry is retained. Item errors are recorded and processing continues; an empty bounding box reports `no bounding box`. Selection, clipping, camera and active redlines are restored afterwards; restoration failures become warnings. The plane removes everything above it, so the item stays visible; clipping persists in the saved viewpoints and selection, clipping and camera are restored (checked in L3 on Navisworks 2027).
 
-Output: `apply`, `applied` (true when `createdCount > 0`), `itemCount` (all distinct input items), `createdCount`, `truncated`, `folderPath`, `items`, `message`, `warnings`. Each processed/planned item reports `itemName`, source item `path`, `viewpointName`, `markCount`, and optional `error`. Truncation means only the first `maxItems` items were planned or processed.
+Output: `apply`, `applied` (true when `createdCount > 0`), `itemCount` (all distinct input items), `createdCount`, `truncated`, `folderPath`, `items`, `message`, `warnings`. Each processed/planned item reports `itemName`, source item `path`, `viewpointName`, `markCount`, and optional `error`. Truncation means only the first `maxItems` items were planned or processed, or that apply stopped at the host deadline or on cancel: items not reached report `error` starting with `Not created:` and a warning gives the created count.
 
 Example: `viewpoints_per_item(section="plane", planeOffsetMm=100, camera="top", apply=false)` previews names for the selection; repeat with `apply=true` to save.
 
@@ -1355,7 +1355,8 @@ retained and named in warnings. `rulesTruncated=true` means only the first 200 r
 are returned; the native loader still receives the complete file.
 
 `pluginResult` is null for dry-run and the native integer result after invocation.
-`applied=true` reports that the loader completed, not visual verification. Invalid
+`applied=true` reports a non-zero loader result, not visual verification; the loader
+returns 0 when it did nothing, which leaves `applied=false` and adds a warning. Invalid
 paths, oversized files, and invalid profiles produce `SchemaViolation`; loader
 exceptions produce `CommandFailed`.
 
@@ -1388,7 +1389,7 @@ groups in the scanned scope; it is zero when the option is false.
 order. `previewPerGroup=5` is clamped to 1–20. Returns effective `gridSize`, `mode`,
 `scannedItemCount`, `scanTruncated`, `groupCount`, `groupsTruncated`,
 `duplicateItemCount`, `groups`, and `warnings`. On `FindDuplicateGeometryResponse`,
-`scanTruncated` means the scan stopped at 200000 geometry items or the host deadline;
+`scanTruncated` means the scan stopped at 200000 geometry items or the host deadline (cancel returns `OperationCancelled`);
 `groupsTruncated` means more than `maxGroups` qualifying groups exist in the scanned
 scope. Counts describe scanned items and returned groups, not omitted data.
 
