@@ -82,6 +82,8 @@ namespace NavisHelper.Agent.Services
             for (var index = 0; index < requested.Count; index++)
             {
                 var position = positions[index];
+                if (position == ClashBatchRunRules.RedundantRunTarget)
+                    continue;
                 targets.Add(new RunTarget
                 {
                     Name = requested[index],

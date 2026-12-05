@@ -140,10 +140,15 @@ namespace NavisHelper.Agent.Contracts
             return !autoContinue && batchProcessed >= Math.Max(1, batchSize);
         }
 
+        /// <summary>Marks a requested name whose every matching test an earlier request already claimed.</summary>
+        public const int RedundantRunTarget = -2;
+
         /// <summary>
         /// Maps each requested test name to a distinct position in the document's test list:
-        /// the first case-insensitive match that an earlier request has not claimed, or -1.
-        /// Two requests for a duplicated name therefore claim both tests, not the first one twice.
+        /// the first case-insensitive match that an earlier request has not claimed. Two requests for
+        /// a duplicated name therefore claim both tests, not the first one twice. A name with no test
+        /// gives -1; a name whose tests are all claimed gives <see cref="RedundantRunTarget"/>, and the
+        /// caller drops that request so it cannot run an already queued test again.
         /// </summary>
         public static int[] MatchRunTargets(IList<string> availableNames, IList<string> requestedNames)
         {
@@ -157,8 +162,13 @@ namespace NavisHelper.Agent.Contracts
                 var wanted = requestedNames[requestIndex];
                 for (var position = 0; position < availableCount; position++)
                 {
-                    if (claimed.Contains(position) || !string.Equals(availableNames[position], wanted, StringComparison.OrdinalIgnoreCase))
+                    if (!string.Equals(availableNames[position], wanted, StringComparison.OrdinalIgnoreCase))
                         continue;
+                    if (claimed.Contains(position))
+                    {
+                        result[requestIndex] = RedundantRunTarget;
+                        continue;
+                    }
                     claimed.Add(position);
                     result[requestIndex] = position;
                     break;
@@ -168,9 +178,10 @@ namespace NavisHelper.Agent.Contracts
         }
 
         /// <summary>
-        /// Finds the test a run row was started for: by its stable Guid when exactly one test has it,
-        /// then by the position recorded at start when that position still holds the same name,
-        /// and only then by the first test with the name. Returns -1 when nothing matches.
+        /// Finds the test a run row was started for. A recorded Guid decides alone when it matches one
+        /// test or none: a deleted test fails its row instead of running a namesake. Without a Guid, or
+        /// when several tests share it, the position recorded at start wins while it still holds the
+        /// same name, and only then the first test with the name. Returns -1 when nothing matches.
         /// </summary>
         public static int ResolveRunTarget(
             IList<Guid> availableGuids,
@@ -193,6 +204,8 @@ namespace NavisHelper.Agent.Contracts
                 }
                 if (matchCount == 1)
                     return match;
+                if (matchCount == 0)
+                    return -1;
             }
             if (startPosition >= 0 && startPosition < count &&
                 string.Equals(availableNames[startPosition], wantedName, StringComparison.OrdinalIgnoreCase))

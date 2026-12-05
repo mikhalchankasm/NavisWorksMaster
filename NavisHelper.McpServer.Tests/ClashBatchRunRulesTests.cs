@@ -74,7 +74,10 @@ public sealed class ClashBatchRunRulesTests
 
         var positions = ClashBatchRunRules.MatchRunTargets(available, new[] { "A", "a", "c", "missing", "A" });
 
-        Assert.Equal(new[] { 0, 2, 3, -1, -1 }, positions);
+        Assert.Equal(new[] { 0, 2, 3, -1, ClashBatchRunRules.RedundantRunTarget }, positions);
+        Assert.Equal(
+            new[] { 0, ClashBatchRunRules.RedundantRunTarget },
+            ClashBatchRunRules.MatchRunTargets(new[] { "Dup" }, new[] { "Dup", "Dup" }));
         Assert.Empty(ClashBatchRunRules.MatchRunTargets(available, null));
         Assert.Equal(new[] { -1 }, ClashBatchRunRules.MatchRunTargets(null, new[] { "A" }));
     }
@@ -98,6 +101,8 @@ public sealed class ClashBatchRunRulesTests
         Assert.Equal(0, ClashBatchRunRules.ResolveRunTarget(noGuids, names, Guid.Empty, 1, "dup"));
         Assert.Equal(0, ClashBatchRunRules.ResolveRunTarget(noGuids, names, Guid.Empty, -1, "Dup"));
         Assert.Equal(-1, ClashBatchRunRules.ResolveRunTarget(noGuids, names, Guid.NewGuid(), 1, "Gone"));
+        // The queued second "Dup" was deleted: its row fails instead of running the surviving namesake.
+        Assert.Equal(-1, ClashBatchRunRules.ResolveRunTarget(new[] { first }, new[] { "Dup" }, second, 2, "Dup"));
     }
 
     [Fact]
@@ -130,6 +135,7 @@ public sealed class ClashBatchRunRulesTests
         Assert.DoesNotContain("IndexOf(\"active Navisworks document changed\"", batchService, StringComparison.Ordinal);
         Assert.Contains("ClashBatchRunRules.ResolveRunTarget(", batchService, StringComparison.Ordinal);
         Assert.Contains("ClashBatchRunRules.MatchRunTargets(", batchService, StringComparison.Ordinal);
+        Assert.Contains("position == ClashBatchRunRules.RedundantRunTarget", batchService, StringComparison.Ordinal);
         Assert.Contains("ClashBatchRunRules.SelectOperationsToPrune(", batchService, StringComparison.Ordinal);
         Assert.Contains("TestHandle = target.Position < 0 ? null : ClashHandleHelper.BuildTestHandle(", batchService, StringComparison.Ordinal);
     }
