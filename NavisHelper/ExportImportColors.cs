@@ -200,8 +200,11 @@ namespace NavisHelper
 
                 try
                 {
+                    // Items whose names sanitize to the same file name get distinct files instead of overwriting each other.
+                    var selectedItems = selection.ToList();
+                    var fileStems = ColorExportFiles.AssignFileStems(selectedItems.Select(item => item.DisplayName).ToList());
                     int selIndex = 0;
-                    foreach (ModelItem selectedItem in selection)
+                    foreach (ModelItem selectedItem in selectedItems)
                     {
                         selIndex++;
                         string itemName = selectedItem.DisplayName;
@@ -215,7 +218,7 @@ namespace NavisHelper
                         }
 
                         // Проверяем, существует ли файл (если не перезаписываем)
-                        string safeFileName = SanitizeFileName(itemName) + ".txt";
+                        string safeFileName = fileStems[selIndex - 1] + ".txt";
                         string filePath = Path.Combine(folder, safeFileName);
                         if (!overwrite && File.Exists(filePath))
                         {
@@ -236,6 +239,7 @@ namespace NavisHelper
                             selectedItem, descendants, sw, TIMEOUT_FULL_SEC);
 
                         var lines = new List<string>();
+                        int? exportedDepth = null;
 
                         if (!collectTimedOut)
                         {
@@ -264,6 +268,7 @@ namespace NavisHelper
 
                             lines.Clear();
                             descendants.Clear();
+                            exportedDepth = MAX_DEPTH_FALLBACK;
                             sw.Restart();
 
                             bool collect2TimedOut = !CollectDescendantsLimitedWithTimeout(
@@ -321,7 +326,9 @@ namespace NavisHelper
                                 TIMEOUT_FULL_SEC));
                         }
 
-                        File.WriteAllLines(filePath, lines, Encoding.UTF8);
+                        // The header tells the import how deep this export walked, so both resolve the same items.
+                        var fileLines = new[] { ColorExportFiles.DepthHeader(exportedDepth) }.Concat(lines);
+                        File.WriteAllLines(filePath, fileLines, Encoding.UTF8);
                         totalFiles++;
                         totalColors += lines.Count;
                     }
@@ -454,15 +461,6 @@ namespace NavisHelper
             return true;
         }
 
-        internal static string SanitizeFileName(string name)
-        {
-            char[] invalid = Path.GetInvalidFileNameChars();
-            var sb = new StringBuilder(name.Length);
-            foreach (char c in name)
-                sb.Append(Array.IndexOf(invalid, c) >= 0 ? '_' : c);
-            return sb.ToString();
-        }
-
         internal static Form CreateProgressForm(string title)
         {
             var form = new Form
@@ -515,6 +513,9 @@ namespace NavisHelper
     [AddInPlugin(AddInLocation.None)]
     public class ImportColors : AddInPlugin
     {
+        // Same budget as a full export walk.
+        private const int WALK_TIMEOUT_SEC = 60;
+
         public override int Execute(params string[] parameters)
         {
             IDisposable interactiveBusy = null;
@@ -576,21 +577,20 @@ namespace NavisHelper
 
                 try
                 {
+                    var selectedItems = selection.ToList();
+                    var fileStems = ColorExportFiles.AssignFileStems(selectedItems.Select(item => item.DisplayName).ToList());
                     int selIndex = 0;
-                    foreach (ModelItem selectedItem in selection)
+                    foreach (ModelItem selectedItem in selectedItems)
                     {
                         selIndex++;
                         string itemName = selectedItem.DisplayName;
                         if (string.IsNullOrWhiteSpace(itemName)) continue;
 
-                        string safeName = ExportColors.SanitizeFileName(itemName);
-
-                        // Ищем файл по имени объекта
+                        // The file the export gave this item, then the names earlier exports used.
                         string colorFilePath = null;
-                        if (colorFiles.ContainsKey(safeName))
-                            colorFilePath = colorFiles[safeName];
-                        else if (colorFiles.ContainsKey(itemName))
-                            colorFilePath = colorFiles[itemName];
+                        foreach (var candidate in new[] { fileStems[selIndex - 1], ColorExportFiles.SanitizeFileName(itemName), itemName })
+                            if (colorFilePath == null && colorFiles.TryGetValue(candidate, out var candidatePath))
+                                colorFilePath = candidatePath;
 
                         if (colorFilePath == null)
                         {
@@ -606,16 +606,25 @@ namespace NavisHelper
                         progressBar.Value = (int)((double)selIndex / selection.Count * 100);
                         System.Windows.Forms.Application.DoEvents();
 
-                        var colorMap = ReadColorFile(colorFilePath, failures);
+                        var fileLines = File.ReadAllLines(colorFilePath, Encoding.UTF8);
+                        var colorMap = ReadColorFile(fileLines, failures);
                         if (colorMap.Count == 0)
                         {
                             itemLogs.Add(string.Format("--- {0} ---\nФайл: {1}\nЦветов в файле: 0 (пустой/ошибка парсинга)", itemName, colorFilePath));
                             continue;
                         }
 
-                        // Собираем потомков ТОЛЬКО этого объекта, до 3 уровней
+                        // Only this item's descendants, as deep as the export that wrote the file walked. A walk deeper than
+                        // the legacy depth can meet a far larger subtree than it came from: bound it as export bounds its own.
+                        var maxDepth = ColorExportFiles.ReadMaxDepth(fileLines);
                         var descendants = new List<ModelItem>();
-                        CollectDescendantsLimited(selectedItem, descendants, 0, 3);
+                        var walk = maxDepth <= ColorExportFiles.LegacyImportDepth ? null : Stopwatch.StartNew();
+                        var walkTimedOut = !CollectDescendantsLimited(selectedItem, descendants, 0, maxDepth, walk);
+                        if (walkTimedOut)
+                        {
+                            descendants.Clear();
+                            CollectDescendantsLimited(selectedItem, descendants, 0, ColorExportFiles.LegacyImportDepth, null);
+                        }
 
                         // Собираем уникальные имена потомков для лога
                         var treeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -662,6 +671,9 @@ namespace NavisHelper
                         itemLog.AppendLine(string.Format("--- {0} ---", itemName));
                         itemLog.AppendLine(string.Format("Файл: {0}", colorFilePath));
                         itemLog.AppendLine(string.Format("Имён в файле: {0}", colorMap.Count));
+                        if (walkTimedOut)
+                            itemLog.AppendLine(string.Format("Обход всех уровней > {0} сек, применено до {1} ур.",
+                                WALK_TIMEOUT_SEC, ColorExportFiles.LegacyImportDepth));
                         itemLog.AppendLine(string.Format("Потомков в дереве: {0} (уник. имён: {1})", descendants.Count, treeNames.Count));
                         itemLog.AppendLine(string.Format("Совпало имён: {0}, применено к объектам: {1}", nameGroups.Count, itemApplied));
 
@@ -766,10 +778,10 @@ namespace NavisHelper
             return 0;
         }
 
-        private Dictionary<string, ColorEntry> ReadColorFile(string filePath, CatchFailureSummary failures)
+        private Dictionary<string, ColorEntry> ReadColorFile(string[] fileLines, CatchFailureSummary failures)
         {
             var colorMap = new Dictionary<string, ColorEntry>(StringComparer.OrdinalIgnoreCase);
-            foreach (var line in File.ReadAllLines(filePath, Encoding.UTF8))
+            foreach (var line in fileLines)
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
                 var parts = line.Split(';');
@@ -803,12 +815,15 @@ namespace NavisHelper
             public int R, G, B, Transparency;
         }
 
-        private void CollectDescendantsLimited(ModelItem item, List<ModelItem> result, int depth, int maxDepth)
+        // maxDepth null walks every level, as a full export does. Returns false once `walk` passes WALK_TIMEOUT_SEC.
+        private bool CollectDescendantsLimited(ModelItem item, List<ModelItem> result, int depth, int? maxDepth, Stopwatch walk)
         {
+            if (walk != null && walk.Elapsed.TotalSeconds >= WALK_TIMEOUT_SEC) return false;
             result.Add(item);
-            if (depth >= maxDepth) return;
+            if (maxDepth.HasValue && depth >= maxDepth.Value) return true;
             foreach (ModelItem child in item.Children)
-                CollectDescendantsLimited(child, result, depth + 1, maxDepth);
+                if (!CollectDescendantsLimited(child, result, depth + 1, maxDepth, walk)) return false;
+            return true;
         }
     }
 }

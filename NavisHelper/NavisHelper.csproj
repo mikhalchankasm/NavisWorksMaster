@@ -637,6 +637,7 @@
     <Compile Include="AI\OpenRouterKeyStore.cs" />
     <Compile Include="ColorSchemes.cs" />
     <Compile Include="Core\ColorParser.cs" />
+    <Compile Include="Core\ColorExportFiles.cs" />
     <Compile Include="Core\ClashOperationProtocolReason.cs" />
     <Compile Include="Core\PersistedModelNames.cs" />
     <Compile Include="Core\PreviewMaterialRestorePlan.cs" />
