@@ -650,12 +650,14 @@ namespace NavisHelper.WPF
         private List<ClashResultGridRow> BuildVirtualClashGridRows(IList<ClashResult> source, PanelCatchLog failures)
         {
             var rows = new List<ClashResultGridRow>();
-            var grouped = new List<ClashResult>();
+            // Reference-identity sets keep the old ReferenceEquals semantics without an O(results x grouped) scan per rebuild.
+            var sourceSet = ClashVirtualGroupMembershipHelper.CreateReferenceSet(source);
+            var grouped = ClashVirtualGroupMembershipHelper.CreateReferenceSet<ClashResult>(null);
 
             foreach (var group in _virtualClashGroups.ToList())
             {
                 var groupResults = (group.Results ?? new List<ClashResult>())
-                    .Where(result => result != null && source.Any(item => object.ReferenceEquals(item, result)))
+                    .Where(result => result != null && sourceSet.Contains(result))
                     .Distinct()
                     .ToList();
 
@@ -663,7 +665,7 @@ namespace NavisHelper.WPF
                 if (groupResults.Count == 0)
                     continue;
 
-                grouped.AddRange(groupResults);
+                grouped.UnionWith(groupResults);
                 var visibleResults = groupResults
                     .Where(PassesClashFilters)
                     .ToList();
@@ -677,7 +679,7 @@ namespace NavisHelper.WPF
 
             foreach (var result in source.Where(PassesClashFilters))
             {
-                if (grouped.Any(item => object.ReferenceEquals(item, result)))
+                if (grouped.Contains(result))
                     continue;
 
                 rows.Add(CreateRawClashGridRow(result, failures));

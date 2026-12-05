@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 from scripts.check_source_sizes import (
     CS_LINE_BREAK_RE,
@@ -15,6 +16,9 @@ from scripts.check_source_sizes import (
     read_cs_text,
 )
 
+GIT_TIMEOUT = 300
+# The full L0 suite takes minutes; an hour only stops a hung test host.
+L0_TIMEOUT = 3600
 
 _CS_TOKENS = re.compile(
     r'//[^\r\n]*|/\*.*?\*/|'
@@ -79,13 +83,32 @@ class GitError(RuntimeError):
 
 
 def _git(worktree, *args, allowed=(0,), input=None):
-    result = subprocess.run(
-        ['git', '--no-optional-locks', *args], cwd=worktree,
-        capture_output=True, encoding='utf-8', errors='surrogateescape', input=input,
-    )
+    try:
+        result = subprocess.run(
+            ['git', '--no-optional-locks', *args], cwd=worktree,
+            capture_output=True, encoding='utf-8', errors='surrogateescape', input=input,
+            timeout=GIT_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise GitError(f'git {args[0] if args else ""} timed out after {GIT_TIMEOUT}s') from error
     if result.returncode not in allowed:
         raise GitError(result.stderr.strip() or f'git exited {result.returncode}')
     return result
+
+
+def _run_with_deadline(command, cwd, timeout):
+    """Run command with stdout and stderr in a temp file; return (exit code or None on timeout, output).
+
+    Not pipes: a descendant that inherits a pipe and outlives the killed command (a test host)
+    would keep subprocess.run waiting for EOF after the deadline on Windows.
+    """
+    with tempfile.TemporaryFile() as log:
+        try:
+            code = subprocess.run(command, cwd=cwd, stdout=log, stderr=subprocess.STDOUT, timeout=timeout).returncode
+        except subprocess.TimeoutExpired:
+            code = None
+        log.seek(0)
+        return code, log.read().decode('utf-8', errors='replace')
 
 
 def _numstat(output):
@@ -140,10 +163,13 @@ def _check_cs_line_lengths(worktree, base_sha, changed_paths, tracked_paths, fin
         if path in tracked_paths:
             exists = _git(worktree, 'cat-file', '-e', f'{base_sha}:{path}', allowed=(0, 128))
             if exists.returncode == 0:
-                raw = subprocess.run(
-                    ['git', '--no-optional-locks', 'show', f'{base_sha}:{path}'],
-                    cwd=worktree, capture_output=True,
-                )
+                try:
+                    raw = subprocess.run(
+                        ['git', '--no-optional-locks', 'show', f'{base_sha}:{path}'],
+                        cwd=worktree, capture_output=True, timeout=GIT_TIMEOUT,
+                    )
+                except subprocess.TimeoutExpired as error:
+                    raise GitError(f'git show {path} timed out after {GIT_TIMEOUT}s') from error
                 if raw.returncode != 0:
                     raise GitError(raw.stderr.decode('utf-8', errors='replace').strip() or f'git show {path} failed')
                 old_text = decode_cs_bytes(raw.stdout)
@@ -275,14 +301,15 @@ def main(argv=None):
 
     if not args.static_only:
         try:
-            result = subprocess.run(
+            code, output = _run_with_deadline(
                 ['dotnet', 'test', 'NavisHelper.McpServer.Tests/NavisHelper.McpServer.Tests.csproj', '-c', 'Release', '-m:1'],
-                cwd=args.worktree, capture_output=True, encoding='utf-8', errors='replace',
+                args.worktree, L0_TIMEOUT,
             )
-            for output in (result.stdout, result.stderr):
-                if output:
-                    print(output.rstrip())
-            if result.returncode:
+            if output:
+                print(output.rstrip())
+            if code is None:
+                findings.append(f'L0_FAILED dotnet test timed out after {L0_TIMEOUT}s')
+            elif code:
                 findings.append('L0_FAILED')
         except OSError as error:
             findings.append(f'L0_FAILED {error}')

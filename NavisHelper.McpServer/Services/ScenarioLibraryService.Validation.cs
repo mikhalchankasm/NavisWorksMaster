@@ -357,6 +357,10 @@ internal sealed partial class ScenarioLibraryService
                     if (ContainsForbiddenPropertyName(argument.Value, out var staleForbidden))
                         result.Errors.Add("runtime identity or credential property cannot be stored: " + staleForbidden);
                     ValidateJsonStrings(argument.Value, "argument " + argument.Key, result);
+                    // A declared parameter it references is still used, so it must not count as unused.
+                    if (TryGetParameterReference(argument.Value, out var staleParameter) &&
+                        parameters.TryGetValue(staleParameter, out var staleDefinition))
+                        referenced.Add(staleDefinition.Name);
                 }
                 continue;
             }
@@ -456,7 +460,7 @@ internal sealed partial class ScenarioLibraryService
         foreach (var requiredArgument in descriptor.RequiredArguments)
         {
             if (!step.Arguments.Keys.Contains(requiredArgument, StringComparer.OrdinalIgnoreCase))
-                result.Errors.Add("required tool argument is missing: " + requiredArgument);
+                signatureIssues.Add("required tool argument is missing: " + requiredArgument);
         }
 
         step.ReviewedWrites ??= new List<string>();

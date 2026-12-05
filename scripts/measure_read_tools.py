@@ -65,7 +65,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from navishelper_mcp_smoke import McpClient  # noqa: E402
 
-DEFAULT_MODEL = r"D:\Downloads\6501.5.nwd"
 DEFAULT_NAVISWORKS_VERSION = "2027"
 DEFAULT_OUT = "read_tools_latency.jsonl"
 
@@ -596,8 +595,8 @@ def main(argv=None):
                         help="print the planned calls as JSON (one entry per table row, in the table's order) and exit")
     parser.add_argument("--sizes", action="store_true",
                         help="measure every read-only tool at default and maximum limits; use with --plan to print size calls")
-    parser.add_argument("--model", default=DEFAULT_MODEL,
-                        help=f"model file to open (default: {DEFAULT_MODEL})")
+    parser.add_argument("--model",
+                        help="model file to open; required unless --plan")
     parser.add_argument("--navisworks-version", default=DEFAULT_NAVISWORKS_VERSION,
                         help=f"Navisworks Manage version to start (default: {DEFAULT_NAVISWORKS_VERSION})")
     parser.add_argument("--out", default=DEFAULT_OUT,
@@ -607,6 +606,8 @@ def main(argv=None):
     if args.plan:
         print(json.dumps(SIZE_PLAN if args.sizes else PLAN, indent=2))
         return 0
+    if not args.model:
+        parser.error("--model is required unless --plan")
 
     return run_measurements(args)
 

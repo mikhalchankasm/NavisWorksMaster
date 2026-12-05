@@ -36,6 +36,17 @@ public sealed partial class ScenarioLibraryServiceTests
             File.WriteAllText(saved.FilePath, node.ToJsonString());
             Assert.Equal("scenario_invalid", _service.Get(saved.ScenarioId).ErrorCode);
         }
+
+        // A renamed stale argument that carries the only reference to a declared parameter.
+        var arguments = node["steps"]![0]!["arguments"]!.AsObject();
+        arguments.Remove("argumentRemovedByNewContract");
+        var referencing = arguments.First(pair => pair.Value?.ToJsonString().Contains("$parameter") == true);
+        arguments.Remove(referencing.Key, out var reference);
+        arguments["renamedByNewContract"] = reference;
+        File.WriteAllText(saved.FilePath, node.ToJsonString());
+        var renamed = _service.Get(saved.ScenarioId);
+        Assert.True(renamed.Ok, renamed.ErrorMessage);
+        Assert.True(renamed.NeedsReview);
     }
 
     [Fact]

@@ -13,9 +13,21 @@ public sealed class DuplicateGeometryParentKeyTests
     public void ParentsAreKeyedByPrintedPathAndRootsByIdentity()
     {
         var service = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "DuplicateGeometryService.cs"));
-        Assert.Contains("RootKey = NodeKey(root", service, StringComparison.Ordinal);
+        Assert.Contains("var rootKey = NodeKey(root, nodeKeys);", service, StringComparison.Ordinal);
+        Assert.Contains("RootKey = rootKey,", service, StringComparison.Ordinal);
         Assert.DoesNotContain("ParentKey = NodeKey(", service, StringComparison.Ordinal);
         Assert.Contains("SearchService.PrintItemPath(parent)", service, StringComparison.Ordinal);
+    }
+
+    // Two roots appended from the same file print identical parent paths; without the root
+    // identity in the key, excludeSameParentAndName dropped their real cross-root duplicates.
+    [Fact]
+    public void ParentKeysAreQualifiedByTheirRootIdentity()
+    {
+        var service = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "DuplicateGeometryService.cs"));
+        Assert.Contains("rootKey + \"|\" + (parent == null ? string.Empty : SearchService.PrintItemPath(parent))", service, StringComparison.Ordinal);
+        var contracts = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "docs", "MCP_TOOL_CONTRACTS.md"));
+        Assert.Contains("printed parent paths within the same root", contracts, StringComparison.Ordinal);
     }
 
     [Fact]
