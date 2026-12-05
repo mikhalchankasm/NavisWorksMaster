@@ -123,7 +123,10 @@ namespace NavisHelper.Agent.Services
 
         public static bool Matches(ClashIgnoreRule rule, string testName, ClashResult result)
         {
-            if (rule == null || result == null || !WildcardMatch(testName, rule.TestNamePattern))
+            if (rule == null || result == null ||
+                string.IsNullOrWhiteSpace(rule.TestNamePattern) ||
+                !ClashIgnoreRulePayloadRules.HasItemFilters(rule) ||
+                !WildcardMatch(testName, rule.TestNamePattern))
                 return false;
             return MatchesSide(result.Selection1, result.Item1, rule.ItemAContains) &&
                    MatchesSide(result.Selection2, result.Item2, rule.ItemBContains);

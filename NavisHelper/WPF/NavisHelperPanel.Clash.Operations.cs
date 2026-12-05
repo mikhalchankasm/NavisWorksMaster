@@ -69,6 +69,7 @@ namespace NavisHelper.WPF
             }
 
             var affected = 0;
+            var runWarnings = new List<string>();
             var interactiveBusy = NavisHelper.Agent.AgentRuntime.BeginInteractiveOperation("Clash Test: run all");
             Progress progress = null;
             ScreenUpdateSuppressor screenUpdates = null;
@@ -86,7 +87,7 @@ namespace NavisHelper.WPF
                     if (test == null)
                         continue;
 
-                    ClashRunPreservationService.RunTestPreservingReviewState(clash.TestsData, test);
+                    ClashRunPreservationService.RunTestPreservingReviewState(clash.TestsData, test, runWarnings);
                     affected++;
                     progress.Update((double)(i + 1) / tests.Count);
                 }
@@ -107,7 +108,10 @@ namespace NavisHelper.WPF
             }
 
             RefreshClashResultsAfterTestOperation(selectedTests, selectedClash, false);
-            SetGlobalStatusResource("Panel_Clash_RunAll_Completed_Format", Brushes.DarkGreen, affected, tests.Count);
+            if (runWarnings.Count > 0)
+                SetGlobalStatusResource("Panel_Clash_RunAll_CompletedWithWarning_Format", Brushes.DarkOrange, affected, tests.Count);
+            else
+                SetGlobalStatusResource("Panel_Clash_RunAll_Completed_Format", Brushes.DarkGreen, affected, tests.Count);
         }
 
         private List<ClashTest> GetSelectedClashTests()
@@ -343,6 +347,7 @@ namespace NavisHelper.WPF
             var affected = 0;
             var interactiveBusy =
                 NavisHelper.Agent.AgentRuntime.BeginInteractiveOperation(protocolReason);
+            var runWarnings = new List<string>();
             Progress operationProgress = null;
             ScreenUpdateSuppressor screenUpdates = null;
             try
@@ -367,7 +372,7 @@ namespace NavisHelper.WPF
                     switch (operation)
                     {
                         case "run":
-                            ClashRunPreservationService.RunTestPreservingReviewState(clash.TestsData, test);
+                            ClashRunPreservationService.RunTestPreservingReviewState(clash.TestsData, test, runWarnings);
                             break;
                         case "reset":
                             clash.TestsData.TestsClearResults(test);
@@ -395,10 +400,17 @@ namespace NavisHelper.WPF
             }
 
             RefreshClashResultsAfterTestOperation(selectedTestIdentities, selectedClash, string.Equals(operation, "run", StringComparison.OrdinalIgnoreCase));
-            SetGlobalStatusResource(
-                GetClashOperationCompletedResourceKey(operation),
-                Brushes.DarkGreen,
-                affected);
+            if (runWarnings.Count > 0 && string.Equals(operation, "run", StringComparison.OrdinalIgnoreCase))
+            {
+                SetGlobalStatusResource("Panel_Clash_Operation_Run_CompletedWithWarning_Format", Brushes.DarkOrange, affected);
+            }
+            else
+            {
+                SetGlobalStatusResource(
+                    GetClashOperationCompletedResourceKey(operation),
+                    Brushes.DarkGreen,
+                    affected);
+            }
         }
 
         private static string GetClashOperationCompletedResourceKey(string operation)

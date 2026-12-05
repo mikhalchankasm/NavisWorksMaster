@@ -509,9 +509,11 @@ namespace NavisHelper.Agent.Contracts
 
             for (var i = 0; i < parsed.Count; i++)
             {
-                if (parsed[i] == null)
+                string ruleError;
+                if (!TryValidateRule(parsed[i], out ruleError))
                 {
-                    error = WithRecoveryHint("Saved Clash ignore rules payload contains a null rule entry.");
+                    error = WithRecoveryHint(
+                        "Saved Clash ignore rules payload contains an invalid rule at index " + i + ": " + ruleError);
                     return false;
                 }
             }
@@ -519,6 +521,42 @@ namespace NavisHelper.Agent.Contracts
             rules = parsed;
             error = null;
             return true;
+        }
+
+        public static bool TryValidateRule(ClashIgnoreRule rule, out string error)
+        {
+            if (rule == null)
+            {
+                error = "rule is required.";
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(rule.Name))
+            {
+                error = "rule.name is required.";
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(rule.TestNamePattern))
+            {
+                error = "rule.testNamePattern is required.";
+                return false;
+            }
+            if (!HasItemFilters(rule))
+            {
+                error = "At least one of itemAContains/itemBContains must contain a value.";
+                return false;
+            }
+
+            error = null;
+            return true;
+        }
+
+        public static bool HasItemFilters(ClashIgnoreRule rule)
+        {
+            if (rule == null)
+                return false;
+            var hasA = rule.ItemAContains != null && rule.ItemAContains.Any(value => !string.IsNullOrWhiteSpace(value));
+            var hasB = rule.ItemBContains != null && rule.ItemBContains.Any(value => !string.IsNullOrWhiteSpace(value));
+            return hasA || hasB;
         }
 
         public static string WithRecoveryHint(string message)
@@ -531,11 +569,15 @@ namespace NavisHelper.Agent.Contracts
             return text + " " + RecoveryHint;
         }
 
+        public static string FormatRunSkipWarning(string loadError)
+        {
+            return "Skipped applying saved Clash ignore rules after running clash test(s): " +
+                WithRecoveryHint(loadError);
+        }
+
         public static string FormatRunSkipWarning(string testName, string loadError)
         {
-            var label = string.IsNullOrWhiteSpace(testName) ? "clash test" : "'" + testName.Trim() + "'";
-            return "Skipped applying saved Clash ignore rules after running " +
-                label + ": " + WithRecoveryHint(loadError);
+            return FormatRunSkipWarning(loadError);
         }
     }
 }

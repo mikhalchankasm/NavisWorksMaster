@@ -917,15 +917,9 @@ namespace NavisHelper.Agent.Services
 
         private static void ValidateIgnoreRule(ClashIgnoreRule rule)
         {
-            if (rule == null)
-                throw new AgentCommandException(ErrorCodes.SchemaViolation, "rule is required.");
-            if (string.IsNullOrWhiteSpace(rule.Name))
-                throw new AgentCommandException(ErrorCodes.SchemaViolation, "rule.name is required.");
-            if (string.IsNullOrWhiteSpace(rule.TestNamePattern))
-                throw new AgentCommandException(ErrorCodes.SchemaViolation, "rule.testNamePattern is required.");
-            if ((rule.ItemAContains == null || rule.ItemAContains.All(string.IsNullOrWhiteSpace)) &&
-                (rule.ItemBContains == null || rule.ItemBContains.All(string.IsNullOrWhiteSpace)))
-                throw new AgentCommandException(ErrorCodes.SchemaViolation, "At least one of itemAContains/itemBContains must contain a value.");
+            string error;
+            if (!ClashIgnoreRulePayloadRules.TryValidateRule(rule, out error))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, error);
         }
 
         private static string BuildGridCell(double localX, double localY, double gridSizeM)

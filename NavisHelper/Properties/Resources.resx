@@ -2316,6 +2316,7 @@ Waiting for a response…
   <data name="Panel_Clash_RunAll_Progress" xml:space="preserve"><value>Clash Test: running all</value></data>
   <data name="Panel_Clash_RunAll_Failed_Format" xml:space="preserve"><value>Could not run all tests: {0}</value></data>
   <data name="Panel_Clash_RunAll_Completed_Format" xml:space="preserve"><value>Clash Test: completed ({0}/{1})</value></data>
+  <data name="Panel_Clash_RunAll_CompletedWithWarning_Format" xml:space="preserve"><value>Clash Test: completed ({0}/{1}); ignore rules skipped (see log / action=reset)</value></data>
   <data name="Panel_Clash_DeleteZero_None" xml:space="preserve"><value>No zero-result Clash Tests found</value></data>
   <data name="Panel_Clash_DeleteZero_Unrun_Message_Format" xml:space="preserve"><value>Nothing was deleted.&#xA;&#xA;Found {0} zero-result tests, but they appear not to have run because LastRun is missing.{1}&#xA;&#xA;Run the tests first, then try deleting zero-result tests again.</value></data>
   <data name="Panel_Clash_DeleteZero_Unrun_Title" xml:space="preserve"><value>Zero-result tests were not deleted</value></data>
@@ -2403,6 +2404,7 @@ Waiting for a response…
   <data name="Panel_Clash_Viewpoint_Failed_Format" xml:space="preserve"><value>Viewpoint error: {0}</value></data>
   <data name="Panel_Clash_Operation_Progress_Format" xml:space="preserve"><value>Clash Test: {0}</value></data>
   <data name="Panel_Clash_Operation_Run_Completed_Format" xml:space="preserve"><value>Clash Test: run ({0})</value></data>
+  <data name="Panel_Clash_Operation_Run_CompletedWithWarning_Format" xml:space="preserve"><value>Clash Test: run ({0}); ignore rules skipped (see log / action=reset)</value></data>
   <data name="Panel_Clash_Operation_Reset_Completed_Format" xml:space="preserve"><value>Clash Test: reset ({0})</value></data>
   <data name="Panel_Clash_Operation_Compact_Completed_Format" xml:space="preserve"><value>Clash Test: compacted ({0})</value></data>
   <data name="Panel_Clash_Operation_Unknown_Completed_Format" xml:space="preserve"><value>Clash Test: operation completed ({0})</value></data>
