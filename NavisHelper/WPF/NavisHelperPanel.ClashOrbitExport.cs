@@ -23,6 +23,10 @@ namespace NavisHelper.WPF
     {
         private void CreateClashOrbitGif()
         {
+            // The GIF loop pumps the dispatcher; never start inside another Clash operation or itself.
+            if (RejectClashInteractiveBusy("Create Clash orbit GIF"))
+                return;
+
             using (var failures = new PanelCatchLog("Clash orbit frame preparation", "ClashUI"))
             {
             var doc = NwApplication.ActiveDocument;
@@ -87,17 +91,18 @@ namespace NavisHelper.WPF
 
             var gifPath = saveDialog.FileName;
 
-            var interactiveBusy = NavisHelper.Agent.AgentRuntime.BeginInteractiveOperation("Create Clash orbit GIF");
             var baseViewpoint = doc.CurrentViewpoint.CreateCopy();
             var outputDir = Path.Combine(Path.GetTempPath(), "NavisHelper-ClashOrbitGif-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
             var framesDir = Path.Combine(outputDir, "frames");
-            Directory.CreateDirectory(framesDir);
             var framePaths = new List<string>();
             Progress progress = null;
             var gifCreated = false;
+            var interactiveBusy = NavisHelper.Agent.AgentRuntime.BeginInteractiveOperation("Create Clash orbit GIF");
 
             try
             {
+                SetClashInteractiveControlsEnabled(false);
+                Directory.CreateDirectory(framesDir);
                 progress = NwApplication.BeginProgress(PanelUi("Panel_Clash_Gif_Progress"));
                 var basePosition = baseViewpoint.Position;
                 var relative = new[] { basePosition.X - center.X, basePosition.Y - center.Y, basePosition.Z - center.Z };
@@ -180,6 +185,7 @@ namespace NavisHelper.WPF
                 {
                     Logger.Warn("Failed to clean up Clash GIF temporary files: " + ex, "ClashUI");
                 }
+                PanelCleanupGuard.Run(() => SetClashInteractiveControlsEnabled(true), "re-enable Clash controls after GIF export", "ClashUI");
                 PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
             }
