@@ -2316,6 +2316,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_RunAll_Progress" xml:space="preserve"><value>Clash Test: запуск всех</value></data>
   <data name="Panel_Clash_RunAll_Failed_Format" xml:space="preserve"><value>Ошибка запуска всех тестов: {0}</value></data>
   <data name="Panel_Clash_RunAll_Completed_Format" xml:space="preserve"><value>Clash Test: выполнено ({0}/{1})</value></data>
+  <data name="Panel_Clash_RunAll_CompletedWithWarning_Format" xml:space="preserve"><value>Clash Test: выполнено ({0}/{1}); ignore-rules пропущены (см. лог / action=reset)</value></data>
   <data name="Panel_Clash_DeleteZero_None" xml:space="preserve"><value>Нулевых Clash Test не найдено</value></data>
   <data name="Panel_Clash_DeleteZero_Unrun_Message_Format" xml:space="preserve"><value>Ничего не удалено.&#xA;&#xA;Найдено нулевых тестов: {0}, но они похожи на незапущенные: у них нет LastRun.{1}&#xA;&#xA;Сначала запустите проверки, затем повторите удаление нулевых тестов.</value></data>
   <data name="Panel_Clash_DeleteZero_Unrun_Title" xml:space="preserve"><value>Нулевые тесты не удалены</value></data>
@@ -2403,6 +2404,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_Viewpoint_Failed_Format" xml:space="preserve"><value>Ошибка VP: {0}</value></data>
   <data name="Panel_Clash_Operation_Progress_Format" xml:space="preserve"><value>Clash Test: {0}</value></data>
   <data name="Panel_Clash_Operation_Run_Completed_Format" xml:space="preserve"><value>Clash Test: выполнено ({0})</value></data>
+  <data name="Panel_Clash_Operation_Run_CompletedWithWarning_Format" xml:space="preserve"><value>Clash Test: выполнено ({0}); ignore-rules пропущены (см. лог / action=reset)</value></data>
   <data name="Panel_Clash_Operation_Reset_Completed_Format" xml:space="preserve"><value>Clash Test: сброшено ({0})</value></data>
   <data name="Panel_Clash_Operation_Compact_Completed_Format" xml:space="preserve"><value>Clash Test: сжато ({0})</value></data>
   <data name="Panel_Clash_Operation_Unknown_Completed_Format" xml:space="preserve"><value>Clash Test: операция выполнена ({0})</value></data>

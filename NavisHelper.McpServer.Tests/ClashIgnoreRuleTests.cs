@@ -11,7 +11,7 @@ public sealed class ClashIgnoreRuleTests
         PropertyNameCaseInsensitive = true,
     };
 
-    private static List<ClashIgnoreRule>? DeserializeRules(string json)
+    private static List<ClashIgnoreRule> DeserializeRules(string json)
     {
         return JsonSerializer.Deserialize<List<ClashIgnoreRule>>(json, JsonOptions);
     }
@@ -38,7 +38,11 @@ public sealed class ClashIgnoreRuleTests
     [InlineData("{not-json")]
     [InlineData("null")]
     [InlineData("[null]")]
-    public void TryParsePayload_CorruptPayloads_ReturnErrorWithRecoveryHint(string payload)
+    [InlineData("[{}]")]
+    [InlineData("""[{"Name":"NoPattern","ItemAContains":["Pipe"]}]""")]
+    [InlineData("""[{"Name":"NoFilters","TestNamePattern":"*"}]""")]
+    [InlineData("""[{"TestNamePattern":"*","ItemAContains":["Pipe"]}]""")]
+    public void TryParsePayload_CorruptOrEmptyRulePayloads_ReturnErrorWithRecoveryHint(string payload)
     {
         var ok = ClashIgnoreRulePayloadRules.TryParsePayload(payload, DeserializeRules!, out var rules, out var error);
 
@@ -63,13 +67,21 @@ public sealed class ClashIgnoreRuleTests
     }
 
     [Fact]
-    public void FormatRunSkipWarning_IncludesTestNameAndRecoveryHint()
+    public void AddRunSkipWarning_DeduplicatesAcrossBatchTestsAndIncludesRecoveryHint()
     {
-        var warning = ClashIgnoreRulePayloadRules.FormatRunSkipWarning("001 MEP-STR", "Invalid JSON.");
+        var warnings = new List<string>();
+        var addedCount = 0;
+        for (var i = 0; i < 10; i++)
+        {
+            if (ClashIgnoreRulePayloadRules.AddRunSkipWarning(warnings, "Invalid JSON.", out _))
+                addedCount++;
+        }
 
-        Assert.Contains("001 MEP-STR", warning);
-        Assert.Contains("action=reset", warning);
-        Assert.Contains(ClashIgnoreRulePayloadRules.DataViewpointPath, warning);
+        Assert.Equal(1, addedCount);
+        var single = Assert.Single(warnings);
+        Assert.Contains("action=reset", single);
+        Assert.Contains(ClashIgnoreRulePayloadRules.DataViewpointPath, single);
+        Assert.Equal(single, ClashIgnoreRulePayloadRules.FormatRunSkipWarning("Test_001", "Invalid JSON."));
     }
 
     [Fact]
