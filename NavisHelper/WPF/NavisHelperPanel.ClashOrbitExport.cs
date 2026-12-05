@@ -180,7 +180,7 @@ namespace NavisHelper.WPF
                 {
                     Logger.Warn("Failed to clean up Clash GIF temporary files: " + ex, "ClashUI");
                 }
-                interactiveBusy.Dispose();
+                PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
             }
         }

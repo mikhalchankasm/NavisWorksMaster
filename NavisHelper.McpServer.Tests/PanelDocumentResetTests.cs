@@ -303,8 +303,30 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         Assert.Contains("PanelCleanupGuard.Run(() => { _settingsTabBuilder?.Dispose(); },", dispose, StringComparison.Ordinal);
         Assert.Contains("PanelCleanupGuard.Run(() => { _fbxLevelExportSection?.Dispose(); },", dispose, StringComparison.Ordinal);
         Assert.Contains("PanelCleanupGuard.Dispose(_panelLocalizationBindings,", dispose, StringComparison.Ordinal);
-        Assert.DoesNotContain("interactiveBusy.Dispose();", lifecycle, StringComparison.Ordinal);
         Assert.Contains("PanelCleanupGuard.Dispose(interactiveBusy,", lifecycle, StringComparison.Ordinal);
+
+        var wpfRoot = Path.Combine(RepositoryPaths.Root, "NavisHelper", "WPF");
+        foreach (var file in Directory.GetFiles(wpfRoot, "NavisHelperPanel*.cs"))
+        {
+            var source = File.ReadAllText(file);
+            Assert.False(
+                source.Contains("interactiveBusy.Dispose();", StringComparison.Ordinal),
+                Path.GetFileName(file) + " disposes an interactive busy scope without PanelCleanupGuard.");
+        }
+    }
+
+    [Fact]
+    public void PanelCleanupGuard_WarningNamesTheExceptionType()
+    {
+        var warnings = new List<string>();
+        NavisHelper.Core.PanelCleanupGuard.Run(
+            () => throw new ObjectDisposedException("hook"),
+            "uninstall keyboard hook",
+            "PanelUI",
+            (msg, _) => warnings.Add(msg));
+
+        var warning = Assert.Single(warnings);
+        Assert.Contains("[ObjectDisposedException]", warning, StringComparison.Ordinal);
     }
 
     private sealed class ThrowingDisposable : IDisposable
