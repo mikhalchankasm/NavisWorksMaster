@@ -97,7 +97,7 @@ class PrePrCheckTests(unittest.TestCase):
         )
 
 
-    def test_new_mcp_tool_guard_edits_do_not_count_toward_the_file_limit(self):
+    def test_new_tool_flag_exempts_guard_files_only_when_the_diff_adds_a_tool(self):
         guard = sorted(pre_pr_check.GUARD_REQUIRED_TOOL_FILES)
         tool_path = "NavisHelper.McpServer/Tools/DemoTools.cs"
         one_tool = "class DemoTools\n{\n    [McpServerTool]\n    public static string A() => \"a\";\n}\n"
@@ -113,60 +113,47 @@ class PrePrCheckTests(unittest.TestCase):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).write_text(text, encoding="utf-8", newline="\n")
 
+            def check(**flags):
+                findings = []
+                with mock.patch("builtins.print") as printed:
+                    pre_pr_check._static_checks(root, base, findings, **flags)
+                return findings, printed
+
             git("init", "-q")
             for path in [tool_path, *guard]:
-                write(path, "130 tools\n" if path != tool_path else one_tool)
+                write(path, "base\n" if path != tool_path else one_tool)
             git("add", "-A")
             git("commit", "-q", "-m", "base")
             base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True,
                                   text=True).stdout.strip()
             for path in guard:
-                write(path, "131 tools\n")
+                write(path, "base\nedited\n")
+            too_large = [f"DIFF_TOO_LARGE {len(guard) + 1} files {len(guard) + 2} lines"]
 
-            # Without a new tool the guard files are ordinary edits: 12 files is over 10.
-            write(tool_path, one_tool.replace('"a"', '"a2"'))
-            findings = []
-            with mock.patch("builtins.print"):
-                pre_pr_check._static_checks(root, base, findings)
-            self.assertEqual(findings, [f"DIFF_TOO_LARGE {len(guard) + 1} files {2 * len(guard) + 2} lines"])
-
-            # A [McpServerToolType] class is not a tool: still no new tool, still 12 + 1 files.
-            write(tool_path, "[McpServerToolType]\n" + one_tool.replace('"a"', '"a2"'))
-            findings = []
-            with mock.patch("builtins.print"):
-                pre_pr_check._static_checks(root, base, findings)
-            self.assertEqual(findings, [f"DIFF_TOO_LARGE {len(guard) + 1} files {2 * len(guard) + 3} lines"])
-
-            # A new [McpServerTool] exempts them, so only the tool file counts.
+            # Without the flag the guard files are ordinary edits: 13 files is over 10.
             write(tool_path, two_tools)
-            findings = []
-            with mock.patch("builtins.print") as printed:
-                pre_pr_check._static_checks(root, base, findings)
+            self.assertEqual(check()[0], too_large)
+
+            # The stated new tool takes them out of the file count and names them.
+            findings, printed = check(new_tool=True)
             self.assertEqual(findings, [])
             printed.assert_any_call("GUARD_EDITS_EXEMPT " + " ".join(guard))
 
-        diffs = {"README.md": "--- a/README.md\n+++ b/README.md\n@@ -1 +1 @@\n-130 tools\n+131 tools\n",
-                 "docs/MCP_TOOL_CONTRACTS.md": "@@ -5,0 +6 @@\n+| `demo_tool` | read |\n",
-                 "docs/MCP_TOOL_BASELINE.md": "@@ -9,0 +10,2 @@\n+| `demo_tool` | new |\n+An unrelated paragraph.\n"}
-        sizes = {"a.cs": 1, **{path: 2 for path in diffs}}
-        self.assertEqual(pre_pr_check._counted_files(sizes, set, diffs.get), (4, []))
-        # A guard file with an unrelated line still counts; a tool's PascalCase or snake_case name both qualify.
-        self.assertEqual(pre_pr_check._counted_files(sizes, lambda: {"DemoTool"}, diffs.get),
-                         (2, ["README.md", "docs/MCP_TOOL_CONTRACTS.md"]))
-        # A count change keeps its words (a plural ending may follow); a reworded line with a digit is not one.
-        self.assertTrue(pre_pr_check._guard_only_edit(
-            "@@ -1 +1 @@\n-регистрирует 130 инструментов.\n+регистрирует 133 инструмента.\n", {"DemoTool"}))
-        self.assertFalse(pre_pr_check._guard_only_edit(
-            "@@ -1 +1 @@\n-Install Release2027\n+Remove Release2027\n", {"DemoTool"}))
-        self.assertFalse(pre_pr_check._guard_only_edit("@@ -1 +0,0 @@\n-130 tools\n", {"DemoTool"}))
-        # A new-tool line inserted just before a count update shares its hunk; both are guard edits.
-        self.assertTrue(pre_pr_check._guard_only_edit(
-            "@@ -4 +4,2 @@\n-Assert.Equal(130, tools.Count);\n+Assert.Contains(\"demo_tool\", tools);\n"
-            "+Assert.Equal(131, tools.Count);\n", {"DemoTool"}))
-        self.assertEqual(pre_pr_check._mcp_tool_names(two_tools), {"A", "B"})
-        self.assertEqual(pre_pr_check._mcp_tool_names(
-            one_tool + "// [McpServerTool]\n// public static string DemoTool() => \"demo\";\n"), {"A"})
-        self.assertEqual(pre_pr_check._mcp_tool_names("[McpServerToolType]\npublic static class T\n{\n}\n"), set())
+            # The flag without an added [McpServerTool] line (a commented one does not count) fails and exempts nothing.
+            write(tool_path, one_tool + "// [McpServerTool]\n")
+            findings, _ = check(new_tool=True)
+            self.assertEqual(len(findings), 2)
+            self.assertTrue(findings[0].startswith("NEW_TOOL_NOT_FOUND --new-tool was given"), findings)
+            self.assertEqual(findings[1:], [f"DIFF_TOO_LARGE {len(guard) + 1} files {len(guard) + 1} lines"])
+
+            # An untracked new tool file counts as adding the attribute.
+            write(tool_path, one_tool)
+            write("NavisHelper.McpServer/Tools/NewTools.cs", one_tool.replace("DemoTools", "NewTools"))
+            findings, _ = check(new_tool=True)
+            self.assertEqual(findings, [])
+
+        with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+            pre_pr_check.main(["--worktree", ".", "--new-tool", "--new-code"])
 
     def test_run_with_deadline_returns_output_and_stops_at_the_deadline(self):
         code, output = pre_pr_check._run_with_deadline(
