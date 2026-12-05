@@ -266,8 +266,12 @@ public sealed class SavedViewpointTransferTests
         var serviceSource = File.ReadAllText(Path.Combine(servicesRoot, "SavedViewpointTransferService.cs"));
         var stateSource = File.ReadAllText(Path.Combine(servicesRoot, "SavedViewpointExportModelState.cs"));
 
-        Assert.Contains("modelState.Dispose();", serviceSource, StringComparison.Ordinal);
-        Assert.Contains("SavedViewpointExportModelState.TryDispose(originalViewpoint);", serviceSource, StringComparison.Ordinal);
+        // Both releases must run on the exception path too, so they sit in the same finally block.
+        Assert.Matches(
+            new System.Text.RegularExpressions.Regex(
+                @"finally\s*\{[^{}]*modelState\.Restore\(document\);[\s\S]*?modelState\.Dispose\(\);\s*" +
+                @"SavedViewpointExportModelState\.TryDispose\(originalViewpoint\);\s*\}"),
+            serviceSource);
         Assert.Contains("internal sealed class SavedViewpointExportModelState : IDisposable", stateSource, StringComparison.Ordinal);
         Assert.Matches(@"new ModelWalkEntry\(model\.RootItem,\s*ownedByWalk:\s*false\)", stateSource);
         Assert.DoesNotMatch(@"new ModelWalkEntry\(model\.RootItem,\s*ownedByWalk:\s*true\)", stateSource);
@@ -275,12 +279,15 @@ public sealed class SavedViewpointTransferTests
         Assert.Contains("if (entry.OwnedByWalk && !keepItem)", stateSource, StringComparison.Ordinal);
         Assert.Contains("TryDispose(geom);", stateSource, StringComparison.Ordinal);
 
+        // Materialize (enumerate into the buffer) -> dispose the collection -> push from the buffer.
+        var materialize = stateSource.IndexOf("foreach (ModelItem child in children)", StringComparison.Ordinal);
         var childrenDispose = stateSource.IndexOf("TryDispose(children as IDisposable);", StringComparison.Ordinal);
-        var childPush = stateSource.IndexOf("ownedByWalk: true", StringComparison.Ordinal);
-        Assert.True(childPush > 0, "Walk children must be pushed as owned by the walk.");
+        var childPush = stateSource.IndexOf("new ModelWalkEntry(childrenBuffer[i], ownedByWalk: true)", StringComparison.Ordinal);
+        Assert.True(materialize > 0 && childPush > 0, "The walk must buffer children and push them as owned by the walk.");
         Assert.True(
-            childrenDispose < childPush,
-            "Children must be materialized and their collection disposed before the children are pushed.");
+            materialize < childrenDispose && childrenDispose < childPush,
+            "Children must be enumerated into the buffer before their collection is disposed, and pushed after.");
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(stateSource, @"\bin children\b").Count);
     }
 
     [Fact]
