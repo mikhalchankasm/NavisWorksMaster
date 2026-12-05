@@ -350,21 +350,50 @@ namespace NavisHelper.Agent.Services
                 TestIndex = testIndex,
             };
 
-            var groupedRows = (rows ?? new List<ClashGroupWorkItem>())
-                .GroupBy(row => BuildClashGroupKey(row, groupBy, groupNameMode), StringComparer.OrdinalIgnoreCase)
-                .Where(group => group.Count() >= minGroupSize)
-                .OrderByDescending(group => group.Count())
-                .ThenBy(group => group.Key ?? string.Empty, NaturalStringComparer.Instance)
+            // #654: ancestor groups are keyed by the owner item (ModelItem.Equals), not by its name,
+            // so distinct owners that share a generic name such as "Facet Group" stay apart.
+            var sourceRows = rows ?? new List<ClashGroupWorkItem>();
+            var ancestor = string.Equals(groupBy, "ancestor", StringComparison.OrdinalIgnoreCase);
+            var buckets = ancestor
+                ? sourceRows.GroupBy(row => row.Owner).Select(group => group.ToList())
+                : sourceRows.GroupBy(row => BuildClashGroupKey(row, groupBy, groupNameMode), StringComparer.OrdinalIgnoreCase)
+                    .Select(group => group.ToList());
+            var groupedRows = buckets
+                .Where(group => group.Count >= minGroupSize)
+                .OrderByDescending(group => group.Count)
+                .ThenBy(group => BuildClashGroupKey(group[0], groupBy, groupNameMode), NaturalStringComparer.Instance)
+                .ThenBy(group => group[0].OwnerPath ?? string.Empty, NaturalStringComparer.Instance)
                 .ToList();
 
-            var testHandle = BuildClashTestHandle(testIndex);
-            foreach (var group in groupedRows)
+            var nameMode = groupBy == "root" ? ClashGroupNameModeOwnerName : groupNameMode;
+            var baseNames = groupedRows
+                .Select(group => BuildMcpClashGroupCleanName(nameMode, groupNamePrefix, group[0].OwnerName, group[0].OwnerPath))
+                .ToList();
+            var cleanNames = baseNames.ToArray();
+            if (ancestor)
             {
-                var groupRows = group.ToList();
+                // Ordinals follow result order, not group size, so a changed count cannot swap two names.
+                var nameOrder = Enumerable.Range(0, groupedRows.Count)
+                    .OrderBy(index => groupedRows[index][0].WorkItem == null ? int.MaxValue : groupedRows[index][0].WorkItem.ResultIndex)
+                    .ToList();
+                var distinctNames = ClashGroupNameHelper.BuildDistinctCleanNames(
+                    nameMode,
+                    groupNamePrefix,
+                    nameOrder.Select(index => groupedRows[index][0].OwnerName).ToList(),
+                    nameOrder.Select(index => groupedRows[index][0].OwnerPath).ToList());
+                for (var position = 0; position < nameOrder.Count; position++)
+                    cleanNames[nameOrder[position]] = distinctNames[position];
+            }
+            testPlan.DisambiguatedGroupCount = baseNames.Where((name, index) => !string.Equals(name, cleanNames[index], StringComparison.Ordinal)).Count();
+
+            var testHandle = BuildClashTestHandle(testIndex);
+            for (var groupIndex = 0; groupIndex < groupedRows.Count; groupIndex++)
+            {
+                var groupRows = groupedRows[groupIndex];
                 var first = groupRows.FirstOrDefault();
                 var ownerName = first == null ? string.Empty : first.OwnerName ?? string.Empty;
                 var ownerPath = first == null ? string.Empty : first.OwnerPath ?? string.Empty;
-                var cleanName = BuildMcpClashGroupCleanName(groupBy == "root" ? ClashGroupNameModeOwnerName : groupNameMode, groupNamePrefix, ownerName, ownerPath);
+                var cleanName = cleanNames[groupIndex];
                 var groupName = BuildMcpClashGroupName(side, cleanName, includeNavisHelperSideTag);
                 var item = new ClashGroupPlanItem
                 {

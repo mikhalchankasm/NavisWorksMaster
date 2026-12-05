@@ -150,6 +150,10 @@ namespace NavisHelper.Agent.Services
 
                 var testPlan = BuildClashGroupTestPlan(test, testIndex, rows, side, groupBy, groupNameMode, groupNamePrefix, includeNavisHelperSideTag, minGroupSize, previewRowsPerGroup);
                 plansByTest.Add(testPlan);
+                if (testPlan.DisambiguatedGroupCount > 0)
+                    response.Warnings.Add((test.DisplayName ?? BuildClashTestHandle(testIndex)) + ": "
+                        + testPlan.DisambiguatedGroupCount.ToString(CultureInfo.InvariantCulture)
+                        + " group(s) of distinct same-name owners got a parent path or an ordinal in their names; raise ancestorLevelsUp to group by parents instead.");
                 foreach (var groupPlan in testPlan.Groups)
                     response.Groups.Add(groupPlan.Item);
             }

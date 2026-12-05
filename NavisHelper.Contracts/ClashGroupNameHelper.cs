@@ -108,6 +108,142 @@ namespace NavisHelper.Agent.Contracts
             return ClashRenumberNameHelper.SanitizeNamePart(name, 220);
         }
 
+        /// <summary>
+        /// Clean names for the planned groups of one test, one per distinct owner, in plan order (#654).
+        /// In owner_name mode, owners that share a display name are told apart by the shortest tail of
+        /// their parent path, as in "Facet Group (STWALL 1)". Names still equal after that, in either
+        /// mode, get an ordinal " (2)". An owner whose name no other owner shares keeps its plain name.
+        /// </summary>
+        public static IList<string> BuildDistinctCleanNames(
+            string groupNameMode,
+            string prefix,
+            IList<string> ownerNames,
+            IList<string> ownerPaths)
+        {
+            var count = ownerNames == null ? 0 : ownerNames.Count;
+            var names = new string[count];
+            var buckets = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            for (var index = 0; index < count; index++)
+            {
+                names[index] = BuildCleanName(groupNameMode, prefix, ownerNames[index], ItemAt(ownerPaths, index));
+                List<int> bucket;
+                var key = NormalizeKey(names[index]);
+                if (!buckets.TryGetValue(key, out bucket))
+                    buckets[key] = bucket = new List<int>();
+                bucket.Add(index);
+            }
+
+            var shared = buckets.Values.Where(candidate => candidate.Count > 1).ToList();
+            if (!string.Equals(groupNameMode, GroupNameModeOwnerPath, StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var bucket in shared)
+                {
+                    var contexts = DistinguishingParentTails(bucket.Select(index => ParentSegments(ItemAt(ownerPaths, index))).ToList());
+                    for (var position = 0; position < bucket.Count; position++)
+                    {
+                        var index = bucket[position];
+                        if (string.IsNullOrWhiteSpace(ownerNames[index]) || contexts[position].Length == 0)
+                            continue;
+                        var label = ownerNames[index].Trim() + " (" + contexts[position] + ")";
+                        names[index] = BuildCleanName(GroupNameModeOwnerName, prefix, label, ItemAt(ownerPaths, index));
+                    }
+                }
+            }
+
+            // Plain names of unshared owners are reserved first, so a generated name never takes one.
+            var taken = new HashSet<string>(
+                buckets.Values.Where(candidate => candidate.Count == 1).Select(candidate => NormalizeKey(names[candidate[0]])),
+                StringComparer.Ordinal);
+            var nextOrdinal = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var index in shared.SelectMany(candidate => candidate).OrderBy(candidate => candidate))
+            {
+                var key = NormalizeKey(names[index]);
+                if (taken.Add(key))
+                    continue;
+                int ordinal;
+                if (!nextOrdinal.TryGetValue(key, out ordinal))
+                    ordinal = 2;
+                string name;
+                do
+                {
+                    name = WithOrdinal(names[index], ordinal++);
+                }
+                while (!taken.Add(NormalizeKey(name)));
+                nextOrdinal[key] = ordinal;
+                names[index] = name;
+            }
+
+            return names;
+        }
+
+        // For each parent-segment list, the shortest tail no other distinct path in the set shares.
+        // Owners with identical paths cannot be told apart here; they get their direct parent and,
+        // later, an ordinal. Each tail length is checked in one pass, so a large bucket stays linear.
+        private static string[] DistinguishingParentTails(IList<string[]> parents)
+        {
+            var contexts = new string[parents.Count];
+            var fullKeys = parents.Select(segments => TailKey(segments, segments.Length)).ToArray();
+            var depth = parents.Count == 0 ? 0 : parents.Max(segments => segments.Length);
+            var unresolved = parents.Count;
+            for (var take = 1; take <= depth && unresolved > 0; take++)
+            {
+                var keys = new string[parents.Count];
+                var pathsByTail = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+                for (var position = 0; position < parents.Count; position++)
+                {
+                    var segments = parents[position];
+                    keys[position] = segments.Length >= take ? "t:" + TailKey(segments, take) : "s:" + fullKeys[position];
+                    HashSet<string> paths;
+                    if (!pathsByTail.TryGetValue(keys[position], out paths))
+                        pathsByTail[keys[position]] = paths = new HashSet<string>(StringComparer.Ordinal);
+                    paths.Add(fullKeys[position]);
+                }
+
+                for (var position = 0; position < parents.Count; position++)
+                {
+                    var segments = parents[position];
+                    if (contexts[position] != null || segments.Length < take || pathsByTail[keys[position]].Count != 1)
+                        continue;
+                    contexts[position] = string.Join(" - ", segments.Skip(segments.Length - take));
+                    unresolved--;
+                }
+            }
+
+            for (var position = 0; position < parents.Count; position++)
+                contexts[position] = contexts[position] ?? string.Join(" - ", parents[position]);
+            return contexts;
+        }
+
+        private static string TailKey(string[] segments, int take)
+        {
+            return string.Join("\u001f", segments.Skip(segments.Length - take).Select(NormalizeKey));
+        }
+
+        private static string[] ParentSegments(string ownerPath)
+        {
+            var segments = (ownerPath ?? string.Empty)
+                .Split(new[] { " / " }, StringSplitOptions.None)
+                .Select(segment => segment.Trim())
+                .ToList();
+            if (segments.Count > 0)
+                segments.RemoveAt(segments.Count - 1);
+            return segments.Where(segment => segment.Length > 0).ToArray();
+        }
+
+        private static string WithOrdinal(string name, int ordinal)
+        {
+            var suffix = " (" + ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
+            var head = name ?? string.Empty;
+            if (head.Length + suffix.Length > 220)
+                head = head.Substring(0, 220 - suffix.Length).TrimEnd();
+            return head + suffix;
+        }
+
+        private static string ItemAt(IList<string> values, int index)
+        {
+            return values != null && index < values.Count ? values[index] ?? string.Empty : string.Empty;
+        }
+
         public static string BuildGroupName(string side, string cleanName, bool includeNavisHelperSideTag)
         {
             var value = ClashRenumberNameHelper.SanitizeNamePart(cleanName, 220);
