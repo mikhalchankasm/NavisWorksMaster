@@ -114,11 +114,6 @@ namespace NavisHelper.AI
                 return new OpenRouterKeySnapshot(GetKeyUnsafe(), _generation);
         }
 
-        internal KeyStoreMutationResult ActivateExistingKey(string validatedKey)
-        {
-            return ActivateExistingKey(validatedKey, null);
-        }
-
         internal KeyStoreMutationResult TryActivateExistingKey(
             string validatedKey,
             int expectedGeneration)

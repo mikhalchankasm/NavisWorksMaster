@@ -810,18 +810,5 @@ namespace NavisHelper
             foreach (ModelItem child in item.Children)
                 CollectDescendantsLimited(child, result, depth + 1, maxDepth);
         }
-
-        private bool CollectDescendantsWithTimeout(ModelItem item, List<ModelItem> result,
-            Stopwatch sw, int timeoutSec)
-        {
-            if (sw.Elapsed.TotalSeconds >= timeoutSec) return false;
-            result.Add(item);
-            foreach (ModelItem child in item.Children)
-            {
-                if (!CollectDescendantsWithTimeout(child, result, sw, timeoutSec))
-                    return false;
-            }
-            return true;
-        }
     }
 }

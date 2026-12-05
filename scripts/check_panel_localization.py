@@ -124,7 +124,6 @@ def compiled_panel_sources() -> list[Path]:
             or name in {
                 "NavisHelperSettingsTabBuilder.cs",
                 "PanelLocalizationBindings.cs",
-                "ShowNavisHelperPanel.cs",
                 "UiTheme.cs",
             }
         ):
