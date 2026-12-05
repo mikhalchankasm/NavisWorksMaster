@@ -210,7 +210,7 @@ namespace NavisHelper.Agent.Host
                 ProtocolVersion = ProtocolConstants.CurrentProtocolVersion,
                 InstanceId = _instanceId,
                 PipeName = _pipeName,
-                Pid = Process.GetCurrentProcess().Id,
+                Pid = CurrentProcessId,
                 NavisworksVersion = DetectNavisworksVersion(),
                 DocumentTitle = documentTitle ?? string.Empty,
                 StartedAtUtc = _startedAtUtc == default(DateTime) ? DateTime.UtcNow : _startedAtUtc,
@@ -302,11 +302,45 @@ namespace NavisHelper.Agent.Host
             return path;
         }
 
+        private const string UnknownNavisworksVersion = "unknown";
+
+        // The process id and executable path never change while the plugin is loaded, so they are read once.
+        // host_status is polled, and each read used to allocate a Process object that was never disposed; the
+        // version read also enumerated the process modules through MainModule every time. A failed version
+        // read is not cached, so a transient failure does not stick for the lifetime of the plugin.
+        private static readonly int CurrentProcessId = ReadCurrentProcessId();
+        private static string _navisworksVersion;
+
+        private static int ReadCurrentProcessId()
+        {
+            using (var process = Process.GetCurrentProcess())
+            {
+                return process.Id;
+            }
+        }
+
         private static string DetectNavisworksVersion()
+        {
+            var version = Volatile.Read(ref _navisworksVersion);
+            if (version != null)
+                return version;
+
+            version = ReadNavisworksVersion();
+            if (version != UnknownNavisworksVersion)
+                Volatile.Write(ref _navisworksVersion, version);
+            return version;
+        }
+
+        private static string ReadNavisworksVersion()
         {
             try
             {
-                var executablePath = Process.GetCurrentProcess().MainModule.FileName;
+                string executablePath;
+                using (var process = Process.GetCurrentProcess())
+                {
+                    executablePath = process.MainModule.FileName;
+                }
+
                 var match = Regex.Match(executablePath, @"Navisworks (?:Manage|Simulate) (\d{4})", RegexOptions.IgnoreCase);
                 if (match.Success)
                     return match.Groups[1].Value;
@@ -316,14 +350,17 @@ namespace NavisHelper.Agent.Host
                 Logger.Warn("Could not detect Navisworks version from the process executable: " + ex.Message, "AgentHost");
             }
 
-            return "unknown";
+            return UnknownNavisworksVersion;
         }
 
         private static DateTime? GetCurrentProcessStartTimeUtc()
         {
             try
             {
-                return Process.GetCurrentProcess().StartTime.ToUniversalTime();
+                using (var process = Process.GetCurrentProcess())
+                {
+                    return process.StartTime.ToUniversalTime();
+                }
             }
             catch
             {
