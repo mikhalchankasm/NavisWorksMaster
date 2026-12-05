@@ -109,7 +109,7 @@ namespace NavisHelper.Agent.Contracts
             }
         }
 
-        public static string BuildSpatialCellKey(int x, int y, int z)
+        public static string BuildSpatialCellKey(long x, long y, long z)
         {
             return x.ToString(CultureInfo.InvariantCulture) + ":" +
                 y.ToString(CultureInfo.InvariantCulture) + ":" +

@@ -24,12 +24,13 @@ namespace NavisHelper.Agent.Contracts
             if (value.Length != 6)
                 return false;
 
+            // AllowHexSpecifier alone: HexNumber also accepts white space inside the digits, e.g. "12 345".
             int r;
             int g;
             int b;
-            if (!int.TryParse(value.Substring(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out r) ||
-                !int.TryParse(value.Substring(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out g) ||
-                !int.TryParse(value.Substring(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out b))
+            if (!int.TryParse(value.Substring(0, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out r) ||
+                !int.TryParse(value.Substring(2, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out g) ||
+                !int.TryParse(value.Substring(4, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out b))
             {
                 return false;
             }
