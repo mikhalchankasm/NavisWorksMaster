@@ -137,6 +137,10 @@ public sealed class HostRequestLogLinesTests
             transport);
         Assert.Equal(2, Count(transport, "security.AddAccessRule("));
         Assert.Equal(1, Count(transport, "AccessControlType.Allow"));
+        Assert.Matches(
+            @"user = identity\.User;[\s\S]*new PipeAccessRule\(\s*user,\s*"
+            + @"PipeAccessRights\.ReadWrite \| PipeAccessRights\.CreateNewInstance,\s*AccessControlType\.Allow\)",
+            transport);
     }
 
     private static int Count(string source, string token)
