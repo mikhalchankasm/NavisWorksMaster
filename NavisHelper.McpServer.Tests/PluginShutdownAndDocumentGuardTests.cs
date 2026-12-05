@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
@@ -32,42 +33,49 @@ public sealed class PluginShutdownAndDocumentGuardTests
         var clashCancel = MethodBody(clash, "public void CancelAllForShutdown(string reason)");
         Assert.Contains("operation.CancelRequested = true;", clashCancel);
         Assert.Contains("Complete(operation, \"cancelled\");", clashCancel);
-        AssertCheckedBefore(MethodBody(clash, "private void ProcessNext(string id)"), "operation.CancelRequested", "ActiveDocument");
+        AssertReturnsBeforeDocument(MethodBody(clash, "private void ProcessNext(string id)"),
+            @"if \(operation\.CancelRequested\)\s*\{\s*Complete\(operation, ""cancelled""\);\s*return;");
 
         var find = Read(ServicesDirectory + "FindItemsJobService.cs");
         Assert.Contains("RequestCancel(", MethodBody(find, "public void CancelForShutdown(string reason)"));
-        AssertCheckedBefore(MethodBody(find, "private void ProcessChunk(ActiveJob job)"), "CancelRequested", "ActiveDocument");
+        var chunk = MethodBody(find, "private void ProcessChunk(ActiveJob job)");
+        Assert.Contains("shouldCancel = job.State.CancelRequested;", chunk);
+        AssertReturnsBeforeDocument(chunk, @"if \(shouldCancel\)\s*\{[^}]*MarkCanceled\([^}]*return;");
 
         var save = Read(ServicesDirectory + "SaveDocumentJobService.cs");
         Assert.Contains(".Fail(reason", MethodBody(save, "public void CancelForShutdown(string reason)"));
-        AssertCheckedBefore(MethodBody(save, "private void RunSave("), "IsCurrentRunningJob(job)", "ActiveDocument");
+        AssertReturnsBeforeDocument(MethodBody(save, "private void RunSave("), @"if \(!IsCurrentRunningJob\(job\)\)\s*return;");
 
         var export = Read(ServicesDirectory + "FbxLevelExportJobService.cs");
         Assert.Contains("Fail(job, host, reason);", MethodBody(export, "public void CancelForShutdown(string reason)"));
-        AssertCheckedBefore(MethodBody(export, "private void ProcessNext("), "job.IsRunning", "ActiveDocument");
+        AssertReturnsBeforeDocument(MethodBody(export, "private void ProcessNext("), @"if \(!job\.IsRunning\)\s*return;");
     }
 
     [Fact]
-    public void ColorsByName_reports_a_missing_document_before_using_it()
+    public void ColorsByName_reports_a_missing_document_before_and_after_the_file_dialog()
     {
-        var execute = MethodBody(Read("NavisHelper/ColorsByName.cs"), "public override int Execute(");
-        var guard = execute.IndexOf("if (doc == null)", StringComparison.Ordinal);
-        Assert.True(guard >= 0, "ColorsByName.Execute has no null check for the active document.");
-        var firstUse = execute.IndexOf("doc.", StringComparison.Ordinal);
-        Assert.True(firstUse < 0 || guard < firstUse, "ColorsByName.Execute uses the document before checking it.");
-        Assert.True(guard < execute.IndexOf("ProcessColorLineUniversal(", StringComparison.Ordinal));
+        var source = Read("NavisHelper/ColorsByName.cs");
+        var guard = MethodBody(source, "private static Document GetActiveDocumentOrWarn()");
+        var warning = guard.Substring(guard.IndexOf("if (doc == null)", StringComparison.Ordinal));
+        Assert.Contains("MessageBox.Show(", warning);
+        Assert.Contains("GetString(\"HierarchyNoDocument\")", warning);
 
-        var guardBlock = execute.Substring(guard, execute.IndexOf("return 0;", guard, StringComparison.Ordinal) - guard);
-        Assert.Contains("MessageBox.Show(", guardBlock);
-        Assert.Contains("GetString(\"HierarchyNoDocument\")", guardBlock);
+        var execute = MethodBody(source, "public override int Execute(");
+        Assert.DoesNotContain("Application.ActiveDocument", execute);
+        Assert.Matches(@"^\{\s*//[^\n]*\n\s*if \(GetActiveDocumentOrWarn\(\) == null\)\s*return 0;", execute);
+        var dialog = execute.IndexOf("GetColorFilePath(", StringComparison.Ordinal);
+        var reread = Regex.Match(execute, @"Document doc = GetActiveDocumentOrWarn\(\);\s*if \(doc == null\)\s*return 0;");
+        Assert.True(reread.Success && reread.Index > dialog, "The document is not read and checked again after the dialog.");
+        var firstUse = execute.IndexOf("doc.", StringComparison.Ordinal);
+        Assert.True(firstUse < 0 || reread.Index < firstUse, "ColorsByName.Execute uses the document before checking it.");
     }
 
-    private static void AssertCheckedBefore(string body, string check, string documentAccess)
+    private static void AssertReturnsBeforeDocument(string body, string earlyReturnPattern)
     {
-        var checkIndex = body.IndexOf(check, StringComparison.Ordinal);
-        var accessIndex = body.IndexOf(documentAccess, StringComparison.Ordinal);
-        Assert.True(checkIndex >= 0, "Missing check: " + check);
-        Assert.True(accessIndex < 0 || checkIndex < accessIndex, check + " must be checked before " + documentAccess);
+        var earlyReturn = Regex.Match(body, earlyReturnPattern);
+        var accessIndex = body.IndexOf("ActiveDocument", StringComparison.Ordinal);
+        Assert.True(earlyReturn.Success, "Missing early return: " + earlyReturnPattern);
+        Assert.True(accessIndex < 0 || earlyReturn.Index < accessIndex, earlyReturnPattern + " must return before ActiveDocument");
     }
 
     private static string Read(string relativePath) =>

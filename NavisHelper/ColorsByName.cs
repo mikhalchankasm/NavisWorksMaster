@@ -36,19 +36,18 @@ namespace NavisHelper
         public override int Execute(params string[] parameters)
         {
             // Checked before the file dialog: without a document there is nothing to color.
-            Document doc = Application.ActiveDocument;
-            if (doc == null)
-            {
-                var ui = UiLocalizationService.Current;
-                MessageBox.Show(ui.GetString("HierarchyNoDocument"), ui.GetString("ColorsByNameProgressCaption"),
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (GetActiveDocumentOrWarn() == null)
                 return 0;
-            }
 
             string colorFilePath = GetColorFilePath(parameters);
             try
             {
                 if (string.IsNullOrEmpty(colorFilePath))
+                    return 0;
+
+                // Read again after the dialog rather than trust the document from before it.
+                Document doc = GetActiveDocumentOrWarn();
+                if (doc == null)
                     return 0;
 
                 var lines = File.ReadAllLines(colorFilePath, Encoding.Default).ToList();
@@ -111,6 +110,18 @@ namespace NavisHelper
                 return 0;
             }
             return 0;
+        }
+
+        private static Document GetActiveDocumentOrWarn()
+        {
+            Document doc = Application.ActiveDocument;
+            if (doc == null)
+            {
+                var ui = UiLocalizationService.Current;
+                MessageBox.Show(ui.GetString("HierarchyNoDocument"), ui.GetString("ColorsByNameProgressCaption"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            return doc;
         }
 
         /// <summary>
