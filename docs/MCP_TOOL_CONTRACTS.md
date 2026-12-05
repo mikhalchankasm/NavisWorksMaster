@@ -1820,8 +1820,8 @@ Inputs:
 | `includeAllStatuses` | bool | `false` | Include all clash statuses. |
 | `groupBySide` | string | `B` | `A` or `B`; chooses which clash side drives the grouping formula. |
 | `groupBy` | string | `ancestor` | `ancestor`, `root`, or `source_file`. `root` resolves the appended model directly and does not depend on tree depth. |
-| `ancestorLevelsUp` | int | `1` | Number of model-tree parent levels to climb from the clashing side item. `0` groups by the exact clashing item. |
-| `groupNameMode` | string | `owner_name` | `owner_name` or `owner_path`; use `owner_path` when visible owner names are duplicated. |
+| `ancestorLevelsUp` | int | `1` | Number of model-tree parent levels to climb from the clashing side item. `0` groups by the exact clashing item, often an unnamed geometry node such as a facet group. |
+| `groupNameMode` | string | `owner_name` | `owner_name` or `owner_path` (the full owner path as the name). With `groupBy=ancestor` each owner item gets its own group in both modes. In `owner_name` mode, distinct owners that share a name are told apart by the shortest tail of their parent path, for example `Facet Group (STWALL 1)`; names still equal in either mode get an ordinal ` (2)`. A warning counts the renamed groups. |
 | `groupNamePrefix` | string | `""` | Optional prefix for generated group names. |
 | `includeNavisHelperSideTag` | bool | `true` | Appends ` [NH:A]` or ` [NH:B]` so the NavisHelper UI can detect the grouping side. |
 | `overwriteExisting` | bool | `false` | Existing group-name conflicts are skipped unless this is `true`; with `true`, matching groups are rebuilt to the new target result set. |

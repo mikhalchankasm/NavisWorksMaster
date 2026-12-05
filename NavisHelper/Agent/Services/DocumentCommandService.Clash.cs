@@ -137,6 +137,7 @@ namespace NavisHelper.Agent.Services
         {
             public ClashTest Test;
             public int TestIndex;
+            public int DisambiguatedGroupCount;
             public List<ClashGroupPlan> Groups = new List<ClashGroupPlan>();
         }
 
