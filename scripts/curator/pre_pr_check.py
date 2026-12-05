@@ -20,7 +20,8 @@ from scripts.check_source_sizes import (
 GIT_TIMEOUT = 300
 # AGENTS.md section 3: a new MCP tool's guard-required edits (tool counts, catalog,
 # baseline, capability table, count asserts) do not count toward the 10 files. A guard
-# file is exempt only when every line it changes names a new tool or carries a number.
+# file is exempt only when it changes counts and adds or rewrites lines naming a new tool.
+_NUMBER = re.compile(r'\d[\d,.]*')
 _MCP_TOOL_ATTRIBUTE = re.compile(r'\[McpServerTool\b')
 _MCP_TOOL_METHOD = re.compile(r'\bpublic\s+(?:async\s+)?[\w<>,\[\]\.\s]+\s+(?P<name>[A-Z]\w*)\s*\(')
 GUARD_REQUIRED_TOOL_FILES = frozenset({
@@ -240,7 +241,8 @@ def _size_changes(worktree, base_sha, options, changed, untracked):
 
 def _mcp_tool_names(source):
     """Method names of the `[McpServerTool]` methods in one C# source, as the catalog check finds them."""
-    lines = source.splitlines()
+    # Commented-out declarations register nothing.
+    lines = [line for line in source.splitlines() if not line.lstrip().startswith('//')]
     names = set()
     for index, line in enumerate(lines):
         if not _MCP_TOOL_ATTRIBUTE.search(line):
@@ -269,24 +271,39 @@ def _new_mcp_tools(worktree, base_sha, changed, tracked_paths):
     return after - before
 
 
+def _count_change(old, new):
+    """A rewritten line whose numbers changed and whose words barely did (a plural ending may follow the count)."""
+    masked_old, masked_new = _NUMBER.sub('#', old), _NUMBER.sub('#', new)
+    return (_NUMBER.findall(old) != _NUMBER.findall(new)
+            and difflib.SequenceMatcher(None, masked_old, masked_new).ratio() >= 0.9)
+
+
 def _guard_only_edit(diff, new_tools):
-    """True when every changed line of a guard file names a new tool or carries a number."""
+    """True when each hunk of a guard file only changes counts and adds or rewrites lines naming a new tool."""
     names = set(new_tools) | {pascal_to_snake(name) for name in new_tools}
-    in_hunk = False
+    hunks = []
     for line in diff.splitlines():
-        in_hunk = in_hunk or line.startswith('@@')
-        if not in_hunk or not line.startswith(('+', '-')):
-            continue
-        text = line[1:]
-        if text.strip() and not re.search(r'\d', text) and not any(name in text for name in names):
+        if line.startswith('@@'):
+            hunks.append(([], []))
+        elif hunks and line[:1] in '+-' and line[1:].strip():
+            hunks[-1][line[0] == '+'].append(line[1:])
+    for removed, added in hunks:
+        if len(removed) > len(added):
             return False
+        for index, new in enumerate(added):
+            if not (any(name in new for name in names)
+                    or index < len(removed) and _count_change(removed[index], new)):
+                return False
     return True
 
 
 def _counted_files(size_changes, new_tools, file_diff):
-    """Files that count toward the limit, and the guard-required edits a new tool exempts."""
-    exempt = sorted(path for path in GUARD_REQUIRED_TOOL_FILES.intersection(size_changes)
-                    if new_tools and _guard_only_edit(file_diff(path), new_tools))
+    """Files that count toward the limit, and the guard-required edits a new tool exempts.
+
+    `new_tools` is called only when a guard file changed, so other diffs skip the source scan."""
+    guard = sorted(GUARD_REQUIRED_TOOL_FILES.intersection(size_changes))
+    tools = new_tools() if guard else set()
+    exempt = [path for path in guard if tools and _guard_only_edit(file_diff(path), tools)]
     return len(size_changes) - len(exempt), exempt
 
 
@@ -326,7 +343,7 @@ def _static_checks(worktree, base, findings, size_exception=None, new_code=False
     else:
         max_files, max_lines = 10, 400
         files, exempt = _counted_files(
-            size_changes, _new_mcp_tools(worktree, base_sha, changed, tracked_paths),
+            size_changes, lambda: _new_mcp_tools(worktree, base_sha, changed, tracked_paths),
             lambda path: _git(worktree, 'diff', *options, '-U0', base_sha, '--', path).stdout)
         if exempt:
             print('GUARD_EDITS_EXEMPT ' + ' '.join(exempt))
