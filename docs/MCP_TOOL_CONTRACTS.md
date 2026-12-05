@@ -1378,7 +1378,7 @@ and primitive count form the grouping key. This is a geometry heuristic, not a m
 comparison. `mode=all` keeps groups of at least two items; `within_root` splits by
 model root; `across_roots` keeps groups spanning at least two roots. Roots are compared
 by node identity, so two roots appended from the same file count as two;
-`sameParentAndName` uses ordinal parent path equality on printed parent paths.
+`sameParentAndName` uses ordinal parent path equality on printed parent paths within the same root.
 A target nested under another target is not walked twice.
 
 `excludeSameParentAndName` defaults to false; when true, it leaves out groups with
@@ -1393,7 +1393,7 @@ order. `previewPerGroup=5` is clamped to 1–20. Returns effective `gridSize`, `
 `groupsTruncated` means more than `maxGroups` qualifying groups exist in the scanned
 scope. Counts describe scanned items and returned groups, not omitted data.
 
-Each group has `itemCount`, distinct `rootCount`, `sameParentAndName` (ordinal parent
+Each group has `itemCount`, distinct `rootCount`, `sameParentAndName` (one root, ordinal parent
 path equality and case-insensitive name equality), `matchHandle`, and `previewPaths`.
 Only the first 25 returned groups receive handles for `select_items`; later handles
 are null and a warning asks callers to narrow scope or mode. `duplicateItemCount`
