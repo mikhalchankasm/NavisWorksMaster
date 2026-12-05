@@ -41,6 +41,26 @@ class PrePrCheckTests(unittest.TestCase):
             [(2, 303)],
         )
 
+    def test_overlong_changed_lines_policy_skips_untouched_legacy_lines_but_flags_edited_ones(self):
+        legacy_desc = '[Description("' + ("x" * 260) + '")]'
+        edited_desc = '[Description("' + ("y" * 260) + '")]'
+        # Editing a nearby short line leaves the untouched grandfathered line unflagged.
+        self.assertEqual(
+            pre_pr_check._overlong_changed_lines(
+                f"{legacy_desc}\nvar before = 1;\n",
+                f"{legacy_desc}\nvar after = 2;\n",
+            ),
+            [],
+        )
+        # Modifying the grandfathered line itself without wrapping it is flagged.
+        self.assertEqual(
+            pre_pr_check._overlong_changed_lines(
+                f"{legacy_desc}\nvar before = 1;\n",
+                f"{edited_desc}\nvar before = 1;\n",
+            ),
+            [(1, len(edited_desc))],
+        )
+
 
 class ServicePrTests(unittest.TestCase):
     def test_rejects_code_file_outside_service_set(self):

@@ -36,16 +36,12 @@ prohibited; protected merges and live tests follow the authorized task scope.
 
 Structural ratchets:
 
-- A new feature family must not be introduced as another partial of
+- New feature families must get their own type, not another partial of
   `NavisHelperPanel`, `DocumentCommandService`, or an MCP tool container.
-  New behavior gets its own type; existing partial files may be changed only
-  when maintaining their existing feature family.
-- Do not raise `scripts/navishelper_partial_limits.txt` merely to make a new
-  partial compile. A deliberate boundary migration must reduce or preserve the
-  reviewed count and explain why. The automated partial-count ratchet currently
-  covers the compatibility god-classes listed in that file; the separate-type
-  rule for MCP tool containers is enforced by review plus MCP catalog/stdin
-  smoke checks.
+  Edit existing partials only for their existing feature family.
+- Do not raise `scripts/navishelper_partial_limits.txt` just to add a partial;
+  boundary migrations must reduce or preserve the count and explain why
+  (MCP tool containers are guarded by review plus catalog/stdin smoke checks).
 - Every compiled class derived from `AddInPlugin` must either have an active
   `[Plugin]` attribute or be referenced from another compiled source file.
   `scripts/check_navishelper_compile.py` enforces this reachability guard.
@@ -61,17 +57,13 @@ External Claude Code review (before release prep, risky changes, or when asked; 
 
 Documentation language policy:
 
-- Neutral UI resources are written in English; matching values in
-  `Properties/Resources.ru.resx` are written in Russian.
-- New hard-coded user-facing UI strings are prohibited except for invariant
-  product names and technical identifiers.
-- MCP, protocol, and agent contracts keep their existing language and are not
-  changed as part of UI localization work.
-- Code comments, MCP tool descriptions, `docs/MCP_*`, and new agent-facing
-  documents are written in English by default.
-- Existing documents do not need to be translated in bulk. User-facing README
-  sections, prompts, release notes, and end-user workflow documentation remain
-  Russian unless an existing file clearly uses English.
+- Neutral UI resources are English; `Properties/Resources.ru.resx` is Russian.
+- No new hard-coded user-facing UI strings except invariant product names or
+  technical identifiers.
+- Keep MCP/protocol/agent contract languages unchanged during UI localization.
+- Code comments, MCP tool descriptions, `docs/MCP_*`, and new agent docs are
+  English by default; user-facing README/prompts/release notes stay Russian
+  unless already English (no bulk translation).
 
 ## 2. What to read before a task
 
@@ -83,10 +75,8 @@ Only these:
 
 No brief means the task is not ready: return it and say what is missing.
 
-**If the brief cannot hold, stop and say so instead of working around it.** A brief
-that contradicts itself — move this file, do not touch tests, keep CI green, while
-eight tests hard-code the path — is not a puzzle to solve quietly. Escalate it.
-Disclose your own shortcuts the same way: state what you did, that it is a
+**If the brief contradicts itself, stop and escalate instead of working around it.**
+Disclose your own shortcuts the same way: state what you did, why it is a
 shortcut, and how to close it.
 
 Read one of these only when you are changing what it describes, never as
@@ -121,7 +111,8 @@ background:
   it only when you can say what makes that review cheaper.
 - Files over 80 KB: targeted patches only, never a whole rewrite. Today these are
   `NavisHelper/Properties/Resources*.resx`, large `docs/` files, `site/assets/video/`.
-- C# lines: at most 200 characters (`scripts/check_source_sizes.py`, `pre_pr_check`).
+- C# lines: at most 200 chars; added/edited lines must wrap even in allowlisted files
+  (`scripts/check_source_sizes.py`, `pre_pr_check`).
 
 ## 4. Verification levels
 
