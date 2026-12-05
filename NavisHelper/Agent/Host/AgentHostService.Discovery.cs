@@ -210,7 +210,7 @@ namespace NavisHelper.Agent.Host
                 ProtocolVersion = ProtocolConstants.CurrentProtocolVersion,
                 InstanceId = _instanceId,
                 PipeName = _pipeName,
-                Pid = Process.GetCurrentProcess().Id,
+                Pid = CurrentProcessId,
                 NavisworksVersion = DetectNavisworksVersion(),
                 DocumentTitle = documentTitle ?? string.Empty,
                 StartedAtUtc = _startedAtUtc == default(DateTime) ? DateTime.UtcNow : _startedAtUtc,
@@ -302,11 +302,36 @@ namespace NavisHelper.Agent.Host
             return path;
         }
 
+        // The process id, executable path and start time never change while the plugin is loaded, so they are
+        // read once. host_status is polled, and each read used to allocate a Process object that was never
+        // disposed; the version read also enumerated the process modules through MainModule every time.
+        private static readonly int CurrentProcessId = ReadCurrentProcessId();
+        private static readonly Lazy<string> CurrentNavisworksVersion = new Lazy<string>(ReadNavisworksVersion);
+        private static readonly Lazy<DateTime?> CurrentProcessStartTimeUtc = new Lazy<DateTime?>(ReadCurrentProcessStartTimeUtc);
+
+        private static int ReadCurrentProcessId()
+        {
+            using (var process = Process.GetCurrentProcess())
+            {
+                return process.Id;
+            }
+        }
+
         private static string DetectNavisworksVersion()
+        {
+            return CurrentNavisworksVersion.Value;
+        }
+
+        private static string ReadNavisworksVersion()
         {
             try
             {
-                var executablePath = Process.GetCurrentProcess().MainModule.FileName;
+                string executablePath;
+                using (var process = Process.GetCurrentProcess())
+                {
+                    executablePath = process.MainModule.FileName;
+                }
+
                 var match = Regex.Match(executablePath, @"Navisworks (?:Manage|Simulate) (\d{4})", RegexOptions.IgnoreCase);
                 if (match.Success)
                     return match.Groups[1].Value;
@@ -321,9 +346,17 @@ namespace NavisHelper.Agent.Host
 
         private static DateTime? GetCurrentProcessStartTimeUtc()
         {
+            return CurrentProcessStartTimeUtc.Value;
+        }
+
+        private static DateTime? ReadCurrentProcessStartTimeUtc()
+        {
             try
             {
-                return Process.GetCurrentProcess().StartTime.ToUniversalTime();
+                using (var process = Process.GetCurrentProcess())
+                {
+                    return process.StartTime.ToUniversalTime();
+                }
             }
             catch
             {

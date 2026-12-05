@@ -1,52 +1,101 @@
 using System;
 using System.Runtime.InteropServices;
+using NavisHelper.Core.Localization;
 
 namespace NavisHelper.Core
 {
     /// <summary>
-    /// Современный диалог выбора папки (Vista-style, выглядит как Open File).
+    /// Modern (Vista-style) folder picker that looks like the Open File dialog.
     /// </summary>
     public static class FolderPickerDialog
     {
-        public static string Show(string title = "Выберите папку", string initialPath = null)
+        public static string Show(string title = null, string initialPath = null)
         {
-            var dialog = (IFileOpenDialog)new FileOpenDialog();
+            if (string.IsNullOrEmpty(title))
+                title = UiLocalizationService.Current.GetString("Panel_ChooseFolder");
 
+            IFileOpenDialog dialog = null;
+            var dialogShown = false;
             try
             {
+                dialog = (IFileOpenDialog)new FileOpenDialog();
                 dialog.SetOptions(FOS.FOS_PICKFOLDERS | FOS.FOS_FORCEFILESYSTEM | FOS.FOS_PATHMUSTEXIST);
+                dialog.SetTitle(title);
+                SetInitialFolder(dialog, initialPath);
 
-                if (!string.IsNullOrEmpty(title))
-                    dialog.SetTitle(title);
+                dialogShown = true;
+                var hr = dialog.Show(IntPtr.Zero);
+                if (hr != 0)
+                    return null; // Cancelled or closed.
 
-                if (!string.IsNullOrEmpty(initialPath) && System.IO.Directory.Exists(initialPath))
+                return ReadResultPath(dialog);
+            }
+            catch (Exception ex)
+            {
+                // Fall back to the legacy dialog only when the modern one could not be shown; once the user has
+                // seen a dialog, a second one would ask the same question twice.
+                if (dialogShown)
                 {
-                    SHCreateItemFromParsingName(initialPath, IntPtr.Zero,
-                        typeof(IShellItem).GUID, out IShellItem folder);
-                    if (folder != null)
-                        dialog.SetFolder(folder);
+                    Logger.Warn("Folder picker failed after the dialog was shown: " + ex.Message, "FolderPickerDialog");
+                    return null;
                 }
 
-                var hr = dialog.Show(IntPtr.Zero);
-                if (hr != 0) return null; // Cancel
-
-                dialog.GetResult(out IShellItem item);
-                item.GetDisplayName(SIGDN.SIGDN_FILESYSPATH, out string path);
-                return path;
-            }
-            catch
-            {
-                // Fallback на старый диалог
-                var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = title };
-                if (!string.IsNullOrEmpty(initialPath))
-                    dlg.SelectedPath = initialPath;
-                return dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK
-                    ? dlg.SelectedPath : null;
+                return ShowLegacy(title, initialPath);
             }
             finally
             {
-                Marshal.ReleaseComObject(dialog);
+                ReleaseComObject(dialog);
             }
+        }
+
+        private static void SetInitialFolder(IFileOpenDialog dialog, string initialPath)
+        {
+            if (string.IsNullOrEmpty(initialPath) || !System.IO.Directory.Exists(initialPath))
+                return;
+
+            IShellItem folder = null;
+            try
+            {
+                SHCreateItemFromParsingName(initialPath, IntPtr.Zero, typeof(IShellItem).GUID, out folder);
+                if (folder != null)
+                    dialog.SetFolder(folder);
+            }
+            finally
+            {
+                ReleaseComObject(folder);
+            }
+        }
+
+        private static string ReadResultPath(IFileOpenDialog dialog)
+        {
+            IShellItem item = null;
+            try
+            {
+                dialog.GetResult(out item);
+                item.GetDisplayName(SIGDN.SIGDN_FILESYSPATH, out string path);
+                return path;
+            }
+            finally
+            {
+                ReleaseComObject(item);
+            }
+        }
+
+        private static string ShowLegacy(string title, string initialPath)
+        {
+            using (var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = title })
+            {
+                if (!string.IsNullOrEmpty(initialPath))
+                    dialog.SelectedPath = initialPath;
+                return dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK
+                    ? dialog.SelectedPath : null;
+            }
+        }
+
+        private static void ReleaseComObject(object comObject)
+        {
+            if (comObject != null && Marshal.IsComObject(comObject))
+                Marshal.ReleaseComObject(comObject);
         }
 
         #region COM Interop
