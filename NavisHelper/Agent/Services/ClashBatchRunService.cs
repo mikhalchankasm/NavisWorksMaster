@@ -215,6 +215,30 @@ namespace NavisHelper.Agent.Services
             return response;
         }
 
+        /// <summary>
+        /// Host shutdown: flags every running or paused run as cancelled. A paused run finishes at once; a
+        /// running one finishes at its already posted next step, which checks the flag before it touches
+        /// the document. Never waits for the test in progress.
+        /// </summary>
+        public void CancelAllForShutdown(string reason)
+        {
+            lock (_sync)
+            {
+                foreach (var operation in _operations.Values)
+                {
+                    if (operation.State != "running" && operation.State != "paused")
+                        continue;
+                    operation.CancelRequested = true;
+                    if (!string.IsNullOrWhiteSpace(reason) && !operation.Warnings.Contains(reason))
+                        operation.Warnings.Add(reason);
+                    if (operation.State == "paused")
+                        Complete(operation, "cancelled");
+                    else
+                        operation.UpdatedAtUtc = DateTime.UtcNow;
+                }
+            }
+        }
+
         private void ProcessNext(string id)
         {
             var operation = Get(id);

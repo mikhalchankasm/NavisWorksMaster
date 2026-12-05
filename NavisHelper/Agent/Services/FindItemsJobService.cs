@@ -133,6 +133,24 @@ namespace NavisHelper.Agent.Services
             }
         }
 
+        /// <summary>
+        /// Host shutdown: requests cancellation of the running job without waiting. Its next chunk, already
+        /// posted or on a one-shot timer, sees the flag, releases its wrappers and stops before it reads the
+        /// active document.
+        /// </summary>
+        public void CancelForShutdown(string reason)
+        {
+            string operationId = null;
+            lock (_sync)
+            {
+                var job = _activeJob;
+                if (job != null && job.State.RequestCancel(DateTime.UtcNow))
+                    operationId = job.State.OperationId;
+            }
+            if (operationId != null)
+                Logger.Info("Background find_items " + operationId + " cancelled: " + reason, "Search");
+        }
+
         public ActiveHostJobInfo TryGetActiveJob()
         {
             lock (_sync)
