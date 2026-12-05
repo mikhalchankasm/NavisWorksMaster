@@ -99,10 +99,9 @@ namespace NavisHelper.WPF
             }
             finally
             {
-                if (screenUpdates != null)
-                    screenUpdates.Dispose();
+                PanelCleanupGuard.Dispose(screenUpdates, "screen update suppressor", "ClashUI");
                 if (progress != null)
-                    NwApplication.EndProgress();
+                    PanelCleanupGuard.Run(NwApplication.EndProgress, "end Clash progress", "ClashUI");
                 SetClashInteractiveControlsEnabled(true);
                 PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
@@ -283,7 +282,7 @@ namespace NavisHelper.WPF
             finally
             {
                 if (progress != null)
-                    NwApplication.EndProgress();
+                    PanelCleanupGuard.Run(NwApplication.EndProgress, "end Clash progress", "ClashUI");
                 SetClashInteractiveControlsEnabled(true);
                 PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
@@ -391,10 +390,9 @@ namespace NavisHelper.WPF
             }
             finally
             {
-                if (screenUpdates != null)
-                    screenUpdates.Dispose();
+                PanelCleanupGuard.Dispose(screenUpdates, "screen update suppressor", "ClashUI");
                 if (operationProgress != null)
-                    NwApplication.EndProgress();
+                    PanelCleanupGuard.Run(NwApplication.EndProgress, "end Clash progress", "ClashUI");
                 SetClashInteractiveControlsEnabled(true);
                 PanelCleanupGuard.Dispose(interactiveBusy, "interactive busy scope", "ClashUI");
             }
@@ -1214,7 +1212,7 @@ namespace NavisHelper.WPF
             finally
             {
                 if (progress != null)
-                    NwApplication.EndProgress();
+                    PanelCleanupGuard.Run(NwApplication.EndProgress, "end Clash viewpoints progress", "ClashUI");
                 _clashMgr.UseFixedIsoView = false;
                 try
                 {

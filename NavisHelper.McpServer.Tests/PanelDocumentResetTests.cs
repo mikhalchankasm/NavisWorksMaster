@@ -310,9 +310,14 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         {
             var source = File.ReadAllText(file);
             Assert.False(
-                source.Contains("interactiveBusy.Dispose();", StringComparison.Ordinal),
+                Regex.IsMatch(source, @"\binteractiveBusy\s*\??\.\s*Dispose\s*\("),
                 Path.GetFileName(file) + " disposes an interactive busy scope without PanelCleanupGuard.");
         }
+
+        // A throwing EndProgress/suppressor dispose must not skip the busy-scope release after it.
+        var operations = Read("NavisHelper", "WPF", "NavisHelperPanel.Clash.Operations.cs");
+        Assert.DoesNotMatch(new Regex(@"finally\s*\{[^{}]*\bNwApplication\.EndProgress\(\);"), operations);
+        Assert.DoesNotMatch(new Regex(@"finally\s*\{[^{}]*\bscreenUpdates\.Dispose\(\);"), operations);
     }
 
     [Fact]
