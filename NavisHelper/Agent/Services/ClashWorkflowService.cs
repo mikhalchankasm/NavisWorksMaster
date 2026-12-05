@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.Clash;
 
@@ -10,6 +12,11 @@ namespace NavisHelper.Agent.Services
     internal static class ClashWorkflowService
     {
         public const string IgnoreCommentPrefix = "[NavisHelper Ignore] ";
+
+        // Bulk status edits call the same mutation once per result (thousands of results), so
+        // the method lookup is resolved once per (type, name) instead of scanning every time.
+        private static readonly ConcurrentDictionary<Tuple<Type, string>, MethodInfo> MutationMethods =
+            new ConcurrentDictionary<Tuple<Type, string>, MethodInfo>();
 
         public static IList<ClashResult> EnumerateResults(GroupItem parent)
         {
@@ -101,8 +108,10 @@ namespace NavisHelper.Agent.Services
         {
             if (testsData == null)
                 throw new InvalidOperationException("Clash Detective data is not available.");
-            var method = testsData.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
-                .FirstOrDefault(candidate => candidate.Name == name && parameterCounts.Contains(candidate.GetParameters().Length));
+            var type = testsData.GetType();
+            var key = Tuple.Create(type, name + "/" + string.Join(",", parameterCounts));
+            var method = MutationMethods.GetOrAdd(key, unused => type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(candidate => candidate.Name == name && parameterCounts.Contains(candidate.GetParameters().Length)));
             if (method == null)
                 throw new MissingMethodException(testsData.GetType().FullName, name);
             return method;
@@ -121,9 +130,11 @@ namespace NavisHelper.Agent.Services
             {
                 method.Invoke(testsData, arguments);
             }
-            catch (TargetInvocationException ex)
+            catch (TargetInvocationException ex) when (ex.InnerException != null)
             {
-                throw ex.InnerException ?? ex;
+                // Rethrow the API's own exception with its original stack trace.
+                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                throw;
             }
         }
 
