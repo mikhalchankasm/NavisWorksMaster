@@ -640,6 +640,7 @@
     <Compile Include="Core\ColorExportFiles.cs" />
     <Compile Include="Core\ClashOperationProtocolReason.cs" />
     <Compile Include="Core\PersistedModelNames.cs" />
+    <Compile Include="Core\PreviewMaterialRestorePlan.cs" />
     <Compile Include="Core\ProtectedModeSettingsStore.cs" />
     <Compile Include="Core\Localization\ColorSchemeUiText.cs" />
     <Compile Include="Core\Localization\ClashViewpointErrorRecord.cs" />
@@ -719,6 +720,7 @@
     <Compile Include="CopySelectedNames.cs" />
     <Compile Include="ParentChildSelector.cs" />
     <Compile Include="ClashPreviewManager.cs" />
+    <Compile Include="PreviewMaterialRestore.cs" />
     <Compile Include="ClashMarkerTool.cs" />
     <Compile Include="ElevationGraphicsMarkerTool.cs" />
     <Compile Include="SelectionPlaneTool.cs" />

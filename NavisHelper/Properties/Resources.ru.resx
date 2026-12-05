@@ -1272,105 +1272,6 @@
   <data name="BoundingOutsideCamera" xml:space="preserve">
     <value>Выделенные элементы за пределами видимости камеры.</value>
   </data>
-  <data name="PanelGroupTools" xml:space="preserve">
-    <value>Инструменты</value>
-  </data>
-  <data name="PanelGroupSelectionMarkers" xml:space="preserve">
-    <value>Маркеры выделения</value>
-  </data>
-  <data name="PanelGroupColorTransfer" xml:space="preserve">
-    <value>Перенос цветов</value>
-  </data>
-  <data name="PanelGroupAiColors" xml:space="preserve">
-    <value>AI Цвета</value>
-  </data>
-  <data name="PanelGroupFiltering" xml:space="preserve">
-    <value>Фильтрация</value>
-  </data>
-  <data name="PanelGroupImportExport" xml:space="preserve">
-    <value>Импорт / Экспорт</value>
-  </data>
-  <data name="PanelGroupViewpoints" xml:space="preserve">
-    <value>Точки обзора</value>
-  </data>
-  <data name="PanelGroupClashes" xml:space="preserve">
-    <value>Коллизии</value>
-  </data>
-  <data name="PanelGroupHelp" xml:space="preserve">
-    <value>Справка</value>
-  </data>
-  <data name="PanelButtonColorsByName" xml:space="preserve">
-    <value>Цвета по имени</value>
-  </data>
-  <data name="PanelButtonOverridePdmsColors" xml:space="preserve">
-    <value>Переопределить цвета PDMS</value>
-  </data>
-  <data name="PanelButtonMarkupSelection" xml:space="preserve">
-    <value>Пометить выделенное</value>
-  </data>
-  <data name="PanelButtonHeightMarks" xml:space="preserve">
-    <value>Метки высот Z</value>
-  </data>
-  <data name="PanelButtonTopSection" xml:space="preserve">
-    <value>Вид сверху + сечение</value>
-  </data>
-  <data name="PanelButtonBoundingRect" xml:space="preserve">
-    <value>Габаритный прямоугольник</value>
-  </data>
-  <data name="PanelButtonBoundingHatch" xml:space="preserve">
-    <value>Заштриховать габарит</value>
-  </data>
-  <data name="PanelButtonCenterPoints" xml:space="preserve">
-    <value>Точки центров</value>
-  </data>
-  <data name="PanelButtonCenterMarker" xml:space="preserve">
-    <value>Маркер центров</value>
-  </data>
-  <data name="PanelButtonBoundsMarker" xml:space="preserve">
-    <value>Маркер габаритов</value>
-  </data>
-  <data name="PanelButtonCopyNames" xml:space="preserve">
-    <value>Копировать имена</value>
-  </data>
-  <data name="PanelButtonExportColors" xml:space="preserve">
-    <value>Выгрузить цвета</value>
-  </data>
-  <data name="PanelButtonImportColors" xml:space="preserve">
-    <value>Загрузить цвета</value>
-  </data>
-  <data name="PanelButtonAiColoring" xml:space="preserve">
-    <value>AI Окраска</value>
-  </data>
-  <data name="PanelButtonColorScheme" xml:space="preserve">
-    <value>Цветовая схема</value>
-  </data>
-  <data name="PanelButtonFilterList" xml:space="preserve">
-    <value>Фильтр по списку из файла</value>
-  </data>
-  <data name="PanelButtonLoadCsv" xml:space="preserve">
-    <value>Загрузка атрибутов из CSV</value>
-  </data>
-  <data name="PanelButtonImportPsLists" xml:space="preserve">
-    <value>Импорт PS-листов</value>
-  </data>
-  <data name="PanelButtonSaveHierarchy" xml:space="preserve">
-    <value>Сохранить иерархию</value>
-  </data>
-  <data name="PanelButtonSaveViewpoints" xml:space="preserve">
-    <value>Сохранить точки обзора</value>
-  </data>
-  <data name="PanelButtonSaveNwc2018" xml:space="preserve">
-    <value>Сохранить как NWC 2018</value>
-  </data>
-  <data name="PanelButtonSortViewpoints" xml:space="preserve">
-    <value>Сортировка точек обзора</value>
-  </data>
-  <data name="PanelButtonRunClashes" xml:space="preserve">
-    <value>Проверка всех коллизий</value>
-  </data>
-  <data name="PanelButtonAbout" xml:space="preserve">
-    <value>О программе</value>
-  </data>
   <data name="Settings_Ai_CopyCommand_ToolTip" xml:space="preserve">
     <value>Скопировать команду setx в буфер обмена (останется подставить ключ)</value>
   </data>
@@ -2554,6 +2455,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Settings_Ai_Model_Checking" xml:space="preserve"><value>Загрузка каталога моделей OpenRouter…</value></data>
   <data name="Settings_Ai_Model_CatalogUnavailable" xml:space="preserve"><value>Каталог моделей OpenRouter недоступен. AI-раскраска отключена.</value></data>
   <data name="Settings_Ai_Model_CatalogTimeout" xml:space="preserve"><value>OpenRouter подключён, но время загрузки каталога моделей истекло. AI-раскраска недоступна, пока команда «Обновить модели» не завершится успешно.</value></data>
+  <data name="Settings_Ai_Model_CatalogTooLarge" xml:space="preserve"><value>OpenRouter подключён, но ответ с каталогом моделей превысил допустимый размер и отброшен. AI-раскраска недоступна, пока команда «Обновить модели» не завершится успешно.</value></data>
   <data name="Settings_Ai_Model_CatalogNetworkUnavailable" xml:space="preserve"><value>OpenRouter подключён, но каталог моделей недоступен по сети. AI-раскраска недоступна, пока команда «Обновить модели» не завершится успешно.</value></data>
   <data name="Settings_Ai_Model_CatalogWorkerFailure" xml:space="preserve"><value>OpenRouter подключён, но worker каталога моделей завершился с ошибкой. AI-раскраска недоступна, пока команда «Обновить модели» не завершится успешно.</value></data>
   <data name="Settings_Ai_Model_NotFound" xml:space="preserve"><value>Выбранный ID модели не найден в текущем каталоге OpenRouter.</value></data>
@@ -2570,6 +2472,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Colors_Ai_NoObjectNames" xml:space="preserve"><value>В выборке не найдены подходящие имена объектов.</value></data>
   <data name="Panel_Colors_Ai_KeyRequired" xml:space="preserve"><value>Перед AI-раскраской подключите OpenRouter на вкладке «Настройки».</value></data>
   <data name="Panel_Colors_Ai_InvalidResponse" xml:space="preserve"><value>OpenRouter вернул неполный или некорректный ответ с цветами. Локальный fallback не применялся.</value></data>
+  <data name="Panel_Colors_Ai_ResponseTooLarge" xml:space="preserve"><value>Ответ OpenRouter превысил допустимый размер и отброшен. Цвета не применялись.</value></data>
   <data name="Panel_Colors_Ai_RequestFailed" xml:space="preserve"><value>Запрос AI-раскраски к OpenRouter завершился ошибкой. Локальный fallback не применялся. Проверьте подключение и журнал.</value></data>
   <data name="Panel_Colors_Ai_NavisworksError" xml:space="preserve"><value>Navisworks не удалось применить результат AI-раскраски.</value></data>
   <data name="Panel_Colors_Ai_InvalidModelId" xml:space="preserve"><value>На вкладке «Настройки» выберите полный ID модели OpenRouter в формате provider/model.</value></data>

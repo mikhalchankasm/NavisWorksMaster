@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -22,10 +23,23 @@ namespace NavisHelper.AI
         internal const string ChatEndpoint =
             "https://openrouter.ai/api/v1/chat/completions";
 
+        // The plugin stops waiting after 30 s (key), 45 s (catalog) or 90 s
+        // (colors) and kills the worker, so in normal use its deadline decides.
+        // This one bounds a request whose parent is gone or never cancels.
+        internal static readonly TimeSpan DefaultRequestTimeout =
+            TimeSpan.FromSeconds(120);
+
+        // The model catalog is the largest body OpenRouter sends (a few MB at
+        // most); a color reply is bounded by the request's max_tokens. A body
+        // beyond this is refused instead of being buffered.
+        internal const long DefaultMaxResponseBytes = 16L * 1024 * 1024;
+
         private static readonly HttpClient SharedClient = CreateSharedClient();
 
         private readonly HttpClient _httpClient;
         private readonly bool _ownsClient;
+        private readonly TimeSpan _requestTimeout;
+        private readonly long _maxResponseBytes;
 
         internal OpenRouterClient()
             : this(SharedClient, false)
@@ -33,10 +47,29 @@ namespace NavisHelper.AI
         }
 
         internal OpenRouterClient(HttpClient httpClient, bool ownsClient = false)
+            : this(
+                httpClient,
+                ownsClient,
+                DefaultRequestTimeout,
+                DefaultMaxResponseBytes)
+        {
+        }
+
+        internal OpenRouterClient(
+            HttpClient httpClient,
+            bool ownsClient,
+            TimeSpan requestTimeout,
+            long maxResponseBytes)
         {
             _httpClient = httpClient ??
                           throw new ArgumentNullException(nameof(httpClient));
+            if (requestTimeout <= TimeSpan.Zero)
+                throw new ArgumentOutOfRangeException(nameof(requestTimeout));
+            if (maxResponseBytes <= 0)
+                throw new ArgumentOutOfRangeException(nameof(maxResponseBytes));
             _ownsClient = ownsClient;
+            _requestTimeout = requestTimeout;
+            _maxResponseBytes = maxResponseBytes;
         }
 
         public async Task<OpenRouterValidationResult> ValidateKeyAsync(
@@ -47,6 +80,7 @@ namespace NavisHelper.AI
                 return OpenRouterValidationResult.Failure(
                     OpenRouterFailureKind.MissingKey);
 
+            using (var deadline = StartDeadline(cancellationToken))
             using (var request = CreateAuthorizedRequest(
                        HttpMethod.Get,
                        KeyEndpoint,
@@ -57,7 +91,7 @@ namespace NavisHelper.AI
                     using (var response = await _httpClient.SendAsync(
                                    request,
                                    HttpCompletionOption.ResponseHeadersRead,
-                                   cancellationToken)
+                                   deadline.Token)
                                .ConfigureAwait(false))
                     {
                         if (response.IsSuccessStatusCode)
@@ -71,7 +105,7 @@ namespace NavisHelper.AI
                 catch (OperationCanceledException)
                 {
                     return OpenRouterValidationResult.Failure(
-                        OpenRouterFailureKind.Cancelled);
+                        CancellationFailure(cancellationToken));
                 }
                 catch (HttpRequestException)
                 {
@@ -89,6 +123,7 @@ namespace NavisHelper.AI
                 return OpenRouterCatalogResult.Unavailable(
                     OpenRouterFailureKind.MissingKey);
 
+            using (var deadline = StartDeadline(cancellationToken))
             using (var request = CreateAuthorizedRequest(
                        HttpMethod.Get,
                        ModelsEndpoint,
@@ -98,8 +133,8 @@ namespace NavisHelper.AI
                 {
                     using (var response = await _httpClient.SendAsync(
                                    request,
-                                   HttpCompletionOption.ResponseContentRead,
-                                   cancellationToken)
+                                   HttpCompletionOption.ResponseHeadersRead,
+                                   deadline.Token)
                                .ConfigureAwait(false))
                     {
                         if (!response.IsSuccessStatusCode)
@@ -107,18 +142,30 @@ namespace NavisHelper.AI
                                 MapFailure(response.StatusCode),
                                 (int)response.StatusCode);
 
-                        var json = await response.Content.ReadAsStringAsync()
+                        var json = await ReadBoundedAsync(
+                                response.Content,
+                                deadline.Token)
                             .ConfigureAwait(false);
+                        if (json == null)
+                            return OpenRouterCatalogResult.Unavailable(
+                                OpenRouterFailureKind.ResponseTooLarge);
                         return ParseCatalog(json);
                     }
                 }
                 catch (OperationCanceledException)
                 {
                     return OpenRouterCatalogResult.Unavailable(
-                        OpenRouterFailureKind.Cancelled);
+                        CancellationFailure(cancellationToken));
                 }
                 catch (HttpRequestException)
                 {
+                    return OpenRouterCatalogResult.Unavailable(
+                        OpenRouterFailureKind.Network);
+                }
+                catch (IOException)
+                {
+                    // The body is now streamed, so a dropped connection
+                    // surfaces from the read rather than from SendAsync.
                     return OpenRouterCatalogResult.Unavailable(
                         OpenRouterFailureKind.Network);
                 }
@@ -196,6 +243,7 @@ namespace NavisHelper.AI
                     AiColorOutcomeKind.InvalidRequest);
             }
 
+            using (var deadline = StartDeadline(cancellationToken))
             using (var request = CreateAuthorizedRequest(
                        HttpMethod.Post,
                        ChatEndpoint,
@@ -209,8 +257,8 @@ namespace NavisHelper.AI
                 {
                     using (var response = await _httpClient.SendAsync(
                                    request,
-                                   HttpCompletionOption.ResponseContentRead,
-                                   cancellationToken)
+                                   HttpCompletionOption.ResponseHeadersRead,
+                                   deadline.Token)
                                .ConfigureAwait(false))
                     {
                         if (!response.IsSuccessStatusCode)
@@ -218,9 +266,15 @@ namespace NavisHelper.AI
                                 MapColorFailure(response.StatusCode),
                                 (int)response.StatusCode);
 
-                        var responseJson =
-                            await response.Content.ReadAsStringAsync()
-                                .ConfigureAwait(false);
+                        var responseJson = await ReadBoundedAsync(
+                                response.Content,
+                                deadline.Token)
+                            .ConfigureAwait(false);
+                        if (responseJson == null)
+                            return AiColorOutcome.Failure(
+                                AiColorOutcomeKind.ResponseTooLarge,
+                                null,
+                                requestDiagnostics);
                         var parsed = OpenRouterColorResponseParser.Parse(
                             responseJson,
                             objectNames);
@@ -245,9 +299,16 @@ namespace NavisHelper.AI
                 catch (OperationCanceledException)
                 {
                     return AiColorOutcome.Failure(
-                        AiColorOutcomeKind.Cancelled);
+                        cancellationToken.IsCancellationRequested
+                            ? AiColorOutcomeKind.Cancelled
+                            : AiColorOutcomeKind.Timeout);
                 }
                 catch (HttpRequestException)
+                {
+                    return AiColorOutcome.Failure(
+                        AiColorOutcomeKind.Network);
+                }
+                catch (IOException)
                 {
                     return AiColorOutcome.Failure(
                         AiColorOutcomeKind.Network);
@@ -287,6 +348,59 @@ namespace NavisHelper.AI
         {
             if (_ownsClient)
                 _httpClient.Dispose();
+        }
+
+        private CancellationTokenSource StartDeadline(
+            CancellationToken cancellationToken)
+        {
+            var deadline = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken);
+            deadline.CancelAfter(_requestTimeout);
+            return deadline;
+        }
+
+        // The caller's token means the caller gave up; otherwise the worker's
+        // own deadline fired.
+        private static OpenRouterFailureKind CancellationFailure(
+            CancellationToken cancellationToken)
+        {
+            return cancellationToken.IsCancellationRequested
+                ? OpenRouterFailureKind.Cancelled
+                : OpenRouterFailureKind.Timeout;
+        }
+
+        // Returns null when the body is larger than the cap, without buffering
+        // more than the cap plus one read.
+        private async Task<string> ReadBoundedAsync(
+            HttpContent content,
+            CancellationToken cancellationToken)
+        {
+            if (content.Headers.ContentLength > _maxResponseBytes)
+                return null;
+
+            using (var body = await content.ReadAsStreamAsync(cancellationToken)
+                       .ConfigureAwait(false))
+            using (var buffer = new MemoryStream())
+            {
+                var chunk = new byte[81920];
+                int read;
+                while ((read = await body.ReadAsync(
+                               chunk,
+                               0,
+                               chunk.Length,
+                               cancellationToken)
+                           .ConfigureAwait(false)) > 0)
+                {
+                    if (buffer.Length + read > _maxResponseBytes)
+                        return null;
+                    buffer.Write(chunk, 0, read);
+                }
+
+                // OpenRouter answers application/json, which is UTF-8 (RFC 8259).
+                buffer.Position = 0;
+                using (var reader = new StreamReader(buffer, Encoding.UTF8, true))
+                    return reader.ReadToEnd();
+            }
         }
 
         private static HttpClient CreateSharedClient()

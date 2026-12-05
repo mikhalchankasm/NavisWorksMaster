@@ -335,8 +335,9 @@ namespace NavisHelper.Agent.Services
                 return true;
 
             var segments = normalizedFolderPath.Split('/');
-            foreach (var segment in segments)
+            for (var segmentIndex = 0; segmentIndex < segments.Length; segmentIndex++)
             {
+                var segment = segments[segmentIndex];
                 var existing = FindChildSavedItemByName(folder, segment);
                 if (existing is GroupItem existingFolder)
                 {
@@ -352,12 +353,22 @@ namespace NavisHelper.Agent.Services
 
                 var newFolder = new FolderItem { DisplayName = segment };
                 selectionSets.InsertCopy(folder, folder.Children.Count, newFolder);
-                folder = FindChildSavedItemByName(folder, segment) as GroupItem;
+                // InsertCopy replaces the saved-item snapshots: the parent used for the insert is
+                // stale and does not list the new folder (#653). Re-resolve from the live root.
+                folder = ResolveLiveFolder(selectionSets, segments, segmentIndex);
                 if (folder == null)
                     return false;
                 createdCount++;
             }
             return true;
+        }
+
+        private static GroupItem ResolveLiveFolder(DocumentSelectionSets selectionSets, string[] segments, int lastIndex)
+        {
+            GroupItem folder = selectionSets.RootItem;
+            for (var index = 0; index <= lastIndex && folder != null; index++)
+                folder = FindChildSavedItemByName(folder, segments[index]) as GroupItem;
+            return folder;
         }
 
         private static SavedItem FindChildSavedItemByName(GroupItem folder, string name)

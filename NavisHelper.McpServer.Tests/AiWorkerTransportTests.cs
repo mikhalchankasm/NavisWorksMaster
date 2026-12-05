@@ -157,6 +157,8 @@ public sealed class AiWorkerTransportTests
     [InlineData((int)OpenRouterFailureKind.InsufficientOutputBudget, null, (int)AiColorOutcomeKind.InsufficientOutputBudget)]
     [InlineData((int)OpenRouterFailureKind.UnsupportedReasoningPolicy, null, (int)AiColorOutcomeKind.UnsupportedReasoningPolicy)]
     [InlineData((int)OpenRouterFailureKind.WorkerInternalFailure, null, (int)AiColorOutcomeKind.WorkerInternalFailure)]
+    [InlineData((int)OpenRouterFailureKind.ResponseTooLarge, null, (int)AiColorOutcomeKind.ResponseTooLarge)]
+    [InlineData((int)OpenRouterFailureKind.Timeout, null, (int)AiColorOutcomeKind.Timeout)]
     public async Task GetColors_MapsWorkerFailuresWithoutFallback(
         int failureValue,
         int? status,

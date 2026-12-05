@@ -46,6 +46,19 @@ class Gh:
     def pr(self, pr, fields):
         return self.json("pr", "view", str(pr), "-R", self.repo, "--json", fields)
 
+    def paged(self, path):
+        """Every item of a REST list endpoint; one unpaginated call returns only the first 30."""
+        pages = self.json("api", "--paginate", "--slurp", path + ("&" if "?" in path else "?") + "per_page=100") or []
+        return [item for page in pages for item in page or []]
+
+    def review_threads(self, pr, fields):
+        """Every review thread of the PR, `fields` selected on each node, across all GraphQL pages."""
+        owner, name = self.repo.split("/")
+        query = ('query($endCursor:String){repository(owner:"%s",name:"%s"){pullRequest(number:%s){reviewThreads('
+                 'first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{%s}}}}}') % (owner, name, pr, fields)
+        pages = self.json("api", "graphql", "--paginate", "--slurp", "-f", "query=" + query) or []
+        return [node for page in pages for node in page["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]]
+
 
 class NotMerged(Exception):
     pass
@@ -102,11 +115,8 @@ def check_state(item):
 
 def wait_review(gh, pr, sleep=time.sleep, now=time.time, log=print):
     """Return the head SHA Codex found clean; raise NotMerged on findings or timeout."""
-    owner, name = gh.repo.split("/")
     head = gh.pr(pr, "headRefOid")["headRefOid"]
     opened, asked, ask = now(), 0, None
-    query = ('{repository(owner:"%s",name:"%s"){pullRequest(number:%s){reviewThreads(first:50)'
-             '{nodes{isResolved comments(first:1){nodes{createdAt body author{login} originalCommit{oid}}}}}}}}') % (owner, name, pr)
     for _ in range(120):
         current = gh.pr(pr, "headRefOid")["headRefOid"]
         if current != head:
@@ -119,17 +129,16 @@ def wait_review(gh, pr, sleep=time.sleep, now=time.time, log=print):
             log(f"asked @codex review ({asked})")
         # Only accept a +1 reaction on the specific @codex review request comment for this exact head.
         if ask and ask[0] == head and ask[2] is not None:
-            reactions = gh.json("api", f"repos/{gh.repo}/issues/comments/{ask[2]}/reactions") or []
+            reactions = gh.paged(f"repos/{gh.repo}/issues/comments/{ask[2]}/reactions")
             if any(r["user"]["login"] == CODEX and r["content"] == "+1" and r["created_at"] > ask[1]
                    for r in reactions):
                 return head
-        for comment in gh.json("api", f"repos/{gh.repo}/issues/{pr}/comments") or []:
+        for comment in gh.paged(f"repos/{gh.repo}/issues/{pr}/comments"):
             if comment["user"]["login"] == CODEX and f"Reviewed commit:** `{head[:10]}" in comment["body"]:
                 if "Didn't find" in comment["body"]:
                     return head
                 raise NotMerged(f"Codex findings on {head[:10]}")
-        threads = gh.json("api", "graphql", "-f", "query=" + query)
-        nodes = threads["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+        nodes = gh.review_threads(pr, "isResolved comments(first:1){nodes{createdAt body author{login} originalCommit{oid}}}")
         findings = [n["comments"]["nodes"][0] for n in nodes if not n["isResolved"]
                     and (n["comments"]["nodes"][0].get("originalCommit") or {}).get("oid") == head
                     and (n["comments"]["nodes"][0].get("author") or {}).get("login") == CODEX_GRAPHQL]
@@ -171,16 +180,11 @@ FIX_REPLY_RE = re.compile(r"\b(?:fix(?:ed|es)?|resolved|addressed)\b", re.IGNORE
 
 
 def resolve_fixed_threads(gh, pr, head):
-    owner, name = gh.repo.split("/")
     curator = gh.pr(pr, "author")["author"]["login"]
-    query = ('{repository(owner:"%s",name:"%s"){pullRequest(number:%s){reviewThreads(first:100)'
-             '{pageInfo{hasNextPage} nodes{id isResolved comments(first:100){pageInfo{hasNextPage}'
-             ' nodes{body author{login} originalCommit{oid}}}}}}}}') % (owner, name, pr)
-    threads = gh.json("api", "graphql", "-f", "query=" + query)["data"]["repository"]["pullRequest"]["reviewThreads"]
-    if threads.get("pageInfo", {}).get("hasNextPage"):
-        raise NotMerged("unresolved threads cannot be checked: more than 100 threads")
+    threads = gh.review_threads(
+        pr, "id isResolved comments(first:100){pageInfo{hasNextPage} nodes{body author{login} originalCommit{oid}}}")
     remaining = 0
-    for thread in threads["nodes"]:
+    for thread in threads:
         if thread["isResolved"]:
             continue
         comments = thread["comments"]["nodes"]

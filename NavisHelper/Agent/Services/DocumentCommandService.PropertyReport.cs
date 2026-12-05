@@ -2,10 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text;
-using System.Xml;
 using Autodesk.Navisworks.Api;
 using NavisHelper.Agent.Contracts;
 
@@ -152,7 +150,8 @@ namespace NavisHelper.Agent.Services
                         if (!MatchesReportFilters(propertyFilters, propertyDisplayName, propertyName))
                             continue;
 
-                        var value = GetSelectionPropertyReportValue(property);
+                        string valueType;
+                        var value = GetSelectionPropertyReportValue(property, out valueType);
                         if (!includeEmptyValues && string.IsNullOrWhiteSpace(value))
                             continue;
 
@@ -181,7 +180,7 @@ namespace NavisHelper.Agent.Services
                             Property = propertyDisplayName,
                             PropertyInternalName = includeInternalNames ? propertyName : string.Empty,
                             Value = value,
-                            ValueType = property.Value == null ? string.Empty : property.Value.GetType().Name,
+                            ValueType = valueType,
                         });
                     }
 
@@ -430,20 +429,99 @@ namespace NavisHelper.Agent.Services
 
         private static string GetSelectionPropertyReportValue(DataProperty property)
         {
-            if (property == null)
-                return string.Empty;
+            string valueType;
+            return GetSelectionPropertyReportValue(property, out valueType);
+        }
 
-            var value = property.Value;
+        // Reads the value by its data type (#657): ToDisplayString() throws for anything but a display string,
+        // and the old ToString() fallback leaked "Double:0,66" and "NamedConstant:...(name)" into reports.
+        private static string GetSelectionPropertyReportValue(DataProperty property, out string valueType)
+        {
+            valueType = string.Empty;
+            var value = property == null ? null : property.Value;
             if (value == null)
                 return string.Empty;
 
+            valueType = SafeString(() => value.DataType.ToString());
             try
             {
-                return value.ToDisplayString() ?? string.Empty;
+                return FormatSelectionPropertyVariant(value) ?? string.Empty;
             }
             catch
             {
-                return value.ToString() ?? string.Empty;
+                return SelectionPropertyValueFormatter.StripTypePrefix(SafeString(value.ToString), valueType);
+            }
+        }
+
+        private static string FormatSelectionPropertyVariant(VariantData value)
+        {
+            switch (value.DataType)
+            {
+                case VariantDataType.None:
+                    return string.Empty;
+                case VariantDataType.DisplayString:
+                    return value.ToDisplayString();
+                case VariantDataType.IdentifierString:
+                    return value.ToIdentifierString();
+                case VariantDataType.Boolean:
+                    return SelectionPropertyValueFormatter.FormatBoolean(value.ToBoolean());
+                case VariantDataType.Int32:
+                    return SelectionPropertyValueFormatter.FormatInteger(value.ToInt32());
+                case VariantDataType.Double:
+                    return SelectionPropertyValueFormatter.FormatNumber(value.ToDouble());
+                case VariantDataType.DoubleLength:
+                    return SelectionPropertyValueFormatter.FormatNumber(value.ToDoubleLength());
+                case VariantDataType.DoubleArea:
+                    return SelectionPropertyValueFormatter.FormatNumber(value.ToDoubleArea());
+                case VariantDataType.DoubleVolume:
+                    return SelectionPropertyValueFormatter.FormatNumber(value.ToDoubleVolume());
+                case VariantDataType.DoubleAngle:
+                    return SelectionPropertyValueFormatter.FormatNumber(value.ToDoubleAngle());
+                case VariantDataType.DateTime:
+                    return SelectionPropertyValueFormatter.FormatDateTime(value.ToDateTime());
+                case VariantDataType.NamedConstant:
+                    var constant = value.ToNamedConstant();
+                    return constant == null
+                        ? string.Empty
+                        : SelectionPropertyValueFormatter.FormatNamedConstant(constant.DisplayName, constant.Name);
+                case VariantDataType.Point3D:
+                    var point3 = value.ToPoint3D();
+                    try
+                    {
+                        return SelectionPropertyValueFormatter.FormatPoint(point3.X, point3.Y, point3.Z);
+                    }
+                    finally
+                    {
+                        DisposeQuietly(point3);
+                    }
+                case VariantDataType.Point2D:
+                    var point2 = value.ToPoint2D();
+                    try
+                    {
+                        return SelectionPropertyValueFormatter.FormatPoint(point2.X, point2.Y);
+                    }
+                    finally
+                    {
+                        DisposeQuietly(point2);
+                    }
+                default:
+                    // Int64, Nat32, Nat64 and later additions: their ToString() is "Type:value".
+                    return SelectionPropertyValueFormatter.StripTypePrefix(value.ToString(), value.DataType.ToString());
+            }
+        }
+
+        private static void DisposeQuietly(object value)
+        {
+            var disposable = value as IDisposable;
+            if (disposable == null)
+                return;
+            try
+            {
+                disposable.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Already released: the coordinates were read before, so there is nothing left to free.
             }
         }
 
@@ -495,211 +573,9 @@ namespace NavisHelper.Agent.Services
         private static void WriteSelectionPropertiesXlsx(string outputPath, SelectionPropertyReportResponse report, bool includeInternalNames)
         {
             using (var file = new FileStream(outputPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-            using (var archive = new ZipArchive(file, ZipArchiveMode.Create))
             {
-                WriteZipEntry(archive, "[Content_Types].xml", BuildXlsxContentTypesXml());
-                WriteZipEntry(archive, "_rels/.rels", BuildXlsxRootRelsXml());
-                WriteZipEntry(archive, "docProps/app.xml", BuildXlsxAppPropsXml());
-                WriteZipEntry(archive, "docProps/core.xml", BuildXlsxCorePropsXml());
-                WriteZipEntry(archive, "xl/workbook.xml", BuildXlsxWorkbookXml());
-                WriteZipEntry(archive, "xl/_rels/workbook.xml.rels", BuildXlsxWorkbookRelsXml());
-                WriteZipEntry(archive, "xl/styles.xml", BuildXlsxStylesXml());
-                WriteZipEntry(archive, "xl/worksheets/sheet1.xml", BuildXlsxWorksheetXml(report, includeInternalNames));
+                XlsxWorkbookWriter.Write(file, new[] { SelectionPropertyValueFormatter.BuildXlsxSheet(report, includeInternalNames) });
             }
-        }
-
-        private static void WriteZipEntry(ZipArchive archive, string entryName, string content)
-        {
-            var entry = archive.CreateEntry(entryName, CompressionLevel.Fastest);
-            using (var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false)))
-            {
-                writer.Write(content);
-            }
-        }
-
-        private static string BuildXlsxContentTypesXml()
-        {
-            return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-                   "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
-                   "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
-                   "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
-                   "<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>" +
-                   "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>" +
-                   "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>" +
-                   "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>" +
-                   "<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>" +
-                   "</Types>";
-        }
-
-        private static string BuildXlsxRootRelsXml()
-        {
-            return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-                   "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-                   "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>" +
-                   "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>" +
-                   "<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/>" +
-                   "</Relationships>";
-        }
-
-        private static string BuildXlsxWorkbookXml()
-        {
-            return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-                   "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
-                   "<sheets><sheet name=\"Selection Properties\" sheetId=\"1\" r:id=\"rId1\"/></sheets>" +
-                   "</workbook>";
-        }
-
-        private static string BuildXlsxWorkbookRelsXml()
-        {
-            return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-                   "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
-                   "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>" +
-                   "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>" +
-                   "</Relationships>";
-        }
-
-        private static string BuildXlsxStylesXml()
-        {
-            return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-                   "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" +
-                   "<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>" +
-                   "<fills count=\"1\"><fill><patternFill patternType=\"none\"/></fill></fills>" +
-                   "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>" +
-                   "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>" +
-                   "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/><xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/></cellXfs>" +
-                   "</styleSheet>";
-        }
-
-        private static string BuildXlsxAppPropsXml()
-        {
-            return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-                   "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">" +
-                   "<Application>NavisHelper</Application>" +
-                   "</Properties>";
-        }
-
-        private static string BuildXlsxCorePropsXml()
-        {
-            var timestamp = XmlEscape(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"));
-            return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
-                   "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">" +
-                   "<dc:creator>NavisHelper</dc:creator>" +
-                   "<cp:lastModifiedBy>NavisHelper</cp:lastModifiedBy>" +
-                   "<dcterms:created xsi:type=\"dcterms:W3CDTF\">" + timestamp + "</dcterms:created>" +
-                   "<dcterms:modified xsi:type=\"dcterms:W3CDTF\">" + timestamp + "</dcterms:modified>" +
-                   "</cp:coreProperties>";
-        }
-
-        private static string BuildXlsxWorksheetXml(SelectionPropertyReportResponse report, bool includeInternalNames)
-        {
-            var headers = includeInternalNames
-                ? new[] { "Path", "DisplayName", "Category", "CategoryInternalName", "Property", "PropertyInternalName", "Value", "ValueType" }
-                : new[] { "Path", "DisplayName", "Category", "Property", "Value", "ValueType" };
-            var rowCount = report == null || report.Rows == null ? 1 : report.Rows.Count + 1;
-            var dimension = "A1:" + GetXlsxColumnName(headers.Length) + rowCount;
-            var builder = new StringBuilder();
-            builder.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
-            builder.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
-            builder.Append("<dimension ref=\"").Append(dimension).Append("\"/>");
-            builder.Append("<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>");
-            builder.Append("<sheetFormatPr defaultRowHeight=\"15\"/>");
-            builder.Append("<sheetData>");
-            AppendXlsxRow(builder, 1, headers, true);
-
-            if (report != null && report.Rows != null)
-            {
-                var rowNumber = 2;
-                foreach (var row in report.Rows)
-                {
-                    if (includeInternalNames)
-                    {
-                        AppendXlsxRow(builder, rowNumber, new[]
-                        {
-                            row.Path,
-                            row.DisplayName,
-                            row.Category,
-                            row.CategoryInternalName,
-                            row.Property,
-                            row.PropertyInternalName,
-                            row.Value,
-                            row.ValueType,
-                        }, false);
-                    }
-                    else
-                    {
-                        AppendXlsxRow(builder, rowNumber, new[]
-                        {
-                            row.Path,
-                            row.DisplayName,
-                            row.Category,
-                            row.Property,
-                            row.Value,
-                            row.ValueType,
-                        }, false);
-                    }
-
-                    rowNumber++;
-                }
-            }
-
-            builder.Append("</sheetData>");
-            builder.Append("<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>");
-            builder.Append("</worksheet>");
-            return builder.ToString();
-        }
-
-        private static void AppendXlsxRow(StringBuilder builder, int rowNumber, IList<string> values, bool header)
-        {
-            builder.Append("<row r=\"").Append(rowNumber).Append("\">");
-            for (var i = 0; i < values.Count; i++)
-            {
-                var cellRef = GetXlsxColumnName(i + 1) + rowNumber;
-                builder.Append("<c r=\"").Append(cellRef).Append("\" t=\"inlineStr\"");
-                if (header)
-                    builder.Append(" s=\"1\"");
-                builder.Append("><is><t>").Append(XmlEscape(values[i])).Append("</t></is></c>");
-            }
-
-            builder.Append("</row>");
-        }
-
-        private static string GetXlsxColumnName(int columnNumber)
-        {
-            var name = string.Empty;
-            while (columnNumber > 0)
-            {
-                var modulo = (columnNumber - 1) % 26;
-                name = Convert.ToChar('A' + modulo) + name;
-                columnNumber = (columnNumber - modulo) / 26;
-            }
-
-            return name;
-        }
-
-        private static string XmlEscape(string value)
-        {
-            value = SanitizeXmlString(value);
-            return value
-                .Replace("&", "&amp;")
-                .Replace("<", "&lt;")
-                .Replace(">", "&gt;")
-                .Replace("\"", "&quot;")
-                .Replace("'", "&apos;");
-        }
-
-        private static string SanitizeXmlString(string value)
-        {
-            if (string.IsNullOrEmpty(value))
-                return string.Empty;
-
-            var builder = new StringBuilder(value.Length);
-            foreach (var ch in value)
-            {
-                if (XmlConvert.IsXmlChar(ch))
-                    builder.Append(ch);
-            }
-
-            return builder.ToString();
         }
     }
 }
