@@ -196,6 +196,12 @@ jobs:
         shell: powershell
         run: ./scripts/test_distribution_safety.ps1
 
+      # The bundled runtime follows the SDK patch, not a repo file; this proves the
+      # packaging check fails when licenses/ and the bundled runtime disagree.
+      - name: Self-test the bundled runtime license check
+        shell: powershell
+        run: ./tools/runtime_license_check.ps1 -SelfTest
+
       # Pinned: [Code] needs ExecAndCaptureOutput (Inno Setup 6.3+).
       - name: Install Inno Setup
         shell: powershell
