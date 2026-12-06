@@ -19,6 +19,9 @@ namespace NavisHelper.Agent.Services
                 TestName = values.TestName ?? string.Empty,
                 GroupPath = values.GroupPath ?? string.Empty,
                 ResultName = values.ResultName ?? string.Empty,
+                ResultGuid = values.ResultGuid,
+                CreatedUtc = values.CreatedUtc,
+                Camera = values.Camera,
                 Status = values.Status ?? string.Empty,
                 AssignedTo = values.AssignedTo ?? string.Empty,
                 Description = values.Description ?? string.Empty,
@@ -94,6 +97,9 @@ namespace NavisHelper.Agent.Services
 
     internal sealed class ClashReportItemValues
     {
+        public string ResultGuid;
+        public DateTime? CreatedUtc;
+        public SavedViewpointTransferCamera Camera;
         public int Index;
         public int TestIndex;
         public int ResultIndex;

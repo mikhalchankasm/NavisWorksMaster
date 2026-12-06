@@ -84,9 +84,12 @@ namespace NavisHelper.Agent.Services
                 Verbosity = responseVerbosity,
                 OutputDirectory = artifactPaths.OutputDirectory,
                 ReportPath = artifactPaths.ReportPath,
+                BcfPath = artifactPaths.BcfPath,
                 ManifestPath = artifactPaths.ManifestPath,
                 ClashBoxesPath = artifactPaths.ClashBoxesPath,
             };
+            try { response.MetresPerModelUnit = DocUnitsToMm(document, 1.0) / 1000.0; }
+            catch { response.MetresPerModelUnit = null; }
             if (statusFilterPlan.ShouldWarnIncludeAllOverrides)
                 response.Warnings.Add("includeAllStatuses=true overrides the provided statusFilters.");
 
@@ -258,7 +261,8 @@ namespace NavisHelper.Agent.Services
                 {
                     dryIndex++;
                     var clusterAssignment = FindClashReportClusterAssignment(clusterContext, row);
-                    response.Items.Add(BuildClashReportItem(row, resultOffset + dryIndex, null, offsetMm, boxMode, string.Empty, false, string.Empty, false, string.Empty, clusterAssignment: clusterAssignment));
+                    response.Items.Add(BuildClashReportItem(row, resultOffset + dryIndex, null, offsetMm, boxMode,
+                        string.Empty, false, string.Empty, false, string.Empty, null, clusterAssignment: clusterAssignment));
                 }
 
                 response.Message = response.HasMoreResults
@@ -380,6 +384,7 @@ namespace NavisHelper.Agent.Services
                         processed.ViewpointPath,
                         processed.ScreenshotCaptured,
                         processed.ScreenshotPath,
+                        processed.Camera,
                         processed.TopViewScreenshotCaptured,
                         processed.TopViewScreenshotPath,
                         0,
@@ -439,6 +444,7 @@ namespace NavisHelper.Agent.Services
                         processed.ViewpointPath,
                         processed.ScreenshotCaptured,
                         processed.ScreenshotPath,
+                        processed.Camera,
                         processed.TopViewScreenshotCaptured,
                         processed.TopViewScreenshotPath,
                         processed.FullBoxTransparencyItemCount,
