@@ -10,6 +10,7 @@ namespace NavisHelper.Agent.Contracts
     {
         public string OutputDirectory { get; set; }
         public string ReportPath { get; set; }
+        public string BcfPath { get; set; }
         public string ManifestPath { get; set; }
         public string ClashBoxesPath { get; set; }
         public string ImagesDirectory { get; set; }
@@ -20,12 +21,14 @@ namespace NavisHelper.Agent.Contracts
         public const string MarkerFileName = ".navishelper_clash_report";
         public const string ImagesDirectoryName = "images";
         public const string ReportFileName = "report.html";
+        public const string BcfFileName = "report.bcf";
         public const string ManifestFileName = "manifest.json";
         public const string ClashBoxesFileName = "clash_boxes.json";
 
         public static readonly string[] ProtectedFileNames =
         {
             ReportFileName,
+            BcfFileName,
             ManifestFileName,
             ClashBoxesFileName,
         };
@@ -37,6 +40,7 @@ namespace NavisHelper.Agent.Contracts
             {
                 OutputDirectory = outputDirectory,
                 ReportPath = Path.Combine(outputDirectory, ReportFileName),
+                BcfPath = Path.Combine(outputDirectory, BcfFileName),
                 ManifestPath = Path.Combine(outputDirectory, ManifestFileName),
                 ClashBoxesPath = Path.Combine(outputDirectory, ClashBoxesFileName),
                 ImagesDirectory = Path.Combine(outputDirectory, ImagesDirectoryName),

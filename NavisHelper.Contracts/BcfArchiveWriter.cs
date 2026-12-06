@@ -46,13 +46,17 @@ namespace NavisHelper.Agent.Contracts
                 {
                     var folder = Id(topic.Guid) + "/";
                     CreateEntry(archive, folder);
-                    WriteXml(archive, folder + "markup.bcf", Markup(topic));
+                    var snapshot = topic.Viewpoint == null ? null : topic.SnapshotPng;
+                    if (topic.Viewpoint != null && (snapshot == null || snapshot.Length == 0))
+                        snapshot = topic.SnapshotPngLoader?.Invoke();
+                    var hasSnapshot = HasSnapshot(topic, snapshot);
+                    WriteXml(archive, folder + "markup.bcf", Markup(topic, hasSnapshot));
                     if (topic.Viewpoint != null)
                         WriteXml(archive, folder + "viewpoint.bcfv", viewpoints[topic.Guid]);
-                    if (HasSnapshot(topic))
+                    if (hasSnapshot)
                     {
                         using (var stream = CreateEntry(archive, folder + "snapshot.png").Open())
-                            stream.Write(topic.SnapshotPng, 0, topic.SnapshotPng.Length);
+                            stream.Write(snapshot, 0, snapshot.Length);
                     }
                 }
             }
@@ -78,7 +82,7 @@ namespace NavisHelper.Agent.Contracts
             }
         }
 
-        private static XElement Markup(BcfTopic topic)
+        private static XElement Markup(BcfTopic topic, bool hasSnapshot)
         {
             var root = new XElement("Markup",
                 new XElement("Topic", new XAttribute("Guid", Id(topic.Guid)),
@@ -102,7 +106,7 @@ namespace NavisHelper.Agent.Contracts
             {
                 root.Add(new XElement("Viewpoints", new XAttribute("Guid", Id(topic.Viewpoint.Guid)),
                     new XElement("Viewpoint", "viewpoint.bcfv"),
-                    HasSnapshot(topic) ? new XElement("Snapshot", "snapshot.png") : null));
+                    hasSnapshot ? new XElement("Snapshot", "snapshot.png") : null));
             }
             return root;
         }
@@ -168,9 +172,9 @@ namespace NavisHelper.Agent.Contracts
             return items ?? Enumerable.Empty<T>();
         }
 
-        private static bool HasSnapshot(BcfTopic topic)
+        private static bool HasSnapshot(BcfTopic topic, byte[] snapshot)
         {
-            return topic.Viewpoint != null && topic.SnapshotPng != null && topic.SnapshotPng.Length > 0;
+            return topic.Viewpoint != null && snapshot != null && snapshot.Length > 0;
         }
 
         private static string Id(Guid guid)

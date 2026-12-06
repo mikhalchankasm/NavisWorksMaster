@@ -14,6 +14,9 @@ namespace NavisHelper.Agent.Contracts
             if (normalized == null)
                 throw new ArgumentException("verbosity must be full or compact.", nameof(verbosity));
 
+            foreach (var item in response.Items ?? Enumerable.Empty<ClashReportItem>())
+                if (item != null) item.Camera = null;
+
             response.Verbosity = normalized;
             if (!string.Equals(normalized, ClashReportOptionHelper.VerbosityCompact, StringComparison.Ordinal))
                 return;

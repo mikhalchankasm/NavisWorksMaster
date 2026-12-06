@@ -32,6 +32,7 @@ namespace NavisHelper.Agent.Contracts
         public List<BcfComment> Comments { get; set; } = new List<BcfComment>();
         public BcfViewpoint Viewpoint { get; set; }
         public byte[] SnapshotPng { get; set; }
+        public Func<byte[]> SnapshotPngLoader { get; set; }
     }
 
     public sealed class BcfComment
