@@ -60,7 +60,7 @@ namespace NavisHelper.Agent.Contracts
             using (var input = File.OpenRead(path)) return Read(input);
         }
 
-        private static List<(uint Crc, uint Compressed, uint Length)> CheckDirectory(Stream input)
+        private static List<(uint Crc, ulong Compressed, ulong Length)> CheckDirectory(Stream input)
         {
             var position = input.Position;
             try
@@ -79,7 +79,8 @@ namespace NavisHelper.Agent.Contracts
                     ulong size = BitConverter.ToUInt32(tail, end + 12);
                     ulong offset = BitConverter.ToUInt32(tail, end + 16);
                     input.Position = Math.Max(0, start + end - 20);
-                    if (start + end >= 20 && reader.ReadUInt32() == 0x07064b50)
+                    if ((count == ushort.MaxValue || size == uint.MaxValue || offset == uint.MaxValue)
+                        && start + end >= 20 && reader.ReadUInt32() == 0x07064b50)
                     {
                         reader.ReadUInt32();
                         var zip64 = reader.ReadUInt64();
@@ -95,20 +96,65 @@ namespace NavisHelper.Agent.Contracts
                     if (offset > (ulong)input.Length || size > (ulong)input.Length - offset)
                         throw new InvalidDataException("Invalid ZIP directory bounds.");
                     // Crc32 is not exposed by ZipArchiveEntry on netstandard2.0; use its central directory field.
-                    var checksums = new List<(uint Crc, uint Compressed, uint Length)>();
+                    var checksums = new List<(uint Crc, ulong Compressed, ulong Length)>();
                     input.Position = (long)offset;
                     var directoryEnd = (long)(offset + size);
                     while (input.Position < directoryEnd)
                     {
+                        if (input.Position > directoryEnd - 4) throw new InvalidDataException("Invalid ZIP directory entry.");
+                        var signature = reader.ReadUInt32();
+                        if (signature == 0x05054b50)
+                        {
+                            if (input.Position > directoryEnd - 2 || input.Position + 2 + reader.ReadUInt16() != directoryEnd)
+                                throw new InvalidDataException("Invalid ZIP directory signature bounds.");
+                            input.Position = directoryEnd;
+                            break;
+                        }
                         if (checksums.Count == 100000) throw new InvalidDataException("BCF directory limit exceeded.");
-                        if (input.Position > directoryEnd - 46 || reader.ReadUInt32() != 0x02014b50)
+                        if (input.Position > directoryEnd - 42 || signature != 0x02014b50)
                             throw new InvalidDataException("Invalid ZIP directory entry.");
                         input.Position += 12;
-                        checksums.Add((reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadUInt32()));
-                        var lengths = reader.ReadUInt16() + reader.ReadUInt16() + reader.ReadUInt16();
-                        input.Position += 12 + lengths;
-                        if (input.Position > directoryEnd) throw new InvalidDataException("Invalid ZIP directory entry bounds.");
+                        var crc = reader.ReadUInt32();
+                        ulong compressed = reader.ReadUInt32(), length = reader.ReadUInt32();
+                        var nameSize = reader.ReadUInt16();
+                        var extraSize = reader.ReadUInt16();
+                        var commentSize = reader.ReadUInt16();
+                        input.Position += 8;
+                        var localOffset = reader.ReadUInt32();
+                        var headerEnd = input.Position + nameSize + extraSize + commentSize;
+                        if (headerEnd > directoryEnd) throw new InvalidDataException("Invalid ZIP directory entry bounds.");
+                        if (compressed == uint.MaxValue || length == uint.MaxValue || localOffset == uint.MaxValue)
+                        {
+                            input.Position += nameSize;
+                            var extraEnd = input.Position + extraSize;
+                            var found = false;
+                            while (input.Position <= extraEnd - 4)
+                            {
+                                var id = reader.ReadUInt16();
+                                var fieldSize = reader.ReadUInt16();
+                                var fieldEnd = input.Position + fieldSize;
+                                if (fieldEnd > extraEnd) throw new InvalidDataException("Invalid ZIP64 extra field bounds.");
+                                if (id == 1)
+                                {
+                                    var required = (length == uint.MaxValue ? 8 : 0) + (compressed == uint.MaxValue ? 8 : 0)
+                                        + (localOffset == uint.MaxValue ? 8 : 0);
+                                    if (fieldSize < required) throw new InvalidDataException("Truncated ZIP64 extra field.");
+                                    if (length == uint.MaxValue) length = reader.ReadUInt64();
+                                    if (compressed == uint.MaxValue) compressed = reader.ReadUInt64();
+                                    if (localOffset == uint.MaxValue) reader.ReadUInt64();
+                                    found = true;
+                                    break;
+                                }
+                                input.Position = fieldEnd;
+                            }
+                            if (!found) throw new InvalidDataException("Missing ZIP64 extra field.");
+                        }
+                        checksums.Add((crc, compressed, length));
+                        input.Position = headerEnd;
                     }
+                    if (directoryEnd <= input.Length - 4 && reader.ReadUInt32() == 0x02014b50)
+                        throw new InvalidDataException("ZIP directory continues past its declared size.");
+                    input.Position = directoryEnd;
                     if ((ulong)checksums.Count != count) throw new InvalidDataException("ZIP entry count mismatch.");
                     return checksums;
                 }
@@ -124,7 +170,7 @@ namespace NavisHelper.Agent.Contracts
             private readonly Dictionary<ZipArchiveEntry, uint> checksums = new Dictionary<ZipArchiveEntry, uint>();
             private long bytesRead;
 
-            public BcfReadResult Read(ZipArchive archive, List<(uint Crc, uint Compressed, uint Length)> expectedChecksums)
+            public BcfReadResult Read(ZipArchive archive, List<(uint Crc, ulong Compressed, ulong Length)> expectedChecksums)
             {
                 if (archive.Entries.Count > 100000) throw new InvalidDataException("BCF entry limit exceeded.");
                 if (archive.Entries.Count != expectedChecksums.Count) throw new InvalidDataException("ZIP entry count mismatch.");
@@ -132,7 +178,7 @@ namespace NavisHelper.Agent.Contracts
                 {
                     var entry = archive.Entries[i];
                     var header = expectedChecksums[i];
-                    if (entry.CompressedLength != header.Compressed || entry.Length != header.Length)
+                    if ((ulong)entry.CompressedLength != header.Compressed || (ulong)entry.Length != header.Length)
                         throw new InvalidDataException("ZIP entry size mismatch.");
                     checksums.Add(entry, header.Crc);
                 }
@@ -162,7 +208,8 @@ namespace NavisHelper.Agent.Contracts
                 if (roots.TryGetValue("bcf.version", out var version))
                 {
                     var versionXml = Xml(version, "bcf.version");
-                    result.Version = versionXml == null ? "2.1" : Attribute(versionXml, "VersionId");
+                    result.Version = Attribute(versionXml, "VersionId");
+                    if (string.IsNullOrWhiteSpace(result.Version)) throw new InvalidDataException("Unreadable bcf.version.");
                     if (result.Version != "2.0" && result.Version != "2.1" && result.Version != "3.0")
                         throw new NotSupportedException("Unsupported BCF version: " + result.Version);
                 }
@@ -231,7 +278,7 @@ namespace NavisHelper.Agent.Contracts
                 var snapshot = listed == null ? "snapshot.png" : Text(listed, "Snapshot");
                 if (!string.IsNullOrWhiteSpace(snapshot) && files.TryGetValue(snapshot.Replace('\\', '/'), out var snapshotEntry))
                 {
-                    var bytes = ReadEntry(snapshotEntry, SnapshotLimit, folder, b => b.Length == b.Capacity ? b.GetBuffer() : b.ToArray());
+                    var bytes = ReadEntry(snapshotEntry, SnapshotLimit, folder, out _);
                     if (bytes != null)
                     {
                         if (bytes.Take(PngSignature.Length).SequenceEqual(PngSignature)) topic.SnapshotPng = bytes;
@@ -314,36 +361,53 @@ namespace NavisHelper.Agent.Contracts
                 return view;
             }
 
-            private T ReadEntry<T>(ZipArchiveEntry entry, int limit, string owner, Func<MemoryStream, T> read) where T : class
+            private byte[] ReadEntry(ZipArchiveEntry entry, int limit, string owner, out int length, bool exactSize = true)
             {
+                length = 0;
                 try
                 {
                     if (entry.Length > limit) { Warn(owner, "Entry exceeds size limit: " + entry.FullName); return null; }
                     using (var source = entry.Open())
-                    using (var buffer = new MemoryStream(64 * 1024))
                     {
-                        var block = new byte[8192];
+                        var buffer = new byte[64 * 1024];
                         var crc = uint.MaxValue;
-                        int count;
-                        while ((count = source.Read(block, 0, (int)Math.Min(block.Length, limit + 1L - buffer.Length))) > 0)
+                        while (true)
                         {
-                            bytesRead += count;
+                            int count;
+                            if (length == buffer.Length)
+                            {
+                                var next = source.ReadByte();
+                                if (next < 0) break;
+                                bytesRead++;
+                                if (bytesRead > 1024L * 1024 * 1024) throw new InvalidDataException("BCF total read limit exceeded.");
+                                if (length >= entry.Length) throw new InvalidDataException("Invalid entry length.");
+                                var expanded = new byte[(int)Math.Min(entry.Length, limit)];
+                                Buffer.BlockCopy(buffer, 0, expanded, 0, length);
+                                buffer = expanded;
+                                buffer[length] = (byte)next;
+                                count = 1;
+                            }
+                            else
+                            {
+                                count = source.Read(buffer, length, buffer.Length - length);
+                                bytesRead += count;
+                            }
+                            if (count == 0) break;
                             if (bytesRead > 1024L * 1024 * 1024) throw new InvalidDataException("BCF total read limit exceeded.");
-                            if (buffer.Length + count > limit)
+                            if (length + count > limit)
                             {
                                 Warn(owner, "Entry exceeds size limit: " + entry.FullName);
                                 return null;
                             }
-                            if (buffer.Length + count > entry.Length) throw new InvalidDataException("Invalid entry length.");
-                            for (var i = 0; i < count; i++) crc = CrcTable[(crc ^ block[i]) & 255] ^ (crc >> 8);
-                            // Grow from observed bytes in bounded batches, preserving the snapshot allocation budget.
-                            if (buffer.Length + count > buffer.Capacity)
-                                buffer.Capacity = Math.Min(limit, Math.Max(2 * 1024 * 1024, buffer.Capacity * 2));
-                            buffer.Write(block, 0, count);
+                            if (length + count > entry.Length) throw new InvalidDataException("Invalid entry length.");
+                            for (var i = 0; i < count; i++) crc = CrcTable[(crc ^ buffer[length + i]) & 255] ^ (crc >> 8);
+                            length += count;
                         }
-                        if (buffer.Length != entry.Length || ~crc != checksums[entry]) throw new InvalidDataException("Invalid entry checksum or length.");
-                        buffer.Position = 0;
-                        return read(buffer);
+                        if (length != entry.Length || ~crc != checksums[entry]) throw new InvalidDataException("Invalid entry checksum or length.");
+                        if (!exactSize || length == buffer.Length) return buffer;
+                        var bytes = new byte[length];
+                        Buffer.BlockCopy(buffer, 0, bytes, 0, length);
+                        return bytes;
                     }
                 }
                 catch (InvalidDataException) when (bytesRead <= 1024L * 1024 * 1024)
@@ -354,24 +418,35 @@ namespace NavisHelper.Agent.Contracts
             {
                 try
                 {
-                    return ReadEntry(entry, XmlLimit, owner, stream =>
+                    var bytes = ReadEntry(entry, XmlLimit, owner, out var length, false);
+                    if (bytes == null) return null;
+                    using (var stream = new MemoryStream(bytes, 0, length, false))
                     {
                         var settings = new XmlReaderSettings
                         {
                             DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = XmlLimit
                         };
-                        using (var reader = XmlReader.Create(stream, settings))
-                            while (reader.Read())
-                                if (reader.NodeType == XmlNodeType.Element && reader.Depth >= 32) throw new XmlException("XML depth limit exceeded.");
-                        stream.Position = 0;
-                        using (var reader = XmlReader.Create(stream, settings)) return XDocument.Load(reader).Root;
-                    });
+                        using (var reader = new DepthLimitedReader(XmlReader.Create(stream, settings))) return XDocument.Load(reader).Root;
+                    }
                 }
                 catch (XmlException) { Warn(owner, "Invalid XML: " + entry.FullName); return null; }
             }
 
             private DateTimeOffset? Date(string text, string folder, string field)
             {
+                var midnight = text != null && text.Length >= 19 && text.Substring(11, 8) == "24:00:00";
+                if (midnight)
+                {
+                    var end = 20;
+                    if (text.Length > 19 && text[19] == '.')
+                        while (end < text.Length && text[end] >= '0' && text[end] <= '9')
+                            if (text[end++] != '0') { Warn(folder, "Invalid " + field + "."); return null; }
+                    if (!DateTime.TryParseExact(text.Substring(0, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                        DateTimeStyles.None, out var date) || date == DateTime.MaxValue.Date)
+                    { Warn(folder, "Invalid " + field + "."); return null; }
+                    text = date.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                        + text.Substring(10, 1) + "00" + text.Substring(13);
+                }
                 if (text != null && text.Length > 27 && text[19] == '.')
                 {
                     var end = 20;
@@ -379,7 +454,8 @@ namespace NavisHelper.Agent.Contracts
                     if (end > 27) text = text.Remove(27, end - 27);
                 }
                 if (DateTimeOffset.TryParseExact(text, DateFormats, CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal, out var value)) return value;
+                    DateTimeStyles.AssumeUniversal, out var value))
+                    return value;
                 Warn(folder, "Invalid " + field + ".");
                 return null;
             }
@@ -393,6 +469,42 @@ namespace NavisHelper.Agent.Contracts
                 warningCounts[owner] = count + 1;
                 result.Warnings.Add(owner + ": " + (count == 20 ? "further warnings suppressed." : message));
             }
+        }
+
+        private sealed class DepthLimitedReader : XmlReader
+        {
+            private readonly XmlReader inner;
+            public DepthLimitedReader(XmlReader inner) { this.inner = inner; }
+            public override bool Read()
+            {
+                var read = inner.Read();
+                if (inner.NodeType == XmlNodeType.Element && inner.Depth >= 32) throw new XmlException("XML depth limit exceeded.");
+                return read;
+            }
+            public override int AttributeCount => inner.AttributeCount;
+            public override string BaseURI => inner.BaseURI;
+            public override int Depth => inner.Depth;
+            public override bool EOF => inner.EOF;
+            public override bool IsEmptyElement => inner.IsEmptyElement;
+            public override string LocalName => inner.LocalName;
+            public override string NamespaceURI => inner.NamespaceURI;
+            public override XmlNameTable NameTable => inner.NameTable;
+            public override XmlNodeType NodeType => inner.NodeType;
+            public override string Prefix => inner.Prefix;
+            public override ReadState ReadState => inner.ReadState;
+            public override string Value => inner.Value;
+            public override string GetAttribute(string name) => inner.GetAttribute(name);
+            public override string GetAttribute(string name, string ns) => inner.GetAttribute(name, ns);
+            public override string GetAttribute(int i) => inner.GetAttribute(i);
+            public override string LookupNamespace(string prefix) => inner.LookupNamespace(prefix);
+            public override bool MoveToAttribute(string name) => inner.MoveToAttribute(name);
+            public override bool MoveToAttribute(string name, string ns) => inner.MoveToAttribute(name, ns);
+            public override bool MoveToElement() => inner.MoveToElement();
+            public override bool MoveToFirstAttribute() => inner.MoveToFirstAttribute();
+            public override bool MoveToNextAttribute() => inner.MoveToNextAttribute();
+            public override bool ReadAttributeValue() => inner.ReadAttributeValue();
+            public override void ResolveEntity() => inner.ResolveEntity();
+            public override void Close() => inner.Close();
         }
 
         private static bool IsSelected(XElement component)
