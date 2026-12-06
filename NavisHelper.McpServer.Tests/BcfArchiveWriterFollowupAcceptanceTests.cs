@@ -88,6 +88,27 @@ public sealed class BcfArchiveWriterFollowupAcceptanceTests
         Assert.Equal(project.Attribute("ProjectId").Value, second.Element("Project").Attribute("ProjectId").Value);
     }
 
+    // Pre-PR review of #750.
+    [Fact]
+    public void Write_ToANewPathLeavesNoFilesWhenTheDocumentIsInvalid()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "nh-bcf-invalid-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var document = Document();
+            document.Topics[0].Comments.Add(null);
+
+            Assert.Throws<ArgumentException>(() => BcfArchiveWriter.Write(document, Path.Combine(folder, "new.bcf")));
+
+            Assert.Empty(Directory.GetFiles(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     private static XElement ProjectXml(BcfDocument document)
     {
         var stream = new MemoryStream();
