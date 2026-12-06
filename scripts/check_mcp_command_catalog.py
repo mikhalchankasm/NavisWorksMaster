@@ -50,7 +50,8 @@ def extract_tools(root: Path) -> list[ToolInfo]:
 
     tools: list[ToolInfo] = []
     method_regex = re.compile(r"\bpublic\s+(?:async\s+)?[\w<>,\[\]\.\s]+\s+(?P<name>[A-Z]\w*)\s*\(")
-    description_regex = re.compile(r'\[Description\("(?P<text>(?:\\.|[^"\\])*)"\)\]')
+    literal = r'"(?:\\.|[^"\\])*"'
+    description_regex = re.compile(r'\[Description\((?P<text>' + literal + r'(?:\s*\+\s*' + literal + r')*)\)\]')
 
     # rglob so that moving a tool container into a subdirectory cannot make
     # this catalog silently cover fewer tools while still passing.
@@ -65,9 +66,10 @@ def extract_tools(root: Path) -> list[ToolInfo]:
             description = ""
             method_name = ""
             for lookahead in range(index + 1, min(index + 30, len(lines))):
-                description_match = description_regex.search(lines[lookahead])
+                description_match = description_regex.search("\n".join(lines[lookahead:lookahead + 10]))
                 if description_match and not description:
-                    description = unescape_description(description_match.group("text"))
+                    parts = re.findall(literal, description_match.group("text"))
+                    description = unescape_description("".join(part[1:-1] for part in parts))
 
                 method_match = method_regex.search(lines[lookahead])
                 if method_match:

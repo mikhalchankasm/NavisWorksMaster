@@ -47,6 +47,20 @@ public sealed class SavedViewpointsBcfImportAcceptanceTests
         Assert.Contains("ClashDocumentStateService.Capture(", host, StringComparison.Ordinal);
         Assert.Contains("ClashDocumentStateService.RestoreAll(", host, StringComparison.Ordinal);
         Assert.Contains("256L * 1024 * 1024", host, StringComparison.Ordinal);
+        var dispatch = host.IndexOf("\".bcf\"", StringComparison.OrdinalIgnoreCase);
+        var xmlParse = host.IndexOf("ParseSavedViewpointsXml(inputPath", StringComparison.Ordinal);
+        Assert.True(dispatch > 0 && dispatch < xmlParse, "a .bcf path is dispatched before the XML parser runs");
+    }
+
+    // Pre-PR review of #773.
+    [Fact]
+    public void Host_UndoesItsOwnWritesWhenAnImportFailsHalfway()
+    {
+        var host = string.Concat(Directory.GetFiles(Path.Combine(Root(), "NavisHelper", "Agent", "Services"), "DocumentCommandService.Viewpoints.*.cs")
+            .Select(File.ReadAllText));
+        var bcf = host.Substring(host.IndexOf("SavedViewpointsImportResponse ImportBcfViewpoints(", StringComparison.Ordinal));
+
+        Assert.Contains("RemoveImportedBcfItems(", bcf, StringComparison.Ordinal);
     }
 
     [Fact]
