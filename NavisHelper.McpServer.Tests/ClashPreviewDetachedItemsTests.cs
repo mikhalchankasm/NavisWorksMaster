@@ -20,8 +20,12 @@ public sealed class ClashPreviewDetachedItemsTests
         {
             var body = Body(clash, method);
             Assert.Contains("var documentRoots = doc == null ? null : PanelDocumentIdentity.CaptureRootSet(doc);", body, StringComparison.Ordinal);
-            Assert.DoesNotMatch(new Regex(@"AddClashSideItems\([^;]*Selection\d\);"), body);
+            var calls = Regex.Matches(body, @"AddClashSideItems\([^;]*\);");
+            Assert.NotEmpty(calls);
+            Assert.All(calls, call => Assert.EndsWith(", documentRoots);", call.Value, StringComparison.Ordinal));
         }
+        Assert.Contains("if (groupItem != null && groupItemIsA.HasValue && !IsDetachedItem(groupItem, documentRoots))",
+            Body(clash, "public void ShowClashResults("), StringComparison.Ordinal);
         Assert.Contains("AddGeometryItems(items1, seen1, groupItem, documentRoots);", Body(clash, "public void ShowClashResults("),
             StringComparison.Ordinal);
     }

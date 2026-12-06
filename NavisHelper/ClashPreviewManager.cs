@@ -251,7 +251,8 @@ namespace NavisHelper
             var seen2 = new HashSet<ModelItem>();
 
             var documentRoots = doc == null ? null : PanelDocumentIdentity.CaptureRootSet(doc);
-            if (groupItem != null && groupItemIsA.HasValue)
+            // A detached group item would empty its side; collect that side from the results instead.
+            if (groupItem != null && groupItemIsA.HasValue && !IsDetachedItem(groupItem, documentRoots))
             {
                 if (groupItemIsA.Value)
                 {
