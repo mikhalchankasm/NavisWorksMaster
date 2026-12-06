@@ -39,10 +39,10 @@ namespace NavisHelper.Agent.Services
             {
                 ClashDocumentStateService.RestoreViewpoint(document, originalState);
                 preview.ShowClashResults(results, BuildDisplayName(summary));
-                revealed = ClashReportHiddenItemReveal.Reveal(document, results);
-                processed.RevealedHiddenItems = revealed != null;
                 if (!preview.LastSuccess)
                     throw new InvalidOperationException(string.IsNullOrWhiteSpace(preview.LastStatus) ? "Cluster preview could not be prepared." : preview.LastStatus);
+                revealed = ClashReportHiddenItemReveal.Reveal(document, results);
+                processed.RevealedHiddenItems = revealed != null;
 
                 processed.Box = preview.LastExpandedBox;
                 try { processed.Camera = SavedViewpointTransferService.ReadCamera(document.CurrentViewpoint.Value); }
@@ -102,7 +102,8 @@ namespace NavisHelper.Agent.Services
             }
             finally
             {
-                ClashReportHiddenItemReveal.Restore(document, revealed);
+                if (!ClashReportHiddenItemReveal.Restore(document, revealed))
+                    processed.Warnings.Add("Cluster " + clusterIndex + ": its hidden clash items could not be hidden again.");
             }
 
             return processed;

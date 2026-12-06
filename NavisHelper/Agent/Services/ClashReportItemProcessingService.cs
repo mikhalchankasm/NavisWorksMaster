@@ -112,7 +112,8 @@ namespace NavisHelper.Agent.Services
             }
             finally
             {
-                ClashReportHiddenItemReveal.Restore(document, revealed);
+                if (!ClashReportHiddenItemReveal.Restore(document, revealed))
+                    processed.Warnings.Add("Clash " + globalIndex + ": its hidden clash items could not be hidden again.");
             }
 
             return processed;

@@ -46,18 +46,21 @@ namespace NavisHelper.Agent.Services
             return revealed;
         }
 
-        public static void Restore(Document document, ModelItemCollection revealed)
+        // Returns false when the revealed items could not be hidden again; the caller reports it.
+        public static bool Restore(Document document, ModelItemCollection revealed)
         {
             try
             {
                 if (document == null || revealed == null || revealed.Count == 0)
-                    return;
+                    return true;
 
                 document.Models.SetHidden(revealed, true);
+                return true;
             }
             catch (Exception ex)
             {
                 Logger.Warn("Could not restore hidden clash items after report artifacts: " + ex.Message, "ClashMcp");
+                return false;
             }
         }
     }
