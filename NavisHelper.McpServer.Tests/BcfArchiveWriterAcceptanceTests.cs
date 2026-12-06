@@ -139,6 +139,7 @@ public sealed class BcfArchiveWriterAcceptanceTests
 
         Assert.Equal(new[] { "Components", "OrthogonalCamera" }, Names(info));
         Assert.Equal(new[] { "Visibility" }, Names(info.Element("Components")));
+        Assert.Equal("false", (string)info.Element("Components").Element("Visibility").Attribute("DefaultVisibility"));
         var camera = info.Element("OrthogonalCamera");
         Assert.Equal(new[] { "CameraViewPoint", "CameraDirection", "CameraUpVector", "ViewToWorldScale" }, Names(camera));
         AssertVector(camera.Element("CameraDirection"), 0.0, 0.0, -1.0);
@@ -171,24 +172,6 @@ public sealed class BcfArchiveWriterAcceptanceTests
         Assert.Equal("-3.25", (string)camera.Element("CameraViewPoint").Element("Y"));
     }
 
-    [Fact]
-    public void Write_ToPathCreatesTheSameArchive()
-    {
-        var path = Path.Combine(Path.GetTempPath(), "bcf-acceptance-" + Guid.NewGuid().ToString("N") + ".bcf");
-        try
-        {
-            BcfArchiveWriter.Write(Document(), path);
-            using (var archive = ZipFile.OpenRead(path))
-            {
-                Assert.Contains(archive.Entries, e => e.FullName == Lower(FullTopic) + "/markup.bcf");
-            }
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
     // Pre-PR review of #748 (codex-review.ps1): the findings below are part of the acceptance.
     [Fact]
     public void Write_DropsCharactersXmlCannotCarry()
@@ -204,7 +187,7 @@ public sealed class BcfArchiveWriterAcceptanceTests
     }
 
     [Fact]
-    public void Write_ToPathKeepsTheExistingFileWhenTheExportFails()
+    public void Write_ToPathReplacesTheFileOnlyWhenTheExportSucceeds()
     {
         var path = Path.Combine(Path.GetTempPath(), "bcf-acceptance-" + Guid.NewGuid().ToString("N") + ".bcf");
         try
@@ -217,6 +200,12 @@ public sealed class BcfArchiveWriterAcceptanceTests
 
             Assert.Equal(new byte[] { 1, 2, 3, 4 }, File.ReadAllBytes(path));
             Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path), Path.GetFileName(path) + "*"));
+
+            BcfArchiveWriter.Write(Document(), path);
+            using (var archive = ZipFile.OpenRead(path))
+            {
+                Assert.Contains(archive.Entries, e => e.FullName == Lower(FullTopic) + "/markup.bcf");
+            }
         }
         finally
         {
@@ -341,7 +330,9 @@ public sealed class BcfArchiveWriterAcceptanceTests
             Viewpoint = new BcfViewpoint
             {
                 Guid = OrthoViewpoint,
-                DefaultVisibility = true,
+                DefaultVisibility = false,
+                SelectedComponents = null,
+                ClippingPlanes = null,
                 OrthogonalCamera = new BcfOrthogonalCamera
                 {
                     ViewPoint = new BcfVector(0.0, 0.0, 50.0),
