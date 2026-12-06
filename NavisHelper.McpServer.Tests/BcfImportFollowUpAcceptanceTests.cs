@@ -18,7 +18,9 @@ public sealed class BcfImportFollowUpAcceptanceTests
         var tryBlock = method.LastIndexOf("try", edit, StringComparison.Ordinal);
         var catchBlock = method.IndexOf("catch", edit, StringComparison.Ordinal);
         Assert.True(edit > 0 && tryBlock > 0 && catchBlock > edit, "each status edit is its own try/catch unit");
-        Assert.Contains("AddUniqueWarning(", method.Substring(catchBlock), StringComparison.Ordinal);
+        var handler = method.Substring(catchBlock, method.IndexOf("}", catchBlock, StringComparison.Ordinal) - catchBlock);
+        Assert.Contains("AddUniqueWarning(", handler, StringComparison.Ordinal);
+        Assert.DoesNotContain("throw", handler, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -40,6 +42,7 @@ public sealed class BcfImportFollowUpAcceptanceTests
         var catchBlock = import.Substring(catchStart, import.IndexOf("finally", catchStart, StringComparison.Ordinal) - catchStart);
         Assert.Contains("RemoveImportedBcfItems(", catchBlock, StringComparison.Ordinal);
         Assert.Contains("throw new AgentCommandException(", catchBlock, StringComparison.Ordinal);
+        Assert.Contains("rollbackWarnings)", catchBlock, StringComparison.Ordinal);
     }
 
     [Fact]
