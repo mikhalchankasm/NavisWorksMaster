@@ -96,14 +96,15 @@ internal static class DeepSeekPatchConfig
                 !lines[item].StartsWith("- name:", StringComparison.Ordinal))
                 throw new InvalidDataException("Unsupported first key in the MCP item.");
             for (var index = item; index < end; index++)
-                CheckBlockScalar(lines[index]);
+                CheckLayout(lines[index]);
             // Leave trailing top-level comments and blank lines outside the edited item.
             while (end > item + 1 && IsTrivia(lines[end - 1])) end--;
             var config = Find(lines, item + 1, end, "  config:");
             CheckBlock(lines, config);
             var servers = config < 0 ? -1 : Find(lines, config + 1, BlockEnd(lines, config, end, 2), "    servers:");
             CheckBlock(lines, servers);
-            var server = servers < 0 ? -1 : Find(lines, servers + 1, BlockEnd(lines, servers, end, 4), "      navishelper:");
+            var server = servers < 0 ? -1 : Find(lines, servers + 1, BlockEnd(lines, servers, end, 4),
+                "      navishelper:", blockOnly: true);
             return (item, end, config, servers, server);
         }
         return (-1, lines.Count, -1, -1, -1);
@@ -118,10 +119,14 @@ internal static class DeepSeekPatchConfig
     private static bool HasKeys(List<string> lines, int start, int end) =>
         lines.Skip(start).Take(end - start).Any(line => !IsTrivia(line));
 
-    private static int Find(List<string> lines, int start, int end, string key)
+    private static int Find(List<string> lines, int start, int end, string key, bool blockOnly = false)
     {
         for (var index = start; index < end; index++)
-            if (lines[index].StartsWith(key, StringComparison.Ordinal)) return index;
+        {
+            if (!lines[index].StartsWith(key, StringComparison.Ordinal)) continue;
+            var rest = Body(lines[index])[key.Length..];
+            if (!blockOnly || rest.Length == 0 || (char.IsWhiteSpace(rest[0]) && IsTrivia(rest))) return index;
+        }
         return -1;
     }
 
@@ -140,12 +145,14 @@ internal static class DeepSeekPatchConfig
             throw new InvalidDataException("Unsupported MCP layout; edit cordis.patch.yml by hand before retrying.");
     }
 
-    private static void CheckBlockScalar(string line)
+    private static void CheckLayout(string line)
     {
         if (IsTrivia(line)) return;
         var value = Body(line).TrimStart();
+        var indent = Body(line).Length - value.Length;
         while (value.StartsWith("- ", StringComparison.Ordinal)) value = value[2..].TrimStart();
         var quote = '\0';
+        var scalarStart = 0;
         for (var index = 0; index < value.Length; index++)
         {
             var current = value[index];
@@ -155,22 +162,35 @@ internal static class DeepSeekPatchConfig
                 else if (current == quote)
                 {
                     if (quote == '\'' && index + 1 < value.Length && value[index + 1] == '\'') index++;
-                    else quote = '\0';
+                    else
+                    {
+                        if ((indent == 2 || indent == 4) && (value[0] == '\'' || value[0] == '"') &&
+                            value[(index + 1)..].TrimStart().StartsWith(':'))
+                            throw new InvalidDataException("Quoted keys at the MCP config/servers levels are unsupported.");
+                        quote = '\0';
+                    }
                 }
             }
-            else if ((current == '\'' || current == '"') && (index == 0 || char.IsWhiteSpace(value[index - 1])))
+            else if ((current == '\'' || current == '"') && IsTokenStart(value, index))
                 quote = current;
             else if (current == '#' && (index == 0 || char.IsWhiteSpace(value[index - 1])))
                 break;
-            else if (current == ':' && (index + 1 == value.Length || char.IsWhiteSpace(value[index + 1])))
-            {
-                value = value[(index + 1)..].TrimStart();
-                break;
-            }
+            else if ((current == '&' || current == '*') && IsTokenStart(value, index) &&
+                index + 1 < value.Length && !char.IsWhiteSpace(value[index + 1]) && !"[]{},".Contains(value[index + 1]))
+                throw new InvalidDataException("Anchors and aliases in the MCP item are unsupported.");
+            else if (current == ':' && scalarStart == 0 &&
+                (index + 1 == value.Length || char.IsWhiteSpace(value[index + 1])))
+                scalarStart = index + 1;
         }
+        value = value[scalarStart..].TrimStart();
+        // YAML properties can precede a block scalar indicator.
+        value = Regex.Replace(value, @"^(?:!(?:<[^>]+>|[^\s]+)[ \t]+)+", "");
         if (Regex.IsMatch(value, @"^[|>](?:[+-][1-9]?|[1-9][+-]?)?(?:\s+#.*|\s*)$"))
             throw new InvalidDataException("Block scalars in the MCP item are unsupported.");
     }
+
+    private static bool IsTokenStart(string value, int index) =>
+        index == 0 || char.IsWhiteSpace(value[index - 1]) || "[{,:".Contains(value[index - 1]);
 
     private static void Insert(List<string> lines, int index, IEnumerable<string> block, string newline)
     {
@@ -182,8 +202,8 @@ internal static class DeepSeekPatchConfig
     {
         if (!value.StartsWith('\'') && !value.StartsWith('"'))
         {
-            var comment = value.IndexOf(" #", StringComparison.Ordinal);
-            return (comment < 0 ? value : value[..comment]).TrimEnd();
+            var comment = Regex.Match(value, @"[ \t]#");
+            return (comment.Success ? value[..comment.Index] : value).TrimEnd();
         }
         var quote = value[0];
         for (var index = 1; index < value.Length; index++)
