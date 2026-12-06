@@ -21,6 +21,15 @@ public sealed class PanelBcfImportAcceptanceTests
     };
 
     [Fact]
+    public void Panel_KeepsTheWorkflowInItsOwnType()
+    {
+        Assert.False(File.Exists(Path.Combine(Root(), "NavisHelper", "WPF", "NavisHelperPanel.ClashBcfImport.cs")));
+        var workflow = Read("NavisHelper", "WPF", "ClashBcfImportWorkflow.cs");
+        Assert.Contains("sealed class ClashBcfImportWorkflow", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("partial class NavisHelperPanel", workflow, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Panel_HasAnImportBcfButtonNextToTheExport()
     {
         var shell = Read("NavisHelper", "WPF", "NavisHelperPanel.Clash.Shell.cs");
@@ -33,13 +42,15 @@ public sealed class PanelBcfImportAcceptanceTests
     [Fact]
     public void Panel_PreviewsBeforeApplyingAndAsksAboutStatuses()
     {
-        var source = string.Concat(Directory.GetFiles(Path.Combine(Root(), "NavisHelper", "WPF"), "NavisHelperPanel*.cs")
-            .Select(File.ReadAllText));
-        var handler = source.Substring(source.IndexOf("void ImportBcfToSavedViewpoints(", StringComparison.Ordinal));
+        var workflow = Read("NavisHelper", "WPF", "ClashBcfImportWorkflow.cs");
+        var handler = workflow.Substring(workflow.IndexOf("ClashBcfImportWorkflow", StringComparison.Ordinal));
 
         var preview = handler.IndexOf("Apply = false", StringComparison.Ordinal);
+        var dialog = handler.IndexOf("MessageBoxButton.YesNoCancel", StringComparison.Ordinal);
         var apply = handler.IndexOf("Apply = true", StringComparison.Ordinal);
-        Assert.True(preview > 0 && apply > preview, "a dry run comes before the apply");
+        Assert.True(preview > 0 && dialog > preview && apply > dialog, "dry run, then the question, then the apply");
+        var stop = handler.IndexOf("return;", dialog, StringComparison.Ordinal);
+        Assert.True(stop > dialog && stop < apply, "Cancel returns before anything is imported");
         Assert.Contains("SavedViewpointsImport(", handler, StringComparison.Ordinal);
         Assert.Contains("UpdateClashStatus", handler, StringComparison.Ordinal);
         Assert.Contains("MessageBoxButton.YesNoCancel", handler, StringComparison.Ordinal);
