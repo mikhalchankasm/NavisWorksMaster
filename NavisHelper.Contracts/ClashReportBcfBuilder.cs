@@ -40,13 +40,21 @@ namespace NavisHelper.Agent.Contracts
                 if (!Guid.TryParse(row.ResultGuid, out guid) || guid == Guid.Empty)
                 {
                     var name = new StringBuilder("navishelper-clash|");
-                    foreach (var part in new[] { row.TestName, row.ResultName, row.GroupPath, row.Item1Path, row.Item2Path,
-                        row.TestIndex.ToString(CultureInfo.InvariantCulture), row.ResultIndex.ToString(CultureInfo.InvariantCulture) })
+                    foreach (var part in new[] { row.TestName, row.ResultName, row.GroupPath, row.Item1Path, row.Item2Path })
                     {
                         var value = part ?? string.Empty;
                         name.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append('|').Append(value).Append('|');
                     }
                     guid = NameGuid(name.ToString());
+                    if (seen.Contains(guid))
+                    {
+                        foreach (var value in new[] { row.TestIndex.ToString(CultureInfo.InvariantCulture),
+                            row.ResultIndex.ToString(CultureInfo.InvariantCulture) })
+                        {
+                            name.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append('|').Append(value).Append('|');
+                        }
+                        guid = NameGuid(name.ToString());
+                    }
                 }
                 if (!seen.Add(guid))
                 {
