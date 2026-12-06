@@ -292,6 +292,24 @@ public sealed class ClashReportBcfExportAcceptanceTests : IDisposable
         Assert.Equal(Png, BcfArchiveReader.Read(stream).Document.Topics.Single().SnapshotPng);
     }
 
+    // Pre-PR review of #763.
+    [Fact]
+    public void Builder_AUniqueRowWithoutAGuidKeepsItsGuidWhenItsIndexChanges()
+    {
+        var first = Report().Items[0];
+        first.ResultGuid = "";
+        first.ResultIndex = 1;
+        var later = Report().Items[0];
+        later.ResultGuid = "";
+        later.ResultIndex = 7;
+        var options = new ClashReportBcfOptions { MetresPerModelUnit = 0.001, GeneratedAt = Now };
+
+        var a = ClashReportBcfBuilder.Build(new[] { first }, options).Document.Topics.Single().Guid;
+        var b = ClashReportBcfBuilder.Build(new[] { later }, options).Document.Topics.Single().Guid;
+
+        Assert.Equal(a, b);
+    }
+
     private static ClashGenerateReportResponse Report()
     {
         return new ClashGenerateReportResponse
