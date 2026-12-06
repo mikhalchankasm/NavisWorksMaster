@@ -30,7 +30,10 @@ public sealed class BcfImportFollowUpAcceptanceTests
 
         var guard = method.IndexOf("return;", StringComparison.Ordinal);
         var enumerate = method.IndexOf("EnumerateResults(", StringComparison.Ordinal);
-        Assert.True(guard > 0 && guard < enumerate, "no clash result is enumerated when no topic status maps");
+        // #791: the lookup may be shared with the reveal step; it must then be lazy so this guard still saves the scan.
+        Assert.True(guard > 0 && (enumerate < 0 || guard < enumerate), "no clash result is enumerated when no topic status maps");
+        if (enumerate < 0)
+            Assert.Contains("Lazy<", Host(), StringComparison.Ordinal);
     }
 
     [Fact]
