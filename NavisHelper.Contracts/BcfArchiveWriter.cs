@@ -31,9 +31,10 @@ namespace NavisHelper.Agent.Contracts
             {
                 if (topic.Guid == Guid.Empty || viewpoints.ContainsKey(topic.Guid))
                     throw new ArgumentException("Empty or duplicate topic GUID: " + Id(topic.Guid), nameof(document));
-                var commentIds = new HashSet<Guid>();
+                HashSet<Guid> commentIds = null;
                 foreach (var comment in Items(topic.Comments))
                 {
+                    if (commentIds == null) commentIds = new HashSet<Guid>();
                     if (comment == null || comment.Guid == Guid.Empty || !commentIds.Add(comment.Guid))
                         throw new ArgumentException("Invalid comment in topic: " + Id(topic.Guid), nameof(document));
                 }
@@ -79,7 +80,12 @@ namespace NavisHelper.Agent.Contracts
             {
                 long length;
                 try { length = output.Length; }
-                catch (NotSupportedException) { return; }
+                catch (NotSupportedException)
+                {
+                    try { output.SetLength(output.Position); }
+                    catch (NotSupportedException) { }
+                    return;
+                }
                 if (length > output.Position) output.SetLength(output.Position);
             }
         }
@@ -96,6 +102,7 @@ namespace NavisHelper.Agent.Contracts
             var temporaryCreated = false;
             var backupCreated = false;
             var replaceAttempted = false;
+            var preserveTemporary = false;
             try
             {
                 using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
@@ -114,9 +121,23 @@ namespace NavisHelper.Agent.Contracts
                     }
                     catch
                     {
-                        backupCreated = File.Exists(backup);
-                        if (!File.Exists(target) && backupCreated) File.Move(backup, target);
-                        throw;
+                        if (File.Exists(target)) throw;
+                        try
+                        {
+                            File.Move(temporary, target);
+                            backupCreated = File.Exists(backup);
+                        }
+                        catch (Exception error)
+                        {
+                            preserveTemporary = true;
+                            try { if (File.Exists(backup)) File.Move(backup, target); }
+                            catch (Exception restoreError)
+                            {
+                                throw new IOException("BCF export and backup could not be moved to the destination. Saved at: "
+                                    + temporary + "; backup: " + backup, new AggregateException(error, restoreError));
+                            }
+                            throw new IOException("BCF export could not be moved to the destination. Saved at: " + temporary, error);
+                        }
                     }
                 }
                 else File.Move(temporary, target);
@@ -127,7 +148,7 @@ namespace NavisHelper.Agent.Contracts
                 try { if (backupCreated && File.Exists(target)) File.Delete(backup); }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
-                if (temporaryCreated && (File.Exists(target) || !replaceAttempted)) File.Delete(temporary);
+                if (temporaryCreated && !preserveTemporary && (File.Exists(target) || !replaceAttempted)) File.Delete(temporary);
             }
         }
 
