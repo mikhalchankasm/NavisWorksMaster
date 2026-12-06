@@ -12,6 +12,7 @@ namespace NavisHelper.Agent.Contracts
         public string Author { get; set; }
         public DateTimeOffset GeneratedAt { get; set; }
         public Func<ClashReportItem, byte[]> LoadSnapshotPng { get; set; }
+        public bool DeferSnapshots { get; set; }
     }
 
     public sealed class ClashReportBcfResult
@@ -38,9 +39,13 @@ namespace NavisHelper.Agent.Contracts
                 Guid guid;
                 if (!Guid.TryParse(row.ResultGuid, out guid) || guid == Guid.Empty)
                 {
-                    var testName = row.TestName ?? string.Empty;
-                    guid = NameGuid("navishelper-clash|" + testName.Length.ToString(CultureInfo.InvariantCulture)
-                        + "|" + testName + "|" + row.ResultName);
+                    var name = new StringBuilder("navishelper-clash|");
+                    foreach (var part in new[] { row.TestName, row.ResultName, row.GroupPath, row.Item1Path, row.Item2Path })
+                    {
+                        var value = part ?? string.Empty;
+                        name.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append('|').Append(value).Append('|');
+                    }
+                    guid = NameGuid(name.ToString());
                 }
                 if (!seen.Add(guid))
                 {
@@ -75,15 +80,21 @@ namespace NavisHelper.Agent.Contracts
                 }
 
                 if (options.LoadSnapshotPng == null) continue;
-                try
+                Func<byte[]> loadSnapshot = () =>
                 {
-                    var png = options.LoadSnapshotPng(row);
-                    if (png != null && png.Length > 0) topic.SnapshotPng = png;
-                }
-                catch (Exception ex)
-                {
-                    result.Warnings.Add(row.ResultName + ": " + ex.Message);
-                }
+                    try
+                    {
+                        var png = options.LoadSnapshotPng(row);
+                        return png != null && png.Length > 0 ? png : null;
+                    }
+                    catch (Exception ex) when (!(ex is OperationCanceledException))
+                    {
+                        result.Warnings.Add(row.ResultName + ": " + ex.Message);
+                        return null;
+                    }
+                };
+                if (options.DeferSnapshots) topic.SnapshotPngLoader = loadSnapshot;
+                else topic.SnapshotPng = loadSnapshot();
             }
             return result;
         }
