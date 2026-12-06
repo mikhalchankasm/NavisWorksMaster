@@ -278,7 +278,7 @@ namespace NavisHelper.Agent.Contracts
                 var snapshot = listed == null ? "snapshot.png" : Text(listed, "Snapshot");
                 if (!string.IsNullOrWhiteSpace(snapshot) && files.TryGetValue(snapshot.Replace('\\', '/'), out var snapshotEntry))
                 {
-                    var bytes = ReadEntry(snapshotEntry, SnapshotLimit, folder);
+                    var bytes = ReadEntry(snapshotEntry, SnapshotLimit, folder, out _);
                     if (bytes != null)
                     {
                         if (bytes.Take(PngSignature.Length).SequenceEqual(PngSignature)) topic.SnapshotPng = bytes;
@@ -361,15 +361,15 @@ namespace NavisHelper.Agent.Contracts
                 return view;
             }
 
-            private byte[] ReadEntry(ZipArchiveEntry entry, int limit, string owner)
+            private byte[] ReadEntry(ZipArchiveEntry entry, int limit, string owner, out int length, bool exactSize = true)
             {
+                length = 0;
                 try
                 {
                     if (entry.Length > limit) { Warn(owner, "Entry exceeds size limit: " + entry.FullName); return null; }
                     using (var source = entry.Open())
                     {
                         var buffer = new byte[64 * 1024];
-                        var length = 0;
                         var crc = uint.MaxValue;
                         while (true)
                         {
@@ -404,7 +404,7 @@ namespace NavisHelper.Agent.Contracts
                             length += count;
                         }
                         if (length != entry.Length || ~crc != checksums[entry]) throw new InvalidDataException("Invalid entry checksum or length.");
-                        if (length == buffer.Length) return buffer;
+                        if (!exactSize || length == buffer.Length) return buffer;
                         var bytes = new byte[length];
                         Buffer.BlockCopy(buffer, 0, bytes, 0, length);
                         return bytes;
@@ -418,9 +418,9 @@ namespace NavisHelper.Agent.Contracts
             {
                 try
                 {
-                    var bytes = ReadEntry(entry, XmlLimit, owner);
+                    var bytes = ReadEntry(entry, XmlLimit, owner, out var length, false);
                     if (bytes == null) return null;
-                    using (var stream = new MemoryStream(bytes, false))
+                    using (var stream = new MemoryStream(bytes, 0, length, false))
                     {
                         var settings = new XmlReaderSettings
                         {
@@ -441,7 +441,11 @@ namespace NavisHelper.Agent.Contracts
                     if (text.Length > 19 && text[19] == '.')
                         while (end < text.Length && text[end] >= '0' && text[end] <= '9')
                             if (text[end++] != '0') { Warn(folder, "Invalid " + field + "."); return null; }
-                    text = text.Substring(0, 11) + "00" + text.Substring(13);
+                    if (!DateTime.TryParseExact(text.Substring(0, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                        DateTimeStyles.None, out var date) || date == DateTime.MaxValue.Date)
+                    { Warn(folder, "Invalid " + field + "."); return null; }
+                    text = date.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                        + text.Substring(10, 1) + "00" + text.Substring(13);
                 }
                 if (text != null && text.Length > 27 && text[19] == '.')
                 {
@@ -451,11 +455,7 @@ namespace NavisHelper.Agent.Contracts
                 }
                 if (DateTimeOffset.TryParseExact(text, DateFormats, CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeUniversal, out var value))
-                {
-                    if (!midnight) return value;
-                    try { return value.AddDays(1); }
-                    catch (ArgumentOutOfRangeException) { }
-                }
+                    return value;
                 Warn(folder, "Invalid " + field + ".");
                 return null;
             }
