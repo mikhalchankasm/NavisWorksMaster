@@ -134,16 +134,54 @@ public sealed class ConfiguratorNewClientsAcceptanceTests
         Assert.Equal(DefaultPatch.Replace("\n", "\r\n"), DeepSeekPatchConfig.RemoveServer(crlf, out _));
     }
 
+    // Pre-PR review of #784: anything outside the block-style subset the editor understands is refused, never rewritten.
+    [Theory]
+    [InlineData("[]\n")]
+    [InlineData("- config:\n    servers:\n      github:\n        command: npx\n  id: mcp\n")]
+    [InlineData("- id: mcp\n  config:\n    servers:\n      github:\n        command: npx\n        args:\n          - |\n            line one\n            # keep this\n")]
+    public void DeepSeek_RefusesLayoutsItCannotEditSafely(string patch)
+    {
+        Assert.Throws<InvalidDataException>(() => DeepSeekPatchConfig.SetServer(patch, ServerPath, out _));
+    }
+
+    [Fact]
+    public void DeepSeek_ReadsValuesWithInlineComments()
+    {
+        var patch = "- id: mcp # desktop\n  config:\n    servers:\n      navishelper:\n        transport: stdio\n" +
+            "        command: 'C:\\Tools\\NavisHelper.McpServer.exe' # pinned\n";
+
+        Assert.Equal(@"C:\Tools\NavisHelper.McpServer.exe", DeepSeekPatchConfig.ReadCommand(patch));
+        var text = DeepSeekPatchConfig.SetServer(patch, ServerPath, out _);
+        Assert.Single(text.Split('\n'), line => line.StartsWith("- id: mcp", StringComparison.Ordinal));
+        Assert.Equal(ServerPath, DeepSeekPatchConfig.ReadCommand(text));
+    }
+
+    [Fact]
+    public void DeepSeek_RemoveKeepsAnMcpEntryTheUserNamed()
+    {
+        var patch = DefaultPatch + "- id: mcp\n  name: \"@deepseek-ai/dsh-mcp\"\n";
+
+        var text = DeepSeekPatchConfig.SetServer(patch, ServerPath, out _);
+        var removed = DeepSeekPatchConfig.RemoveServer(text, out var changed);
+
+        Assert.True(changed);
+        Assert.Equal(patch, removed);
+    }
+
     [Fact]
     public void Installer_ConfiguresTheNewClients()
     {
         var iss = File.ReadAllText(Path.Combine(Root(), "installer", "NavisHelper.iss"));
         var lists = iss.Split('\n').Where(line => line.Contains("--configure --clients", StringComparison.Ordinal)).ToList();
 
-        Assert.NotEmpty(lists);
+        Assert.Equal(2, lists.Count);
+        var expected = new[] { "claude-code", "codex", "cursor", "opencode", "kimi", "zcode", "antigravity", "deepseek", "qwen" };
         foreach (var line in lists)
-            foreach (var client in new[] { "antigravity", "deepseek", "qwen", "zcode" })
-                Assert.Contains(client, line, StringComparison.Ordinal);
+        {
+            var start = line.IndexOf("--clients ", StringComparison.Ordinal) + "--clients ".Length;
+            var ids = line[start..line.IndexOf(' ', start)].Split(',');
+            Assert.Equal(expected, ids);
+        }
     }
 
     private static string Root()
