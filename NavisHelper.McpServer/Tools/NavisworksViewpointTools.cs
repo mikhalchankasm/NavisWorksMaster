@@ -62,10 +62,13 @@ internal sealed class NavisworksViewpointTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Imports Saved Viewpoints XML (view/viewfolder nodes) or a .bcf file (BCF 2.0/2.1/3.0: one viewpoint per topic with camera, section box and comments) into the active document. Defaults to dry-run. XML keeps cameras, folders and rlellipse/rlline/rlarrow/rltext redlines; other redlines, clip planes and hide/material overrides are reported as warnings.")]
+    [Description("Imports standard Navisworks Saved Viewpoints XML by parsing view/viewfolder nodes and creating folders/viewpoints in the active document. Defaults to dry-run. " +
+        "Supports camera/folder import and rlellipse/rlline/rlarrow/rltext redlines; " +
+        "unsupported XML details such as other redline types, clip planes, hide/material overrides are reported as warnings. " +
+        "A .bcf file (BCF 2.0/2.1/3.0) imports one viewpoint per topic with its camera, section box and comments.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<SavedViewpointsImportResponse> SavedViewpointsImport(
-        [Description("Path to a Navisworks Saved Viewpoints XML file exported from the Saved Viewpoints palette.")] string inputPath,
+        [Description("Path to a Navisworks Saved Viewpoints XML file exported from the Saved Viewpoints palette, or to a .bcf/.bcfzip file.")] string inputPath,
         [Description("Target folder path under Saved Viewpoints. Missing folders are created only when apply=true. Empty means root.")] string targetFolderPath = "",
         [Description("Preserve viewfolder nesting from the XML below the target folder. Default is true.")] bool preserveXmlFolders = true,
         [Description("Maximum planned/imported items to include in the response. Default is 200, maximum is 1000.")] int previewLimit = 200,
