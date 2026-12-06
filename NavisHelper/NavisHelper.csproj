@@ -487,6 +487,7 @@
     <Compile Include="Agent\Services\ClashNativeIgnoreRuleService.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.Matrix.cs" />
     <Compile Include="Agent\Services\ClashReportService.cs" />
+    <Compile Include="Agent\Services\ClashPanelBcfExportService.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.ExecutionSupport.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.BboxSupport.cs" />
     <Compile Include="Agent\Services\ModelItemHierarchyHelper.cs" />

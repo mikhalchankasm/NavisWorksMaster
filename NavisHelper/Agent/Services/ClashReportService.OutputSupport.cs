@@ -185,7 +185,7 @@ namespace NavisHelper.Agent.Services
             throw new AgentCommandException(ErrorCodes.SchemaViolation, "boxMode must be 'point' or 'items'.");
         }
 
-        private static BoundingBox3D BuildClashResultBox(ClashResult result, double offsetMm, string boxMode)
+        internal static BoundingBox3D BuildClashResultBox(ClashResult result, double offsetMm, string boxMode)
         {
             if (result == null)
                 return null;
@@ -263,21 +263,10 @@ namespace NavisHelper.Agent.Services
             var overlapReason = boundsA == null ? "item A bounding box is unavailable" : string.Empty;
             if (boundsB == null)
                 overlapReason += (overlapReason.Length == 0 ? string.Empty : "; ") + "item B bounding box is unavailable";
-            DateTime? createdUtc = null;
-            try
-            {
-                var created = result?.GetType().GetProperty("CreatedTime")?.GetValue(result, null);
-                if (created is DateTime time)
-                    createdUtc = time.Kind == DateTimeKind.Local ? time.ToUniversalTime() : time;
-            }
-            catch (Exception ex) when (ex is TargetInvocationException || ex is AmbiguousMatchException)
-            {
-                // Creation time is optional; unavailable SDK metadata falls back to the report generation time.
-            }
             return ClashReportResponseFactory.BuildReportItem(new ClashReportItemValues
             {
                 ResultGuid = SafeString(() => result.Guid.ToString("D")),
-                CreatedUtc = createdUtc,
+                CreatedUtc = ReadClashCreatedUtc(result),
                 Camera = camera,
                 Index = index,
                 TestIndex = row.TestIndex,
@@ -371,7 +360,23 @@ namespace NavisHelper.Agent.Services
             });
         }
 
-        private static double? TryGetClashDistance(ClashResult result)
+        internal static DateTime? ReadClashCreatedUtc(ClashResult result)
+        {
+            DateTime? createdUtc = null;
+            try
+            {
+                var created = result?.GetType().GetProperty("CreatedTime")?.GetValue(result, null);
+                if (created is DateTime time)
+                    createdUtc = time.Kind == DateTimeKind.Local ? time.ToUniversalTime() : time;
+            }
+            catch (Exception ex) when (ex is TargetInvocationException || ex is AmbiguousMatchException)
+            {
+                // Creation time is optional; unavailable SDK metadata falls back to the report generation time.
+            }
+            return createdUtc;
+        }
+
+        internal static double? TryGetClashDistance(ClashResult result)
         {
             if (result == null)
                 return null;

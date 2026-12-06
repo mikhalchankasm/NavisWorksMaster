@@ -2322,6 +2322,8 @@ Waiting for a response…
   <data name="Panel_Clash_Bcf_SaveTitle" xml:space="preserve"><value>Export to BCF</value></data>
   <data name="Panel_Clash_Bcf_FileFilter" xml:space="preserve"><value>BCF (*.bcf)|*.bcf|ZIP (*.zip)|*.zip|All files|*.*</value></data>
   <data name="Panel_Clash_Bcf_Exported_Format" xml:space="preserve"><value>BCF exported: {0}</value></data>
+  <data name="Panel_Clash_Bcf_ExportedCount_Format" xml:space="preserve"><value>BCF exported: {0} ({1} clashes)</value></data>
+  <data name="Panel_Clash_Bcf_ExportedWarnings_Format" xml:space="preserve"><value>BCF exported with {2} warnings: {0} ({1} clashes)</value></data>
   <data name="Panel_Clash_Gif_NoPoint" xml:space="preserve"><value>No clash point for GIF</value></data>
   <data name="Panel_Clash_Gif_SaveTitle" xml:space="preserve"><value>Save clash GIF</value></data>
   <data name="Panel_Clash_Gif_FileFilter" xml:space="preserve"><value>GIF animation (*.gif)|*.gif</value></data>

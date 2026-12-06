@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
@@ -101,7 +101,9 @@ public sealed class AuditBugfixRegressionTests
         Assert.Contains("Convert.ToDouble(value, CultureInfo.InvariantCulture)", docService, StringComparison.Ordinal);
 
         var clashExport = ReadRepoFile("NavisHelper/WPF/NavisHelperPanel.ClashExport.cs");
-        Assert.Contains("FormattableString.Invariant($\"    <description>Point: {cx:F6}, {cy:F6}, {cz:F6}", clashExport, StringComparison.Ordinal);
+        // #767: the panel exports real BCF 2.1 through the shared writer (invariant numbers covered by the BCF tests).
+        Assert.Contains("ClashPanelBcfExportService.Export(", clashExport, StringComparison.Ordinal);
+        Assert.DoesNotContain("<description>Point:", clashExport, StringComparison.Ordinal);
 
         var clashLifecycle = ReadRepoFile("NavisHelper/WPF/NavisHelperPanel.Clash.Lifecycle.cs");
         Assert.Contains("NumberStyles.Float, CultureInfo.InvariantCulture, out radius", clashLifecycle, StringComparison.Ordinal);

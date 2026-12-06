@@ -64,8 +64,15 @@ namespace NavisHelper.Core
 
         private static void ApplyIsoViewToBox(Document document, BoundingBox3D box, Point3D focalPoint, bool opposite)
         {
+            var viewpoint = BuildIsoViewpoint(document, box, focalPoint, opposite);
+            if (viewpoint != null)
+                document.CurrentViewpoint.CopyFrom(viewpoint);
+        }
+
+        internal static Viewpoint BuildIsoViewpoint(Document document, BoundingBox3D box, Point3D focalPoint, bool opposite)
+        {
             if (document == null || document.CurrentViewpoint == null || box == null)
-                return;
+                return null;
 
             var center = focalPoint ?? box.Center;
             var sizeX = Math.Abs(box.Max.X - box.Min.X);
@@ -90,7 +97,7 @@ namespace NavisHelper.Core
             PointAtAndAlign(viewpoint, center);
             SetFocalDistance(viewpoint, center);
 
-            document.CurrentViewpoint.CopyFrom(viewpoint);
+            return viewpoint;
         }
 
         private static void PointAtAndAlign(Viewpoint viewpoint, Point3D point)
