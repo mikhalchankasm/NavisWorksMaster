@@ -189,6 +189,98 @@ public sealed class BcfArchiveWriterAcceptanceTests
         }
     }
 
+    // Pre-PR review of #748 (codex-review.ps1): the findings below are part of the acceptance.
+    [Fact]
+    public void Write_DropsCharactersXmlCannotCarry()
+    {
+        var document = Document();
+        document.Topics[0].Title = "Pipe\u0001 A\u0008";
+        document.Topics[0].Description = "line 1\nline 2\u000B";
+
+        var topic = Xml(WriteParts(document)[Lower(FullTopic) + "/markup.bcf"]).Element("Topic");
+
+        Assert.Equal("Pipe A", (string)topic.Element("Title"));
+        Assert.Equal("line 1\nline 2", (string)topic.Element("Description"));
+    }
+
+    [Fact]
+    public void Write_ToPathKeepsTheExistingFileWhenTheExportFails()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "bcf-acceptance-" + Guid.NewGuid().ToString("N") + ".bcf");
+        try
+        {
+            File.WriteAllBytes(path, new byte[] { 1, 2, 3, 4 });
+            var document = Document();
+            document.Topics[0].Viewpoint.PerspectiveCamera.FieldOfView = double.NaN;
+
+            Assert.Throws<ArgumentException>(() => BcfArchiveWriter.Write(document, path));
+
+            Assert.Equal(new byte[] { 1, 2, 3, 4 }, File.ReadAllBytes(path));
+            Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path), Path.GetFileName(path) + "*"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Write_RejectsNonFiniteNumbers()
+    {
+        var document = Document();
+        document.Topics[0].Viewpoint.ClippingPlanes[0].Location = new BcfVector(double.PositiveInfinity, 0.0, 0.0);
+
+        var error = Assert.Throws<ArgumentException>(() => WriteParts(document));
+        Assert.Contains("finite", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Write_RejectsDuplicateAndEmptyTopicGuids()
+    {
+        var duplicate = Document();
+        duplicate.Topics[1].Guid = FullTopic;
+        Assert.Contains(Lower(FullTopic), Assert.Throws<ArgumentException>(() => WriteParts(duplicate)).Message, StringComparison.Ordinal);
+
+        var empty = Document();
+        empty.Topics[1].Guid = Guid.Empty;
+        Assert.Throws<ArgumentException>(() => WriteParts(empty));
+    }
+
+    [Fact]
+    public void Write_ToAReusedStreamLeavesNoStaleArchiveBehind()
+    {
+        using (var stream = new MemoryStream())
+        {
+            var big = Document();
+            big.Topics[0].SnapshotPng = Enumerable.Range(0, 64 * 1024).Select(i => (byte)(i * 7)).ToArray();
+            BcfArchiveWriter.Write(big, stream);
+            stream.Position = 0;
+            var small = Document();
+            small.Topics.RemoveAt(0);
+            BcfArchiveWriter.Write(small, stream);
+
+            stream.Position = 0;
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read, true))
+            {
+                Assert.DoesNotContain(archive.Entries, e => e.FullName.StartsWith(Lower(FullTopic), StringComparison.Ordinal));
+                Assert.Contains(archive.Entries, e => e.FullName == Lower(OrthoTopic) + "/markup.bcf");
+            }
+        }
+    }
+
+    [Fact]
+    public void Write_SkipsASnapshotThatNoViewpointReferences()
+    {
+        var document = Document();
+        document.Topics[1].SnapshotPng = Png;
+        document.Topics[1].Viewpoint = null;
+
+        var parts = WriteParts(document);
+
+        Assert.DoesNotContain(Lower(OrthoTopic) + "/snapshot.png", parts.Keys);
+        Assert.Null(Xml(parts[Lower(OrthoTopic) + "/markup.bcf"]).Element("Viewpoints"));
+    }
+
     private static BcfDocument Document()
     {
         var offset = TimeSpan.FromHours(3);
