@@ -104,8 +104,8 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         Assert.Contains("_cameraDocumentIdentity != null && !_cameraDocumentIdentity.TryHasAnyRoot", Body(clash, "private bool ActiveTryHasAnyRoot("),
             StringComparison.Ordinal);
         Assert.DoesNotContain("camOnly", Body(clash, "private bool ActiveTryHasAnyRoot("), StringComparison.Ordinal);
-        foreach (var m in new[] { "private bool EnsureOverridesReset(",
-            "private PanelDocumentIdentity CaptureLivePreviewIdentity(" }) Assert.Contains("LastStatus = string.Empty;", Body(clash, m),
+        Assert.Contains("LastStatus = string.Empty;", Body(clash, "private bool EnsureOverridesReset("), StringComparison.Ordinal);
+        Assert.DoesNotContain("LastStatus = string.Empty;", Body(clash, "private PanelDocumentIdentity CaptureLivePreviewIdentity("),
             StringComparison.Ordinal);
         Assert.Matches(new Regex(
             @"if\s*\(\s*!restoreCamera\s*\)\s*\{\s*_originalViewpoint\s*=\s*null;\s*_cameraDocumentIdentity\s*=\s*null;\s*\}" +
