@@ -42,7 +42,7 @@ public sealed class BcfArchiveWriterTests
         output.Position = 0;
         using var archive = new ZipArchive(output, ZipArchiveMode.Read);
         var project = Xml(archive, "project.bcfp");
-        Assert.Null(project.Element("Project").Attribute("ProjectId"));
+        Assert.Equal("c8811d24-d6a0-3711-b1df-f1005565599d", (string)project.Element("Project").Attribute("ProjectId"));
         Assert.Equal(string.Empty, (string)project.Element("Project").Element("Name"));
         Assert.Equal(new[] { "Project", "ExtensionSchema" }, project.Elements().Select(e => e.Name.LocalName));
         var markup = Xml(archive, topic.Guid + "/markup.bcf");
