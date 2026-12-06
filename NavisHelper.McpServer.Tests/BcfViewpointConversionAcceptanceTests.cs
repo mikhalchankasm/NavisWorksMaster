@@ -317,6 +317,34 @@ public sealed class BcfViewpointConversionAcceptanceTests
         Assert.True(back.HeightField.HasValue && back.HeightField.Value > 0);
     }
 
+    // Pre-PR review of #753.
+    [Fact]
+    public void FromBcf_ANearlyAxialPlaneFarFromTheOriginIsEvaluatedAtTheBox()
+    {
+        var vp = new BcfViewpoint();
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0, -2000000, 0), Direction = new BcfVector(-1, 5e-7, 0) });
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0.5, -1999999.5, 0.5), Direction = new BcfVector(1, 0, 0) });
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0.25, -2000000, 0.5), Direction = new BcfVector(0, -1, 0) });
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0.25, -1999999, 0.5), Direction = new BcfVector(0, 1, 0) });
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0.25, -1999999.5, 0), Direction = new BcfVector(0, 0, -1) });
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0.25, -1999999.5, 1), Direction = new BcfVector(0, 0, 1) });
+
+        var box = BcfViewpointConversion.FromBcf(vp, 1).SectionBox;
+
+        Assert.NotNull(box);
+        Assert.True(Math.Abs(box.Min.X) < 1e-3, "min X " + box.Min.X);
+        Assert.Equal(0.5, box.Max.X, 9);
+    }
+
+    [Fact]
+    public void ToBcf_TinyOrthographicHeightsKeepTheirOrder()
+    {
+        var smaller = BcfViewpointConversion.ToBcf(Camera(0, 0, 0, -1, "orthographic", double.Epsilon), null, Mm).OrthogonalCamera.ViewToWorldScale;
+        var larger = BcfViewpointConversion.ToBcf(Camera(0, 0, 0, -1, "orthographic", 1000 * double.Epsilon), null, Mm).OrthogonalCamera.ViewToWorldScale;
+
+        Assert.True(smaller <= larger, smaller + " > " + larger);
+    }
+
     private static SavedViewpointTransferCamera Camera(double a, double b, double c, double d, string projection, double heightField)
     {
         return new SavedViewpointTransferCamera
