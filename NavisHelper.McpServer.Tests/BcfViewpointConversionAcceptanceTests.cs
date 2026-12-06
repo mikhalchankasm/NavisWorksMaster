@@ -204,6 +204,55 @@ public sealed class BcfViewpointConversionAcceptanceTests
         Assert.Throws<ArgumentNullException>(() => BcfViewpointConversion.FromBcf(null, Mm));
     }
 
+    // Pre-PR review of #752.
+    [Fact]
+    public void FromBcf_CrossedOppositePlanesGiveNoSectionBox()
+    {
+        var vp = BcfViewpointConversion.ToBcf(Camera(0, 0, 0, -1, "perspective", 1), Box(0, 0, 0, 1000, 1000, 1000), Mm);
+        foreach (var plane in vp.ClippingPlanes.Where(p => Math.Abs(p.Direction.X) > 0.5))
+            plane.Location = new BcfVector(plane.Direction.X > 0 ? 1 : 2, plane.Location.Y, plane.Location.Z);
+
+        Assert.Null(BcfViewpointConversion.FromBcf(vp, Mm).SectionBox);
+    }
+
+    [Fact]
+    public void ToBcf_PerspectiveHeightOfAHalfTurnOrMoreUsesTheDefaultFieldOfView()
+    {
+        var vp = BcfViewpointConversion.ToBcf(Camera(0, 0, 0, 1, "perspective", 4), null, Mm);
+
+        Assert.Equal(60, vp.PerspectiveCamera.FieldOfView, 9);
+    }
+
+    [Fact]
+    public void BothDirectionsRejectCoordinatesThatOverflowAfterScaling()
+    {
+        var camera = Camera(0, 0, 0, 1, "perspective", 1);
+        camera.PositionX = 1e308;
+        var vp = Perspective(new BcfVector(0, 0, -1), new BcfVector(0, 1, 0));
+        vp.PerspectiveCamera.ViewPoint = new BcfVector(1e308, 0, 0);
+
+        Assert.Throws<ArgumentException>(() => BcfViewpointConversion.ToBcf(camera, null, 2));
+        Assert.Throws<ArgumentException>(() => BcfViewpointConversion.FromBcf(vp, Mm));
+    }
+
+    [Fact]
+    public void ToBcf_IgnoresNonFiniteValuesInFieldsItDoesNotUse()
+    {
+        var camera = Camera(0, 0, 0, 1, "perspective", 1);
+        camera.FarPlaneDistance = double.PositiveInfinity;
+        camera.NearPlaneDistance = double.NaN;
+        camera.AspectRatio = double.NaN;
+        camera.FocalDistance = double.PositiveInfinity;
+        camera.WorldUpZ = double.NaN;
+        var box = Box(0, 0, 0, 1000, 1000, 1000);
+        box.Center = new Point3Info { X = double.NaN };
+        box.Size = new Point3Info { Y = double.PositiveInfinity };
+
+        var vp = BcfViewpointConversion.ToBcf(camera, box, Mm);
+
+        Assert.Equal(6, vp.ClippingPlanes.Count);
+    }
+
     private static SavedViewpointTransferCamera Camera(double a, double b, double c, double d, string projection, double heightField)
     {
         return new SavedViewpointTransferCamera
