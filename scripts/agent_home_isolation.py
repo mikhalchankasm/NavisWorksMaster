@@ -174,6 +174,13 @@ CODEX_DISABLED_FEATURES = (
     "guardian_include_additional_context",
     "retain_client_tool_outputs",
     "incremental_tools_legacy",
+    "tui_workspace",
+    "mcp_lazy_stdio_startup",
+    "concurrent_reasoning_summaries",
+    "gateway_setup_wizard",
+    "gcp_setup_wizard",
+    "mcp_connection_sharing",
+    "mcp_shared_repl_cwd",
 )
 
 # Every feature codex 0.158.0 still reports enabled in the isolated home with the switches above, reviewed on
@@ -209,7 +216,15 @@ CODEX_DISABLED_FEATURES = (
 # (marks untrusted text as tool output) reviewed harmless; code_mode_host_grpc (undocumented transport),
 # guardian_include_additional_context, retain_client_tool_outputs and incremental_tools_legacy (undocumented) are
 # switched off above; unified_exec_zsh_fork is no longer enabled. Probe: only clock, no web tool.
-CODEX_REVIEWED_VERSIONS = frozenset({"codex-cli 0.158.0", "codex-cli 0.159.0", "codex-cli 0.159.2", "codex-cli 0.160.0", "codex-cli 0.161.0", "codex-cli 0.162.1", "codex-cli 0.163.0", "codex-cli 0.164.0", "codex-cli 0.165.0", "codex-cli 0.166.0", "codex-cli 0.167.2", "codex-cli 0.170.0"})
+# 0.174.0 (2026-12-06, the decisions of Avox #2459 for 0.171.0, #2625 for 0.172.0 and #2934 for 0.174.0; 0.171-0.173
+# were never installed here): newly enabled tui_workspace (interactive TUI workspace, unneeded in exec),
+# mcp_lazy_stdio_startup, mcp_connection_sharing and mcp_shared_repl_cwd (MCP surfaces), gateway_setup_wizard and
+# gcp_setup_wizard (other providers' setup, like bedrock_setup_wizard) and concurrent_reasoning_summaries
+# (undocumented) are switched off above because none could be shown harmless. daemon_updates (the CLI update
+# channel, like in_app_updates) is reviewed harmless. skill_search and unified_exec_zsh_fork are no longer enabled.
+# Probe: only clock, no web tool.
+CODEX_REVIEWED_VERSIONS = frozenset({"codex-cli 0.158.0", "codex-cli 0.159.0", "codex-cli 0.159.2", "codex-cli 0.160.0", "codex-cli 0.161.0", "codex-cli 0.162.1", "codex-cli 0.163.0", "codex-cli 0.164.0", "codex-cli 0.165.0", "codex-cli 0.166.0", "codex-cli 0.167.2", "codex-cli 0.170.0", "codex-cli 0.171.0",
+    "codex-cli 0.172.0", "codex-cli 0.174.0"})
 
 _CODEX_RELEASE = re.compile(r"codex-cli (\d+\.\d+)\.(\d+)")
 
@@ -236,7 +251,7 @@ def codex_version_is_reviewed(version_line: str) -> bool:
 
 CODEX_REVIEWED_ENABLED_FEATURES = frozenset({
     "api_key_model_discovery", "auth_elicitation", "code_mode_host", "code_mode_host_output_truncation", "code_mode_interrupt", "collaboration_modes", "compaction_image_budget", "content_item_kinds",
-    "daemon_auto_start", "enable_request_compression", "fast_mode", "goals", "guardian_approval",
+    "daemon_auto_start", "daemon_updates", "enable_request_compression", "fast_mode", "goals", "guardian_approval",
     "guardian_reuse_parent_compaction", "hooks", "in_app_chat", "in_app_dictation", "in_app_local_automation",
     "in_app_updates", "in_app_voice", "incremental_tools", "instant_interrupt", "item_ids", "mentions_v2", "multi_agent", "prediction_preserve_parent_tools", "realtime_conversation", "reasoning_effort_override", "resize_all_images",
     "secret_auth_storage", "shell_snapshot", "shell_tool", "skill_search", "sleep_tool", "sqlite", "steer",
