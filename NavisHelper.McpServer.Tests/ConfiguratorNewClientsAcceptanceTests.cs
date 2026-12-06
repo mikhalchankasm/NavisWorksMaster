@@ -169,19 +169,17 @@ public sealed class ConfiguratorNewClientsAcceptanceTests
     }
 
     [Fact]
-    public void Installer_ConfiguresTheNewClients()
+    public void Installer_ConfiguresTheNewClientsFromOneList()
     {
-        var iss = File.ReadAllText(Path.Combine(Root(), "installer", "NavisHelper.iss"));
-        var lists = iss.Split('\n').Where(line => line.Contains("--configure --clients", StringComparison.Ordinal)).ToList();
+        var lines = File.ReadAllLines(Path.Combine(Root(), "installer", "NavisHelper.iss"));
+        var defines = lines.Where(line => line.StartsWith("#define AutoConfigureClients ", StringComparison.Ordinal)).ToList();
+        var lists = lines.Where(line => line.Contains("--configure --clients", StringComparison.Ordinal)).ToList();
 
+        Assert.Single(defines);
+        var ids = defines[0].Split('"')[1].Split(',');
+        Assert.Equal(new[] { "claude-code", "codex", "cursor", "opencode", "kimi", "zcode", "antigravity", "deepseek", "qwen" }, ids);
         Assert.Equal(2, lists.Count);
-        var expected = new[] { "claude-code", "codex", "cursor", "opencode", "kimi", "zcode", "antigravity", "deepseek", "qwen" };
-        foreach (var line in lists)
-        {
-            var start = line.IndexOf("--clients ", StringComparison.Ordinal) + "--clients ".Length;
-            var ids = line[start..line.IndexOf(' ', start)].Split(',');
-            Assert.Equal(expected, ids);
-        }
+        Assert.All(lists, line => Assert.Contains("--configure --clients {#AutoConfigureClients} ", line, StringComparison.Ordinal));
     }
 
     private static string Root()
