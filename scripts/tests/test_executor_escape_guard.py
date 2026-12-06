@@ -118,6 +118,19 @@ class ObservationAfterTheRun(unittest.TestCase):
         message = line("item.completed", item={"id": "item_0", "type": "agent_message", "text": "early"})
         self.assertEqual(self.problems(COMPLETE[:1] + [message] + COMPLETE[1:]), ["no_turn_start"])
 
+    def test_the_deprecated_code_mode_grpc_switch_warning_is_allowed_and_nothing_wider(self) -> None:
+        """codex 0.172.0/0.174.0: the switched-off code_mode_host_grpc is reported as deprecated before the turn."""
+        text = ("`[features].code_mode_host_grpc` is deprecated and ignored. (The local code-mode host always uses gRPC "
+                "over stdio. Remove this setting from your configuration.)")
+        warning = line("item.completed", item={"id": "item_1", "type": "error", "message": text})
+        self.assertEqual(self.problems(COMPLETE[:1] + [warning] + COMPLETE[1:]), [])
+        for other in (text.replace("code_mode_host_grpc", "web_search"),
+                      text.replace("code_mode_host_grpc", "shell_tool"),
+                      text + "\n  session-flags: `sandbox_mode` is ignored.",
+                      text.replace("over stdio", "over tcp")):
+            unknown = line("item.completed", item={"id": "item_1", "type": "error", "message": other})
+            self.assertEqual(self.problems(COMPLETE[:1] + [unknown] + COMPLETE[1:]), ["no_turn_start"])
+
     def test_items_without_identity_are_not_complete(self) -> None:
         """Codex review: two empty items closed each other through the id 'None'."""
         self.assertEqual(self.problems([line("thread.started"), line("turn.started"), line("item.started", item={}),
