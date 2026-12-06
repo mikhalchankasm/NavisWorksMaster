@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+
+namespace NavisHelper.Agent.Contracts
+{
+    public sealed class BcfNavisworksView
+    {
+        public SavedViewpointTransferCamera Camera { get; set; }
+        public BoundingBoxInfo SectionBox { get; set; }
+    }
+
+    public static class BcfViewpointConversion
+    {
+        public static BcfViewpoint ToBcf(SavedViewpointTransferCamera camera, BoundingBoxInfo sectionBox, double metresPerModelUnit)
+        {
+            ValidateFactor(metresPerModelUnit);
+            if (camera == null) throw new ArgumentNullException(nameof(camera));
+            Check(camera.PositionX, camera.PositionY, camera.PositionZ, camera.RotationA, camera.RotationB,
+                camera.RotationC, camera.RotationD, camera.WorldUpX, camera.WorldUpY, camera.WorldUpZ);
+            Check(camera.HeightField, camera.AspectRatio, camera.NearPlaneDistance, camera.FarPlaneDistance,
+                camera.FocalDistance, camera.LinearSpeed, camera.AngularSpeed);
+            if (sectionBox != null)
+            {
+                CheckPoint(sectionBox.Min);
+                CheckPoint(sectionBox.Max);
+                CheckPoint(sectionBox.Center);
+                CheckPoint(sectionBox.Size);
+            }
+
+            var q = NormalizeQuaternion(camera.RotationA, camera.RotationB, camera.RotationC, camera.RotationD);
+            double x = q[0], y = q[1], z = q[2], w = q[3];
+            var direction = new BcfVector(-2 * (x * z + y * w), -2 * (y * z - x * w), 2 * (x * x + y * y) - 1);
+            var up = new BcfVector(2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w));
+            var position = Scale(new BcfVector(camera.PositionX, camera.PositionY, camera.PositionZ), metresPerModelUnit);
+            var result = new BcfViewpoint { Guid = Guid.Empty, DefaultVisibility = true };
+            bool hasHeight = camera.HeightField.HasValue && camera.HeightField.Value > 0;
+            if (string.Equals(camera.Projection, "orthographic", StringComparison.OrdinalIgnoreCase))
+            {
+                result.OrthogonalCamera = new BcfOrthogonalCamera
+                {
+                    ViewPoint = position, Direction = direction, UpVector = up,
+                    ViewToWorldScale = hasHeight ? camera.HeightField.Value * metresPerModelUnit : 1.0,
+                };
+            }
+            else
+            {
+                // Missing or non-positive perspective HeightField defaults to a 60-degree field of view.
+                result.PerspectiveCamera = new BcfPerspectiveCamera
+                {
+                    ViewPoint = position, Direction = direction, UpVector = up,
+                    FieldOfView = hasHeight ? camera.HeightField.Value * (180 / Math.PI) : 60,
+                };
+            }
+            if (sectionBox != null && sectionBox.Min != null && sectionBox.Max != null)
+                AddBoxPlanes(result.ClippingPlanes, sectionBox, metresPerModelUnit);
+            return result;
+        }
+
+        public static BcfNavisworksView FromBcf(BcfViewpoint viewpoint, double metresPerModelUnit)
+        {
+            ValidateFactor(metresPerModelUnit);
+            if (viewpoint == null) throw new ArgumentNullException(nameof(viewpoint));
+            var perspective = viewpoint.PerspectiveCamera;
+            var orthogonal = viewpoint.OrthogonalCamera;
+            if (perspective != null)
+                CheckCamera(perspective.ViewPoint, perspective.Direction, perspective.UpVector, perspective.FieldOfView);
+            if (orthogonal != null)
+                CheckCamera(orthogonal.ViewPoint, orthogonal.Direction, orthogonal.UpVector, orthogonal.ViewToWorldScale);
+            if (viewpoint.ClippingPlanes != null)
+            {
+                foreach (var plane in viewpoint.ClippingPlanes)
+                {
+                    if (plane == null) throw new ArgumentException(nameof(viewpoint));
+                    CheckVector(plane.Location);
+                    CheckVector(plane.Direction);
+                }
+            }
+
+            var result = new BcfNavisworksView();
+            if (perspective != null)
+            {
+                result.Camera = ImportCamera(perspective.ViewPoint, perspective.Direction, perspective.UpVector, metresPerModelUnit);
+                result.Camera.Projection = "perspective";
+                result.Camera.HeightField = perspective.FieldOfView > 0 && perspective.FieldOfView < 180
+                    ? (double?)(perspective.FieldOfView * (Math.PI / 180)) : null;
+            }
+            else if (orthogonal != null)
+            {
+                result.Camera = ImportCamera(orthogonal.ViewPoint, orthogonal.Direction, orthogonal.UpVector, metresPerModelUnit);
+                result.Camera.Projection = "orthographic";
+                result.Camera.HeightField = orthogonal.ViewToWorldScale > 0
+                    ? (double?)(orthogonal.ViewToWorldScale / metresPerModelUnit) : null;
+            }
+            result.SectionBox = ImportBox(viewpoint.ClippingPlanes, metresPerModelUnit);
+            return result;
+        }
+
+        private static SavedViewpointTransferCamera ImportCamera(BcfVector position, BcfVector direction, BcfVector up, double factor)
+        {
+            var d = Normalize(direction);
+            // Scale first so projection cannot overflow when the supplied up vector is very large.
+            double upScale = MaxAbs(up);
+            var u = upScale == 0 ? up : Divide(up, upScale);
+            u = Subtract(u, Scale(d, Dot(u, d)));
+            if (Dot(u, u) < 1e-12)
+            {
+                var fallback = Math.Abs(d.Z) > 0.999 ? new BcfVector(0, 1, 0) : new BcfVector(0, 0, 1);
+                u = Subtract(fallback, Scale(d, Dot(fallback, d)));
+            }
+            var z = Scale(d, -1);
+            var x = Normalize(Cross(Normalize(u), z));
+            var y = Cross(z, x);
+            var q = QuaternionFromColumns(x, y, z);
+            return new SavedViewpointTransferCamera
+            {
+                PositionX = position.X / factor, PositionY = position.Y / factor, PositionZ = position.Z / factor,
+                RotationA = q[0], RotationB = q[1], RotationC = q[2], RotationD = q[3],
+            };
+        }
+
+        private static double[] QuaternionFromColumns(BcfVector x, BcfVector y, BcfVector z)
+        {
+            // Shepperd's method: select the trace or largest diagonal to avoid a small divisor near 180 degrees.
+            double a, b, c, d, s;
+            double trace = x.X + y.Y + z.Z;
+            if (trace > 0)
+            {
+                s = 2 * Math.Sqrt(1 + trace);
+                a = (y.Z - z.Y) / s; b = (z.X - x.Z) / s; c = (x.Y - y.X) / s; d = s / 4;
+            }
+            else if (x.X >= y.Y && x.X >= z.Z)
+            {
+                s = 2 * Math.Sqrt(1 + x.X - y.Y - z.Z);
+                a = s / 4; b = (y.X + x.Y) / s; c = (z.X + x.Z) / s; d = (y.Z - z.Y) / s;
+            }
+            else if (y.Y >= z.Z)
+            {
+                s = 2 * Math.Sqrt(1 + y.Y - x.X - z.Z);
+                a = (y.X + x.Y) / s; b = s / 4; c = (z.Y + y.Z) / s; d = (z.X - x.Z) / s;
+            }
+            else
+            {
+                s = 2 * Math.Sqrt(1 + z.Z - x.X - y.Y);
+                a = (z.X + x.Z) / s; b = (z.Y + y.Z) / s; c = s / 4; d = (x.Y - y.X) / s;
+            }
+            return NormalizeQuaternion(a, b, c, d);
+        }
+
+        private static void AddBoxPlanes(List<BcfClippingPlane> planes, BoundingBoxInfo box, double factor)
+        {
+            var min = new[] { Math.Min(box.Min.X, box.Max.X), Math.Min(box.Min.Y, box.Max.Y), Math.Min(box.Min.Z, box.Max.Z) };
+            var max = new[] { Math.Max(box.Min.X, box.Max.X), Math.Max(box.Min.Y, box.Max.Y), Math.Max(box.Min.Z, box.Max.Z) };
+            var center = new[] { min[0] / 2 + max[0] / 2, min[1] / 2 + max[1] / 2, min[2] / 2 + max[2] / 2 };
+            for (int axis = 0; axis < 3; axis++)
+            {
+                for (int side = 0; side < 2; side++)
+                {
+                    var location = (double[])center.Clone();
+                    location[axis] = side == 0 ? min[axis] : max[axis];
+                    var direction = new double[3];
+                    direction[axis] = side == 0 ? -1 : 1;
+                    planes.Add(new BcfClippingPlane
+                    {
+                        Location = Scale(new BcfVector(location[0], location[1], location[2]), factor),
+                        Direction = new BcfVector(direction[0], direction[1], direction[2]),
+                    });
+                }
+            }
+        }
+
+        private static BoundingBoxInfo ImportBox(List<BcfClippingPlane> planes, double factor)
+        {
+            if (planes == null || planes.Count != 6) return null;
+            var bounds = new double[6];
+            var seen = new bool[6];
+            foreach (var plane in planes)
+            {
+                var direction = new[] { plane.Direction.X, plane.Direction.Y, plane.Direction.Z };
+                var location = new[] { plane.Location.X, plane.Location.Y, plane.Location.Z };
+                int matched = -1;
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    if (Math.Abs(Math.Abs(direction[axis]) - 1) <= 1e-6 &&
+                        Math.Abs(direction[(axis + 1) % 3]) <= 1e-6 && Math.Abs(direction[(axis + 2) % 3]) <= 1e-6)
+                        matched = 2 * axis + (direction[axis] > 0 ? 1 : 0);
+                }
+                if (matched < 0 || seen[matched]) return null;
+                seen[matched] = true;
+                bounds[matched] = location[matched / 2] / factor;
+            }
+            return new BoundingBoxInfo
+            {
+                Min = new Point3Info { X = bounds[0], Y = bounds[2], Z = bounds[4] },
+                Max = new Point3Info { X = bounds[1], Y = bounds[3], Z = bounds[5] },
+                Center = new Point3Info
+                {
+                    X = bounds[0] / 2 + bounds[1] / 2, Y = bounds[2] / 2 + bounds[3] / 2, Z = bounds[4] / 2 + bounds[5] / 2,
+                },
+                Size = new Point3Info { X = bounds[1] - bounds[0], Y = bounds[3] - bounds[2], Z = bounds[5] - bounds[4] },
+            };
+        }
+
+        private static double[] NormalizeQuaternion(double x, double y, double z, double w)
+        {
+            double scale = Math.Max(Math.Max(Math.Abs(x), Math.Abs(y)), Math.Max(Math.Abs(z), Math.Abs(w)));
+            if (scale == 0) throw new ArgumentException("Rotation");
+            x /= scale; y /= scale; z /= scale; w /= scale;
+            double length = Math.Sqrt(x * x + y * y + z * z + w * w);
+            return new[] { x / length, y / length, z / length, w / length };
+        }
+
+        private static BcfVector Normalize(BcfVector v)
+        {
+            double scale = MaxAbs(v);
+            if (scale == 0) throw new ArgumentException("Direction");
+            v = Divide(v, scale);
+            return Divide(v, Math.Sqrt(Dot(v, v)));
+        }
+
+        private static double MaxAbs(BcfVector v) => Math.Max(Math.Abs(v.X), Math.Max(Math.Abs(v.Y), Math.Abs(v.Z)));
+        private static BcfVector Divide(BcfVector v, double n) => new BcfVector(v.X / n, v.Y / n, v.Z / n);
+        private static BcfVector Scale(BcfVector v, double n) => new BcfVector(v.X * n, v.Y * n, v.Z * n);
+        private static BcfVector Subtract(BcfVector a, BcfVector b) => new BcfVector(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        private static double Dot(BcfVector a, BcfVector b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+        private static BcfVector Cross(BcfVector a, BcfVector b) =>
+            new BcfVector(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+
+        private static void ValidateFactor(double factor)
+        {
+            if (double.IsNaN(factor) || double.IsInfinity(factor) || factor <= 0)
+                throw new ArgumentOutOfRangeException("metresPerModelUnit");
+        }
+
+        private static void Check(params double?[] values)
+        {
+            foreach (var value in values)
+                if (value.HasValue && (double.IsNaN(value.Value) || double.IsInfinity(value.Value)))
+                    throw new ArgumentException(nameof(values));
+        }
+
+        private static void CheckPoint(Point3Info point)
+        {
+            if (point != null) Check(point.X, point.Y, point.Z);
+        }
+
+        private static void CheckVector(BcfVector vector) => Check(vector.X, vector.Y, vector.Z);
+
+        private static void CheckCamera(BcfVector position, BcfVector direction, BcfVector up, double height)
+        {
+            CheckVector(position);
+            CheckVector(direction);
+            CheckVector(up);
+            Check(height);
+        }
+    }
+}
