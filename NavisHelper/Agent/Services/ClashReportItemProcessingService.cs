@@ -38,6 +38,8 @@ namespace NavisHelper.Agent.Services
                 ClashDocumentStateService.RestoreViewpoint(document, originalState);
 
                 preview.ShowClashResult(clashResult);
+                if (!preview.LastSuccess && !string.IsNullOrWhiteSpace(preview.LastStatus))
+                    processed.Warnings.Add("Clash " + globalIndex + " preview: " + preview.LastStatus);
                 var box = buildClashResultBox == null ? null : buildClashResultBox(clashResult, offsetMm, boxMode);
                 box = box ?? preview.LastExpandedBox;
                 processed.Box = box;
