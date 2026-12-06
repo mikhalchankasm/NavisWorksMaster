@@ -68,9 +68,9 @@ namespace NavisHelper
             var items2 = new ModelItemCollection();
             var seen1 = new HashSet<ModelItem>();
             var seen2 = new HashSet<ModelItem>();
-            AddClashSideItems(items1, seen1, cr.Item1, cr.Selection1);
-            AddClashSideItems(items2, seen2, cr.Item2, cr.Selection2);
-            KeepDocumentItems(doc, ref items1, ref items2);
+            var documentRoots = doc == null ? null : PanelDocumentIdentity.CaptureRootSet(doc);
+            AddClashSideItems(items1, seen1, cr.Item1, cr.Selection1, documentRoots);
+            AddClashSideItems(items2, seen2, cr.Item2, cr.Selection2, documentRoots);
 
             if ((items1 == null || items1.Count == 0) && (items2 == null || items2.Count == 0))
             {
@@ -250,30 +250,30 @@ namespace NavisHelper
             var seen1 = new HashSet<ModelItem>();
             var seen2 = new HashSet<ModelItem>();
 
+            var documentRoots = doc == null ? null : PanelDocumentIdentity.CaptureRootSet(doc);
             if (groupItem != null && groupItemIsA.HasValue)
             {
                 if (groupItemIsA.Value)
                 {
-                    AddGeometryItems(items1, seen1, groupItem);
+                    AddGeometryItems(items1, seen1, groupItem, documentRoots);
                     foreach (var result in list)
-                        AddClashSideItems(items2, seen2, result.Item2, result.Selection2);
+                        AddClashSideItems(items2, seen2, result.Item2, result.Selection2, documentRoots);
                 }
                 else
                 {
                     foreach (var result in list)
-                        AddClashSideItems(items1, seen1, result.Item1, result.Selection1);
-                    AddGeometryItems(items2, seen2, groupItem);
+                        AddClashSideItems(items1, seen1, result.Item1, result.Selection1, documentRoots);
+                    AddGeometryItems(items2, seen2, groupItem, documentRoots);
                 }
             }
             else
             {
                 foreach (var result in list)
                 {
-                    AddClashSideItems(items1, seen1, result.Item1, result.Selection1);
-                    AddClashSideItems(items2, seen2, result.Item2, result.Selection2);
+                    AddClashSideItems(items1, seen1, result.Item1, result.Selection1, documentRoots);
+                    AddClashSideItems(items2, seen2, result.Item2, result.Selection2, documentRoots);
                 }
             }
-            KeepDocumentItems(doc, ref items1, ref items2);
 
             if (items1.Count == 0 && items2.Count == 0)
             {
@@ -809,36 +809,6 @@ namespace NavisHelper
                 new Point3D(center.X + halfSize, center.Y + halfSize, center.Z + halfSize));
         }
 
-        // ClashResult.Selection1/2 can hold detached proxy items whose parent chain ends outside the
-        // document's models, which fails the live-document identity check. Keep the items that belong
-        // to a loaded model; Item1/Item2 and their descendants do.
-        private static void KeepDocumentItems(Document doc, ref ModelItemCollection items1, ref ModelItemCollection items2)
-        {
-            var roots = doc == null ? null : PanelDocumentIdentity.CaptureRootSet(doc);
-            if (roots == null)
-                return;
-            var dropped = 0;
-            items1 = FilterDocumentItems(items1, roots, ref dropped);
-            items2 = FilterDocumentItems(items2, roots, ref dropped);
-            if (dropped > 0)
-                Logger.Info("Clash preview skipped " + dropped + " detached clash selection item(s).", "ClashPreview");
-        }
-
-        private static ModelItemCollection FilterDocumentItems(ModelItemCollection items, HashSet<ModelItem> roots, ref int dropped)
-        {
-            if (items == null || items.Count == 0)
-                return items;
-            var kept = new ModelItemCollection();
-            foreach (var item in items)
-            {
-                if (PanelDocumentIdentity.TryIsItemInRootSet(item, roots, out var inRoot) && !inRoot)
-                    dropped++;
-                else
-                    kept.Add(item);
-            }
-            return kept;
-        }
-
         public static BoundingBox3D PlanClashBox(ClashResult result, double offsetMm, string boxMode)
         {
             if (result == null)
@@ -854,27 +824,32 @@ namespace NavisHelper
 
         // `seen` mirrors `target`: ModelItemCollection.Contains is a linear scan, quadratic in a loop.
         private static void AddClashSideItems(ModelItemCollection target, HashSet<ModelItem> seen, ModelItem primaryItem,
-            ModelItemCollection sideItems)
+            ModelItemCollection sideItems, HashSet<ModelItem> documentRoots = null)
         {
             if (target == null)
                 return;
 
             var before = target.Count;
-            // Item1/Item2 first: Selection1/2 can hold detached proxies that compare equal to them,
-            // and `seen` keeps whichever comes first.
-            if (primaryItem != null)
-                AddGeometryItems(target, seen, primaryItem);
-
             if (sideItems != null)
             {
                 foreach (var item in sideItems)
-                    AddGeometryItems(target, seen, item);
+                    AddGeometryItems(target, seen, item, documentRoots);
             }
+
+            if (primaryItem != null)
+                AddGeometryItems(target, seen, primaryItem, documentRoots);
 
             if (target.Count == before && sideItems != null)
                 foreach (var item in sideItems)
-                    AddUniqueItem(target, seen, item);
+                    if (!IsDetachedItem(item, documentRoots))
+                        AddUniqueItem(target, seen, item);
         }
+
+        // ClashResult.Selection1/2 can hold detached proxies: they sit under an extra unnamed root above the
+        // model's file node and compare equal to Item1/Item2. Kept, they win `seen` over the live item and fail
+        // the live-document identity check (#766). A proxy's whole subtree is detached, so check the top item.
+        private static bool IsDetachedItem(ModelItem item, HashSet<ModelItem> documentRoots) =>
+            documentRoots != null && item != null && PanelDocumentIdentity.TryIsItemInRootSet(item, documentRoots, out var inRoot) && !inRoot;
 
         private static void AddUniqueItem(ModelItemCollection target, HashSet<ModelItem> seen, ModelItem item)
         {
@@ -884,9 +859,10 @@ namespace NavisHelper
             target.Add(item);
         }
 
-        private static void AddGeometryItems(ModelItemCollection target, HashSet<ModelItem> seen, ModelItem item)
+        private static void AddGeometryItems(ModelItemCollection target, HashSet<ModelItem> seen, ModelItem item,
+            HashSet<ModelItem> documentRoots = null)
         {
-            if (target == null || item == null)
+            if (target == null || item == null || IsDetachedItem(item, documentRoots))
                 return;
 
             var added = false;

@@ -4,30 +4,26 @@ using Xunit;
 namespace NavisHelper.McpServer.Tests;
 
 // #766: ClashResult.Selection1/2 can hold detached proxy items that sit under an extra unnamed root
-// and compare equal to Item1/Item2. Added first, they failed the #659 live-document identity check.
+// and compare equal to Item1/Item2. Collected first, they failed the #659 live-document identity check.
 public sealed class ClashPreviewDetachedItemsTests
 {
     [Fact]
-    public void SideItemsTakeThePrimaryItemBeforeTheSelection()
-    {
-        var body = Body(Read("NavisHelper", "ClashPreviewManager.cs"), "private static void AddClashSideItems(");
-        Assert.Matches(new Regex(
-            @"AddGeometryItems\(target,\s*seen,\s*primaryItem\);.*foreach\s*\(var item in sideItems\)\s*AddGeometryItems\(target,\s*seen,\s*item\);",
-            RegexOptions.Singleline), body);
-    }
-
-    [Fact]
-    public void PreviewDropsDetachedItemsBeforeTheEmptyCheck()
+    public void DetachedItemsNeverEnterThePreviewCollections()
     {
         var clash = Read("NavisHelper", "ClashPreviewManager.cs");
-        Assert.Matches(new Regex(
-            @"AddClashSideItems\(items2,\s*seen2,\s*cr\.Item2,\s*cr\.Selection2\);\s*KeepDocumentItems\(doc,\s*ref items1,\s*ref items2\);" +
-            @"\s*if \(\(items1 == null"), Body(clash, "public void ShowClashResult("));
-        Assert.Matches(new Regex(@"KeepDocumentItems\(doc,\s*ref items1,\s*ref items2\);\s*if \(items1\.Count == 0 && items2\.Count == 0\)"),
-            Body(clash, "public void ShowClashResults("));
-        var filter = Body(clash, "private static ModelItemCollection FilterDocumentItems(");
-        Assert.Contains("PanelDocumentIdentity.TryIsItemInRootSet(item, roots, out var inRoot) && !inRoot", filter, StringComparison.Ordinal);
-        Assert.Contains("PanelDocumentIdentity.CaptureRootSet(doc)", Body(clash, "private static void KeepDocumentItems("), StringComparison.Ordinal);
+        Assert.Contains("if (target == null || item == null || IsDetachedItem(item, documentRoots))",
+            Body(clash, "private static void AddGeometryItems("), StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"if \(!IsDetachedItem\(item,\s*documentRoots\)\)\s*AddUniqueItem\(target,\s*seen,\s*item\);"),
+            Body(clash, "private static void AddClashSideItems("));
+        Assert.Contains("PanelDocumentIdentity.TryIsItemInRootSet(item, documentRoots, out var inRoot) && !inRoot", clash, StringComparison.Ordinal);
+        foreach (var method in new[] { "public void ShowClashResult(", "public void ShowClashResults(" })
+        {
+            var body = Body(clash, method);
+            Assert.Contains("var documentRoots = doc == null ? null : PanelDocumentIdentity.CaptureRootSet(doc);", body, StringComparison.Ordinal);
+            Assert.DoesNotMatch(new Regex(@"AddClashSideItems\([^;]*Selection\d\);"), body);
+        }
+        Assert.Contains("AddGeometryItems(items1, seen1, groupItem, documentRoots);", Body(clash, "public void ShowClashResults("),
+            StringComparison.Ordinal);
     }
 
     [Fact]
