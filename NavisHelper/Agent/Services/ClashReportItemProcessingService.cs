@@ -47,6 +47,9 @@ namespace NavisHelper.Agent.Services
                     SectionBoxHelper.SetSectionBox(box);
                 }
 
+                try { processed.Camera = SavedViewpointTransferService.ReadCamera(document.CurrentViewpoint.Value); }
+                catch { processed.Camera = null; }
+
                 if (includeClashPointMarker && clashResult != null && clashResult.Center != null)
                 {
                     string markerWarning;
@@ -109,6 +112,7 @@ namespace NavisHelper.Agent.Services
 
     internal sealed class ClashReportItemProcessingResult
     {
+        public SavedViewpointTransferCamera Camera;
         public BoundingBox3D Box;
         public string ViewpointName = string.Empty;
         public string ViewpointPath = string.Empty;

@@ -1,3 +1,6 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -37,6 +40,19 @@ namespace NavisHelper.Agent.Services
                 item.FullBoxTransparencyItemCount,
             }), jsonSettings), Encoding.UTF8);
             File.WriteAllText(response.ReportPath, reportHtml ?? string.Empty, Encoding.UTF8);
+            if (!string.IsNullOrEmpty(response.BcfPath))
+                response.Warnings.AddRange(ClashReportBcfExport.Write(fileResponse, response.BcfPath,
+                    Environment.UserName, DateTimeOffset.Now, ConvertToPng));
+        }
+
+        private static byte[] ConvertToPng(string path)
+        {
+            using (var image = Image.FromFile(path))
+            using (var stream = new MemoryStream())
+            {
+                image.Save(stream, ImageFormat.Png);
+                return stream.ToArray();
+            }
         }
     }
 }

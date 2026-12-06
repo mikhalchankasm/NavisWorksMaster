@@ -42,6 +42,9 @@ namespace NavisHelper.Agent.Services
                     throw new InvalidOperationException(string.IsNullOrWhiteSpace(preview.LastStatus) ? "Cluster preview could not be prepared." : preview.LastStatus);
 
                 processed.Box = preview.LastExpandedBox;
+                try { processed.Camera = SavedViewpointTransferService.ReadCamera(document.CurrentViewpoint.Value); }
+                catch { processed.Camera = null; }
+
                 var markerPoint = preview.LastClashCenter;
                 if (includeClashPointMarker && markerPoint != null)
                 {

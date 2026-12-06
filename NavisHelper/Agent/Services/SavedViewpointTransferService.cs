@@ -995,7 +995,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static SavedViewpointTransferCamera ReadCamera(Viewpoint viewpoint)
+        internal static SavedViewpointTransferCamera ReadCamera(Viewpoint viewpoint)
         {
             if (viewpoint == null)
                 return null;
