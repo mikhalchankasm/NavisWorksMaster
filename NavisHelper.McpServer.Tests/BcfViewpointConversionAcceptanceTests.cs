@@ -253,6 +253,98 @@ public sealed class BcfViewpointConversionAcceptanceTests
         Assert.Equal(6, vp.ClippingPlanes.Count);
     }
 
+    // Follow-up #753.
+    [Fact]
+    public void FromBcf_ANearlyAxialPlaneUsesItsOffsetNotItsLocationPoint()
+    {
+        var vp = BcfViewpointConversion.ToBcf(Camera(0, 0, 0, -1, "perspective", 1), Box(0, 0, 0, 1000, 1000, 1000), Mm);
+        var west = vp.ClippingPlanes.Single(p => p.Direction.X < -0.5);
+        west.Direction = new BcfVector(-1, 5e-7, 0);
+        // The plane through (0, 0.5, 0.5) with that normal, named through a point far along its tangent.
+        var offset = 5e-7 * 0.5;
+        var y = 2000000.0;
+        west.Location = new BcfVector(5e-7 * y - offset, y, 0.5);
+
+        var box = BcfViewpointConversion.FromBcf(vp, Mm).SectionBox;
+
+        Assert.NotNull(box);
+        Assert.True(Math.Abs(box.Min.X) < 1, "min X " + box.Min.X);
+    }
+
+    [Fact]
+    public void FromBcf_ScaledNormalsStillGiveTheBox()
+    {
+        var box = Box(-100, 200, -300, 400, 500, 600);
+        var vp = BcfViewpointConversion.ToBcf(Camera(0, 0, 0, -1, "perspective", 1), box, Mm);
+        foreach (var plane in vp.ClippingPlanes)
+            plane.Direction = new BcfVector(plane.Direction.X * 0.5, plane.Direction.Y * 0.5, plane.Direction.Z * 0.5);
+
+        AssertBox(box, BcfViewpointConversion.FromBcf(vp, Mm).SectionBox);
+    }
+
+    [Fact]
+    public void FromBcf_OverflowIsTheSameErrorInAnyPlaneOrderAndTiltedPlanesStillMeanNoBox()
+    {
+        var vp = BcfViewpointConversion.ToBcf(Camera(0, 0, 0, -1, "perspective", 1), Box(0, 0, 0, 1000, 1000, 1000), Mm);
+        vp.ClippingPlanes.Single(p => p.Direction.X > 0.5).Location = new BcfVector(1e308, 0.5, 0.5);
+        Assert.Throws<ArgumentException>(() => BcfViewpointConversion.FromBcf(vp, Mm));
+        vp.ClippingPlanes.Reverse();
+        Assert.Throws<ArgumentException>(() => BcfViewpointConversion.FromBcf(vp, Mm));
+
+        vp.ClippingPlanes.Single(p => p.Direction.Z > 0.5).Direction = Normalize(new BcfVector(0, 1, 1));
+        Assert.Null(BcfViewpointConversion.FromBcf(vp, Mm).SectionBox);
+        vp.ClippingPlanes.Reverse();
+        Assert.Null(BcfViewpointConversion.FromBcf(vp, Mm).SectionBox);
+    }
+
+    [Fact]
+    public void FromBcf_ABoxWhoseSizeOverflowsIsRejected()
+    {
+        var vp = BcfViewpointConversion.ToBcf(Camera(0, 0, 0, -1, "perspective", 1), Box(0, 0, 0, 1, 1, 1), 1);
+        vp.ClippingPlanes.Single(p => p.Direction.X > 0.5).Location = new BcfVector(1e308, 0.5, 0.5);
+        vp.ClippingPlanes.Single(p => p.Direction.X < -0.5).Location = new BcfVector(-1e308, 0.5, 0.5);
+
+        Assert.Throws<ArgumentException>(() => BcfViewpointConversion.FromBcf(vp, 1));
+    }
+
+    [Fact]
+    public void ToBcf_ATinyOrthographicHeightStaysPositiveThroughTheRoundTrip()
+    {
+        var vp = BcfViewpointConversion.ToBcf(Camera(0, 0, 0, -1, "orthographic", double.Epsilon), null, Mm);
+
+        Assert.True(vp.OrthogonalCamera.ViewToWorldScale > 0);
+        var back = BcfViewpointConversion.FromBcf(vp, Mm).Camera;
+        Assert.True(back.HeightField.HasValue && back.HeightField.Value > 0);
+    }
+
+    // Pre-PR review of #753.
+    [Fact]
+    public void FromBcf_ANearlyAxialPlaneFarFromTheOriginIsEvaluatedAtTheBox()
+    {
+        var vp = new BcfViewpoint();
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0, -2000000, 0), Direction = new BcfVector(-1, 5e-7, 0) });
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0.5, -1999999.5, 0.5), Direction = new BcfVector(1, 0, 0) });
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0.25, -2000000, 0.5), Direction = new BcfVector(0, -1, 0) });
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0.25, -1999999, 0.5), Direction = new BcfVector(0, 1, 0) });
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0.25, -1999999.5, 0), Direction = new BcfVector(0, 0, -1) });
+        vp.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0.25, -1999999.5, 1), Direction = new BcfVector(0, 0, 1) });
+
+        var box = BcfViewpointConversion.FromBcf(vp, 1).SectionBox;
+
+        Assert.NotNull(box);
+        Assert.True(Math.Abs(box.Min.X) < 1e-3, "min X " + box.Min.X);
+        Assert.Equal(0.5, box.Max.X, 9);
+    }
+
+    [Fact]
+    public void ToBcf_TinyOrthographicHeightsKeepTheirOrder()
+    {
+        var smaller = BcfViewpointConversion.ToBcf(Camera(0, 0, 0, -1, "orthographic", double.Epsilon), null, Mm).OrthogonalCamera.ViewToWorldScale;
+        var larger = BcfViewpointConversion.ToBcf(Camera(0, 0, 0, -1, "orthographic", 1000 * double.Epsilon), null, Mm).OrthogonalCamera.ViewToWorldScale;
+
+        Assert.True(smaller <= larger, smaller + " > " + larger);
+    }
+
     private static SavedViewpointTransferCamera Camera(double a, double b, double c, double d, string projection, double heightField)
     {
         return new SavedViewpointTransferCamera
