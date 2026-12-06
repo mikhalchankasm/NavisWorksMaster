@@ -209,6 +209,63 @@ public sealed class BcfArchiveReaderAcceptanceTests
         }
     }
 
+    // Pre-PR review of #755.
+    [Fact]
+    public void Read_ACorruptEntryCostsOnlyItsTopic()
+    {
+        var entries = Bcf21Entries();
+        entries["corrupt/markup.bcf"] = Markup21(TopicB, "Corrupt");
+        var bytes = Zip(entries).ToArray();
+        var name = Encoding.ASCII.GetBytes("corrupt/markup.bcf");
+        var at = Enumerable.Range(0, bytes.Length - name.Length).First(i => bytes.Skip(i).Take(name.Length).SequenceEqual(name));
+        bytes[at + name.Length + BitConverter.ToUInt16(bytes, at - 2)] = 0xFF;
+
+        var result = BcfArchiveReader.Read(new MemoryStream(bytes));
+
+        Assert.Equal(TopicA, result.Document.Topics.Single().Guid);
+        Assert.Contains(result.Warnings, w => w.Contains("corrupt"));
+    }
+
+    [Fact]
+    public void Read_ListedViewpointUsesOnlyTheFilesItNames()
+    {
+        var entries = Bcf30Entries();
+        var f = Folder(TopicA);
+        entries[f + "markup.bcf"] = ((string)entries[f + "markup.bcf"]).Replace("<Viewpoint>first.bcfv</Viewpoint>", "")
+            .Replace("<Viewpoint>second.bcfv</Viewpoint>", "<Viewpoint>viewpoint.bcfv</Viewpoint>");
+        entries[f + "viewpoint.bcfv"] = entries[f + "second.bcfv"];
+        entries[f + "snapshot.png"] = Png;
+        var withoutView = BcfArchiveReader.Read(Zip(entries)).Document.Topics.Single();
+        entries[f + "markup.bcf"] = ((string)Bcf30Entries()[f + "markup.bcf"]).Replace("<Snapshot>first.png</Snapshot>", "");
+        var withoutSnapshot = BcfArchiveReader.Read(Zip(entries)).Document.Topics.Single();
+
+        Assert.Null(withoutView.Viewpoint);
+        Assert.Equal(Png, withoutView.SnapshotPng);
+        Assert.NotNull(withoutSnapshot.Viewpoint.PerspectiveCamera);
+        Assert.Null(withoutSnapshot.SnapshotPng);
+    }
+
+    [Fact]
+    public void Read_Bcf20SelectionAndInvalidViewpointRootsAndTimeOnlyDates()
+    {
+        var entries = Bcf21Entries();
+        entries["bcf.version"] = "<Version VersionId=\"2.0\"/>";
+        entries[Folder(TopicA) + "viewpoint.bcfv"] = $"<VisualizationInfo Guid=\"{ViewA}\"><Components>" +
+            "<Component IfcGuid=\"sel\" Selected=\"true\"/><Component IfcGuid=\"other\" Selected=\"false\"/></Components></VisualizationInfo>";
+        var bcf20 = BcfArchiveReader.Read(Zip(entries));
+        entries[Folder(TopicA) + "viewpoint.bcfv"] = "<Unrelated/>";
+        entries[Folder(TopicA) + "markup.bcf"] = Markup21(TopicA, "x").Replace("2026-12-01T10:00:00.123+03:00", "10:15:00");
+        var odd = BcfArchiveReader.Read(Zip(entries));
+
+        Assert.Equal("2.0", bcf20.Version);
+        Assert.Equal(new[] { "sel" }, bcf20.Document.Topics.Single().Viewpoint.SelectedComponents.Select(c => c.IfcGuid));
+        var topic = odd.Document.Topics.Single();
+        Assert.Null(topic.Viewpoint);
+        Assert.False(topic.Comments[0].ReferencesViewpoint);
+        Assert.Equal(default(DateTimeOffset), topic.CreationDate);
+        Assert.Contains(odd.Warnings, w => w.Contains("CreationDate"));
+    }
+
     private static void AssertTopicA(BcfTopic topic, DateTimeOffset created, DateTimeOffset? modified)
     {
         Assert.Equal(TopicA, topic.Guid);
