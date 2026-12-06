@@ -40,7 +40,8 @@ namespace NavisHelper.Agent.Contracts
                 if (!Guid.TryParse(row.ResultGuid, out guid) || guid == Guid.Empty)
                 {
                     var name = new StringBuilder("navishelper-clash|");
-                    foreach (var part in new[] { row.TestName, row.ResultName, row.GroupPath, row.Item1Path, row.Item2Path })
+                    foreach (var part in new[] { row.TestName, row.ResultName, row.GroupPath, row.Item1Path, row.Item2Path,
+                        row.TestIndex.ToString(CultureInfo.InvariantCulture), row.ResultIndex.ToString(CultureInfo.InvariantCulture) })
                     {
                         var value = part ?? string.Empty;
                         name.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append('|').Append(value).Append('|');
@@ -79,12 +80,13 @@ namespace NavisHelper.Agent.Contracts
                     continue;
                 }
 
-                if (options.LoadSnapshotPng == null) continue;
+                var snapshotLoader = options.LoadSnapshotPng;
+                if (snapshotLoader == null) continue;
                 Func<byte[]> loadSnapshot = () =>
                 {
                     try
                     {
-                        var png = options.LoadSnapshotPng(row);
+                        var png = snapshotLoader(row);
                         return png != null && png.Length > 0 ? png : null;
                     }
                     catch (Exception ex) when (!(ex is OperationCanceledException))
