@@ -307,6 +307,8 @@ class ArgvTests(unittest.TestCase):
             "deferred_tool_world_state", "incremental_tools_legacy_gcp",
             "code_mode_host_grpc", "guardian_include_additional_context", "retain_client_tool_outputs",
             "incremental_tools_legacy",
+            "tui_workspace", "mcp_lazy_stdio_startup", "concurrent_reasoning_summaries", "gateway_setup_wizard",
+            "gcp_setup_wizard", "mcp_connection_sharing", "mcp_shared_repl_cwd",
         ):
             isolation += ["-c", f"features.{feature}=false"]
         expected = [
@@ -338,7 +340,9 @@ class ArgvTests(unittest.TestCase):
                     "mcp_oauth_refresh_coordination", "plugin_discovery_prefetch",
                     "deferred_tool_world_state", "incremental_tools_legacy_gcp",
                     "code_mode_host_grpc", "guardian_include_additional_context", "retain_client_tool_outputs",
-                    "incremental_tools_legacy")
+                    "incremental_tools_legacy",
+                    "tui_workspace", "mcp_lazy_stdio_startup", "concurrent_reasoning_summaries", "gateway_setup_wizard",
+                    "gcp_setup_wizard", "mcp_connection_sharing", "mcp_shared_repl_cwd")
         rows = ["WARNING: proceeding, even though we could not create PATH aliases"]
         rows += [f"{name:<40} stable             false" for name in disabled]
         rows += [f"{name:<40} stable             true" for name in ("in_app_chat", "in_app_local_automation", "hooks")]

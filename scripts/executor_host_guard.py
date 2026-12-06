@@ -281,9 +281,15 @@ def telemetry_problems(stdout: str, *, timed_out: bool, output_too_large: bool) 
     return sorted(problems)
 
 
+# codex 0.172.0 and 0.174.0 (Avox #2625; seen here 2026-12-06): the launcher still switches off code_mode_host_grpc,
+# and the CLI ignores that switch because the local code-mode host (reviewed, enabled) always talks gRPC over stdio. It
+# is not an isolation switch, so only this exact text is allowed; any other ignored or deprecated setting still stops
+# the run.
 _KNOWN_IGNORED_SETTING = re.compile(
     r"Codex is ignoring 1 unrecognized configuration setting\. Check for typos or deprecated settings\.\n"
-    r"  session-flags: `tools\.image_gen` is ignored\.")
+    r"  session-flags: `tools\.image_gen` is ignored\."
+    r"|`\[features\]\.code_mode_host_grpc` is deprecated and ignored\. \(The local code-mode host always uses gRPC "
+    r"over stdio\. Remove this setting from your configuration\.\)")
 
 
 def changed_environment_names(before: HostSnapshot, after: HostSnapshot) -> list[str] | None:
