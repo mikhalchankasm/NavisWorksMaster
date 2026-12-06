@@ -20,7 +20,11 @@ namespace NavisHelper.Agent.Contracts
         {
             if (document == null) throw new ArgumentNullException(nameof(document));
             if (output == null) throw new ArgumentNullException(nameof(output));
+            Write(document, output, Preflight(document));
+        }
 
+        private static Dictionary<Guid, XElement> Preflight(BcfDocument document)
+        {
             // Build viewpoints before opening the archive so invalid numbers cannot leave partial output.
             var viewpoints = new Dictionary<Guid, XElement>();
             foreach (var topic in Items(document.Topics))
@@ -35,7 +39,11 @@ namespace NavisHelper.Agent.Contracts
                 }
                 viewpoints.Add(topic.Guid, topic.Viewpoint == null ? null : Visualization(topic.Viewpoint));
             }
+            return viewpoints;
+        }
 
+        private static void Write(BcfDocument document, Stream output, Dictionary<Guid, XElement> viewpoints)
+        {
             using (var archive = new ZipArchive(output, ZipArchiveMode.Create, true))
             {
                 WriteXml(archive, "bcf.version", new XElement("Version", new XAttribute("VersionId", "2.1"),
@@ -67,30 +75,47 @@ namespace NavisHelper.Agent.Contracts
                     }
                 }
             }
-            if (output.CanSeek && output.Length > output.Position) output.SetLength(output.Position);
+            if (output.CanSeek)
+            {
+                long length;
+                try { length = output.Length; }
+                catch (NotSupportedException) { return; }
+                if (length > output.Position) output.SetLength(output.Position);
+            }
         }
 
         public static void Write(BcfDocument document, string path)
         {
             if (document == null) throw new ArgumentNullException(nameof(document));
             if (path == null) throw new ArgumentNullException(nameof(path));
+            var viewpoints = Preflight(document);
             var target = Path.GetFullPath(path);
             var name = "~" + Guid.NewGuid().ToString("N").Substring(0, 8);
             var temporary = Path.Combine(Path.GetDirectoryName(target), name + ".tmp");
             var backup = Path.Combine(Path.GetDirectoryName(target), name + ".bak");
+            var temporaryCreated = false;
+            var backupCreated = false;
+            var replaceAttempted = false;
             try
             {
                 using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
-                    Write(document, stream);
+                {
+                    temporaryCreated = true;
+                    Write(document, stream, viewpoints);
+                }
                 if (File.Exists(target))
                 {
+                    if (File.Exists(backup)) throw new IOException("BCF backup path already exists.");
+                    replaceAttempted = true;
                     try
                     {
                         File.Replace(temporary, target, backup);
+                        backupCreated = true;
                     }
                     catch
                     {
-                        if (!File.Exists(target) && File.Exists(backup)) File.Move(backup, target);
+                        backupCreated = File.Exists(backup);
+                        if (!File.Exists(target) && backupCreated) File.Move(backup, target);
                         throw;
                     }
                 }
@@ -98,11 +123,11 @@ namespace NavisHelper.Agent.Contracts
             }
             finally
             {
-                if (File.Exists(target))
-                {
-                    File.Delete(backup);
-                    File.Delete(temporary);
-                }
+                // Backup cleanup must not turn a successful replacement into a failed export.
+                try { if (backupCreated && File.Exists(target)) File.Delete(backup); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                if (temporaryCreated && (File.Exists(target) || !replaceAttempted)) File.Delete(temporary);
             }
         }
 
