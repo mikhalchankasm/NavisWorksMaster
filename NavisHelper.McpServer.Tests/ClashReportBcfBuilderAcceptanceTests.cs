@@ -158,6 +158,33 @@ public sealed class ClashReportBcfBuilderAcceptanceTests
         Assert.Throws<ArgumentOutOfRangeException>(() => ClashReportBcfBuilder.Build(new[] { Row() }, options));
     }
 
+    // Pre-PR review of #761.
+    [Fact]
+    public void Build_FallbackGuidsDoNotCollideAndAreVersion3()
+    {
+        var left = Row();
+        left.ResultGuid = "";
+        left.TestName = "A|B";
+        left.ResultName = "C";
+        var right = Row();
+        right.ResultGuid = "";
+        right.TestName = "A";
+        right.ResultName = "B|C";
+        var nilA = Row();
+        nilA.ResultGuid = Guid.Empty.ToString();
+        nilA.ResultName = "Nil A";
+        var nilB = Row();
+        nilB.ResultGuid = Guid.Empty.ToString();
+        nilB.ResultName = "Nil B";
+
+        var topics = ClashReportBcfBuilder.Build(new[] { left, right, nilA, nilB }, Options()).Document.Topics;
+
+        Assert.Equal(4, topics.Select(t => t.Guid).Distinct().Count());
+        Assert.DoesNotContain(topics, t => t.Guid == Guid.Empty);
+        foreach (var guid in topics.Select(t => t.Guid).Concat(topics.Select(t => t.Viewpoint.Guid)))
+            Assert.Equal('3', guid.ToString("D")[14]);
+    }
+
     private static ClashReportBcfOptions Options()
     {
         return new ClashReportBcfOptions { MetresPerModelUnit = 0.001, Author = "curator", GeneratedAt = Generated };
