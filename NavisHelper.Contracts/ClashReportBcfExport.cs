@@ -10,13 +10,23 @@ namespace NavisHelper.Agent.Contracts
         public static List<string> Write(ClashGenerateReportResponse report, string bcfPath, string author,
             DateTimeOffset generatedAt, Func<string, byte[]> readSnapshotPng)
         {
+            TryWrite(report, bcfPath, author, generatedAt, readSnapshotPng, out var warnings);
+            return warnings;
+        }
+
+        public static bool TryWrite(ClashGenerateReportResponse report, string bcfPath, string author,
+            DateTimeOffset generatedAt, Func<string, byte[]> readSnapshotPng, out List<string> warnings)
+        {
             if (report == null) throw new ArgumentNullException(nameof(report));
             if (string.IsNullOrWhiteSpace(bcfPath)) throw new ArgumentException("A BCF path is required.", nameof(bcfPath));
+            warnings = new List<string>();
             var factor = report.MetresPerModelUnit;
             if (!factor.HasValue || double.IsNaN(factor.Value) || double.IsInfinity(factor.Value) || factor.Value <= 0)
-                return new List<string> { "BCF export skipped: document units are unavailable or invalid." };
+            {
+                warnings.Add("BCF export skipped: document units are unavailable or invalid.");
+                return false;
+            }
 
-            var warnings = new List<string>();
             ClashReportBcfResult result = null;
             string failure = null;
             try
@@ -44,15 +54,15 @@ namespace NavisHelper.Agent.Contracts
                 failure = "BCF export failed: " + ex.Message;
             }
             if (result != null)
-                foreach (var warning in result.Warnings) warnings.Add("BCF: " + warning);
-            if (warnings.Count > 20)
             {
-                var omitted = warnings.Count - 20;
-                warnings.RemoveRange(20, omitted);
-                warnings.Add("BCF: " + omitted.ToString(CultureInfo.InvariantCulture) + " more warnings.");
+                for (var i = 0; i < Math.Min(result.Warnings.Count, 20); i++)
+                    warnings.Add("BCF: " + result.Warnings[i]);
+                var omitted = result.Warnings.Count - 20;
+                if (omitted > 0)
+                    warnings.Add("BCF: " + omitted.ToString(CultureInfo.InvariantCulture) + " more warnings.");
             }
             if (failure != null) warnings.Add(failure);
-            return warnings;
+            return failure == null;
         }
     }
 }

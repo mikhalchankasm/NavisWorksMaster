@@ -41,8 +41,12 @@ namespace NavisHelper.Agent.Services
             }), jsonSettings), Encoding.UTF8);
             File.WriteAllText(response.ReportPath, reportHtml ?? string.Empty, Encoding.UTF8);
             if (!string.IsNullOrEmpty(response.BcfPath))
-                response.Warnings.AddRange(ClashReportBcfExport.Write(fileResponse, response.BcfPath,
-                    Environment.UserName, DateTimeOffset.Now, ConvertToPng));
+            {
+                if (!ClashReportBcfExport.TryWrite(fileResponse, response.BcfPath,
+                    Environment.UserName, DateTimeOffset.Now, ConvertToPng, out var warnings))
+                    response.BcfPath = string.Empty;
+                response.Warnings.AddRange(warnings);
+            }
         }
 
         private static byte[] ConvertToPng(string path)
