@@ -241,6 +241,57 @@ public sealed class ClashReportBcfExportAcceptanceTests : IDisposable
         Assert.Equal(2, topics.Select(t => t.Guid).Distinct().Count());
     }
 
+    // Follow-up #763.
+    [Fact]
+    public void TryWrite_SaysWhetherAFileWasWritten()
+    {
+        var bcf = Path.Combine(folder, "report.bcf");
+        Assert.True(ClashReportBcfExport.TryWrite(Report(), bcf, "curator", Now, null, out var written));
+        Assert.Empty(written);
+
+        var unknownUnits = Report();
+        unknownUnits.MetresPerModelUnit = null;
+        Assert.False(ClashReportBcfExport.TryWrite(unknownUnits, Path.Combine(folder, "other.bcf"), "curator", Now, null, out var skipped));
+        Assert.NotEmpty(skipped);
+
+        List<string> failed;
+        using (File.Open(bcf, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.False(ClashReportBcfExport.TryWrite(Report(), bcf, "curator", Now, null, out failed));
+        Assert.Contains(failed, w => w.StartsWith("BCF export failed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Builder_RowsWithoutGuidsAreToldApartByTheirIndices()
+    {
+        var a = Report().Items[0];
+        a.ResultGuid = "";
+        a.TestIndex = 3;
+        a.ResultIndex = 1;
+        var b = Report().Items[0];
+        b.ResultGuid = "";
+        b.TestIndex = 3;
+        b.ResultIndex = 2;
+
+        var topics = ClashReportBcfBuilder.Build(new[] { a, b }, new ClashReportBcfOptions { MetresPerModelUnit = 0.001, GeneratedAt = Now }).Document.Topics;
+
+        Assert.Equal(2, topics.Select(t => t.Guid).Distinct().Count());
+    }
+
+    [Fact]
+    public void Builder_DeferredSnapshotsKeepTheLoaderTheyWereBuiltWith()
+    {
+        var other = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 2 };
+        var options = new ClashReportBcfOptions { MetresPerModelUnit = 0.001, GeneratedAt = Now, DeferSnapshots = true, LoadSnapshotPng = item => Png };
+        var result = ClashReportBcfBuilder.Build(Report().Items, options);
+        options.LoadSnapshotPng = item => other;
+        var stream = new MemoryStream();
+
+        BcfArchiveWriter.Write(result.Document, stream);
+        stream.Position = 0;
+
+        Assert.Equal(Png, BcfArchiveReader.Read(stream).Document.Topics.Single().SnapshotPng);
+    }
+
     private static ClashGenerateReportResponse Report()
     {
         return new ClashGenerateReportResponse
