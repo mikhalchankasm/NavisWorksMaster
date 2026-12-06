@@ -34,10 +34,12 @@ namespace NavisHelper.Agent.Contracts
             bool hasHeight = camera.HeightField.HasValue && camera.HeightField.Value > 0;
             if (string.Equals(camera.Projection, "orthographic", StringComparison.OrdinalIgnoreCase))
             {
+                double height = hasHeight ? camera.HeightField.Value * metresPerModelUnit : 1.0;
+                if (hasHeight && height == 0) height = 2.2250738585072014E-308;
                 result.OrthogonalCamera = new BcfOrthogonalCamera
                 {
                     ViewPoint = position, Direction = direction, UpVector = up,
-                    ViewToWorldScale = hasHeight ? camera.HeightField.Value * metresPerModelUnit : 1.0,
+                    ViewToWorldScale = height,
                 };
                 Check("Camera HeightField", result.OrthogonalCamera.ViewToWorldScale);
             }
@@ -89,6 +91,8 @@ namespace NavisHelper.Agent.Contracts
                 result.Camera.Projection = "orthographic";
                 result.Camera.HeightField = orthogonal.ViewToWorldScale > 0
                     ? (double?)(orthogonal.ViewToWorldScale / metresPerModelUnit) : null;
+                if (orthogonal.ViewToWorldScale > 0 && result.Camera.HeightField == 0)
+                    result.Camera.HeightField = double.Epsilon;
                 Check("BCF ViewToWorldScale", result.Camera.HeightField);
             }
             result.SectionBox = ImportBox(viewpoint.ClippingPlanes, metresPerModelUnit);
@@ -108,7 +112,7 @@ namespace NavisHelper.Agent.Contracts
                 u = Subtract(fallback, Scale(d, Dot(fallback, d)));
             }
             var z = Scale(d, -1);
-            var x = Normalize(Cross(Normalize(u), z));
+            var x = Normalize(Cross(u, z));
             var y = Cross(z, x);
             var q = QuaternionFromColumns(x, y, z);
             position = Divide(position, factor);
@@ -177,10 +181,13 @@ namespace NavisHelper.Agent.Contracts
             if (planes == null || planes.Count != 6) return null;
             var bounds = new double[6];
             var seen = new bool[6];
+            var normals = new BcfVector[6];
+            var locations = new BcfVector[6];
             foreach (var plane in planes)
             {
-                var direction = new[] { plane.Direction.X, plane.Direction.Y, plane.Direction.Z };
-                var location = new[] { plane.Location.X, plane.Location.Y, plane.Location.Z };
+                if (MaxAbs(plane.Direction) == 0) return null;
+                var normal = Normalize(plane.Direction);
+                var direction = new[] { normal.X, normal.Y, normal.Z };
                 int matched = -1;
                 for (int axis = 0; axis < 3; axis++)
                 {
@@ -190,10 +197,20 @@ namespace NavisHelper.Agent.Contracts
                 }
                 if (matched < 0 || seen[matched]) return null;
                 seen[matched] = true;
-                bounds[matched] = location[matched / 2] / factor;
-                Check("Box bound", bounds[matched]);
+                normals[matched] = normal;
+                locations[matched] = plane.Location;
+            }
+            // Classify all six planes before computing bounds so non-boxes are independent of plane order.
+            for (int i = 0; i < bounds.Length; i++)
+            {
+                var normal = normals[i];
+                double component = i / 2 == 0 ? normal.X : i / 2 == 1 ? normal.Y : normal.Z;
+                bounds[i] = Dot(locations[i], normal) / component / factor;
+                Check("Box bound", bounds[i]);
             }
             if (bounds[0] > bounds[1] || bounds[2] > bounds[3] || bounds[4] > bounds[5]) return null;
+            var size = new Point3Info { X = bounds[1] - bounds[0], Y = bounds[3] - bounds[2], Z = bounds[5] - bounds[4] };
+            CheckPoint(size);
             return new BoundingBoxInfo
             {
                 Min = new Point3Info { X = bounds[0], Y = bounds[2], Z = bounds[4] },
@@ -202,7 +219,7 @@ namespace NavisHelper.Agent.Contracts
                 {
                     X = bounds[0] / 2 + bounds[1] / 2, Y = bounds[2] / 2 + bounds[3] / 2, Z = bounds[4] / 2 + bounds[5] / 2,
                 },
-                Size = new Point3Info { X = bounds[1] - bounds[0], Y = bounds[3] - bounds[2], Z = bounds[5] - bounds[4] },
+                Size = size,
             };
         }
 
