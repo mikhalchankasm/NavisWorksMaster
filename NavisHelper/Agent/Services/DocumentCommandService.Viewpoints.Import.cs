@@ -157,13 +157,15 @@ namespace NavisHelper.Agent.Services
             foreach (var warning in read.Warnings.Concat(plans.Warnings))
                 AddUniqueWarning(response.Warnings, warning);
 
+            var existingItems = apply ? new HashSet<Guid>(EnumerateSavedItems(document.SavedViewpoints.RootItem).Select(item => item.Guid)) : null;
+            var previewTarget = new ClashSavedViewpointTarget { Folder = folderExists ? folder : null, FolderPath = targetFolderPath };
             var snapshot = apply ? ClashDocumentStateService.Capture(document, "BCF import") : null;
             try
             {
                 ClashSavedViewpointTarget target = null;
-                if (apply)
+                if (apply) AddUniqueWarning(response.Warnings, snapshot.Warning);
+                if (apply && response.ParsedViewpointCount > 0)
                 {
-                    AddUniqueWarning(response.Warnings, snapshot.Warning);
                     if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, targetFolderPath, true,
                         out folder, out _, out var createdFolderCount))
                         throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to resolve the target saved viewpoints folder.");
@@ -175,6 +177,16 @@ namespace NavisHelper.Agent.Services
                 {
                     var imported = false;
                     var name = plan.Name;
+                    if (!apply && plan.Camera != null)
+                    {
+                        var names = previewTarget.GetExistingNames();
+                        var baseName = string.IsNullOrWhiteSpace(name) ? "Clash" : name;
+                        name = baseName;
+                        for (var suffix = 2; names.Contains(name) && suffix < 10000; suffix++)
+                            name = baseName + " (" + suffix.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
+                        if (names.Contains(name)) name = baseName + " " + Guid.NewGuid().ToString("N").Substring(0, 8);
+                        previewTarget.ReserveName(name);
+                    }
                     string warning = null;
                     if (plan.Camera == null)
                         response.SkippedItemCount++;
@@ -197,13 +209,16 @@ namespace NavisHelper.Agent.Services
                                 if (!saved.Created)
                                     throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to save BCF viewpoint: " + name);
                                 name = saved.ViewpointName;
-                                TryResolveSavedViewpointFolder(document.SavedViewpoints, targetFolderPath, false, out folder, out _, out _);
-                                var inserted = FindLastSavedViewpoint(folder, name);
-                                if (inserted == null)
-                                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to locate saved BCF viewpoint: " + name);
-                                foreach (var line in plan.CommentLines)
-                                    document.SavedViewpoints.AddComment(inserted,
-                                        SavedViewpointTransferService.CreateComment(line, CommentStatus.New, Environment.UserName));
+                                if (plan.CommentLines.Count > 0)
+                                {
+                                    TryResolveSavedViewpointFolder(document.SavedViewpoints, targetFolderPath, false, out folder, out _, out _);
+                                    var inserted = FindLastSavedViewpoint(folder, name);
+                                    if (inserted == null)
+                                        throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to locate saved BCF viewpoint: " + name);
+                                    foreach (var line in plan.CommentLines)
+                                        document.SavedViewpoints.AddComment(inserted,
+                                            SavedViewpointTransferService.CreateComment(line, CommentStatus.New, Environment.UserName));
+                                }
                                 response.ImportedViewpointCount++;
                                 imported = true;
                             }
@@ -220,11 +235,36 @@ namespace NavisHelper.Agent.Services
                     response.CreatedFolderCount.GetValueOrDefault() > 0 || response.UpdatedClashStatusCount > 0) : null;
                 return response;
             }
+            catch
+            {
+                if (apply) RemoveImportedBcfItems(document.SavedViewpoints, existingItems, response.Warnings);
+                throw;
+            }
             finally
             {
                 if (apply)
                     AddUniqueWarning(response.Warnings, ClashDocumentStateService.RestoreAll(document, snapshot, "BCF import"));
             }
+        }
+
+        private static void RemoveImportedBcfItems(DocumentSavedViewpoints savedViewpoints, HashSet<Guid> existingItems, IList<string> warnings)
+        {
+            try
+            {
+                // Reverse traversal removes appended viewpoints before their newly created parent folders,
+                // including items written by a save/folder operation that threw before returning.
+                var imported = EnumerateSavedItems(savedViewpoints.RootItem).Where(item => !existingItems.Contains(item.Guid)).Reverse().ToList();
+                foreach (var item in imported)
+                {
+                    try
+                    {
+                        if (!savedViewpoints.Remove(item.Parent, item))
+                            AddUniqueWarning(warnings, "Unable to remove BCF import item: " + item.DisplayName);
+                    }
+                    catch (Exception ex) { AddUniqueWarning(warnings, "BCF import rollback failed: " + ex.Message); }
+                }
+            }
+            catch (Exception ex) { AddUniqueWarning(warnings, "BCF import rollback enumeration failed: " + ex.Message); }
         }
 
         private static void UpdateBcfClashStatuses(
