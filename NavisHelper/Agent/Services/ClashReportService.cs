@@ -285,6 +285,7 @@ namespace NavisHelper.Agent.Services
                 response.Warnings.Add(originalState.Warning);
 
             ClashPreviewManager preview = null;
+            var revealedHiddenCount = 0;
             try
             {
             ClashSavedViewpointTarget targetViewpointFolder = null;
@@ -350,6 +351,7 @@ namespace NavisHelper.Agent.Services
                         BuildSafeClusterViewpointName);
 
                     response.CreatedViewpointCount += processed.CreatedViewpointCount;
+                    if (processed.RevealedHiddenItems) revealedHiddenCount++;
                     response.FullBoxTransparencyItemCount += processed.FullBoxTransparencyItemCount;
                     response.ScreenshotCount += processed.ScreenshotCount;
                     response.Warnings.AddRange(processed.Warnings);
@@ -429,6 +431,7 @@ namespace NavisHelper.Agent.Services
                         BuildSafeViewpointName);
 
                     response.CreatedViewpointCount += processed.CreatedViewpointCount;
+                    if (processed.RevealedHiddenItems) revealedHiddenCount++;
                     response.FullBoxTransparencyItemCount += processed.FullBoxTransparencyItemCount;
                     response.ScreenshotCount += processed.ScreenshotCount;
                     response.Warnings.AddRange(processed.Warnings);
@@ -483,6 +486,11 @@ namespace NavisHelper.Agent.Services
                     Logger.Error(warning, "ClashMcp");
                 }
             }
+
+            if (revealedHiddenCount > 0)
+                response.Warnings.Add("Hidden clash items were shown for the viewpoints and screenshots of "
+                    + revealedHiddenCount.ToString(CultureInfo.InvariantCulture)
+                    + " clash(es) or cluster(s); their visibility was restored afterwards.");
 
             var cancelled = _owner.IsClashReportCancellationRequested(operation) && response.Items.Count < rows.Count;
             response.Cancelled = cancelled;

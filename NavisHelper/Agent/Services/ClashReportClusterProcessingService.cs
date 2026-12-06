@@ -33,6 +33,7 @@ namespace NavisHelper.Agent.Services
                 .Select(item => getResult == null ? null : getResult(item))
                 .Where(result => result != null)
                 .ToList();
+            ModelItemCollection revealed = null;
 
             try
             {
@@ -40,6 +41,8 @@ namespace NavisHelper.Agent.Services
                 preview.ShowClashResults(results, BuildDisplayName(summary));
                 if (!preview.LastSuccess)
                     throw new InvalidOperationException(string.IsNullOrWhiteSpace(preview.LastStatus) ? "Cluster preview could not be prepared." : preview.LastStatus);
+                revealed = ClashReportHiddenItemReveal.Reveal(document, results);
+                processed.RevealedHiddenItems = revealed != null;
 
                 processed.Box = preview.LastExpandedBox;
                 try { processed.Camera = SavedViewpointTransferService.ReadCamera(document.CurrentViewpoint.Value); }
@@ -96,6 +99,11 @@ namespace NavisHelper.Agent.Services
                     ClashReportMarkerViewService.ClearActiveViewRedlines(document);
                 processed.ErrorMessage = ex.Message;
                 processed.Warnings.Add("Cluster " + clusterIndex + " failed: " + ex.Message);
+            }
+            finally
+            {
+                if (!ClashReportHiddenItemReveal.Restore(document, revealed))
+                    processed.Warnings.Add("Cluster " + clusterIndex + ": its hidden clash items could not be hidden again.");
             }
 
             return processed;

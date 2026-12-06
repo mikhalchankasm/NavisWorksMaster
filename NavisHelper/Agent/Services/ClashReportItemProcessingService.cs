@@ -32,12 +32,15 @@ namespace NavisHelper.Agent.Services
         {
             var processed = new ClashReportItemProcessingResult();
             var clashResult = getResult == null ? null : getResult(row);
+            ModelItemCollection revealed = null;
 
             try
             {
                 ClashDocumentStateService.RestoreViewpoint(document, originalState);
 
                 preview.ShowClashResult(clashResult);
+                revealed = ClashReportHiddenItemReveal.Reveal(document, clashResult == null ? null : new[] { clashResult });
+                processed.RevealedHiddenItems = revealed != null;
                 if (!preview.LastSuccess && !string.IsNullOrWhiteSpace(preview.LastStatus))
                     processed.Warnings.Add("Clash " + globalIndex + " preview: " + preview.LastStatus);
                 var box = buildClashResultBox == null ? null : buildClashResultBox(clashResult, offsetMm, boxMode);
@@ -107,6 +110,11 @@ namespace NavisHelper.Agent.Services
                 processed.Box = null;
                 processed.Warnings.Add("Clash " + globalIndex + " failed: " + ex.Message);
             }
+            finally
+            {
+                if (!ClashReportHiddenItemReveal.Restore(document, revealed))
+                    processed.Warnings.Add("Clash " + globalIndex + ": its hidden clash items could not be hidden again.");
+            }
 
             return processed;
         }
@@ -119,6 +127,7 @@ namespace NavisHelper.Agent.Services
         public string ViewpointName = string.Empty;
         public string ViewpointPath = string.Empty;
         public bool ViewpointCreated;
+        public bool RevealedHiddenItems;
         public int CreatedViewpointCount;
         public string ScreenshotPath = string.Empty;
         public bool ScreenshotCaptured;
