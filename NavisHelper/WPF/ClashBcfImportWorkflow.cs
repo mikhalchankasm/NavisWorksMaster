@@ -9,23 +9,33 @@ using NavisHelper.Core.Localization;
 
 namespace NavisHelper.WPF
 {
-    public partial class NavisHelperPanel
+    internal sealed class ClashBcfImportWorkflow
     {
-        private void ImportBcfToSavedViewpoints()
+        private readonly Action<string, Brush, object[]> _setStatusResource;
+        private readonly Action<string> _refreshClashData;
+
+        internal ClashBcfImportWorkflow(Action<string, Brush, object[]> setStatusResource, Action<string> refreshClashData)
+        {
+            _setStatusResource = setStatusResource;
+            _refreshClashData = refreshClashData;
+        }
+
+        internal void ImportBcfToSavedViewpoints()
         {
             try
             {
                 var document = Autodesk.Navisworks.Api.Application.ActiveDocument;
                 if (document == null || document.IsClear)
                 {
-                    MessageBox.Show(PanelUi("Panel_Common_NoActiveDocument"), PanelUi("Panel_Clash_BcfImport_Title"));
+                    MessageBox.Show(UiLocalizationService.Current.GetString("Panel_Common_NoActiveDocument"),
+                        UiLocalizationService.Current.GetString("Panel_Clash_BcfImport_Title"));
                     return;
                 }
 
                 var dialog = new Microsoft.Win32.OpenFileDialog
                 {
-                    Title = PanelUi("Panel_Clash_BcfImport_Title"),
-                    Filter = PanelUi("Panel_Clash_BcfImport_FileFilter")
+                    Title = UiLocalizationService.Current.GetString("Panel_Clash_BcfImport_Title"),
+                    Filter = UiLocalizationService.Current.GetString("Panel_Clash_BcfImport_FileFilter")
                 };
                 if (dialog.ShowDialog() != true) return;
 
@@ -42,9 +52,10 @@ namespace NavisHelper.WPF
                     UiLocalizationService.Current.Format("Panel_Clash_BcfImport_Summary_Format",
                         preview.BcfTopicCount, preview.ParsedViewpointCount, preview.UpdatedClashStatusCount,
                         preview.UnmatchedClashStatusCount, preview.Warnings.Count),
-                    PanelUi("Panel_Clash_BcfImport_Title"),
+                    UiLocalizationService.Current.GetString("Panel_Clash_BcfImport_Title"),
                     MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
-                if (answer != MessageBoxResult.Yes && answer != MessageBoxResult.No) return;
+                if (answer != MessageBoxResult.Yes && answer != MessageBoxResult.No)
+                    return;
 
                 var imported = service.SavedViewpointsImport(document, new SavedViewpointsImportRequest
                 {
@@ -55,16 +66,16 @@ namespace NavisHelper.WPF
                 });
                 foreach (var warning in imported.Warnings)
                     Logger.Warn(warning, "ClashBcfImport");
-                RefreshClashDataFromDocumentPreservingState("BCF import");
-                SetGlobalStatusResource("Panel_Clash_BcfImport_Done_Format",
+                _refreshClashData("BCF import");
+                _setStatusResource("Panel_Clash_BcfImport_Done_Format",
                     imported.Warnings.Count > 0 ? Brushes.Orange : Brushes.DarkGreen,
-                    imported.ImportedViewpointCount, imported.UpdatedClashStatusCount, folderPath, imported.Warnings.Count);
+                    new object[] { imported.ImportedViewpointCount, imported.UpdatedClashStatusCount, folderPath, imported.Warnings.Count });
             }
             catch (Exception ex)
             {
                 MessageBox.Show(
                     UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message),
-                    PanelUi("Panel_Clash_BcfImport_Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    UiLocalizationService.Current.GetString("Panel_Clash_BcfImport_Title"), MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }
