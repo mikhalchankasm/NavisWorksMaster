@@ -87,7 +87,7 @@ public sealed class BcfImportPlannerAcceptanceTests
     }
 
     [Fact]
-    public void Plan_ATopicWithoutACameraIsPlannedWithoutCameraAndWarned()
+    public void Plan_ATopicWithoutACameraIsPlannedWithoutCameraAndNotWarned()
     {
         var plan = BcfImportPlanner.Plan(Document(new BcfTopic { Guid = Guid.NewGuid(), Title = "No view" }), 0.001);
 
@@ -143,6 +143,17 @@ public sealed class BcfImportPlannerAcceptanceTests
         Assert.Throws<ArgumentNullException>(() => BcfImportPlanner.Plan(null, 0.001));
         Assert.Throws<ArgumentOutOfRangeException>(() => BcfImportPlanner.Plan(new BcfDocument(), 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => BcfImportPlanner.Plan(new BcfDocument(), double.NaN));
+    }
+
+    // Pre-PR review of #772.
+    [Fact]
+    public void Plan_TruncationNeverSplitsASurrogatePair()
+    {
+        var plan = BcfImportPlanner.Plan(Document(new BcfTopic { Guid = Guid.NewGuid(), Title = new string('a', 119) + "😀 tail" }), 0.001);
+
+        var name = plan.Viewpoints.Single().Name;
+        Assert.False(char.IsHighSurrogate(name[name.Length - 1]), "name ends with a lone high surrogate");
+        Assert.True(name.Length <= 124);
     }
 
     private static BcfDocument Document(params BcfTopic[] topics)
