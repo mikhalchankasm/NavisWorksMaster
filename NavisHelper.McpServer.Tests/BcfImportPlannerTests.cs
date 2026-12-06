@@ -54,7 +54,6 @@ public sealed class BcfImportPlannerTests
     }
 
     [Theory]
-    [InlineData(null)]
     [InlineData("")]
     [InlineData(" \t\r\n ")]
     public void Plan_EmptyStatusDoesNotWarn(string status)

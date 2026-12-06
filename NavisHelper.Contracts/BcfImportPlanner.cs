@@ -53,17 +53,23 @@ namespace NavisHelper.Agent.Contracts
 
         private static string CleanTitle(string title)
         {
-            var cleaned = new StringBuilder();
-            foreach (char character in title ?? string.Empty)
+            var cleaned = new StringBuilder(120);
+            title = title ?? string.Empty;
+            for (int i = 0; i < title.Length && cleaned.Length < 120; i++)
             {
+                char character = title[i];
                 if (character < 0x20 || character == 0x7f) continue;
+                if (char.IsHighSurrogate(character) && !char.IsSurrogatePair(title, i)) continue;
+                if (char.IsLowSurrogate(character) && (i == 0 || !char.IsHighSurrogate(title[i - 1]))) continue;
                 char next = character == '/' || character == '\\' ? '-' : character;
+                if (cleaned.Length == 0 && char.IsWhiteSpace(next)) continue;
                 if (next == ' ' && cleaned.Length > 0 && cleaned[cleaned.Length - 1] == ' ') continue;
                 cleaned.Append(next);
             }
+            if (cleaned.Length > 0 && char.IsHighSurrogate(cleaned[cleaned.Length - 1])) cleaned.Length--;
             string result = cleaned.ToString().Trim();
             if (result.Length == 0) return "Topic";
-            return result.Length > 120 ? result.Substring(0, 120) : result;
+            return result;
         }
 
         private static string MapStatus(BcfImportViewpointPlan item, List<string> warnings)
