@@ -35,7 +35,7 @@ namespace NavisHelper.Agent.Contracts
             if (string.Equals(camera.Projection, "orthographic", StringComparison.OrdinalIgnoreCase))
             {
                 double height = hasHeight ? camera.HeightField.Value * metresPerModelUnit : 1.0;
-                if (hasHeight && height == 0) height = 2.2250738585072014E-308;
+                if (hasHeight && height < 2.2250738585072014E-308) height = 2.2250738585072014E-308;
                 result.OrthogonalCamera = new BcfOrthogonalCamera
                 {
                     ViewPoint = position, Direction = direction, UpVector = up,
@@ -91,7 +91,7 @@ namespace NavisHelper.Agent.Contracts
                 result.Camera.Projection = "orthographic";
                 result.Camera.HeightField = orthogonal.ViewToWorldScale > 0
                     ? (double?)(orthogonal.ViewToWorldScale / metresPerModelUnit) : null;
-                if (orthogonal.ViewToWorldScale > 0 && result.Camera.HeightField == 0)
+                if (result.Camera.HeightField == 0)
                     result.Camera.HeightField = double.Epsilon;
                 Check("BCF ViewToWorldScale", result.Camera.HeightField);
             }
@@ -205,7 +205,18 @@ namespace NavisHelper.Agent.Contracts
             {
                 var normal = normals[i];
                 double component = i / 2 == 0 ? normal.X : i / 2 == 1 ? normal.Y : normal.Z;
-                bounds[i] = Dot(locations[i], normal) / component / factor;
+                locations[i] = Divide(locations[i], factor);
+                bounds[i] = Dot(locations[i], normal) / component;
+                Check("Box bound", bounds[i]);
+            }
+            var center = new[] { bounds[0] / 2 + bounds[1] / 2, bounds[2] / 2 + bounds[3] / 2, bounds[4] / 2 + bounds[5] / 2 };
+            for (int i = 0; i < bounds.Length; i++)
+            {
+                var normal = normals[i];
+                var components = new[] { normal.X, normal.Y, normal.Z };
+                int axis = i / 2, other1 = (axis + 1) % 3, other2 = (axis + 2) % 3;
+                bounds[i] = (Dot(locations[i], normal) - components[other1] * center[other1] - components[other2] * center[other2])
+                    / components[axis];
                 Check("Box bound", bounds[i]);
             }
             if (bounds[0] > bounds[1] || bounds[2] > bounds[3] || bounds[4] > bounds[5]) return null;
