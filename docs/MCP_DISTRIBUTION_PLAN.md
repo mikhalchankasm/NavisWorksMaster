@@ -70,7 +70,7 @@ This script:
 - offers a checked Finish-page action to connect detected AI apps for the current user, excluding Claude Desktop;
 - installs `NavisHelper.mcpb` in `{app}\ClaudeDesktop`; the `NavisHelper extension for Claude Desktop` Start-menu shortcut opens that folder for installation through Settings → Desktop app → Extensions → Manage → Advanced settings → Install Extension….
 
-The plugin and MCP binaries are fully installed even if the user clears that action. When checked, it runs `McpConfigurator --configure --clients claude-code,codex,cursor,opencode,kimi,zcode` without `--create-missing`: it may create or update a config file inside each detected client's existing user directory, while missing client applications and their config roots are skipped. Claude Desktop uses the bundled `.mcpb` extension instead. The same explicit client list is available later from the `Connect NavisHelper to AI apps` Start-menu shortcut. Creating missing client config roots requires this deliberate manual command:
+The plugin and MCP binaries are fully installed even if the user clears that action. When checked, it runs `McpConfigurator --configure --clients claude-code,codex,cursor,opencode,kimi,zcode,antigravity,deepseek,qwen` without `--create-missing`: it may create or update a config file inside each detected client's existing user directory, while missing client applications and their config roots are skipped. Claude Desktop uses the bundled `.mcpb` extension instead. The same explicit client list is available later from the `Connect NavisHelper to AI apps` Start-menu shortcut. Creating missing client config roots requires this deliberate manual command:
 
 ```powershell
 & "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --configure --clients all --create-missing
@@ -219,6 +219,9 @@ It supports:
 - `opencode`: `%APPDATA%\OpenCode\opencode.json`, `mcp`.
 - `kimi`: `%USERPROFILE%\.kimi-code\mcp.json`, `mcpServers`.
 - `zcode`: `%USERPROFILE%\.zcode\cli\config.json`, `mcp.servers`.
+- `antigravity`: `%USERPROFILE%\.gemini\config\mcp_config.json`, `mcpServers` (detected via `%USERPROFILE%\.gemini\antigravity`).
+- `deepseek`: `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`, MCP patch entry under `config.servers`.
+- `qwen`: `%USERPROFILE%\.qwen\settings.json`, `mcpServers`.
 
 Usage:
 
