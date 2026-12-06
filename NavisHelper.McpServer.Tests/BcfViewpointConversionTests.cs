@@ -51,10 +51,10 @@ public sealed class BcfViewpointConversionTests
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]
-    public void NonFiniteInputsAreRejectedEvenInUnusedFields(double invalid)
+    public void NonFiniteInputsAreRejectedOnlyInUsedFields(double invalid)
     {
         var camera = new SavedViewpointTransferCamera { RotationD = 1, AspectRatio = invalid };
-        Assert.Throws<ArgumentException>(() => BcfViewpointConversion.ToBcf(camera, null, 1));
+        Assert.NotNull(BcfViewpointConversion.ToBcf(camera, null, 1).PerspectiveCamera);
         camera.AspectRatio = null;
         camera.HeightField = invalid;
         Assert.Throws<ArgumentException>(() => BcfViewpointConversion.ToBcf(camera, null, 1));
@@ -63,10 +63,14 @@ public sealed class BcfViewpointConversionTests
         Assert.Throws<ArgumentException>(() => BcfViewpointConversion.ToBcf(camera, null, 1));
         camera.PositionZ = 0;
         var box = new BoundingBoxInfo { Center = new Point3Info { X = invalid } };
-        Assert.Throws<ArgumentException>(() => BcfViewpointConversion.ToBcf(camera, box, 1));
+        Assert.Empty(BcfViewpointConversion.ToBcf(camera, box, 1).ClippingPlanes);
         var viewpoint = BcfViewpointConversion.ToBcf(camera, null, 1);
         viewpoint.OrthogonalCamera = new BcfOrthogonalCamera { ViewToWorldScale = invalid };
+        Assert.NotNull(BcfViewpointConversion.FromBcf(viewpoint, 1).Camera);
+        var perspective = viewpoint.PerspectiveCamera;
+        viewpoint.PerspectiveCamera = null;
         Assert.Throws<ArgumentException>(() => BcfViewpointConversion.FromBcf(viewpoint, 1));
+        viewpoint.PerspectiveCamera = perspective;
         viewpoint.OrthogonalCamera = null;
         viewpoint.ClippingPlanes.Add(new BcfClippingPlane { Location = new BcfVector(0, invalid, 0) });
         Assert.Throws<ArgumentException>(() => BcfViewpointConversion.FromBcf(viewpoint, 1));

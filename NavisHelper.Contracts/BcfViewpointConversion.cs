@@ -15,16 +15,13 @@ namespace NavisHelper.Agent.Contracts
         {
             ValidateFactor(metresPerModelUnit);
             if (camera == null) throw new ArgumentNullException(nameof(camera));
-            Check(camera.PositionX, camera.PositionY, camera.PositionZ, camera.RotationA, camera.RotationB,
-                camera.RotationC, camera.RotationD, camera.WorldUpX, camera.WorldUpY, camera.WorldUpZ);
-            Check(camera.HeightField, camera.AspectRatio, camera.NearPlaneDistance, camera.FarPlaneDistance,
-                camera.FocalDistance, camera.LinearSpeed, camera.AngularSpeed);
-            if (sectionBox != null)
+            Check("Camera position", camera.PositionX, camera.PositionY, camera.PositionZ);
+            Check("Camera rotation", camera.RotationA, camera.RotationB, camera.RotationC, camera.RotationD);
+            Check("Camera HeightField", camera.HeightField);
+            if (sectionBox != null && sectionBox.Min != null && sectionBox.Max != null)
             {
                 CheckPoint(sectionBox.Min);
                 CheckPoint(sectionBox.Max);
-                CheckPoint(sectionBox.Center);
-                CheckPoint(sectionBox.Size);
             }
 
             var q = NormalizeQuaternion(camera.RotationA, camera.RotationB, camera.RotationC, camera.RotationD);
@@ -32,6 +29,7 @@ namespace NavisHelper.Agent.Contracts
             var direction = new BcfVector(-2 * (x * z + y * w), -2 * (y * z - x * w), 2 * (x * x + y * y) - 1);
             var up = new BcfVector(2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w));
             var position = Scale(new BcfVector(camera.PositionX, camera.PositionY, camera.PositionZ), metresPerModelUnit);
+            CheckVector(position, "Camera position");
             var result = new BcfViewpoint { Guid = Guid.Empty, DefaultVisibility = true };
             bool hasHeight = camera.HeightField.HasValue && camera.HeightField.Value > 0;
             if (string.Equals(camera.Projection, "orthographic", StringComparison.OrdinalIgnoreCase))
@@ -41,14 +39,15 @@ namespace NavisHelper.Agent.Contracts
                     ViewPoint = position, Direction = direction, UpVector = up,
                     ViewToWorldScale = hasHeight ? camera.HeightField.Value * metresPerModelUnit : 1.0,
                 };
+                Check("Camera HeightField", result.OrthogonalCamera.ViewToWorldScale);
             }
             else
             {
-                // Missing or non-positive perspective HeightField defaults to a 60-degree field of view.
+                // Missing or out-of-range perspective HeightField defaults to a 60-degree field of view.
                 result.PerspectiveCamera = new BcfPerspectiveCamera
                 {
                     ViewPoint = position, Direction = direction, UpVector = up,
-                    FieldOfView = hasHeight ? camera.HeightField.Value * (180 / Math.PI) : 60,
+                    FieldOfView = hasHeight && camera.HeightField.Value < Math.PI ? camera.HeightField.Value * (180 / Math.PI) : 60,
                 };
             }
             if (sectionBox != null && sectionBox.Min != null && sectionBox.Max != null)
@@ -63,16 +62,16 @@ namespace NavisHelper.Agent.Contracts
             var perspective = viewpoint.PerspectiveCamera;
             var orthogonal = viewpoint.OrthogonalCamera;
             if (perspective != null)
-                CheckCamera(perspective.ViewPoint, perspective.Direction, perspective.UpVector, perspective.FieldOfView);
-            if (orthogonal != null)
-                CheckCamera(orthogonal.ViewPoint, orthogonal.Direction, orthogonal.UpVector, orthogonal.ViewToWorldScale);
+                CheckCamera(perspective.ViewPoint, perspective.Direction, perspective.UpVector, perspective.FieldOfView, "BCF FieldOfView");
+            else if (orthogonal != null)
+                CheckCamera(orthogonal.ViewPoint, orthogonal.Direction, orthogonal.UpVector, orthogonal.ViewToWorldScale, "BCF ViewToWorldScale");
             if (viewpoint.ClippingPlanes != null)
             {
                 foreach (var plane in viewpoint.ClippingPlanes)
                 {
                     if (plane == null) throw new ArgumentException(nameof(viewpoint));
-                    CheckVector(plane.Location);
-                    CheckVector(plane.Direction);
+                    CheckVector(plane.Location, "Plane location");
+                    CheckVector(plane.Direction, "Plane direction");
                 }
             }
 
@@ -90,6 +89,7 @@ namespace NavisHelper.Agent.Contracts
                 result.Camera.Projection = "orthographic";
                 result.Camera.HeightField = orthogonal.ViewToWorldScale > 0
                     ? (double?)(orthogonal.ViewToWorldScale / metresPerModelUnit) : null;
+                Check("BCF ViewToWorldScale", result.Camera.HeightField);
             }
             result.SectionBox = ImportBox(viewpoint.ClippingPlanes, metresPerModelUnit);
             return result;
@@ -111,9 +111,11 @@ namespace NavisHelper.Agent.Contracts
             var x = Normalize(Cross(Normalize(u), z));
             var y = Cross(z, x);
             var q = QuaternionFromColumns(x, y, z);
+            position = Divide(position, factor);
+            CheckVector(position, "Camera position");
             return new SavedViewpointTransferCamera
             {
-                PositionX = position.X / factor, PositionY = position.Y / factor, PositionZ = position.Z / factor,
+                PositionX = position.X, PositionY = position.Y, PositionZ = position.Z,
                 RotationA = q[0], RotationB = q[1], RotationC = q[2], RotationD = q[3],
             };
         }
@@ -159,9 +161,11 @@ namespace NavisHelper.Agent.Contracts
                     location[axis] = side == 0 ? min[axis] : max[axis];
                     var direction = new double[3];
                     direction[axis] = side == 0 ? -1 : 1;
+                    var planeLocation = Scale(new BcfVector(location[0], location[1], location[2]), factor);
+                    CheckVector(planeLocation, "Plane location");
                     planes.Add(new BcfClippingPlane
                     {
-                        Location = Scale(new BcfVector(location[0], location[1], location[2]), factor),
+                        Location = planeLocation,
                         Direction = new BcfVector(direction[0], direction[1], direction[2]),
                     });
                 }
@@ -187,7 +191,9 @@ namespace NavisHelper.Agent.Contracts
                 if (matched < 0 || seen[matched]) return null;
                 seen[matched] = true;
                 bounds[matched] = location[matched / 2] / factor;
+                Check("Box bound", bounds[matched]);
             }
+            if (bounds[0] > bounds[1] || bounds[2] > bounds[3] || bounds[4] > bounds[5]) return null;
             return new BoundingBoxInfo
             {
                 Min = new Point3Info { X = bounds[0], Y = bounds[2], Z = bounds[4] },
@@ -231,26 +237,26 @@ namespace NavisHelper.Agent.Contracts
                 throw new ArgumentOutOfRangeException("metresPerModelUnit");
         }
 
-        private static void Check(params double?[] values)
+        private static void Check(string input, params double?[] values)
         {
             foreach (var value in values)
                 if (value.HasValue && (double.IsNaN(value.Value) || double.IsInfinity(value.Value)))
-                    throw new ArgumentException(nameof(values));
+                    throw new ArgumentException(input + " must be finite.");
         }
 
         private static void CheckPoint(Point3Info point)
         {
-            if (point != null) Check(point.X, point.Y, point.Z);
+            if (point != null) Check("Box bounds", point.X, point.Y, point.Z);
         }
 
-        private static void CheckVector(BcfVector vector) => Check(vector.X, vector.Y, vector.Z);
+        private static void CheckVector(BcfVector vector, string input) => Check(input, vector.X, vector.Y, vector.Z);
 
-        private static void CheckCamera(BcfVector position, BcfVector direction, BcfVector up, double height)
+        private static void CheckCamera(BcfVector position, BcfVector direction, BcfVector up, double height, string heightInput)
         {
-            CheckVector(position);
-            CheckVector(direction);
-            CheckVector(up);
-            Check(height);
+            CheckVector(position, "Camera position");
+            CheckVector(direction, "Camera direction");
+            CheckVector(up, "Camera up vector");
+            Check(heightInput, height);
         }
     }
 }
