@@ -345,7 +345,7 @@ namespace NavisHelper.Agent.Services
             return item == null ? string.Empty : item.DisplayName ?? string.Empty;
         }
 
-        private static string GetClashAssignee(object assignee)
+        internal static string GetClashAssignee(object assignee)
         {
             if (assignee == null)
                 return string.Empty;

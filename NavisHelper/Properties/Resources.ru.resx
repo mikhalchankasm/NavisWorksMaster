@@ -2322,6 +2322,8 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_Bcf_SaveTitle" xml:space="preserve"><value>Экспорт в BCF</value></data>
   <data name="Panel_Clash_Bcf_FileFilter" xml:space="preserve"><value>BCF (*.bcf)|*.bcf|ZIP (*.zip)|*.zip|Все файлы|*.*</value></data>
   <data name="Panel_Clash_Bcf_Exported_Format" xml:space="preserve"><value>BCF экспортирован: {0}</value></data>
+  <data name="Panel_Clash_Bcf_ExportedCount_Format" xml:space="preserve"><value>BCF экспортирован: {0} (коллизий: {1})</value></data>
+  <data name="Panel_Clash_Bcf_ExportedWarnings_Format" xml:space="preserve"><value>BCF экспортирован с предупреждениями ({2}): {0} (коллизий: {1})</value></data>
   <data name="Panel_Clash_Gif_NoPoint" xml:space="preserve"><value>Нет точки clash для GIF</value></data>
   <data name="Panel_Clash_Gif_SaveTitle" xml:space="preserve"><value>Сохранить GIF коллизии</value></data>
   <data name="Panel_Clash_Gif_FileFilter" xml:space="preserve"><value>GIF-анимация (*.gif)|*.gif</value></data>
