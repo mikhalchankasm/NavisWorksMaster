@@ -34,7 +34,8 @@ namespace NavisHelper.Agent.Services
             var inputPath = ResolveExistingFilePath(request.InputPath);
             var extension = Path.GetExtension(inputPath);
             if (string.Equals(extension, ".bcf", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(extension, ".bcfzip", StringComparison.OrdinalIgnoreCase))
+                string.Equals(extension, ".bcfzip", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(extension, ".zip", StringComparison.OrdinalIgnoreCase))
                 return ImportBcfViewpoints(document, request, inputPath, targetFolderPath, previewLimit);
             var plans = ParseSavedViewpointsXml(inputPath, preserveXmlFolders);
 
@@ -235,9 +236,14 @@ namespace NavisHelper.Agent.Services
                     response.CreatedFolderCount.GetValueOrDefault() > 0 || response.UpdatedClashStatusCount > 0) : null;
                 return response;
             }
-            catch
+            catch (Exception ex)
             {
-                if (apply) RemoveImportedBcfItems(document.SavedViewpoints, existingItems, response.Warnings);
+                var rollbackWarnings = new List<string>();
+                if (apply) RemoveImportedBcfItems(document.SavedViewpoints, existingItems, rollbackWarnings);
+                if (rollbackWarnings.Count > 0)
+                    throw new AgentCommandException(
+                        ex is AgentCommandException commandException ? commandException.ErrorCode : ErrorCodes.CommandFailed,
+                        ex.Message + Environment.NewLine + string.Join(Environment.NewLine, rollbackWarnings));
                 throw;
             }
             finally
@@ -270,11 +276,16 @@ namespace NavisHelper.Agent.Services
         private static void UpdateBcfClashStatuses(
             Document document, BcfImportPlan plans, bool apply, SavedViewpointsImportResponse response)
         {
+            var statusPlans = plans.Viewpoints
+                .Where(item => Enum.TryParse(item.ClashStatus, true, out ClashResultStatus _)).ToList();
+            if (statusPlans.Count == 0)
+                return;
+
             var clash = document.GetClash();
             var results = (clash == null || clash.TestsData == null ? Enumerable.Empty<ClashResult>() :
                 ClashApiCompat.GetClashTests(clash).SelectMany(test => ClashWorkflowService.EnumerateResults(test)))
                 .ToLookup(result => result.Guid);
-            foreach (var plan in plans.Viewpoints.Where(item => item.ClashStatus != null))
+            foreach (var plan in statusPlans)
             {
                 if (!Enum.TryParse(plan.ClashStatus, true, out ClashResultStatus status))
                     continue;
@@ -284,7 +295,17 @@ namespace NavisHelper.Agent.Services
                 foreach (var result in matches.Where(item => item.Status != status))
                 {
                     if (apply)
-                        ClashWorkflowService.EditStatus(clash.TestsData, result, status);
+                    {
+                        try
+                        {
+                            ClashWorkflowService.EditStatus(clash.TestsData, result, status);
+                        }
+                        catch (Exception ex)
+                        {
+                            AddUniqueWarning(response.Warnings, "BCF clash status update failed for topic " + plan.TopicGuid + ": " + ex.Message);
+                            continue;
+                        }
+                    }
                     response.UpdatedClashStatusCount++;
                 }
             }

@@ -2321,7 +2321,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_Action_BcfImport" xml:space="preserve"><value>Импорт BCF</value></data>
   <data name="Panel_Clash_Action_BcfImport_ToolTip" xml:space="preserve"><value>Предварительный просмотр и импорт видов BCF с возможностью обновления статусов коллизий</value></data>
   <data name="Panel_Clash_BcfImport_Title" xml:space="preserve"><value>Импорт BCF</value></data>
-  <data name="Panel_Clash_BcfImport_FileFilter" xml:space="preserve"><value>BCF (*.bcf;*.bcfzip)|*.bcf;*.bcfzip|Все файлы|*.*</value></data>
+  <data name="Panel_Clash_BcfImport_FileFilter" xml:space="preserve"><value>BCF (*.bcf;*.bcfzip;*.zip)|*.bcf;*.bcfzip;*.zip|Все файлы|*.*</value></data>
   <data name="Panel_Clash_BcfImport_Summary_Format" xml:space="preserve"><value>Тем: {0}
 Видов с камерой: {1}
 Статусов коллизий к изменению: {2}
