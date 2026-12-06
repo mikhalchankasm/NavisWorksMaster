@@ -122,10 +122,20 @@ namespace NavisHelper.Agent.Contracts
                     catch
                     {
                         if (File.Exists(target)) throw;
-                        try { File.Move(temporary, target); }
+                        try
+                        {
+                            File.Move(temporary, target);
+                            backupCreated = File.Exists(backup);
+                        }
                         catch (Exception error)
                         {
                             preserveTemporary = true;
+                            try { if (File.Exists(backup)) File.Move(backup, target); }
+                            catch (Exception restoreError)
+                            {
+                                throw new IOException("BCF export and backup could not be moved to the destination. Saved at: "
+                                    + temporary + "; backup: " + backup, new AggregateException(error, restoreError));
+                            }
                             throw new IOException("BCF export could not be moved to the destination. Saved at: " + temporary, error);
                         }
                     }
