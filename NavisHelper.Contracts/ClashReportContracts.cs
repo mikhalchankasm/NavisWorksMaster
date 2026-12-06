@@ -99,6 +99,8 @@ namespace NavisHelper.Agent.Contracts
         public string ReportPath { get; set; }
         public string ManifestPath { get; set; }
         public string ClashBoxesPath { get; set; }
+        public string BcfPath { get; set; }
+        public double? MetresPerModelUnit { get; set; }
         public int CreatedViewpointCount { get; set; }
         public int ScreenshotCount { get; set; }
         public string ScreenshotProfile { get; set; }
@@ -231,6 +233,9 @@ namespace NavisHelper.Agent.Contracts
         public string BoxMode { get; set; }
         public Point3Info ClashPoint { get; set; }
         public BoundingBoxInfo ClashBox { get; set; }
+        public string ResultGuid { get; set; }
+        public DateTime? CreatedUtc { get; set; }
+        public SavedViewpointTransferCamera Camera { get; set; }
         public string Item1Name { get; set; }
         public string Item2Name { get; set; }
         public string Item1Path { get; set; }
