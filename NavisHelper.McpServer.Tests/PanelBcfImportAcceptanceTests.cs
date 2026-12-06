@@ -49,11 +49,11 @@ public sealed class PanelBcfImportAcceptanceTests
         var dialog = handler.IndexOf("MessageBoxButton.YesNoCancel", StringComparison.Ordinal);
         var apply = handler.IndexOf("Apply = true", StringComparison.Ordinal);
         Assert.True(preview > 0 && dialog > preview && apply > dialog, "dry run, then the question, then the apply");
+        var guard = handler.IndexOf("if (answer != MessageBoxResult.Yes && answer != MessageBoxResult.No)", dialog, StringComparison.Ordinal);
         var stop = handler.IndexOf("return;", dialog, StringComparison.Ordinal);
-        Assert.True(stop > dialog && stop < apply, "Cancel returns before anything is imported");
+        Assert.True(guard > dialog && stop > guard && stop < apply, "only Yes or No reach the apply; Cancel returns first");
         Assert.Contains("SavedViewpointsImport(", handler, StringComparison.Ordinal);
-        Assert.Contains("UpdateClashStatus", handler, StringComparison.Ordinal);
-        Assert.Contains("MessageBoxButton.YesNoCancel", handler, StringComparison.Ordinal);
+        Assert.Contains("UpdateClashStatus = (answer == MessageBoxResult.Yes)", handler, StringComparison.Ordinal);
     }
 
     [Theory]
