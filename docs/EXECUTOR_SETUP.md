@@ -120,7 +120,9 @@ the probe listed only `clock` and no web tool. 0.174.0 (2026-12-06, takes Avox #
 0.172.0 and #2934 for 0.174.0; 0.171 to 0.173 were never installed here): `tui_workspace`,
 `mcp_lazy_stdio_startup`, `mcp_connection_sharing`, `mcp_shared_repl_cwd`, `gateway_setup_wizard`,
 `gcp_setup_wizard` and `concurrent_reasoning_summaries` switched off; `daemon_updates` (the update channel,
-like `in_app_updates`) reviewed harmless; `skill_search` and `unified_exec_zsh_fork` are no longer enabled.
+like `in_app_updates`) reviewed harmless; `skill_search` and `unified_exec_zsh_fork` are no longer enabled. The CLI now warns that the
+`code_mode_host_grpc` switch is ignored; that exact warning is allowed (Avox #2625). The probe listed only
+`clock` and no web tool.
 
 ### Qwen Code (`qwen`)
 

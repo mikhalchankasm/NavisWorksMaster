@@ -222,6 +222,7 @@ CODEX_DISABLED_FEATURES = (
 # gcp_setup_wizard (other providers' setup, like bedrock_setup_wizard) and concurrent_reasoning_summaries
 # (undocumented) are switched off above because none could be shown harmless. daemon_updates (the CLI update
 # channel, like in_app_updates) is reviewed harmless. skill_search and unified_exec_zsh_fork are no longer enabled.
+# Probe: only clock, no web tool.
 CODEX_REVIEWED_VERSIONS = frozenset({"codex-cli 0.158.0", "codex-cli 0.159.0", "codex-cli 0.159.2", "codex-cli 0.160.0", "codex-cli 0.161.0", "codex-cli 0.162.1", "codex-cli 0.163.0", "codex-cli 0.164.0", "codex-cli 0.165.0", "codex-cli 0.166.0", "codex-cli 0.167.2", "codex-cli 0.170.0", "codex-cli 0.171.0",
     "codex-cli 0.172.0", "codex-cli 0.174.0"})
 
