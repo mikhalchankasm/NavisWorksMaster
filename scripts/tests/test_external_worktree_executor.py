@@ -117,7 +117,9 @@ class RunTests(unittest.TestCase):
             "bedrock_setup_wizard", "mcp_oauth_refresh_coordination", "plugin_discovery_prefetch",
             "deferred_tool_world_state", "incremental_tools_legacy_gcp",
             "code_mode_host_grpc", "guardian_include_additional_context", "retain_client_tool_outputs",
-            "incremental_tools_legacy")]
+            "incremental_tools_legacy",
+            "tui_workspace", "mcp_lazy_stdio_startup", "concurrent_reasoning_summaries", "gateway_setup_wizard",
+            "gcp_setup_wizard", "mcp_connection_sharing", "mcp_shared_repl_cwd")]
         + ["in_app_chat   stable   true"]
     )
 
@@ -141,7 +143,8 @@ class RunTests(unittest.TestCase):
             self.assertIn("not a reviewed executor version", str(raised.exception))
 
     def test_every_reviewed_codex_version_passes_the_version_check(self) -> None:
-        for text in ("codex-cli 0.158.0", "codex-cli 0.159.0", "codex-cli 0.159.2", "codex-cli 0.160.0", "codex-cli 0.161.0", "codex-cli 0.162.1", "codex-cli 0.163.0", "codex-cli 0.164.0", "codex-cli 0.165.0", "codex-cli 0.166.0", "codex-cli 0.167.2", "codex-cli 0.170.0"):
+        for text in ("codex-cli 0.158.0", "codex-cli 0.159.0", "codex-cli 0.159.2", "codex-cli 0.160.0", "codex-cli 0.161.0", "codex-cli 0.162.1", "codex-cli 0.163.0", "codex-cli 0.164.0", "codex-cli 0.165.0", "codex-cli 0.166.0", "codex-cli 0.167.2", "codex-cli 0.170.0",
+                     "codex-cli 0.171.0", "codex-cli 0.172.0", "codex-cli 0.174.0"):
             with self.subTest(version=text):
                 self.check(ProcessResult(0, self.FEATURES_CLEAN, "", 1.0), ProcessResult(0, text, "", 0.1))
 

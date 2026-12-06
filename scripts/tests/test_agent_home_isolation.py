@@ -272,7 +272,10 @@ class AgentHomeIsolationTests(unittest.TestCase):
             "mcp_oauth_refresh_coordination = false\nplugin_discovery_prefetch = false\n"
             "deferred_tool_world_state = false\nincremental_tools_legacy_gcp = false\n"
             "code_mode_host_grpc = false\nguardian_include_additional_context = false\n"
-            "retain_client_tool_outputs = false\nincremental_tools_legacy = false\n",
+            "retain_client_tool_outputs = false\nincremental_tools_legacy = false\n"
+            "tui_workspace = false\nmcp_lazy_stdio_startup = false\nconcurrent_reasoning_summaries = false\n"
+            "gateway_setup_wizard = false\ngcp_setup_wizard = false\nmcp_connection_sharing = false\n"
+            "mcp_shared_repl_cwd = false\n",
         )
 
     def test_the_codex_advisor_configuration_carries_its_own_route(self) -> None:
