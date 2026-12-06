@@ -26,6 +26,21 @@ namespace NavisHelper.Agent.Contracts
         public static BcfReadResult Read(Stream input)
         {
             if (input == null) throw new ArgumentNullException(nameof(input));
+            if (!input.CanSeek)
+            {
+                using (var buffer = new MemoryStream())
+                {
+                    var block = new byte[8192];
+                    int count;
+                    while ((count = input.Read(block, 0, (int)Math.Min(block.Length, 256 * 1024 * 1024 + 1L - buffer.Length))) > 0)
+                    {
+                        if (buffer.Length + count > 256 * 1024 * 1024) throw new InvalidDataException("BCF input limit exceeded.");
+                        buffer.Write(block, 0, count);
+                    }
+                    buffer.Position = 0;
+                    return Read(buffer);
+                }
+            }
             using (var archive = new ZipArchive(input, ZipArchiveMode.Read, true))
                 return new Reader().Read(archive);
         }
@@ -120,9 +135,8 @@ namespace NavisHelper.Agent.Contracts
                 var is30 = result.Version == "3.0";
                 topic.Labels.AddRange((is30 ? Children(Child(node, "Labels"), "Label") : Children(node, "Labels")).Select(e => e.Value));
                 var listed = is30 ? Children(Child(node, "Viewpoints"), "ViewPoint").FirstOrDefault() : Child(markup, "Viewpoints");
-                var viewFile = Text(listed, "Viewpoint");
-                if (string.IsNullOrWhiteSpace(viewFile)) viewFile = "viewpoint.bcfv";
-                if (files.TryGetValue(viewFile.Replace('\\', '/'), out var viewEntry))
+                var viewFile = listed == null ? "viewpoint.bcfv" : Text(listed, "Viewpoint");
+                if (!string.IsNullOrWhiteSpace(viewFile) && files.TryGetValue(viewFile.Replace('\\', '/'), out var viewEntry))
                 {
                     var visual = Xml(viewEntry, folder);
                     if (visual != null)
@@ -132,13 +146,12 @@ namespace NavisHelper.Agent.Contracts
                         topic.Viewpoint = Viewpoint(visual, viewId, folder);
                     }
                 }
-                else if (listed != null) Warn(folder, "Missing viewpoint file: " + viewFile);
+                else if (listed != null && !string.IsNullOrWhiteSpace(viewFile)) Warn(folder, "Missing viewpoint file: " + viewFile);
 
-                var snapshot = Text(listed, "Snapshot");
-                if (string.IsNullOrWhiteSpace(snapshot)) snapshot = "snapshot.png";
-                if (files.TryGetValue(snapshot.Replace('\\', '/'), out var snapshotEntry))
+                var snapshot = listed == null ? "snapshot.png" : Text(listed, "Snapshot");
+                if (!string.IsNullOrWhiteSpace(snapshot) && files.TryGetValue(snapshot.Replace('\\', '/'), out var snapshotEntry))
                 {
-                    var bytes = Bytes(snapshotEntry, SnapshotLimit, folder);
+                    var bytes = ReadEntry(snapshotEntry, SnapshotLimit, folder, b => b.ToArray());
                     if (bytes != null)
                     {
                         if (bytes.Take(PngSignature.Length).SequenceEqual(PngSignature)) topic.SnapshotPng = bytes;
@@ -164,6 +177,7 @@ namespace NavisHelper.Agent.Contracts
 
             private BcfViewpoint Viewpoint(XElement node, Guid id, string folder)
             {
+                if (node.Name.LocalName != "VisualizationInfo") { Warn(folder, "Invalid viewpoint root."); return null; }
                 var view = new BcfViewpoint { Guid = id };
                 var components = Child(node, "Components");
                 var visibility = Attribute(Child(components, "Visibility"), "DefaultVisibility");
@@ -172,7 +186,9 @@ namespace NavisHelper.Agent.Contracts
                     try { view.DefaultVisibility = XmlConvert.ToBoolean(visibility); }
                     catch (FormatException) { Warn(folder, "Invalid DefaultVisibility."); }
                 }
-                foreach (var component in Children(Child(components, "Selection"), "Component"))
+                var selected = Children(Child(components, "Selection"), "Component");
+                if (result.Version == "2.0") selected = selected.Concat(Children(components, "Component").Where(c => Attribute(c, "Selected") == "true"));
+                foreach (var component in selected)
                     view.SelectedComponents.Add(new BcfComponent
                     {
                         IfcGuid = Attribute(component, "IfcGuid"), OriginatingSystem = Text(component, "OriginatingSystem"),
@@ -218,46 +234,55 @@ namespace NavisHelper.Agent.Contracts
                 return view;
             }
 
-            private byte[] Bytes(ZipArchiveEntry entry, int limit, string owner)
+            private T ReadEntry<T>(ZipArchiveEntry entry, int limit, string owner, Func<MemoryStream, T> read) where T : class
             {
-                using (var source = entry.Open())
-                using (var buffer = new MemoryStream())
+                try
                 {
-                    var block = new byte[8192];
-                    int count;
-                    while ((count = source.Read(block, 0, (int)Math.Min(block.Length, limit + 1L - buffer.Length))) > 0)
+                    using (var source = entry.Open())
+                    using (var buffer = new MemoryStream())
                     {
-                        bytesRead += count;
-                        if (bytesRead > 1024L * 1024 * 1024) throw new InvalidDataException("BCF total read limit exceeded.");
-                        if (buffer.Length + count > limit)
+                        var block = new byte[8192];
+                        int count;
+                        while ((count = source.Read(block, 0, (int)Math.Min(block.Length, limit + 1L - buffer.Length))) > 0)
                         {
-                            Warn(owner, "Entry exceeds size limit: " + entry.FullName);
-                            return null;
+                            bytesRead += count;
+                            if (bytesRead > 1024L * 1024 * 1024) throw new InvalidDataException("BCF total read limit exceeded.");
+                            if (buffer.Length + count > limit)
+                            {
+                                Warn(owner, "Entry exceeds size limit: " + entry.FullName);
+                                return null;
+                            }
+                            buffer.Write(block, 0, count);
                         }
-                        buffer.Write(block, 0, count);
+                        buffer.Position = 0;
+                        return read(buffer);
                     }
-                    return buffer.ToArray();
                 }
+                catch (InvalidDataException) when (bytesRead <= 1024L * 1024 * 1024)
+                { Warn(owner, "Unreadable entry: " + entry.FullName); return null; }
             }
 
             private XElement Xml(ZipArchiveEntry entry, string owner)
             {
-                var bytes = Bytes(entry, XmlLimit, owner);
-                if (bytes == null) return null;
                 try
                 {
-                    using (var stream = new MemoryStream(bytes, false))
-                    using (var reader = XmlReader.Create(stream, new XmlReaderSettings
+                    return ReadEntry(entry, XmlLimit, owner, stream =>
                     {
-                        DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = XmlLimit
-                    })) return XDocument.Load(reader).Root;
+                        using (var reader = XmlReader.Create(stream, new XmlReaderSettings
+                        {
+                            DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = XmlLimit
+                        })) return XDocument.Load(reader).Root;
+                    });
                 }
                 catch (XmlException) { Warn(owner, "Invalid XML: " + entry.FullName); return null; }
             }
 
             private DateTimeOffset? Date(string text, string folder, string field)
             {
-                if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var value)) return value;
+                // DateTimeOffset rejects NoCurrentDateDefault; compare DateTime parses to detect an implied calendar date.
+                if (DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var date)
+                    && DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dated) && date.Date == dated.Date
+                    && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var value)) return value;
                 Warn(folder, "Invalid " + field + ".");
                 return null;
             }
