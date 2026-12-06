@@ -4,11 +4,13 @@ using System.IO;
 using System.Linq;
 using System.Xml.Linq;
 using Autodesk.Navisworks.Api;
+using Autodesk.Navisworks.Api.Clash;
 using Autodesk.Navisworks.Api.DocumentParts;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.Core;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using static NavisHelper.Agent.Services.ClashReportService;
 
 namespace NavisHelper.Agent.Services
 {
@@ -30,6 +32,10 @@ namespace NavisHelper.Agent.Services
             var previewLimit = ClampPreviewLimit(request.PreviewLimit, 200, 1000);
             var targetFolderPath = NormalizeFolderPath(request.TargetFolderPath);
             var inputPath = ResolveExistingFilePath(request.InputPath);
+            var extension = Path.GetExtension(inputPath);
+            if (string.Equals(extension, ".bcf", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(extension, ".bcfzip", StringComparison.OrdinalIgnoreCase))
+                return ImportBcfViewpoints(document, request, inputPath, targetFolderPath, previewLimit);
             var plans = ParseSavedViewpointsXml(inputPath, preserveXmlFolders);
 
             GroupItem targetFolder;
@@ -114,13 +120,143 @@ namespace NavisHelper.Agent.Services
             return response;
         }
 
+        private static SavedViewpointsImportResponse ImportBcfViewpoints(
+            Document document, SavedViewpointsImportRequest request, string inputPath, string targetFolderPath, int previewLimit)
+        {
+            BcfReadResult read;
+            try
+            {
+                if (new FileInfo(inputPath).Length > 256L * 1024 * 1024)
+                    throw new AgentCommandException(ErrorCodes.SchemaViolation, "BCF file exceeds the 256 MiB limit.");
+                read = BcfArchiveReader.Read(inputPath);
+            }
+            catch (Exception ex) when (ex is InvalidDataException || ex is NotSupportedException)
+            {
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                throw new AgentCommandException(ErrorCodes.CommandFailed, ex.Message);
+            }
+
+            var plans = BcfImportPlanner.Plan(read.Document, DocUnitsToMm(document, 1.0) / 1000.0);
+            var apply = request.Apply == true;
+            TryResolveSavedViewpointFolder(document.SavedViewpoints, targetFolderPath, false,
+                out var folder, out var folderExists, out _);
+            var response = new SavedViewpointsImportResponse
+            {
+                Apply = apply,
+                Format = "bcf",
+                InputPath = inputPath,
+                TargetFolderPath = targetFolderPath,
+                TargetFolderExists = folderExists,
+                PreserveXmlFolders = request.PreserveXmlFolders.GetValueOrDefault(true),
+                BcfTopicCount = plans.Viewpoints.Count,
+                ParsedViewpointCount = plans.Viewpoints.Count(plan => plan.Camera != null),
+            };
+            foreach (var warning in read.Warnings.Concat(plans.Warnings))
+                AddUniqueWarning(response.Warnings, warning);
+
+            var snapshot = apply ? ClashDocumentStateService.Capture(document, "BCF import") : null;
+            try
+            {
+                ClashSavedViewpointTarget target = null;
+                if (apply)
+                {
+                    AddUniqueWarning(response.Warnings, snapshot.Warning);
+                    if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, targetFolderPath, true,
+                        out folder, out _, out var createdFolderCount))
+                        throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to resolve the target saved viewpoints folder.");
+                    response.CreatedFolderCount = createdFolderCount;
+                    target = ClashSavedViewpointCreationService.ResolveTargetFolder(document, targetFolderPath, out var warning);
+                    AddUniqueWarning(response.Warnings, warning);
+                }
+                foreach (var plan in plans.Viewpoints)
+                {
+                    var imported = false;
+                    var name = plan.Name;
+                    string warning = null;
+                    if (plan.Camera == null)
+                        response.SkippedItemCount++;
+                    else if (apply)
+                    {
+                        using (var viewpoint = SavedViewpointTransferService.BuildViewpoint(plan.Camera, 1.0, out warning))
+                        {
+                            if (viewpoint == null)
+                                response.SkippedItemCount++;
+                            else
+                            {
+                                document.CurrentViewpoint.CopyFrom(viewpoint);
+                                var box = plan.SectionBox;
+                                if (box == null)
+                                    SectionBoxHelper.Disable();
+                                else
+                                    SectionBoxHelper.SetSectionBox(new BoundingBox3D(
+                                        new Point3D(box.Min.X, box.Min.Y, box.Min.Z), new Point3D(box.Max.X, box.Max.Y, box.Max.Z)));
+                                var saved = ClashSavedViewpointCreationService.SaveCurrentViewpointWithAppearance(document, target, name);
+                                if (!saved.Created)
+                                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to save BCF viewpoint: " + name);
+                                name = saved.ViewpointName;
+                                TryResolveSavedViewpointFolder(document.SavedViewpoints, targetFolderPath, false, out folder, out _, out _);
+                                var inserted = FindLastSavedViewpoint(folder, name);
+                                if (inserted == null)
+                                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to locate saved BCF viewpoint: " + name);
+                                foreach (var line in plan.CommentLines)
+                                    document.SavedViewpoints.AddComment(inserted,
+                                        SavedViewpointTransferService.CreateComment(line, CommentStatus.New, Environment.UserName));
+                                response.ImportedViewpointCount++;
+                                imported = true;
+                            }
+                        }
+                    }
+                    AddUniqueWarning(response.Warnings, warning);
+                    var preview = new SavedViewpointsImportPlan { Type = "view", Name = name, SourcePath = plan.TopicGuid.ToString() };
+                    if (warning != null) preview.Warnings.Add(warning);
+                    AddImportPreview(response, preview, CombineSavedItemPath(targetFolderPath, name), previewLimit, imported);
+                }
+                if (request.UpdateClashStatus == true)
+                    UpdateBcfClashStatuses(document, plans, apply, response);
+                response.Changed = apply ? (bool?)(response.ImportedViewpointCount > 0 ||
+                    response.CreatedFolderCount.GetValueOrDefault() > 0 || response.UpdatedClashStatusCount > 0) : null;
+                return response;
+            }
+            finally
+            {
+                if (apply)
+                    AddUniqueWarning(response.Warnings, ClashDocumentStateService.RestoreAll(document, snapshot, "BCF import"));
+            }
+        }
+
+        private static void UpdateBcfClashStatuses(
+            Document document, BcfImportPlan plans, bool apply, SavedViewpointsImportResponse response)
+        {
+            var clash = document.GetClash();
+            var results = (clash == null || clash.TestsData == null ? Enumerable.Empty<ClashResult>() :
+                ClashApiCompat.GetClashTests(clash).SelectMany(test => ClashWorkflowService.EnumerateResults(test)))
+                .ToLookup(result => result.Guid);
+            foreach (var plan in plans.Viewpoints.Where(item => item.ClashStatus != null))
+            {
+                if (!Enum.TryParse(plan.ClashStatus, true, out ClashResultStatus status))
+                    continue;
+                var matches = results[plan.TopicGuid];
+                if (!matches.Any())
+                    response.UnmatchedClashStatusCount++;
+                foreach (var result in matches.Where(item => item.Status != status))
+                {
+                    if (apply)
+                        ClashWorkflowService.EditStatus(clash.TestsData, result, status);
+                    response.UpdatedClashStatusCount++;
+                }
+            }
+        }
+
         private static string ResolveExistingFilePath(string inputPath)
         {
             try
             {
                 var path = Path.GetFullPath(inputPath);
                 if (!File.Exists(path))
-                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Input XML file was not found: " + path);
+                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Input file was not found: " + path);
 
                 return path;
             }

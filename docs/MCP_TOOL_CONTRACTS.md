@@ -314,6 +314,15 @@ or hide/override states. The csv, json and md formats remain for reviewing names
 indices; renaming them `.xml` does not make them importable. `clash_tests_export` still
 cannot feed its import sibling, which requires XML from Clash Detective.
 
+`saved_viewpoints_import` also reads `.bcf`/`.bcfzip` archives (BCF 2.0/2.1/3.0), up to
+256 MiB. Each topic with a camera creates one uniquely named saved viewpoint in
+`targetFolderPath`, with its section box and comments; topics without cameras are skipped.
+The user's view, clipping and selection are restored after applying. The opt-in
+`updateClashStatus=true` matches topic GUIDs to clash result GUIDs, including grouped results,
+and writes mapped statuses. Dry-run reports the changes without editing. The response
+includes `Format` (`xml`/`bcf`), `BcfTopicCount`, `UpdatedClashStatusCount` (actual or planned
+status changes) and `UnmatchedClashStatusCount` (topics with a mapped status but no result).
+
 ### Truncation flags: a partial answer always says so, in a boolean
 
 A tool that cannot return everything sets a `*Truncated` boolean rather than failing. A
