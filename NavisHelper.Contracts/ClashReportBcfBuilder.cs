@@ -36,8 +36,12 @@ namespace NavisHelper.Agent.Contracts
             {
                 if (row == null) continue;
                 Guid guid;
-                if (!Guid.TryParse(row.ResultGuid, out guid))
-                    guid = NameGuid("navishelper-clash|" + row.TestName + "|" + row.ResultName);
+                if (!Guid.TryParse(row.ResultGuid, out guid) || guid == Guid.Empty)
+                {
+                    var testName = row.TestName ?? string.Empty;
+                    guid = NameGuid("navishelper-clash|" + testName.Length.ToString(CultureInfo.InvariantCulture)
+                        + "|" + testName + "|" + row.ResultName);
+                }
                 if (!seen.Add(guid))
                 {
                     result.Warnings.Add("Duplicate clash GUID: " + guid.ToString("D"));
@@ -112,7 +116,7 @@ namespace NavisHelper.Agent.Contracts
             using (var md5 = MD5.Create())
             {
                 var bytes = md5.ComputeHash(Encoding.UTF8.GetBytes(name));
-                bytes[6] = (byte)((bytes[6] & 0x0F) | 0x30);
+                bytes[7] = (byte)((bytes[7] & 0x0F) | 0x30);
                 bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
                 return new Guid(bytes);
             }
