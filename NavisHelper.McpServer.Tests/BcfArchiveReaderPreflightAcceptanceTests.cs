@@ -20,7 +20,20 @@ public sealed class BcfArchiveReaderPreflightAcceptanceTests
     {
         var bytes = Build(Entries(), understateDirectory: true);
 
-        Assert.Throws<InvalidDataException>(() => BcfArchiveReader.Read(new MemoryStream(bytes)));
+        var error = Assert.Throws<InvalidDataException>(() => BcfArchiveReader.Read(new MemoryStream(bytes)));
+        Assert.Contains("declared size", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Read_MidnightAs24OnTheFirstDayIsStillADate()
+    {
+        var entries = Entries();
+        entries[1] = (entries[1].Name, Encoding.UTF8.GetBytes(Markup("0001-01-01T24:00:00+01:00")));
+
+        var result = BcfArchiveReader.Read(new MemoryStream(Build(entries)));
+
+        Assert.DoesNotContain(result.Warnings, w => w.Contains("CreationDate"));
+        Assert.Equal(new DateTimeOffset(1, 1, 2, 0, 0, 0, TimeSpan.FromHours(1)), result.Document.Topics.Single().CreationDate);
     }
 
     [Fact]
