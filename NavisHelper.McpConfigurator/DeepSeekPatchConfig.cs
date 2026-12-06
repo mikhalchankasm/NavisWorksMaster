@@ -64,8 +64,8 @@ internal static class DeepSeekPatchConfig
             lines.RemoveAt(config);
             end--;
         }
-        if (lines.Skip(item).Take(end - item).All(line =>
-            Regex.IsMatch(Body(line), "^(?:- |  )(?:id|name):") || IsTrivia(line)))
+        if (lines[item].StartsWith("- id:", StringComparison.Ordinal) &&
+            lines.Skip(item + 1).Take(end - item - 1).All(IsTrivia))
             lines.RemoveRange(item, end - item);
         return string.Concat(lines);
     }
@@ -81,6 +81,9 @@ internal static class DeepSeekPatchConfig
 
     private static (int Item, int End, int Config, int Servers, int Server) Locate(List<string> lines)
     {
+        if (lines.Any(line => !IsTrivia(line) && !line.StartsWith("- ", StringComparison.Ordinal) &&
+            !char.IsWhiteSpace(line[0])))
+            throw new InvalidDataException("Unsupported top-level YAML layout.");
         for (var item = 0; item < lines.Count; item++)
         {
             if (!lines[item].StartsWith("- ", StringComparison.Ordinal)) continue;
@@ -89,6 +92,11 @@ internal static class DeepSeekPatchConfig
             var id = Body(lines[item]).StartsWith("- id:", StringComparison.Ordinal) ? item :
                 Find(lines, item + 1, end, "  id:");
             if (id < 0 || Unquote(Value(lines[id])) != "mcp") continue;
+            if (!lines[item].StartsWith("- id:", StringComparison.Ordinal) &&
+                !lines[item].StartsWith("- name:", StringComparison.Ordinal))
+                throw new InvalidDataException("Unsupported first key in the MCP item.");
+            for (var index = item; index < end; index++)
+                CheckBlockScalar(lines[index]);
             // Leave trailing top-level comments and blank lines outside the edited item.
             while (end > item + 1 && IsTrivia(lines[end - 1])) end--;
             var config = Find(lines, item + 1, end, "  config:");
@@ -132,6 +140,38 @@ internal static class DeepSeekPatchConfig
             throw new InvalidDataException("Unsupported MCP layout; edit cordis.patch.yml by hand before retrying.");
     }
 
+    private static void CheckBlockScalar(string line)
+    {
+        if (IsTrivia(line)) return;
+        var value = Body(line).TrimStart();
+        while (value.StartsWith("- ", StringComparison.Ordinal)) value = value[2..].TrimStart();
+        var quote = '\0';
+        for (var index = 0; index < value.Length; index++)
+        {
+            var current = value[index];
+            if (quote != '\0')
+            {
+                if (quote == '"' && current == '\\') index++;
+                else if (current == quote)
+                {
+                    if (quote == '\'' && index + 1 < value.Length && value[index + 1] == '\'') index++;
+                    else quote = '\0';
+                }
+            }
+            else if ((current == '\'' || current == '"') && (index == 0 || char.IsWhiteSpace(value[index - 1])))
+                quote = current;
+            else if (current == '#' && (index == 0 || char.IsWhiteSpace(value[index - 1])))
+                break;
+            else if (current == ':' && (index + 1 == value.Length || char.IsWhiteSpace(value[index + 1])))
+            {
+                value = value[(index + 1)..].TrimStart();
+                break;
+            }
+        }
+        if (Regex.IsMatch(value, @"^[|>](?:[+-][1-9]?|[1-9][+-]?)?(?:\s+#.*|\s*)$"))
+            throw new InvalidDataException("Block scalars in the MCP item are unsupported.");
+    }
+
     private static void Insert(List<string> lines, int index, IEnumerable<string> block, string newline)
     {
         if (index > 0 && !lines[index - 1].EndsWith('\n')) lines[index - 1] += newline;
@@ -140,10 +180,39 @@ internal static class DeepSeekPatchConfig
 
     private static string Unquote(string value)
     {
-        if (value.Length >= 2 && value[0] == '\'' && value[^1] == '\'')
-            return value[1..^1].Replace("''", "'");
-        if (value.StartsWith('"'))
-            return JsonSerializer.Deserialize<string>(value) ?? throw new InvalidDataException();
-        return value;
+        if (!value.StartsWith('\'') && !value.StartsWith('"'))
+        {
+            var comment = value.IndexOf(" #", StringComparison.Ordinal);
+            return (comment < 0 ? value : value[..comment]).TrimEnd();
+        }
+        var quote = value[0];
+        for (var index = 1; index < value.Length; index++)
+        {
+            if (quote == '"' && value[index] == '\\')
+            {
+                index++;
+                continue;
+            }
+            if (value[index] != quote) continue;
+            if (quote == '\'' && index + 1 < value.Length && value[index + 1] == '\'')
+            {
+                index++;
+                continue;
+            }
+            var trailing = value[(index + 1)..];
+            if (trailing.Length > 0 && (!char.IsWhiteSpace(trailing[0]) ||
+                (trailing.Trim().Length > 0 && !trailing.TrimStart().StartsWith('#'))))
+                throw new InvalidDataException("Unsupported text after a quoted YAML scalar.");
+            if (quote == '\'') return value[1..index].Replace("''", "'");
+            try
+            {
+                return JsonSerializer.Deserialize<string>(value[..(index + 1)]) ?? throw new InvalidDataException();
+            }
+            catch (JsonException exception)
+            {
+                throw new InvalidDataException("Unsupported quoted YAML scalar.", exception);
+            }
+        }
+        throw new InvalidDataException("Unterminated quoted YAML scalar.");
     }
 }
