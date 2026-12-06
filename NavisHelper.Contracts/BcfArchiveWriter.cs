@@ -20,6 +20,15 @@ namespace NavisHelper.Agent.Contracts
             if (document == null) throw new ArgumentNullException(nameof(document));
             if (output == null) throw new ArgumentNullException(nameof(output));
 
+            // Build viewpoints before opening the archive so invalid numbers cannot leave partial output.
+            var viewpoints = new Dictionary<Guid, XElement>();
+            foreach (var topic in Items(document.Topics))
+            {
+                if (topic.Guid == Guid.Empty || viewpoints.ContainsKey(topic.Guid))
+                    throw new ArgumentException("Empty or duplicate topic GUID: " + Id(topic.Guid), nameof(document));
+                viewpoints.Add(topic.Guid, topic.Viewpoint == null ? null : Visualization(topic.Viewpoint));
+            }
+
             using (var archive = new ZipArchive(output, ZipArchiveMode.Create, true))
             {
                 WriteXml(archive, "bcf.version", new XElement("Version", new XAttribute("VersionId", "2.1"),
@@ -39,7 +48,7 @@ namespace NavisHelper.Agent.Contracts
                     CreateEntry(archive, folder);
                     WriteXml(archive, folder + "markup.bcf", Markup(topic));
                     if (topic.Viewpoint != null)
-                        WriteXml(archive, folder + "viewpoint.bcfv", Visualization(topic.Viewpoint));
+                        WriteXml(archive, folder + "viewpoint.bcfv", viewpoints[topic.Guid]);
                     if (HasSnapshot(topic))
                     {
                         using (var stream = CreateEntry(archive, folder + "snapshot.png").Open())
@@ -47,14 +56,26 @@ namespace NavisHelper.Agent.Contracts
                     }
                 }
             }
+            if (output.CanSeek) output.SetLength(output.Position);
         }
 
         public static void Write(BcfDocument document, string path)
         {
             if (document == null) throw new ArgumentNullException(nameof(document));
             if (path == null) throw new ArgumentNullException(nameof(path));
-            using (var stream = File.Create(path))
-                Write(document, stream);
+            var target = Path.GetFullPath(path);
+            var temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+                    Write(document, stream);
+                if (File.Exists(target)) File.Replace(temporary, target, null);
+                else File.Move(temporary, target);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
         }
 
         private static XElement Markup(BcfTopic topic)
@@ -149,7 +170,7 @@ namespace NavisHelper.Agent.Contracts
 
         private static bool HasSnapshot(BcfTopic topic)
         {
-            return topic.SnapshotPng != null && topic.SnapshotPng.Length > 0;
+            return topic.Viewpoint != null && topic.SnapshotPng != null && topic.SnapshotPng.Length > 0;
         }
 
         private static string Id(Guid guid)
@@ -164,7 +185,24 @@ namespace NavisHelper.Agent.Contracts
 
         private static string Number(double value)
         {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+                throw new ArgumentException("BCF numbers must be finite.", nameof(value));
             return value.ToString("R", CultureInfo.InvariantCulture);
+        }
+
+        private static string XmlText(string value)
+        {
+            var text = new StringBuilder(value.Length);
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (char.IsSurrogatePair(value, i))
+                {
+                    text.Append(value[i]);
+                    text.Append(value[++i]);
+                }
+                else if (XmlConvert.IsXmlChar(value[i])) text.Append(value[i]);
+            }
+            return text.ToString();
         }
 
         private static ZipArchiveEntry CreateEntry(ZipArchive archive, string path)
@@ -176,6 +214,10 @@ namespace NavisHelper.Agent.Contracts
 
         private static void WriteXml(ZipArchive archive, string path, XElement root)
         {
+            foreach (var attribute in root.DescendantsAndSelf().Attributes())
+                attribute.Value = XmlText(attribute.Value);
+            foreach (var text in root.DescendantNodes().OfType<XText>())
+                text.Value = XmlText(text.Value);
             using (var stream = CreateEntry(archive, path).Open())
             using (var writer = XmlWriter.Create(stream, new XmlWriterSettings
             {
