@@ -528,6 +528,7 @@
     <Compile Include="Agent\Services\ClashReportArtifactWriter.cs" />
     <Compile Include="Agent\Services\ClashReportItemProcessingService.cs" />
     <Compile Include="Agent\Services\ClashReportClusterProcessingService.cs" />
+    <Compile Include="Agent\Services\ClashReportHiddenItemReveal.cs" />
     <Compile Include="Agent\Services\ClashReportResponseFactory.cs" />
     <Compile Include="Agent\Services\ClashReportMarkerViewService.cs" />
     <Compile Include="Agent\Services\ClashReportScopePageService.cs" />

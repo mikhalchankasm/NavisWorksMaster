@@ -33,11 +33,14 @@ namespace NavisHelper.Agent.Services
                 .Select(item => getResult == null ? null : getResult(item))
                 .Where(result => result != null)
                 .ToList();
+            ModelItemCollection revealed = null;
 
             try
             {
                 ClashDocumentStateService.RestoreViewpoint(document, originalState);
                 preview.ShowClashResults(results, BuildDisplayName(summary));
+                revealed = ClashReportHiddenItemReveal.Reveal(document, results);
+                processed.RevealedHiddenItems = revealed != null;
                 if (!preview.LastSuccess)
                     throw new InvalidOperationException(string.IsNullOrWhiteSpace(preview.LastStatus) ? "Cluster preview could not be prepared." : preview.LastStatus);
 
@@ -96,6 +99,10 @@ namespace NavisHelper.Agent.Services
                     ClashReportMarkerViewService.ClearActiveViewRedlines(document);
                 processed.ErrorMessage = ex.Message;
                 processed.Warnings.Add("Cluster " + clusterIndex + " failed: " + ex.Message);
+            }
+            finally
+            {
+                ClashReportHiddenItemReveal.Restore(document, revealed);
             }
 
             return processed;
