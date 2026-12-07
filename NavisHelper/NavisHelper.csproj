@@ -472,6 +472,7 @@
     <Compile Include="Agent\Host\AgentHostService.Transport.cs" />
     <Compile Include="Agent\Host\HostRequestJsonParser.cs" />
     <Compile Include="Agent\Host\HostReplyArrayTrimmer.cs" />
+    <Compile Include="Agent\Host\CloseNavisworksReplyDelivery.cs" />
     <Compile Include="Agent\Host\HeavyWorkCollector.cs" />
     <Compile Include="Agent\Host\AgentHostService.Dispatch.cs" />
     <Compile Include="Agent\Host\AgentHostService.Document.cs" />

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using NavisHelper.Agent.Contracts;
 using NavisHelper.Agent.Host;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Xunit;
 
@@ -62,6 +64,50 @@ public sealed class HostReplyTrimPagingAcceptanceTests
         }
 
         Assert.Equal(Enumerable.Range(1, total), seen);
+    }
+
+    [Theory]
+    [InlineData(14)]
+    [InlineData(30)]
+    public void TrimmingSelectionSets_ReturnsTheCursorForTheRowsActuallySent(int total)
+    {
+        var serializer = JsonSerializer.Create(HostRequestJsonParser.CreateJsonSettings());
+        var page = JObject.FromObject(new ListSelectionSetsResponse
+        {
+            TotalItemCount = total + 5,
+            FilteredItemCount = total,
+            Offset = 10,
+            NextOffset = total > 14 ? 14 : null,
+            ReturnedItemCount = 4,
+            Truncated = total > 14,
+            Items = Enumerable.Range(10, 4).Select(index => new SelectionSetItemInfo { Index = index }).ToList(),
+        }, serializer);
+
+        Assert.True(HostReplyArrayTrimmer.TrimLargestArray(page));
+
+        var returned = page.ToObject<ListSelectionSetsResponse>(serializer)!;
+        Assert.Equal(new[] { 10, 11 }, returned.Items.Select(item => item.Index));
+        Assert.Equal(2, returned.ReturnedItemCount);
+        Assert.Equal(12, returned.NextOffset);
+        Assert.True(returned.Truncated);
+        Assert.Equal(total, returned.FilteredItemCount);
+    }
+
+    [Fact]
+    public void TrimmingOtherItems_DoesNotMoveTheirCursor()
+    {
+        var page = new JObject
+        {
+            ["offset"] = 10,
+            ["next_offset"] = 14,
+            ["returned_item_count"] = 4,
+            ["items"] = new JArray(Enumerable.Range(10, 4)),
+        };
+
+        Assert.True(HostReplyArrayTrimmer.TrimLargestArray(page));
+
+        Assert.Equal(14, page.Value<int>("next_offset"));
+        Assert.Equal(2, page.Value<int>("returned_item_count"));
     }
 
     [Fact]

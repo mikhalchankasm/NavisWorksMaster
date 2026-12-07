@@ -318,6 +318,10 @@ namespace NavisHelper.Agent.Host
 
                 var elapsedMs = startedAt == null ? 0 : startedAt.ElapsedMilliseconds;
                 RecordOperationCompleted(requestId, command, elapsedMs, task.Result, false);
+                // Only the timeout path owns this continuation; normal delivery cannot also run.
+                // The UI callback already started and completed successfully, but no reply is waiting.
+                if (CloseNavisworksReplyDelivery.IsCommittedClose(task.Result))
+                    ScheduleNavisworksExit();
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 

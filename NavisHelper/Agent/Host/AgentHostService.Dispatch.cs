@@ -119,13 +119,15 @@ namespace NavisHelper.Agent.Host
             RecordOperationCompleted(requestId, command, startedAt.ElapsedMilliseconds, payload, responseTruncated);
 
             Logger.Info(HostRequestLogLines.Completed(requestId, command, startedAt.ElapsedMilliseconds), "AgentHost");
-            WriteFrame(server, responseJson);
-            if (payload is CloseNavisworksResponse closeResponse &&
-                closeResponse.ExitScheduled)
+            if (CloseNavisworksReplyDelivery.IsCommittedClose(payload))
             {
-                WaitForCloseResponseDrain(server);
-                ScheduleNavisworksExit();
+                CloseNavisworksReplyDelivery.Deliver(
+                    () => WriteFrame(server, responseJson),
+                    () => WaitForCloseResponseDrain(server),
+                    ScheduleNavisworksExit);
             }
+            else
+                WriteFrame(server, responseJson);
         }
 
         private static void WaitForCloseResponseDrain(NamedPipeServerStream server)

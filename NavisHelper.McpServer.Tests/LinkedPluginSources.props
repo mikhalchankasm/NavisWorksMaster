@@ -39,6 +39,8 @@
              Link="Agent\Host\HostRequestJsonParser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Host\HostReplyArrayTrimmer.cs"
              Link="Agent\Host\HostReplyArrayTrimmer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Host\CloseNavisworksReplyDelivery.cs"
+             Link="Agent\Host\CloseNavisworksReplyDelivery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\Import\CsvAttributeReader.cs"
              Link="Core\Import\CsvAttributeReader.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\Localization\PreviewManagerUiOutcome.cs"
