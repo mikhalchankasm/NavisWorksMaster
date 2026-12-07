@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using NavisHelper.Agent.Contracts;
+using NavisHelper.McpServer.Services;
 using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
@@ -134,20 +135,14 @@ public sealed class ItemExportAuditAcceptanceTests
             File.WriteAllText(staging, "new export");
             File.WriteAllText(destination, "other writer");
 
-            var publisher = typeof(FbxLevelExportJob).Assembly.GetType("NavisHelper.Agent.Contracts.FbxOutputFile");
-            Assert.NotNull(publisher);
-            var publish = publisher.GetMethod("Publish");
-            Assert.NotNull(publish);
             if (overwrite)
             {
-                publish.Invoke(null, new object[] { staging, destination, true });
+                FbxOutputFile.Publish(staging, destination, true);
                 Assert.Equal("new export", File.ReadAllText(destination));
             }
             else
             {
-                var failure = Assert.Throws<System.Reflection.TargetInvocationException>(
-                    () => publish.Invoke(null, new object[] { staging, destination, false }));
-                Assert.IsAssignableFrom<IOException>(failure.InnerException);
+                Assert.ThrowsAny<IOException>(() => FbxOutputFile.Publish(staging, destination, false));
                 Assert.Equal("other writer", File.ReadAllText(destination));
             }
         }
@@ -162,6 +157,8 @@ public sealed class ItemExportAuditAcceptanceTests
     [InlineData("HiddenFileTransferRunner.cs")]
     public void AutomationLaunch_StripsTheAiWorkerKeyBeforeStarting(string file)
     {
+        var protocol = Read("NavisHelper", "AI", "AiWorkerProtocol.cs");
+        Assert.Contains("KeyEnvironmentVariable = \"" + DatasmithExportPlan.AiWorkerKeyEnvironmentVariable + "\";", protocol);
         var source = Read("NavisHelper.McpServer", "Services", file);
         var startInfo = source.IndexOf("new ProcessStartInfo(", StringComparison.Ordinal);
         Assert.True(startInfo >= 0, "Runner start info not found");

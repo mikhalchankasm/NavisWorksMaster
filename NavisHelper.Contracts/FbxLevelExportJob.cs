@@ -26,10 +26,14 @@ namespace NavisHelper.Agent.Contracts
     {
         public static void Publish(string staging, string destination, bool overwrite)
         {
-            if (overwrite && File.Exists(destination))
-                File.Replace(staging, destination, null);
-            else
+            try
+            {
                 File.Move(staging, destination);
+            }
+            catch (IOException) when (overwrite && File.Exists(destination))
+            {
+                File.Replace(staging, destination, null);
+            }
         }
     }
 
