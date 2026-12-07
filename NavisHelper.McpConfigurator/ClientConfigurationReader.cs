@@ -29,6 +29,7 @@ internal static class ClientConfigurationReader
             var text = new UTF8Encoding(false, true).GetString(bytes, 0, length).TrimStart('\uFEFF');
             Func<string, object?> field;
             Func<string, object?> transportField;
+            var openCodeNative = false;
             if (clientId == "deepseek")
             {
                 var deepSeekCommand = DeepSeekPatchConfig.ReadCommand(text);
@@ -57,11 +58,13 @@ internal static class ClientConfigurationReader
                 var root = Program.ParseJsonObject(text);
                 var path = clientId switch
                 {
-                    "opencode" => new[] { "mcp", "navishelper" },
+                    "opencode" => new[] { "navishelper" },
                     "zcode" => new[] { "mcp", "servers", "navishelper" },
                     _ => new[] { "mcpServers", "navishelper" }
                 };
-                JsonObject? server = root;
+                JsonObject? server = clientId == "opencode" ? OpenCodeConfig.Entries(root) : root;
+                if (server == null) return new("not_configured");
+                openCodeNative = clientId == "opencode" && !ReferenceEquals(server, root["mcp"]);
                 foreach (var key in path)
                 {
                     if (!server.TryGetPropertyValue(key, out var value))
@@ -71,15 +74,15 @@ internal static class ClientConfigurationReader
                 field = key => Normalize(server[key]);
                 transportField = Program.JsonField(server);
             }
-            var enabled = Flag(field("enabled"), true);
-            _ = Flag(field("disabled"), false);
+            var enabled = openCodeNative || Flag(field("enabled"), true);
+            var disabled = (clientId != "opencode" || openCodeNative) && Flag(field("disabled"), false);
             // Only documented flags are interpreted; other clients may ignore them.
-            if (field("disabled") != null ||
+            if ((field("disabled") != null && clientId != "opencode") ||
                 (field("enabled") != null && clientId is not ("codex" or "opencode" or "deepseek")) ||
                 (clientId == "codex" && field("experimental_environment") is { } placement &&
                  !Equals(placement, "local")))
                 return new("unsupported_setting");
-            if (!enabled)
+            if (!enabled || disabled)
                 return new("disabled");
             if (Program.HasRemoteTransport(transportField, clientId == "opencode" ? "local" : "stdio"))
                 return new("unsupported_command");

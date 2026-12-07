@@ -48,7 +48,7 @@ internal static class RemovalOwnership
                 var json = (JsonObject)document;
                 var server = client switch
                 {
-                    "opencode" => json["mcp"]?["navishelper"],
+                    "opencode" => OpenCodeConfig.Server(json),
                     "zcode" => json["mcp"]?["servers"]?["navishelper"],
                     _ => json["mcpServers"]?["navishelper"]
                 };

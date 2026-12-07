@@ -100,7 +100,7 @@ public sealed class ConfiguratorRemoteAndOpenCodeAcceptanceTests : IDisposable
         var flag = nativeV2 ? "disabled" : "enabled";
         var entries = new JsonObject
         {
-            ["other"] = other,
+            [nativeV2 ? "type" : "other"] = other,
             ["navishelper"] = new JsonObject
             {
                 ["type"] = "local",
@@ -128,14 +128,14 @@ public sealed class ConfiguratorRemoteAndOpenCodeAcceptanceTests : IDisposable
         Assert.Equal("--keep", (string?)changedEntry["command"]![1]);
         Assert.Equal(!nativeV2, (bool?)changedEntry[flag]);
         Assert.False(changedEntry.ContainsKey(nativeV2 ? "enabled" : "disabled"));
-        Assert.True(JsonNode.DeepEquals(other, outputEntries["other"]));
+        Assert.True(JsonNode.DeepEquals(other, outputEntries[nativeV2 ? "type" : "other"]));
         Assert.Equal(new ClientBinding("configured", currentCommand), ClientConfigurationReader.Read("opencode", path));
 
         Assert.Equal("removed", adapter.Remove(dryRun: false, ownedByRoot: installed).Status);
         var finalMcp = JsonNode.Parse(File.ReadAllText(path))!["mcp"]!;
         var finalEntries = nativeV2 ? finalMcp["servers"]! : finalMcp;
         Assert.Null(finalEntries["navishelper"]);
-        Assert.True(JsonNode.DeepEquals(other, finalEntries["other"]));
+        Assert.True(JsonNode.DeepEquals(other, finalEntries[nativeV2 ? "type" : "other"]));
         Assert.Equal("not_configured", ClientConfigurationReader.Read("opencode", path).Status);
     }
 
@@ -150,6 +150,15 @@ public sealed class ConfiguratorRemoteAndOpenCodeAcceptanceTests : IDisposable
         File.WriteAllText(path, new JsonObject { ["mcp"] = mcp }.ToJsonString());
 
         Assert.Equal("disabled", ClientConfigurationReader.Read("opencode", path).Status);
+        native["disabled"] = false;
+        native["enabled"] = false;
+        File.WriteAllText(path, mcp.Parent!.ToJsonString());
+        Assert.Equal(new ClientBinding("configured", command), ClientConfigurationReader.Read("opencode", path));
+
+        mcp["servers"]!["navishelper"] = null;
+        legacy["disabled"] = true;
+        File.WriteAllText(path, mcp.Parent!.ToJsonString());
+        Assert.Equal(new ClientBinding("configured", command), ClientConfigurationReader.Read("opencode", path));
     }
 
     [Fact]
@@ -207,6 +216,14 @@ public sealed class ConfiguratorRemoteAndOpenCodeAcceptanceTests : IDisposable
         Assert.False(File.Exists(config));
         Assert.True(ConfigureClients(adapters, "all", server, createMissing: true));
         Assert.True(File.Exists(config));
+    }
+
+    [Fact]
+    public void Setup_BulkSkipsClaudeCodeWithoutAConfigBeforeLookingUpTheCli()
+    {
+        var cli = new Configurator.ClaudeCodeCliAdapter(Path.Combine(_profile, ".claude.json"),
+            _ => throw new InvalidOperationException("Bulk setup must skip CLI discovery for absent configs."));
+        Assert.True(ConfigureClients(new[] { cli }, "all", Path.Combine(_root, "NavisHelper.McpServer.exe")));
     }
 
     [Theory]
