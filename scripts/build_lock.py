@@ -63,20 +63,27 @@ def acquire(lock_file: Path, timeout: float, poll: float):
     holder_file = Path(str(lock_file) + ".holder")
     deadline = time.monotonic() + timeout
     announced = False
-    while not try_lock(handle):
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            handle.close()
-            print(f"build_lock: timed out after {timeout:g} s; {holder_text(holder_file)} still holds {lock_file}",
-                  file=sys.stderr)
-            return None
+    # A zero timeout still permits the initial nonblocking attempt.
+    allow_immediate = timeout == 0
+    while allow_immediate or time.monotonic() < deadline:
+        if try_lock(handle):
+            if allow_immediate or time.monotonic() < deadline:
+                return handle
+            break
+        allow_immediate = False
+        if time.monotonic() >= deadline:
+            break
         if not announced:
             print(f"build_lock: waiting for the build lock held by {holder_text(holder_file)}", file=sys.stderr)
             announced = True
-        # Never sleep past the deadline: a long poll would otherwise take a lock freed
-        # after the timeout and run a command the caller had already given up on.
-        time.sleep(min(poll, remaining))
-    return handle
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            time.sleep(min(poll, remaining))
+
+    handle.close()
+    print(f"build_lock: timed out after {timeout:g} s; {holder_text(holder_file)} still holds {lock_file}",
+          file=sys.stderr)
+    return None
 
 
 def run_in_job(command: list[str]) -> int:

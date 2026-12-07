@@ -341,7 +341,7 @@ function Assert-CopyDestinationSafe([string]$Source, [string]$Destination) {
     }
 }
 
-function Copy-DirectoryFresh([string]$Source, [string]$Destination) {
+function Copy-DirectoryFresh([string]$Source, [string]$Destination, [scriptblock]$Validate, [switch]$KeepBackup) {
     if (-not (Test-Path -LiteralPath $Source -PathType Container)) {
         throw "Source directory was not found: $Source"
     }
@@ -357,6 +357,7 @@ function Copy-DirectoryFresh([string]$Source, [string]$Destination) {
         Get-ChildItem -LiteralPath $Source -Force | ForEach-Object {
             Copy-Item -LiteralPath $_.FullName -Destination $staging -Recurse -Force -ErrorAction Stop
         }
+        if ($Validate) { & $Validate $staging }
         if (Test-Path -LiteralPath $Destination) {
             Move-Item -LiteralPath $Destination -Destination $previous -ErrorAction Stop
         }
@@ -379,12 +380,19 @@ function Copy-DirectoryFresh([string]$Source, [string]$Destination) {
             }
             throw
         }
+        if ($KeepBackup) {
+            $keepPrevious = $true
+            return $previous
+        }
     }
     finally {
         $leftovers = @($staging)
         if (-not $keepPrevious) { $leftovers += $previous }
         foreach ($leftover in $leftovers) {
             if (Test-Path -LiteralPath $leftover) {
+                $full = [System.IO.Path]::GetFullPath($leftover)
+                if (-not $full.StartsWith([System.IO.Path]::GetFullPath($Destination) + '.',
+                        [System.StringComparison]::OrdinalIgnoreCase)) { throw "Unsafe cleanup path: $full" }
                 Remove-Item -LiteralPath $leftover -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
@@ -395,6 +403,35 @@ function Assert-InstalledFile([string]$Path, [string]$Description) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw "$Description was not found after installation: $Path"
     }
+}
+
+function Assert-BundleTree([string]$Tree) {
+    Assert-InstalledFile (Join-Path $Tree "PackageContents.xml") "NavisHelper bundle manifest"
+    foreach ($file in "NavisHelper.AiWorker.exe", "NavisHelper.AiWorker.dll", "NavisHelper.AiWorker.deps.json", "NavisHelper.AiWorker.runtimeconfig.json", "Newtonsoft.Json.dll") {
+        Assert-InstalledFile (Join-Path $Tree "Contents\AiWorker\$file") "OpenRouter AI worker artifact"
+    }
+    foreach ($year in 2024, 2025, 2026, 2027) {
+        foreach ($file in "NavisHelper.dll", "NavisHelper.Contracts.dll", "ru\NavisHelper.resources.dll") {
+            Assert-InstalledFile (Join-Path $Tree "Contents\$year\$file") "NavisHelper $year artifact"
+        }
+    }
+}
+
+function Get-ServerStateStamp([string]$Path) {
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        return (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash
+    }
+    return ''
+}
+
+function Remove-InstallBackup([string]$Path, [string]$Destination) {
+    $full = [System.IO.Path]::GetFullPath($Path)
+    $destinationFull = [System.IO.Path]::GetFullPath($Destination)
+    if (-not $full.StartsWith($destinationFull + '.', [System.StringComparison]::OrdinalIgnoreCase) -or
+        [System.IO.Path]::GetDirectoryName($full) -ne [System.IO.Path]::GetDirectoryName($destinationFull)) {
+        throw "Unsafe cleanup path: $full"
+    }
+    if (Test-Path -LiteralPath $full) { Remove-Item -LiteralPath $full -Recurse -Force -ErrorAction Stop }
 }
 
 function Assert-NavisworksClosed {
@@ -492,43 +529,108 @@ Assert-DotNet10Runtime
 
 Assert-NoLegacyMachineWideInstall
 Assert-NavisworksClosed
-Copy-DirectoryFresh $sourceBundle $destinationBundle
-Assert-InstalledFile (Join-Path $destinationBundle "PackageContents.xml") "NavisHelper bundle manifest"
-Assert-InstalledFile (Join-Path $destinationBundle "Contents\AiWorker\NavisHelper.AiWorker.exe") "OpenRouter AI worker executable"
-Assert-InstalledFile (Join-Path $destinationBundle "Contents\AiWorker\NavisHelper.AiWorker.runtimeconfig.json") "OpenRouter AI worker runtime configuration"
-Write-Host "Installed bundle to $destinationBundle"
-
+Assert-BundleTree $sourceBundle
 if (-not $SkipMcp) {
-    Copy-DirectoryFresh $sourceMcpConfigurator $destinationMcpConfigurator
-    $configurator = Join-Path $destinationMcpConfigurator "NavisHelper.McpConfigurator.exe"
-    Assert-InstalledFile $configurator "MCP configurator executable"
-    & $configurator --install-server $sourceMcpServer --install-root $InstallRoot
-    if ($LASTEXITCODE -ne 0) {
-        throw "MCP server installation failed with exit code $LASTEXITCODE."
-    }
-    $server = Join-Path $InstallRoot "McpServer\NavisHelper.McpServer.exe"
-    Assert-InstalledFile $server "MCP server executable"
-    Write-Host "MCP client path: $server"
-    Write-Host "Installed MCP configurator to $destinationMcpConfigurator"
-
-    if ($ConfigureMcp) {
-        # "all" updates only clients that already have a config; named clients may get a new one.
-        $configureArgs = @("--configure", "--clients", $Clients, "--mcp-server", $server)
-        if ($Clients -ne "all") {
-            $configureArgs += "--create-missing"
-        }
-        & $configurator @configureArgs
-        if ($LASTEXITCODE -ne 0) {
-            throw "MCP configurator failed with exit code $LASTEXITCODE."
-        }
-        & $configurator --detect --clients $Clients --mcp-server $server
-        if ($LASTEXITCODE -ne 0) {
-            throw "MCP configurator detection failed with exit code $LASTEXITCODE."
-        }
-    }
-
-    Write-Host "Existing MCP stdio sessions are not stopped. Restart or reload each MCP client to use '$server'."
+    Assert-InstalledFile (Join-Path $sourceMcpConfigurator "NavisHelper.McpConfigurator.exe") "MCP configurator executable"
+    Assert-InstalledFile (Join-Path $sourceMcpServer "NavisHelper.McpServer.exe") "MCP server executable"
 }
+
+New-Item -ItemType Directory -Force -Path $destinationRoot | Out-Null
+$lockPath = Join-Path $destinationRoot ".navishelper-zip-install.lock"
+$installLock = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+try {
+    $pendingInstall = $lockPath + '.pending'
+    if (Test-Path -LiteralPath $pendingInstall) {
+        throw "An earlier ZIP installation was interrupted. Inspect the bundle, MCP installation and .old-* backups before clearing '$pendingInstall'."
+    }
+    $statePath = Join-Path $InstallRoot "versions\state.json"
+    $legacyIntentPath = Join-Path $InstallRoot "versions\legacy-migration.json"
+    $previousState = if ($SkipMcp) { '' } else { Get-ServerStateStamp $statePath }
+    $activationStarted = $false
+    $replacements = [System.Collections.Generic.List[object]]::new()
+    [System.IO.File]::WriteAllText($pendingInstall, "NavisHelper ZIP installation in progress.")
+    try {
+        $backup = Copy-DirectoryFresh $sourceBundle $destinationBundle -Validate { param($tree) Assert-BundleTree $tree } -KeepBackup
+        $replacements.Add(@{ Destination = $destinationBundle; Backup = $backup })
+
+        if (-not $SkipMcp) {
+            $backup = Copy-DirectoryFresh $sourceMcpConfigurator $destinationMcpConfigurator -Validate {
+                param($tree)
+                Assert-InstalledFile (Join-Path $tree "NavisHelper.McpConfigurator.exe") "MCP configurator executable"
+            } -KeepBackup
+            $replacements.Add(@{ Destination = $destinationMcpConfigurator; Backup = $backup })
+            $configurator = Join-Path $destinationMcpConfigurator "NavisHelper.McpConfigurator.exe"
+            Assert-InstalledFile $configurator "MCP configurator executable"
+            $activationStarted = $true
+            & $configurator --install-server $sourceMcpServer --install-root $InstallRoot
+            if ($LASTEXITCODE -ne 0) {
+                throw "MCP server installation failed with exit code $LASTEXITCODE."
+            }
+            $server = Join-Path $InstallRoot "McpServer\NavisHelper.McpServer.exe"
+            Assert-InstalledFile $server "Active MCP server executable"
+        }
+    }
+    catch {
+        $failure = $_
+        $activationUncertain = $false
+        if ($activationStarted) {
+            try {
+                $activationUncertain = (Test-Path -LiteralPath $legacyIntentPath) -or
+                    (Test-Path -LiteralPath ($statePath + '.next')) -or
+                    ((Get-ServerStateStamp $statePath) -ne $previousState)
+            }
+            catch { $activationUncertain = $true }
+        }
+        if ($activationUncertain) {
+            $backups = @($replacements | ForEach-Object { $_.Backup }) -join ', '
+            throw "The server may have switched before installation stopped. Retained backups: $backups. Marker: $pendingInstall. $failure"
+        }
+        $recoveryErrors = @()
+        for ($index = $replacements.Count - 1; $index -ge 0; $index--) {
+            $entry = $replacements[$index]
+            $failed = $entry.Destination + '.failed-' + [Guid]::NewGuid().ToString('N')
+            try {
+                Move-Item -LiteralPath $entry.Destination -Destination $failed -ErrorAction Stop
+                if (Test-Path -LiteralPath $entry.Backup) {
+                    Move-Item -LiteralPath $entry.Backup -Destination $entry.Destination -ErrorAction Stop
+                }
+                Remove-InstallBackup $failed $entry.Destination
+            }
+            catch { $recoveryErrors += "Recovery failed; inspect '$($entry.Backup)' and '$failed': $_" }
+        }
+        if ($recoveryErrors.Count) { throw "$failure $($recoveryErrors -join ' ')" }
+        Remove-Item -LiteralPath $pendingInstall -Force
+        throw $failure
+    }
+    Remove-Item -LiteralPath $pendingInstall -Force
+    foreach ($entry in $replacements) {
+        try { Remove-InstallBackup $entry.Backup $entry.Destination }
+        catch { Write-Warning "Installation succeeded; backup retained at '$($entry.Backup)': $_" }
+    }
+    Write-Host "Installed bundle to $destinationBundle"
+    if (-not $SkipMcp) {
+        Write-Host "MCP client path: $server"
+        Write-Host "Installed MCP configurator to $destinationMcpConfigurator"
+        # Client configuration runs after the server and bundle have been committed.
+        if ($ConfigureMcp) {
+            # "all" updates only clients that already have a config; named clients may get a new one.
+            $configureArgs = @("--configure", "--clients", $Clients, "--mcp-server", $server)
+            if ($Clients -ne "all") {
+                $configureArgs += "--create-missing"
+            }
+            & $configurator @configureArgs
+            if ($LASTEXITCODE -ne 0) {
+                throw "MCP configurator failed with exit code $LASTEXITCODE."
+            }
+            & $configurator --detect --clients $Clients --mcp-server $server
+            if ($LASTEXITCODE -ne 0) {
+                throw "MCP configurator detection failed with exit code $LASTEXITCODE."
+            }
+        }
+        Write-Host "Existing MCP stdio sessions are not stopped. Restart or reload each MCP client to use '$server'."
+    }
+}
+finally { $installLock.Dispose() }
 '@
 Set-Content -LiteralPath (Join-Path $packageDir "Install-NavisHelperBundle.ps1") -Value $installScript -Encoding UTF8
 

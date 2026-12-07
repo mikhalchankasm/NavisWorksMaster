@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "build_lock.py"
@@ -156,6 +157,47 @@ class BuildLockTests(unittest.TestCase):
             started[0].kill()
             started[0].wait()
         self.assertFalse(left_running, "the suspended child outlived the failed Job")
+
+    def test_resuming_after_the_deadline_does_not_run_even_if_the_lock_is_free(self):
+        from scripts import build_lock
+
+        now = 100.0
+
+        def late_wake(seconds):
+            nonlocal now
+            now += seconds + 0.25
+
+        with (mock.patch.object(build_lock.time, "monotonic", side_effect=lambda: now),
+              mock.patch.object(build_lock.time, "sleep", side_effect=late_wake),
+              mock.patch.object(build_lock, "try_lock", side_effect=[False, True]),
+              mock.patch.object(build_lock, "run_in_job", return_value=0) as launch):
+            result = build_lock.main(["--lock-file", str(self.lock), "--timeout", "1", "--", "fake-build"])
+
+        self.assertEqual(TIMEOUT_EXIT, result)
+        launch.assert_not_called()
+
+    def test_a_positive_timeout_can_expire_before_the_first_attempt(self):
+        from scripts import build_lock
+
+        with (mock.patch.object(build_lock.time, "monotonic", side_effect=(0, 2)),
+              mock.patch.object(build_lock, "try_lock") as attempt,
+              mock.patch.object(build_lock, "run_in_job") as run):
+            result = build_lock.main(["--lock-file", str(self.lock), "--timeout", "1", "--", "fake-build"])
+        self.assertEqual(TIMEOUT_EXIT, result)
+        attempt.assert_not_called()
+        run.assert_not_called()
+
+    def test_zero_timeout_can_still_take_an_available_lock_immediately(self):
+        from scripts import build_lock
+
+        with (mock.patch.object(build_lock, "try_lock", return_value=True),
+              mock.patch.object(build_lock.time, "sleep") as sleep,
+              mock.patch.object(build_lock, "run_in_job", return_value=0) as launch):
+            result = build_lock.main(["--lock-file", str(self.lock), "--timeout", "0", "--", "fake-build"])
+
+        self.assertEqual(0, result)
+        sleep.assert_not_called()
+        launch.assert_called_once_with(["fake-build"])
 
     def test_a_missing_command_is_a_usage_error(self):
         result = subprocess.run([sys.executable, str(SCRIPT), "--lock-file", str(self.lock)],

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Security.Cryptography;
 using NavisHelper.McpConfigurator;
 using Xunit;
@@ -114,6 +115,91 @@ public sealed class ServerVersionStoreAuditAcceptanceTests : IDisposable
         Assert.True(result.Activated);
         Assert.Equal(Path.Combine(_root, "versions", "2.9.0.0-" + TreeSha8(legacy)), result.PreviousDirectory?.TrimEnd('\\'));
         Assert.False(Directory.Exists(backup));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Install_RetainsRollbackAfterRepeatedLegacyMigrationInterruption(bool duplicate, bool interruptRecovery)
+    {
+        var legacy = Source("legacy", "2.9.0.0", "L");
+        var candidate = Source("new", "2.10.0.0", "N");
+        var oldSlot = Path.Combine(_root, "versions", "2.9.0.0-" + TreeSha8(legacy));
+        CopyDirectory(legacy, Link);
+        if (duplicate)
+            CopyDirectory(legacy, oldSlot);
+
+        InstallAndRestorePreActivationSnapshot(candidate);
+        if (interruptRecovery)
+            InstallAndRestorePreActivationSnapshot(candidate);
+
+        var store = new ServerVersionStore(_root, _ => true, TimeSpan.FromSeconds(5));
+        var result = store.Install(candidate);
+
+        Assert.True(result.Activated);
+        Assert.Equal(oldSlot, result.PreviousDirectory?.TrimEnd('\\'));
+        Assert.True(store.Rollback());
+        Assert.Equal("exe L", File.ReadAllText(Path.Combine(Link, Exe)));
+    }
+
+    private void InstallAndRestorePreActivationSnapshot(string candidate)
+    {
+        var store = new ServerVersionStore(_root, _ => true, TimeSpan.FromSeconds(5));
+        // The hook runs after the legacy tree is recoverable and before the activation
+        // journal, both on fresh migration and on recovery. Capture bytes under the lock.
+        var hook = typeof(ServerVersionStore).GetProperty("LegacyMigrationCheckpoint", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(hook);
+        var snapshot = Path.Combine(_temp, "before-activation-" + Guid.NewGuid().ToString("N"));
+        Action capture = () =>
+        {
+            Assert.False(Directory.Exists(Link));
+            Directory.CreateDirectory(snapshot);
+            foreach (var directory in Directory.EnumerateDirectories(_root))
+                CopyDirectory(directory, Path.Combine(snapshot, Path.GetFileName(directory)));
+            foreach (var file in Directory.EnumerateFiles(_root).Where(path => Path.GetFileName(path) != "versions.lock"))
+                File.Copy(file, Path.Combine(snapshot, Path.GetFileName(file)));
+        };
+        hook!.SetValue(store, capture);
+        Assert.True(store.Install(candidate).Activated);
+        Assert.True(Directory.Exists(snapshot), "The migration checkpoint was never reached.");
+
+        // Recreate exactly the pre-activation disk state at the same fixture root.
+        Directory.Delete(Link);
+        Directory.Delete(_root, recursive: true);
+        CopyDirectory(snapshot, _root);
+    }
+
+    [Fact]
+    public void Install_RecoversUsableBackupWhenPendingCanonicalTreeIsDamaged()
+    {
+        var legacy = Source("legacy", "2.9.0.0", "L");
+        var versions = Path.Combine(_root, "versions");
+        var previous = Path.Combine(versions, "2.9.0.0-" + TreeSha8(legacy));
+        CopyDirectory(legacy, previous);
+        File.WriteAllText(Path.Combine(previous, Exe), "damaged");
+        Directory.CreateDirectory(Path.Combine(_root, "McpServer.legacy-000"));
+        CopyDirectory(legacy, Path.Combine(_root, "McpServer.legacy-" + Guid.NewGuid().ToString("N")));
+        File.WriteAllText(Path.Combine(versions, "legacy-migration.json"), System.Text.Json.JsonSerializer.Serialize(previous));
+
+        var store = new ServerVersionStore(_root, _ => true);
+        Assert.True(store.Install(Source("new", "2.10.0.0", "N")).Activated);
+        Assert.True(store.Rollback());
+        Assert.Equal("exe L", File.ReadAllText(Path.Combine(Link, Exe)));
+    }
+
+    [Fact]
+    public void Install_LockedMarkerFromCommittedActivationDoesNotBlockTheNextInstall()
+    {
+        var store = new ServerVersionStore(_root, _ => true);
+        var old = store.Install(Source("old", "2.9.0.0", "L"));
+        var marker = Path.Combine(_root, "versions", "legacy-migration.json");
+        File.WriteAllText(marker, System.Text.Json.JsonSerializer.Serialize(old.VersionDirectory));
+
+        using (File.Open(marker, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.True(store.Install(Source("new", "2.10.0.0", "N")).Activated);
+        Assert.Equal("exe N", File.ReadAllText(Path.Combine(Link, Exe)));
     }
 
     [Fact]
