@@ -61,9 +61,9 @@ public sealed class BcfImportFollowUpAcceptanceTests
     {
         var workflow = Read("NavisHelper", "WPF", "ClashBcfImportWorkflow.cs");
 
-        var refresh = workflow.IndexOf("_refreshClashData(", StringComparison.Ordinal);
-        var done = workflow.IndexOf("\"Panel_Clash_BcfImport_Done_Format\"", StringComparison.Ordinal);
-        Assert.True(refresh > 0 && done > refresh, "the refresh runs first, then the import summary is shown");
+        // Since #821 the summary is handed to the local mutation refresh, which reloads first and then publishes it.
+        Assert.Contains("_scheduleLocalRefresh(\"Panel_Clash_BcfImport_Done_Format\"", workflow, StringComparison.Ordinal);
+        Assert.DoesNotContain("_refreshClashData(", workflow, StringComparison.Ordinal);
         Assert.DoesNotContain("Panel_Clash_RefreshFailedAfterMutation_Format", workflow, StringComparison.Ordinal);
     }
 

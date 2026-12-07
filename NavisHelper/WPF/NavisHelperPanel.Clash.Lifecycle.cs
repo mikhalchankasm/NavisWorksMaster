@@ -691,9 +691,19 @@ namespace NavisHelper.WPF
                 var testsData = doc == null ? null : doc.GetClash()?.TestsData;
                 if (testsData == null)
                     throw new InvalidOperationException(PanelUi("Panel_Clash_EngineUnavailable"));
-                ClashWorkflowService.ApplyMetadata(testsData, clashes, nextValue, string.Empty);
-                RefreshClashDataFromDocumentPreservingState("assigned-to update");
-                SetGlobalStatusResource("Panel_Clash_AssignedTo_Saved_Format", Brushes.DarkGreen, nextValue, clashes.Count);
+                var selectedTests = CaptureSelectedClashTestSelections();
+                if (!BeginLocalClashMutationRefresh())
+                    return;
+                try
+                {
+                    ClashWorkflowService.ApplyMetadata(testsData, clashes, nextValue, string.Empty);
+                }
+                catch
+                {
+                    CancelLocalClashMutationRefresh();
+                    throw;
+                }
+                ScheduleLocalClashMutationRefresh(selectedTests, "Panel_Clash_AssignedTo_Saved_Format", nextValue, clashes.Count);
             }
             catch (Exception ex)
             {
@@ -734,16 +744,31 @@ namespace NavisHelper.WPF
                 SetGlobalStatusResource("Panel_Clash_NoSelectedResults", Brushes.Orange);
                 return;
             }
+            var localizedStatus = UiLocalizedArgument.FromResource("Panel_Clash_Status_" + status);
             if (results.Count > 500 && MessageBox.Show(
-                UiLocalizationService.Current.Format("Panel_Clash_BulkStatus_Message_Format", results.Count, status),
+                UiLocalizationService.Current.Format(
+                    "Panel_Clash_BulkStatus_Message_Format",
+                    UiLocalizedArgument.Resolve(
+                        new object[] { results.Count, localizedStatus },
+                        (resourceKey, arguments) => UiLocalizationService.Current.Format(resourceKey, arguments))),
                 PanelUi("Panel_Clash_BulkStatus_Title"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
 
-            ClashWorkflowService.ApplyResultUpdates(testsData, results, status, string.Empty, string.Empty);
-            RefreshClashDataFromDocumentPreservingState("status update");
-            SetGlobalStatusResource("Panel_Clash_StatusUpdated_Format", Brushes.DarkGreen, status, results.Count);
+            var selectedTests = CaptureSelectedClashTestSelections();
+            if (!BeginLocalClashMutationRefresh())
+                return;
+            try
+            {
+                ClashWorkflowService.ApplyResultUpdates(testsData, results, status, string.Empty, string.Empty);
+            }
+            catch
+            {
+                CancelLocalClashMutationRefresh();
+                throw;
+            }
+            ScheduleLocalClashMutationRefresh(selectedTests, "Panel_Clash_StatusUpdated_Format", localizedStatus, results.Count);
         }
 
         private void AddClashCommentPrompt()
@@ -764,8 +789,19 @@ namespace NavisHelper.WPF
             var testsData = doc == null ? null : doc.GetClash()?.TestsData;
             if (testsData == null)
                 throw new InvalidOperationException(PanelUi("Panel_Clash_EngineUnavailable"));
-            ClashWorkflowService.ApplyMetadata(testsData, results, string.Empty, comment.Trim());
-            SetGlobalStatusResource("Panel_Clash_CommentAdded_Format", Brushes.DarkGreen, results.Count);
+            var selectedTests = CaptureSelectedClashTestSelections();
+            if (!BeginLocalClashMutationRefresh())
+                return;
+            try
+            {
+                ClashWorkflowService.ApplyMetadata(testsData, results, string.Empty, comment.Trim());
+            }
+            catch
+            {
+                CancelLocalClashMutationRefresh();
+                throw;
+            }
+            ScheduleLocalClashMutationRefresh(selectedTests, "Panel_Clash_CommentAdded_Format", results.Count);
         }
 
         private void GroupSelectedClashResultsPrompt()
@@ -1057,7 +1093,18 @@ namespace NavisHelper.WPF
             string successResourceKey,
             params object[] successArguments)
         {
+            ScheduleLocalClashMutationRefresh(selectedTests, successResourceKey, Brushes.DarkGreen, successArguments);
+        }
+
+        private void ScheduleLocalClashMutationRefresh(
+            ICollection<ClashTestSelection> selectedTests,
+            string successResourceKey,
+            Brush successColor,
+            params object[] successArguments)
+        {
             var scheduledDocumentGeneration = _clashDocumentGeneration;
+            // The reload creates new result wrappers; keep the user's result by identity, as the preserving refresh does.
+            var selectedClash = CaptureSelectedClashResult();
             try
             {
                 Dispatcher.BeginInvoke(new Action(() =>
@@ -1071,8 +1118,10 @@ namespace NavisHelper.WPF
                         _clashUiNeedsRefreshOnAttach = false;
                         RestoreClashTestSelectionByIdentity(selectedTests);
                         OnClashTestSelected();
+                        if (selectedClash != null && _testGrid != null && _testGrid.SelectedItem != null)
+                            RestoreClashResultSelection(selectedClash);
                         _clashContextMenuItem = null;
-                        SetGlobalStatusResource(successResourceKey, Brushes.DarkGreen, successArguments);
+                        SetGlobalStatusResource(successResourceKey, successColor, successArguments);
                     }
                     catch (Exception ex)
                     {
