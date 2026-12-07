@@ -2598,7 +2598,7 @@ Unique names: {2}</value></data>
   <data name="Panel_Model_FbxStart_Action" xml:space="preserve"><value>Export</value></data>
   <data name="Panel_Model_FbxCancel_Action" xml:space="preserve"><value>Cancel</value></data>
   <data name="Panel_Model_FbxProgress_Status" xml:space="preserve"><value>{0} of {1} done: {2}</value></data>
-  <data name="Panel_Model_FbxCompleted_Status" xml:space="preserve"><value>Export finished: {0} files, {1} skipped</value></data>
+  <data name="Panel_Model_FbxCompleted_Status" xml:space="preserve"><value>Export finished: {0} items, {1} skipped</value></data>
   <data name="Panel_Model_FbxCanceled_Status" xml:space="preserve"><value>Export canceled after {0} of {1}</value></data>
   <data name="Panel_Model_FbxFailed_Status" xml:space="preserve"><value>Export failed: {0}</value></data>
   <data name="Panel_Model_FbxNoDocument_Status" xml:space="preserve"><value>Open a model first</value></data>

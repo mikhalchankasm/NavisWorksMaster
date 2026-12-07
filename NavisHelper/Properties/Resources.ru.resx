@@ -2598,7 +2598,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Model_FbxStart_Action" xml:space="preserve"><value>Экспорт</value></data>
   <data name="Panel_Model_FbxCancel_Action" xml:space="preserve"><value>Отмена</value></data>
   <data name="Panel_Model_FbxProgress_Status" xml:space="preserve"><value>Готово {0} из {1}: {2}</value></data>
-  <data name="Panel_Model_FbxCompleted_Status" xml:space="preserve"><value>Экспорт завершён: файлов {0}, пропущено {1}</value></data>
+  <data name="Panel_Model_FbxCompleted_Status" xml:space="preserve"><value>Экспорт завершён: элементов {0}, пропущено {1}</value></data>
   <data name="Panel_Model_FbxCanceled_Status" xml:space="preserve"><value>Экспорт отменён после {0} из {1}</value></data>
   <data name="Panel_Model_FbxFailed_Status" xml:space="preserve"><value>Экспорт не выполнен: {0}</value></data>
   <data name="Panel_Model_FbxNoDocument_Status" xml:space="preserve"><value>Сначала откройте модель</value></data>

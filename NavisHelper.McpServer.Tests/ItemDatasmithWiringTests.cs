@@ -41,8 +41,9 @@ public sealed class ItemDatasmithWiringTests
         int start = section.IndexOf("private void OnModelsChanged(", StringComparison.Ordinal);
         Assert.True(start >= 0);
         int bump = section.IndexOf("_modelsGeneration++", start, StringComparison.Ordinal);
-        int guard = section.IndexOf("if (_running)", start, StringComparison.Ordinal);
-        Assert.True(guard > start && guard < bump, "OnModelsChanged must return while the section's own export runs, before it bumps the generation");
+        // Since #826 only the export's own NWD publish is ignored; another file opening still resets the list.
+        int guard = section.IndexOf("IsPublishingCopy", start, StringComparison.Ordinal);
+        Assert.True(guard > start && guard < bump, "OnModelsChanged must return during the section's own NWD publish, before it bumps the generation");
     }
 
     private static string Read(params string[] parts) => File.ReadAllText(Path.Combine(new[] { Root() }.Concat(parts).ToArray()));

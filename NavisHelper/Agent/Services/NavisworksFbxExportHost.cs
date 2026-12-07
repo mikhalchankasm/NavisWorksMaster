@@ -40,9 +40,10 @@ namespace NavisHelper.Agent.Services
         }
     }
 
-    internal sealed class NavisworksFbxExportHost : IFbxExportHost, IItemExportHost
+    internal sealed class NavisworksFbxExportHost : IFbxExportHost, IItemExportHost, IFbxExportDocumentGuard
     {
         private readonly Document _document;
+        private readonly int _modelCount;
         private readonly object _runnerGate = new object();
         private KillOnCloseJob _runnerJob;
         private bool _runnerCanceled;
@@ -52,10 +53,20 @@ namespace NavisHelper.Agent.Services
         public NavisworksFbxExportHost(Document document, string operationId)
         {
             _document = document ?? throw new ArgumentNullException(nameof(document));
+            _modelCount = document.Models.Count;
             TempFolder = Path.Combine(Path.GetTempPath(), "NavisHelper", "item-export", operationId);
         }
 
         public string TempFolder { get; }
+        internal bool IsPublishingCopy { get; private set; }
+
+        // Append, remove and reopen change the model count or the document. Root wrappers are not compared:
+        // the export's own NWD publish raises CollectionChanged, and a false alarm would stop every Datasmith job.
+        public bool DocumentUnchanged()
+        {
+            return ReferenceEquals(Autodesk.Navisworks.Api.Application.ActiveDocument, _document)
+                && !_document.IsClear && _document.Models.Count == _modelCount;
+        }
 
         public void SetHidden(IReadOnlyList<IFbxTreeNode> nodes, bool hidden)
         {
@@ -67,12 +78,31 @@ namespace NavisHelper.Agent.Services
 
         public string Export(string path)
         {
-            var state = ComApiBridge.State;
-            var options = state.GetIOPluginOptions("LcFbxExporterPlugin");
-            var status = state.DriveIOPlugin("LcFbxExporterPlugin", path, options);
-            if (status != nwEExportStatus.eExport_OK)
-                return status.ToString();
-            return File.Exists(path) ? null : "The FBX exporter wrote no file.";
+            var stagingPath = Path.Combine(Path.GetDirectoryName(path), "~nh-" + Guid.NewGuid().ToString("N").Substring(0, 12) + ".fbx");
+            try
+            {
+                var state = ComApiBridge.State;
+                var options = state.GetIOPluginOptions("LcFbxExporterPlugin");
+                var status = state.DriveIOPlugin("LcFbxExporterPlugin", stagingPath, options);
+                if (status != nwEExportStatus.eExport_OK)
+                    return status.ToString();
+                if (!File.Exists(stagingPath) || new FileInfo(stagingPath).Length == 0)
+                    return "The FBX exporter wrote no non-empty file.";
+                if (File.Exists(path))
+                    File.Replace(stagingPath, path, null);
+                else
+                    File.Move(stagingPath, path);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
+            }
+            finally
+            {
+                if (File.Exists(stagingPath))
+                    File.Delete(stagingPath);
+            }
         }
 
         public bool FileExists(string path) => File.Exists(path);
@@ -83,8 +113,16 @@ namespace NavisHelper.Agent.Services
             Directory.CreateDirectory(TempFolder);
             if (!Enum.TryParse("Navisworks2026", out DocumentFileVersion version))
                 return "This Navisworks version cannot publish a 2026 NWD copy.";
-            if (!DocumentCommandService.TryPublishWithEmbeddedTextures(_document, path, (int)version))
-                return "Navisworks did not publish the isolated NWD copy: " + path;
+            IsPublishingCopy = true;
+            try
+            {
+                if (!DocumentCommandService.TryPublishWithEmbeddedTextures(_document, path, (int)version))
+                    return "Navisworks did not publish the isolated NWD copy: " + path;
+            }
+            finally
+            {
+                IsPublishingCopy = false;
+            }
             return File.Exists(path) ? null : "Navisworks published no NWD copy: " + path;
         }
 
