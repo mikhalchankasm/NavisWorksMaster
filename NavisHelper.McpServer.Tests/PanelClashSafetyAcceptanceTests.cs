@@ -93,11 +93,11 @@ public sealed class PanelClashSafetyAcceptanceTests
         var method = Slice(ReadWpf(OperationsFile), "private void ApplySelectedClashTestOperation(",
             "private static string GetClashOperationCompletedResourceKey(");
 
-        Assert.Matches(@"if\s*\(operationProgress\.IsCanceled\)\s*\{[^}]*=\s*true;[^}]*break;", method);
+        Assert.Matches(@"if\s*\(operationProgress\.IsCanceled\)\s*\{\s*cancelled\s*=\s*true;[^}]*break;", method);
         var refresh = method.IndexOf("RefreshClashResultsAfterTestOperation(", StringComparison.Ordinal);
         Assert.True(refresh > 0);
         var result = method.Substring(refresh);
-         Assert.Matches(@"if\s*\(cancelled\)\s*\{\s*SetGlobalStatusResource\(\s*""" + key +
+        Assert.Matches(@"if\s*\(cancelled\)\s*\{\s*SetGlobalStatusResource\(\s*""" + key +
             @"""[^;]*affected\s*,\s*selectedTests\.Count\s*\)[^;]*;\s*\}\s*else", result);
         const string runWithWarning = "Panel_Clash_Operation_Run_CancelledWithWarning_Format";
         Assert.Matches(@"if\s*\(cancelled\s*&&\s*runWarnings\.Count\s*>\s*0\)\s*\{\s*SetGlobalStatusResource\(\s*""" +
