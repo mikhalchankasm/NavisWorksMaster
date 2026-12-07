@@ -22,7 +22,7 @@ public sealed class BcfReportSnapshotBoundaryTests : IDisposable
         var report = Report(4);
 
         Assert.True(ClashReportBcfExport.TryWrite(report, path, "test", DateTimeOffset.UtcNow,
-            _ => ++calls == 1 ? new byte[] { 0xFF, 0xD8, 0xFF, 0xFF, 0xD9 } : new byte[] { 0xFF, 0xD8, 0xFF, 0, 0xFF, 0xD9 },
+            _ => ++calls == 1 ? new byte[] { 0xFF, 0xD8, 0xFF, 0xC0, 0, 0xFF, 0xD9 } : new byte[] { 0xFF, 0xD8, 0xFF, 0, 0xFF, 0xD9 },
             out var warnings, maxSnapshotBytes: 10));
 
         Assert.Equal(2, calls);
@@ -35,13 +35,13 @@ public sealed class BcfReportSnapshotBoundaryTests : IDisposable
 
     [Theory]
     [InlineData(0, 0, 1)]
-    [InlineData(5, 1, 0)]
+    [InlineData(7, 1, 0)]
     public void BudgetAllowsExactLimitAndAnEmptyBudget(long budget, int snapshots, int warningCount)
     {
         var path = Path.Combine(folder, "report.bcf");
 
         Assert.True(ClashReportBcfExport.TryWrite(Report(1), path, "test", DateTimeOffset.UtcNow,
-            _ => new byte[] { 0xFF, 0xD8, 0xFF, 0xFF, 0xD9 }, out var warnings, maxSnapshotBytes: budget));
+            _ => new byte[] { 0xFF, 0xD8, 0xFF, 0xC0, 0, 0xFF, 0xD9 }, out var warnings, maxSnapshotBytes: budget));
 
         Assert.Equal(warningCount, warnings.Count);
         Assert.Equal(snapshots, BcfArchiveReader.Read(path).Document.Topics.Count(topic => topic.SnapshotPng != null));
@@ -57,7 +57,7 @@ public sealed class BcfReportSnapshotBoundaryTests : IDisposable
         string asked = null;
 
         Assert.True(ClashReportBcfExport.TryWrite(report, Path.Combine(folder, "report.bcf"), "test", DateTimeOffset.UtcNow,
-            path => { asked = path; return new byte[] { 0xFF, 0xD8, 0xFF, 0xFF, 0xD9 }; }, out var warnings));
+            path => { asked = path; return new byte[] { 0xFF, 0xD8, 0xFF, 0xC0, 0, 0xFF, 0xD9 }; }, out var warnings));
 
         Assert.Empty(warnings);
         Assert.Equal(Path.GetFullPath(Path.Combine(folder, screenshotPath)), asked);
