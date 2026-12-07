@@ -216,15 +216,7 @@ namespace NavisHelper.Agent.Services
 
         private static string SavedViewpointsXmlUnits(Document document)
         {
-            switch (document.Units)
-            {
-                case Units.Meters: return "m";
-                case Units.Centimeters: return "cm";
-                case Units.Millimeters: return "mm";
-                case Units.Feet: return "ft";
-                case Units.Inches: return "in";
-                default: return null;
-            }
+            return ClashToleranceUnitConverter.GetExchangeUnitToken(document.Units.ToString());
         }
 
         private static string BuildSavedViewpointsCsv(IEnumerable<SavedViewpointNode> nodes)

@@ -324,6 +324,8 @@ per-topic warning. The user's view, clipping, selection and redlines are restore
 and writes mapped statuses. Dry-run reports the changes without editing. The response
 includes `Format` (`xml`/`bcf`), `BcfTopicCount`, `UpdatedClashStatusCount` (actual or planned
 status changes) and `UnmatchedClashStatusCount` (topics with a mapped status but no result).
+During viewpoint creation, cancellation or deadline expiry attempts to remove the imported items.
+During status updates, completed edits remain and the response warns why the remaining edits stopped.
 
 ### Truncation flags: a partial answer always says so, in a boolean
 

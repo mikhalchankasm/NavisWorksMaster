@@ -18,22 +18,21 @@ namespace NavisHelper.Agent.Contracts
                 return result;
 
             var units = viewElement.Ancestors().Select(element => element.Attribute("units")).FirstOrDefault(attribute => attribute != null);
-            double sourceMetresPerUnit;
-            switch (units?.Value.Trim().ToLowerInvariant())
+            if (units == null) return result;
+            if (!ClashToleranceUnitConverter.TryGetUnitScaleToMillimeters(units.Value, out var sourceMillimetersPerUnit))
             {
-                case "m": sourceMetresPerUnit = 1; break;
-                case "cm": sourceMetresPerUnit = 0.01; break;
-                case "mm": sourceMetresPerUnit = 0.001; break;
-                case "ft": sourceMetresPerUnit = 0.3048; break;
-                case "in": sourceMetresPerUnit = 0.0254; break;
-                case "km": sourceMetresPerUnit = 1000; break;
-                case "yd": sourceMetresPerUnit = 0.9144; break;
-                case "mi": sourceMetresPerUnit = 1609.344; break;
-                default: return result;
+                result.Warning = "Unknown saved viewpoint XML units; camera values kept in document units: " + units.Value;
+                return result;
             }
 
-            var scale = sourceMetresPerUnit / targetMetresPerUnit;
-            if (scale == 1 || double.IsNaN(scale) || double.IsInfinity(scale)) return result;
+            var scale = (sourceMillimetersPerUnit / 1000.0) / targetMetresPerUnit;
+            if (double.IsNaN(scale) || double.IsInfinity(scale))
+            {
+                result.Success = false;
+                result.Warning = "Skipped viewpoint: camera unit scale is nonfinite.";
+                return result;
+            }
+            if (scale == 1) return result;
             result.PositionX *= scale;
             result.PositionY *= scale;
             result.PositionZ *= scale;
@@ -44,6 +43,7 @@ namespace NavisHelper.Agent.Contracts
             if (result.Projection == SavedViewpointProjectionKind.Orthographic)
                 result.HeightField *= scale;
             result.Warning = "Saved viewpoint camera units converted to document units.";
+            ValidateLengths(result);
             return result;
         }
 
@@ -110,7 +110,20 @@ namespace NavisHelper.Agent.Contracts
             }
 
             result.Success = true;
+            ValidateLengths(result);
             return result;
+        }
+
+        private static void ValidateLengths(SavedViewpointCameraParseResult result)
+        {
+            if (new double?[] { result.PositionX, result.PositionY, result.PositionZ,
+                result.NearPlaneDistance, result.FarPlaneDistance, result.FocalDistance, result.LinearSpeed,
+                result.Projection == SavedViewpointProjectionKind.Orthographic ? result.HeightField : null }
+                .Any(value => value.HasValue && (double.IsNaN(value.Value) || double.IsInfinity(value.Value))))
+            {
+                result.Success = false;
+                result.Warning = "Skipped viewpoint: camera position or length is nonfinite.";
+            }
         }
 
         private static SavedViewpointRenderStyleKind ParseRenderStyle(string value)

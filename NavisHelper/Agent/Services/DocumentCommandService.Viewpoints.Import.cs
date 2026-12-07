@@ -169,6 +169,8 @@ namespace NavisHelper.Agent.Services
             foreach (var warning in read.Warnings.Concat(plans.Warnings))
                 AddUniqueWarning(response.Warnings, warning);
 
+            if (HostRequestDeadline.Current?.ShouldStop == true)
+                ThrowBcfImportStopped();
             var existingItems = apply ? new HashSet<Guid>(EnumerateSavedItems(document.SavedViewpoints.RootItem).Select(item => item.Guid)) : null;
             var previewTarget = new ClashSavedViewpointTarget { Folder = folderExists ? folder : null, FolderPath = targetFolderPath };
             var snapshot = apply ? ClashDocumentStateService.Capture(document, "BCF import") : null;
@@ -187,8 +189,8 @@ namespace NavisHelper.Agent.Services
                 }
                 foreach (var plan in plans.Viewpoints)
                 {
-                    if (HostRequestDeadline.Current?.Expired == true)
-                        throw new AgentCommandException(ErrorCodes.RequestTimeout, "BCF import exceeded the host request deadline.");
+                    if (HostRequestDeadline.Current?.ShouldStop == true)
+                        ThrowBcfImportStopped();
                     var imported = false;
                     var name = plan.Name;
                     if (!apply && plan.Camera != null)
@@ -224,6 +226,8 @@ namespace NavisHelper.Agent.Services
                                         revealed = ClashReportHiddenItemReveal.Reveal(document, matches);
                                     if (revealed != null)
                                         revealedViewpointCount++;
+                                    if (HostRequestDeadline.Current?.ShouldStop == true)
+                                        ThrowBcfImportStopped();
                                     var saved = ClashSavedViewpointCreationService.SaveCurrentViewpointWithAppearance(document, target, name);
                                     if (!saved.Created)
                                         throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to save BCF viewpoint: " + name);
@@ -256,8 +260,8 @@ namespace NavisHelper.Agent.Services
                     var preview = new SavedViewpointsImportPlan { Type = "view", Name = name, SourcePath = plan.TopicGuid.ToString() };
                     if (warning != null) preview.Warnings.Add(warning);
                     AddImportPreview(response, preview, CombineSavedItemPath(targetFolderPath, name), previewLimit, imported);
-                    if (HostRequestDeadline.Current?.Expired == true)
-                        throw new AgentCommandException(ErrorCodes.RequestTimeout, "BCF import exceeded the host request deadline.");
+                    if (HostRequestDeadline.Current?.ShouldStop == true)
+                        ThrowBcfImportStopped();
                 }
                 if (revealedViewpointCount > 0)
                 {
@@ -268,8 +272,8 @@ namespace NavisHelper.Agent.Services
                         AddUniqueWarning(response.Warnings, "Hidden clash items were shown for the viewpoints of " + revealedViewpointCount +
                             " BCF topic(s); items for " + restoreFailedCount + " topic(s) could not be hidden again.");
                 }
-                if (HostRequestDeadline.Current?.Expired == true)
-                    throw new AgentCommandException(ErrorCodes.RequestTimeout, "BCF import exceeded the host request deadline.");
+                if (HostRequestDeadline.Current?.ShouldStop == true)
+                    ThrowBcfImportStopped();
                 if (request.UpdateClashStatus == true)
                     UpdateBcfClashStatuses(document, plans, apply, response, clashResults);
                 response.Changed = apply ? (bool?)(response.ImportedViewpointCount > 0 ||
@@ -298,6 +302,20 @@ namespace NavisHelper.Agent.Services
                     snapshot?.Dispose();
                 }
             }
+        }
+
+        private static void ThrowBcfImportStopped()
+        {
+            var cancelled = HostRequestDeadline.Current?.IsCancelled == true;
+            throw new AgentCommandException(cancelled ? ErrorCodes.OperationCancelled : ErrorCodes.RequestTimeout,
+                cancelled ? "BCF import was cancelled." : "BCF import exceeded the host request deadline.");
+        }
+
+        private static void WarnBcfStatusUpdateStopped(SavedViewpointsImportResponse response)
+        {
+            AddUniqueWarning(response.Warnings, HostRequestDeadline.Current?.IsCancelled == true
+                ? "BCF status update cancelled; remaining clash statuses left unchanged."
+                : "BCF status update deadline exceeded; remaining clash statuses left unchanged.");
         }
 
         private static void RemoveImportedBcfItems(DocumentSavedViewpoints savedViewpoints, HashSet<Guid> existingItems, IList<string> warnings)
@@ -331,13 +349,13 @@ namespace NavisHelper.Agent.Services
 
             var clash = document.GetClash();
             var results = clashResults.Value;
-            var deadlineExpired = false;
+            var stopRequested = false;
             foreach (var plan in statusPlans)
             {
-                // Checked per topic too, so topics whose results already match cannot run past the deadline.
-                if (HostRequestDeadline.Current?.Expired == true)
+                // Check outside native edit try/catch so cancellation stops the entire status phase.
+                if (HostRequestDeadline.Current?.Expired == true || HostRequestDeadline.Current?.IsCancelled == true)
                 {
-                    AddUniqueWarning(response.Warnings, "BCF status update deadline exceeded; remaining clash statuses left unchanged.");
+                    WarnBcfStatusUpdateStopped(response);
                     break;
                 }
                 if (!Enum.TryParse(plan.ClashStatus, true, out ClashResultStatus status))
@@ -347,10 +365,10 @@ namespace NavisHelper.Agent.Services
                     response.UnmatchedClashStatusCount++;
                 foreach (var result in matches.Where(item => item.Status != status))
                 {
-                    if (HostRequestDeadline.Current?.Expired == true)
+                    if (HostRequestDeadline.Current?.Expired == true || HostRequestDeadline.Current?.IsCancelled == true)
                     {
-                        AddUniqueWarning(response.Warnings, "BCF status update deadline exceeded; remaining clash statuses left unchanged.");
-                        deadlineExpired = true;
+                        WarnBcfStatusUpdateStopped(response);
+                        stopRequested = true;
                         break;
                     }
                     if (apply)
@@ -367,7 +385,7 @@ namespace NavisHelper.Agent.Services
                     }
                     response.UpdatedClashStatusCount++;
                 }
-                if (deadlineExpired) break;
+                if (stopRequested) break;
             }
         }
 

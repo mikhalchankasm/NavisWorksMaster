@@ -22,6 +22,8 @@ public sealed class ViewpointInterchangeRecheckBcfAcceptanceTests
     [InlineData("um", 0.001)]
     [InlineData("mils", 0.0254)]
     [InlineData("uin", 0.0000254)]
+    [InlineData("yd", 914.4)]
+    [InlineData("mile", 1609344)]
     public void XmlCamera_ScalesAllExchangeUnits(string units, double millimetresPerUnit)
     {
         var result = SavedViewpointCameraXmlParser.Parse(View(units), 0.001);
@@ -57,19 +59,22 @@ public sealed class ViewpointInterchangeRecheckBcfAcceptanceTests
     }
 
     [Theory]
-    [InlineData("x")]
-    [InlineData("height")]
-    [InlineData("near")]
-    public void XmlCamera_DoesNotReturnSuccessfullyScaledNonfiniteGeometry(string field)
+    [InlineData("pos3f", "x")]
+    [InlineData("pos3f", "y")]
+    [InlineData("pos3f", "z")]
+    [InlineData("camera", "height")]
+    [InlineData("camera", "near")]
+    [InlineData("camera", "far")]
+    [InlineData("viewpoint", "focal")]
+    [InlineData("viewpoint", "linear")]
+    public void XmlCamera_DoesNotReturnSuccessfullyScaledNonfiniteGeometry(string elementName, string field)
     {
         var camera = View("m");
-        var element = field == "x" ? camera.Descendants("pos3f").Single() : camera.Descendants("camera").Single();
-        element.SetAttributeValue(field, "1e308");
+        camera.DescendantsAndSelf(elementName).Single().SetAttributeValue(field, "1e308");
         var result = SavedViewpointCameraXmlParser.Parse(camera, 0.001);
 
-        Assert.False(result.Success && (!double.IsFinite(result.PositionX) || !double.IsFinite(result.HeightField!.Value)
-            || !double.IsFinite(result.NearPlaneDistance!.Value)));
-        Assert.False(string.IsNullOrWhiteSpace(result.Warning));
+        Assert.False(result.Success);
+        Assert.Contains("nonfinite", result.Warning);
     }
 
     [Fact]
@@ -170,4 +175,3 @@ public sealed class ViewpointInterchangeRecheckBcfAcceptanceTests
     private static string ReadService(string name) =>
         File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", name));
 }
-
