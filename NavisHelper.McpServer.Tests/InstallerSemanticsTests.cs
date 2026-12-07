@@ -275,7 +275,15 @@ public sealed class InstallerSemanticsTests
         Assert.DoesNotContain("claude-desktop", entry, StringComparison.Ordinal);
         var match = System.Text.RegularExpressions.Regex.Match(entry, @"--configure --clients ([^\s""]+)");
         Assert.True(match.Success, $"No --configure --clients list in: {entry}");
-        var listed = match.Groups[1].Value.Split(',');
+        var clientList = match.Groups[1].Value;
+        if (clientList == "{#AutoConfigureClients}")
+        {
+            var define = System.Text.RegularExpressions.Regex.Match(ReadInstaller(),
+                @"(?m)^#define AutoConfigureClients ""([^""]+)""$");
+            Assert.True(define.Success, "No AutoConfigureClients definition in the installer.");
+            clientList = define.Groups[1].Value;
+        }
+        var listed = clientList.Split(',');
         Assert.DoesNotContain("all", listed);
 
         var expected = ConfiguratorClientIds()
@@ -310,7 +318,8 @@ public sealed class InstallerSemanticsTests
                 "installer",
                 "NavisHelper.iss"))
             .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n');
+            .Replace('\r', '\n')
+            .Replace("\\\n", "", StringComparison.Ordinal);
     }
 
     private static string GetSection(string installer, string name)
