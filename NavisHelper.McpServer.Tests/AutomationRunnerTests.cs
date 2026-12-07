@@ -142,15 +142,15 @@ public sealed class AutomationRunnerTests
         var future = now.AddDays(3);
 
         // No file before: whatever the exporter left is new.
-        Assert.True(DatasmithExporter.IsFreshExport(0, true, now, null));
+        Assert.True(DatasmithExporter.IsFreshExport(0, true, now, null, 1));
         // --overwrite: the file was rewritten, so its write time moved.
-        Assert.True(DatasmithExporter.IsFreshExport(0, true, now, earlier));
+        Assert.True(DatasmithExporter.IsFreshExport(0, true, now, earlier, 1));
         // --overwrite and nothing written: the old file is still there, even one dated ahead.
-        Assert.False(DatasmithExporter.IsFreshExport(0, true, earlier, earlier));
-        Assert.False(DatasmithExporter.IsFreshExport(0, true, future, future));
-        Assert.False(DatasmithExporter.IsFreshExport(0, false, DateTime.MinValue, null));
-        Assert.False(DatasmithExporter.IsFreshExport(1, true, now, null));
-        Assert.False(DatasmithExporter.IsFreshExport(null, true, now, null));
+        Assert.False(DatasmithExporter.IsFreshExport(0, true, earlier, earlier, 1));
+        Assert.False(DatasmithExporter.IsFreshExport(0, true, future, future, 1));
+        Assert.False(DatasmithExporter.IsFreshExport(0, false, DateTime.MinValue, null, 1));
+        Assert.False(DatasmithExporter.IsFreshExport(1, true, now, null, 1));
+        Assert.False(DatasmithExporter.IsFreshExport(null, true, now, null, 1));
     }
 
     [Fact]

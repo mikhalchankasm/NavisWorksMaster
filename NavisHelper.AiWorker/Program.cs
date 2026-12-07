@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -13,7 +14,9 @@ namespace NavisHelper.AI
             AiWorkerResponseEnvelope response;
             try
             {
-                var input = await Console.In.ReadToEndAsync()
+                // Console.In can perform synchronous reads even through ReadAsync.
+                var input = await Task.Run(() => AiWorkerInput.ReadBoundedAsync(Console.In, 8 * 1024 * 1024))
+                    .WaitAsync(TimeSpan.FromSeconds(60))
                     .ConfigureAwait(false);
                 request = JsonConvert.DeserializeObject<
                     AiWorkerRequestEnvelope>(input);
@@ -29,7 +32,8 @@ namespace NavisHelper.AI
                         .ConfigureAwait(false);
                 }
             }
-            catch (JsonException)
+            catch (Exception exception) when (exception is JsonException ||
+                exception is InvalidDataException || exception is TimeoutException)
             {
                 response = AiWorkerResponseEnvelope.Failure(
                     request,

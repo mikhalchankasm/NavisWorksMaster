@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -66,7 +67,7 @@ namespace NavisHelper.AI
             JObject response;
             try
             {
-                response = JObject.Parse(responseJson);
+                response = ParseObject(responseJson);
             }
             catch (JsonException)
             {
@@ -115,7 +116,7 @@ namespace NavisHelper.AI
             JObject payload;
             try
             {
-                payload = JObject.Parse(content);
+                payload = ParseObject(content);
             }
             catch (JsonException)
             {
@@ -179,6 +180,18 @@ namespace NavisHelper.AI
             var result = Parse(responseJson, requestedObjectNames);
             colors = result.Colors;
             return result.IsSuccess;
+        }
+
+        private static JObject ParseObject(string json)
+        {
+            using (var reader = new JsonTextReader(new StringReader(json)))
+            {
+                reader.DateParseHandling = DateParseHandling.None;
+                var result = JObject.Load(reader);
+                // Match JObject.Parse by reading through the end to reject trailing JSON.
+                while (reader.Read()) { }
+                return result;
+            }
         }
 
         private static bool HasRefusal(JObject message)

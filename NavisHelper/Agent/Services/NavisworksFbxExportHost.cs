@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.ComApi;
 using Autodesk.Navisworks.Api.Interop.ComApi;
+using NavisHelper.AI;
 using NavisHelper.Agent.Contracts;
 using Newtonsoft.Json.Linq;
 
@@ -111,6 +112,7 @@ namespace NavisHelper.Agent.Services
                     }
                 })
                 {
+                    process.StartInfo.EnvironmentVariables.Remove(AiWorkerProtocol.KeyEnvironmentVariable);
                     var timer = Stopwatch.StartNew();
                     lock (_runnerGate)
                     {

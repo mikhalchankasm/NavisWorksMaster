@@ -180,9 +180,10 @@ namespace NavisHelper.AutomationRunner
         /// existence alone would report a stale export as a fresh one; comparing with the write
         /// time taken before the export holds whatever that time was, even one in the future.
         /// </summary>
-        public static bool IsFreshExport(int? exporterReturnCode, bool outputExists, DateTime outputWriteUtc, DateTime? writeUtcBeforeExport)
+        public static bool IsFreshExport(int? exporterReturnCode, bool outputExists, DateTime outputWriteUtc,
+            DateTime? writeUtcBeforeExport, long outputLength)
         {
-            return exporterReturnCode == 0 && outputExists &&
+            return exporterReturnCode == 0 && outputExists && outputLength > 0 &&
                 (!writeUtcBeforeExport.HasValue || outputWriteUtc != writeUtcBeforeExport.Value);
         }
     }
