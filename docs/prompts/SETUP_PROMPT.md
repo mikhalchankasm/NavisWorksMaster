@@ -2,7 +2,7 @@
 
 **Как пользоваться:** открой чат своего ИИ-агента (Cursor, Claude Code, Codex, OpenCode, Kimi, ZCode, Antigravity, Qwen Code, DeepSeek Harness и т.п.) и вставь блок ниже. Агент должен установить или обновить NavisHelper, прописать MCP server в текущий клиент и проверить результат.
 
-Если агенту уже передан готовый ZIP `NavisHelper-full-*.zip`, попроси его использовать этот ZIP как основной источник установки: распаковать архив, перейти в распакованную папку и запустить `Install-NavisHelperBundle.ps1 -ConfigureMcp`. ZIP и `.exe` installer всегда устанавливаются для текущего пользователя и не требуют прав администратора. Репозиторий/GitHub Release нужны только если готового package нет.
+Если агенту уже передан готовый ZIP `NavisHelper-full-*.zip`, попроси его использовать этот ZIP как основной источник установки: распаковать архив, перейти в распакованную папку и запустить `Install-NavisHelperBundle.ps1`, а затем в ШАГЕ 5 настроить только тот MCP-клиент, в котором работает агент. ZIP и `.exe` installer всегда устанавливаются для текущего пользователя и не требуют прав администратора. Репозиторий/GitHub Release нужны только если готового package нет.
 
 ```text
 === НАЧАЛО ИНСТРУКЦИИ ДЛЯ АГЕНТА ===
@@ -32,7 +32,7 @@ https://github.com/mikhalchankasm/NavisWorksMaster
 
 ШАГ 2. Проверь, есть ли готовый ZIP или installer.
 - Если есть `NavisHelper-full-*.zip`, распакуй его в отдельную папку, перейди в распакованную папку и выполни без прав администратора:
-  powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1 -ConfigureMcp
+  powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1
 - Если есть только `NavisHelperSetup-*.exe`, запусти его обычным способом без повышения прав.
 - После ZIP/package установки MCP config должен указывать на `%LOCALAPPDATA%\NavisHelper\McpServer\NavisHelper.McpServer.exe` через junction, а не на временную папку распаковки. Установка новой версии не завершает уже работающий stdio process; перезапусти или reload MCP-клиент после обновления.
 - ZIP устанавливает сервер через `McpConfigurator --install-server` с явным `--install-root`: одинаковая версия используется повторно, старые `McpServer-<версия>` сохраняются, обычная legacy-папка `McpServer` переносится в version store с сохранением файлов. Если работающий legacy-сервер блокирует перенос, установка завершится с ненулевым кодом; попроси пользователя закрыть MCP-клиент и повтори установку.
@@ -54,7 +54,7 @@ https://github.com/mikhalchankasm/NavisWorksMaster
 - Предпочитай полный ZIP-пакет `NavisHelper-full-*.zip`, потому что он обновляет bundle, MCP server и configurator одним действием без прав администратора.
 - Если ZIP-пакет есть, скачай и распакуй его в понятную папку, затем:
   1) установи bundle и MCP binaries через Install-NavisHelperBundle.ps1;
-  2) если скрипт поддерживает -ConfigureMcp, используй его, чтобы сразу прописать MCP clients.
+  2) MCP-клиент настрой в ШАГЕ 5: только свой, через `--clients <id>`.
 - `NavisHelperSetup-*.exe` также устанавливает компоненты в пользовательские каталоги и не требует повышения прав.
 - Если release отсутствует, используй fallback для разработческой установки:
   1) в локальном clone собери package: powershell -ExecutionPolicy Bypass -File tools\package_distribution.ps1;
@@ -66,7 +66,7 @@ https://github.com/mikhalchankasm/NavisWorksMaster
 - Для `.exe` installer используй обычный запуск без повышения прав и дождись завершения.
 - Per-user ZIP/package должен положить MCP server в `%LOCALAPPDATA%\NavisHelper\versions\<версия>-<treehash8>` с junction `McpServer` на активную версию и bundle в `%APPDATA%\Autodesk\ApplicationPlugins`.
 - Для ZIP/package из этого репозитория предпочитай:
-  powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1 -ConfigureMcp
+  powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1
 - После ZIP/package установки MCP config должен указывать на `%LOCALAPPDATA%\NavisHelper\McpServer\NavisHelper.McpServer.exe` через junction, а не на временную папку распаковки.
 
 ШАГ 5. Настрой MCP-клиенты без удаления существующих серверов.

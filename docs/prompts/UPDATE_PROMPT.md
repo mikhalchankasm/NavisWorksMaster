@@ -26,7 +26,7 @@ https://github.com/mikhalchankasm/NavisWorksMaster
 
 ШАГ 2. Проверь, есть ли готовый ZIP или installer.
 - Если есть `NavisHelper-full-*.zip`, распакуй его в отдельную папку, перейди в распакованную папку и выполни без прав администратора:
-  powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1 -ConfigureMcp
+  powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1
 - Если есть только `NavisHelperSetup-*.exe`, запусти его обычным способом без повышения прав.
 - После ZIP/package установки MCP config должен указывать на `%LOCALAPPDATA%\NavisHelper\McpServer\NavisHelper.McpServer.exe` через junction, а не на временную папку распаковки.
 - ZIP устанавливает сервер через `McpConfigurator --install-server` с явным `--install-root`: одинаковая версия используется повторно, старые `McpServer-<версия>` сохраняются, обычная legacy-папка `McpServer` переносится в version store с сохранением файлов. Если работающий legacy-сервер блокирует перенос, установка завершится с ненулевым кодом; попроси пользователя закрыть MCP-клиент и повтори установку.
@@ -51,7 +51,7 @@ https://github.com/mikhalchankasm/NavisWorksMaster
 - Скачай самый новый полный ZIP-пакет `NavisHelper-full-*.zip`.
 - Предпочитай ZIP/package, потому что он обновляет bundle, MCP server и configurator согласованно в per-user директориях без прав администратора.
 - Если используешь ZIP/package из этого репозитория, распакуй его и запусти без прав администратора:
-  powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1 -ConfigureMcp
+  powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1
 - `NavisHelperSetup-*.exe` скачивай и запускай обычным способом: он устанавливает bundle и MCP-компоненты в пользовательские каталоги.
 - После ZIP/package установки MCP config должен указывать на `%LOCALAPPDATA%\NavisHelper\McpServer\NavisHelper.McpServer.exe` через junction, а не на временную папку распаковки. Не останавливай активный MCP process: новая версия ставится в `versions\<версия>-<treehash8>`, junction переключается после проверки работоспособности, а клиент использует новую версию после restart/reload.
 

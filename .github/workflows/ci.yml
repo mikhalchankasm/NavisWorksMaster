@@ -118,6 +118,14 @@ jobs:
       - name: Test the read-tool measurement harness
         run: python -m unittest scripts.tests.test_measure_read_tools
 
+      # Docs and guard parsers: fixtures plus the repository's own docs and sources.
+      - name: Test the documentation guards
+        run: >-
+          python -m unittest
+          scripts.tests.test_check_mcp_command_catalog
+          scripts.tests.test_drift_client_paths
+          scripts.tests.test_agent_setup_guide
+
       # Fixture-only: no GitHub network calls, covers PR merge and curator helpers.
       - name: test_curator_tools
         run: python -m unittest scripts.tests.test_curator_tools
