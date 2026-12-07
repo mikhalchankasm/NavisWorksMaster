@@ -54,8 +54,13 @@ internal static partial class Program
                 : new ConfigureResult("failed", DisplayName + " CLI failed: " + result.Output);
         }
 
-        public ConfigureResult Remove(bool dryRun)
+        protected abstract bool IsOwnedBy(string root);
+
+        public ConfigureResult Remove(bool dryRun, string? ownedByRoot = null)
         {
+            if (ownedByRoot != null && !IsOwnedBy(ownedByRoot))
+                return new ConfigureResult("skipped", DisplayName);
+
             var command = FindExecutable(Executable);
             if (command == null)
                 return new ConfigureResult("skipped", DisplayName + " CLI was not found.");
@@ -83,6 +88,8 @@ internal static partial class Program
         private readonly string _configPath;
         private readonly Func<string, string?> _findExecutable;
         private readonly Func<string, IReadOnlyList<string>, string?, ProcessResult> _runProcess;
+
+        protected override bool IsOwnedBy(string root) => RemovalOwnership.IsOwned("claude-code", _configPath, root);
 
         public ClaudeCodeCliAdapter() : this(Path.Combine(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR"))
             ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR")!, ".claude.json")) { }

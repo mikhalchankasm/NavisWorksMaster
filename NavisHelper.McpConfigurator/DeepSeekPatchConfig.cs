@@ -13,6 +13,14 @@ internal static class DeepSeekPatchConfig
             "        command: '" + command.Replace("'", "''") + "'" };
         var lines = Lines(text);
         var (item, end, config, servers, server) = Locate(lines);
+        if (server >= 0)
+        {
+            var serverEnd = BlockEnd(lines, server, end, 6);
+            var commandLine = Find(lines, server + 1, serverEnd, "        command:");
+            if (commandLine >= 0 && IsTrivia(Value(lines[commandLine])) &&
+                HasKeys(lines, commandLine + 1, BlockEnd(lines, commandLine, serverEnd, 8)))
+                throw new InvalidDataException("Unsupported block-valued MCP command.");
+        }
         if (item < 0)
         {
             changed = true;
@@ -99,6 +107,40 @@ internal static class DeepSeekPatchConfig
         if (server < 0) return null;
         var field = Find(lines, server + 1, BlockEnd(lines, server, end, 6), "        " + key + ":");
         return field < 0 ? null : Value(lines[field]);
+    }
+
+    internal static string? ReadFirstArgument(string text, bool skipExec = false)
+    {
+        var lines = Lines(text);
+        var (_, end, _, _, server) = Locate(lines);
+        if (server < 0) return null;
+        var serverEnd = BlockEnd(lines, server, end, 6);
+        var args = Find(lines, server + 1, serverEnd, "        args:");
+        if (args < 0) return null;
+        var value = Value(lines[args]);
+        if (IsTrivia(value))
+        {
+            var items = lines.Skip(args + 1).Take(BlockEnd(lines, args, serverEnd, 8) - args - 1)
+                .Where(line => !IsTrivia(line)).Select(line => line.Trim())
+                .Select(line => line.StartsWith("- ", StringComparison.Ordinal) ? Unquote(line[2..].Trim()) : null);
+            using var iterator = items.GetEnumerator();
+            var first = iterator.MoveNext() ? iterator.Current : null;
+            return skipExec && first == "exec" ? (iterator.MoveNext() ? iterator.Current : null) : first;
+        }
+        if (!value.StartsWith('[')) return null;
+        value = value[1..].TrimStart();
+        for (var index = 0; index < 2; index++)
+        {
+            if (value.Length == 0 || value[0] == ']') return null;
+            var length = value[0] is '\'' or '"' ? QuotedEnd(value, 0) + 1 : value.IndexOfAny([',', ']']);
+            if (length <= 0) return null;
+            var argument = Unquote(value[..length].TrimEnd());
+            if (!skipExec || index > 0 || argument != "exec") return argument;
+            value = value[length..].TrimStart();
+            if (!value.StartsWith(',')) return null;
+            value = value[1..].TrimStart();
+        }
+        return null;
     }
 
     private static (int Item, int End, int Config, int Servers, int Server) Locate(List<string> lines)

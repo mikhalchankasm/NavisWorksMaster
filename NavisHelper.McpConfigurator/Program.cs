@@ -117,7 +117,7 @@ internal static partial class Program
             if (options.Remove)
             {
                 foreach (var adapter in selected)
-                    hadErrors |= !Remove(adapter, options.DryRun);
+                    hadErrors |= !Remove(adapter, options.DryRun, options.OwnedByRoot);
             }
 
             return hadErrors ? 1 : 0;
@@ -393,11 +393,11 @@ internal static partial class Program
         }
     }
 
-    private static bool Remove(IMcpClientAdapter adapter, bool dryRun)
+    private static bool Remove(IMcpClientAdapter adapter, bool dryRun, string? ownedByRoot)
     {
         try
         {
-            var result = adapter.Remove(dryRun);
+            var result = adapter.Remove(dryRun, ownedByRoot);
             var isFailure = string.Equals(result.Status, "failed", StringComparison.OrdinalIgnoreCase);
             var output = isFailure ? Console.Error : Console.Out;
             output.WriteLine($"{adapter.Id}: {result.Status} - {result.Detail}");

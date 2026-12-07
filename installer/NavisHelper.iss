@@ -86,7 +86,8 @@ Filename: "{app}\McpConfigurator\NavisHelper.McpConfigurator.exe"; \
 
 [UninstallRun]
 #ifndef InstallerSmokeTest
-Filename: "{app}\McpConfigurator\NavisHelper.McpConfigurator.exe"; Parameters: "--remove --clients all"; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveNavisHelperMcpClients"
+Filename: "{app}\McpConfigurator\NavisHelper.McpConfigurator.exe"; \
+  Parameters: "--remove --clients all --owned-by ""{app}"""; Flags: runhidden skipifdoesntexist; RunOnceId: "RemoveNavisHelperMcpClients"
 #endif
 
 [UninstallDelete]

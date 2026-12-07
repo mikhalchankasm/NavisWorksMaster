@@ -13,7 +13,7 @@ internal static partial class Program
         string Id { get; }
         DetectionResult Detect();
         ConfigureResult Configure(string mcpServerPath, bool dryRun, bool createMissing);
-        ConfigureResult Remove(bool dryRun);
+        ConfigureResult Remove(bool dryRun, string? ownedByRoot = null);
     }
 
     internal sealed record DetectionResult(string Status, string Detail, string? ConfigPath = null);
@@ -67,10 +67,13 @@ internal static partial class Program
             return new ConfigureResult("configured", $"{DisplayName} now has MCP server '{ServerName}'.", backupPath);
         }
 
-        public ConfigureResult Remove(bool dryRun)
+        public ConfigureResult Remove(bool dryRun, string? ownedByRoot = null)
         {
             if (!File.Exists(ConfigPath))
                 return new ConfigureResult("skipped", $"{DisplayName} config was not found.");
+
+            if (ownedByRoot != null && !RemovalOwnership.IsOwned(Id, ConfigPath, ownedByRoot))
+                return new ConfigureResult("skipped", DisplayName);
 
             if (dryRun)
                 return new ConfigureResult("dry-run", $"Would remove NavisHelper MCP server from {DisplayName} at {ConfigPath}.");
