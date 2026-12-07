@@ -13,7 +13,7 @@ namespace NavisHelper.McpServer.Tests;
 public sealed class ClashReportArtifactsAuditAcceptanceTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
-    private static readonly byte[] Jpeg = { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 0x4A, 0x46, 0x49, 0x46, 0, 1, 0xFF, 0xD9 };
+    private static readonly byte[] Jpeg = { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 0x4A, 0x46, 0x49, 0x46, 0, 1, 0xFF, 0xC0, 0, 0x11, 8, 0xFF, 0xD9 };
     private readonly string folder = Path.Combine(Path.GetTempPath(), "nh-bcf-audit-" + Guid.NewGuid().ToString("N"));
 
     public ClashReportArtifactsAuditAcceptanceTests() => Directory.CreateDirectory(Path.Combine(folder, "images"));
@@ -82,6 +82,42 @@ public sealed class ClashReportArtifactsAuditAcceptanceTests : IDisposable
         Assert.Contains(warnings, warning => warning.Contains("outside", StringComparison.OrdinalIgnoreCase));
     }
 
+    // Pass-1 review: a junction (or symlink) inside images must not lead the reader out of the report folder.
+    [Fact]
+    public void ScreenshotPaths_ThroughAReparsePointAreNeverOpened()
+    {
+        var outside = Path.Combine(folder, "outside");
+        Directory.CreateDirectory(outside);
+        var link = Path.Combine(folder, "images", "linked");
+        var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c mklink /J \"" + link + "\" \"" + outside + "\"")
+            { CreateNoWindow = true, UseShellExecute = false })!;
+        made.WaitForExit();
+        Assert.True(Directory.Exists(link), "junction fixture");
+        var report = Report(1);
+        report.Items[0].ScreenshotPath = "images/linked/secret.jpg";
+        var asked = new List<string>();
+
+        ClashReportBcfExport.TryWrite(report, Path.Combine(folder, "report.bcf"), "curator", Now,
+            path => { asked.Add(path); return Jpeg; }, out var warnings);
+
+        Assert.Empty(asked);
+        Assert.Contains(warnings, warning => warning.Contains("outside", StringComparison.OrdinalIgnoreCase));
+        Directory.Delete(link);
+    }
+
+    // Pass-1 review: a JPEG needs a frame header (SOF marker) to count as a snapshot; markers alone are rejected.
+    [Fact]
+    public void Reader_RejectsAJpegWithoutAFrame()
+    {
+        var bcf = Path.Combine(folder, "report.bcf");
+        Assert.True(ClashReportBcfExport.TryWrite(Report(1), bcf, "curator", Now, path => new byte[] { 0xFF, 0xD8, 0xFF, 0xFF, 0xD9 }, out _));
+
+        var read = BcfArchiveReader.Read(bcf);
+
+        Assert.Null(read.Document.Topics.Single().SnapshotPng);
+        Assert.NotEmpty(read.Warnings);
+    }
+
     // F04: the BCF is written before the manifest, and a failed BCF never stays advertised in manifest.json.
     [Fact]
     public void Host_WritesTheBcfBeforeTheManifestAndClearsItOnFailure()
@@ -101,7 +137,9 @@ public sealed class ClashReportArtifactsAuditAcceptanceTests : IDisposable
     {
         var service = Read("NavisHelper", "Agent", "Services", "ClashReportService.cs");
 
-        Assert.Matches(new Regex(@"previousReport\.MetresPerModelUnit"), service);
+        var check = service.IndexOf("previousReport.MetresPerModelUnit", StringComparison.Ordinal);
+        Assert.True(check > 0, "the append path reads the previous unit scale");
+        Assert.Matches(new Regex(@"previousReport\s*=\s*null;"), service.Substring(check, 800));
     }
 
     // F24: the reveal summary counts failed restores.
