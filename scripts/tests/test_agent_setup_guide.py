@@ -64,7 +64,7 @@ class AgentSetupGuideTests(unittest.TestCase):
                 self.assertNotRegex(text, r"-ConfigureMcp(?!\s+-Clients)")
         package = (ROOT / "tools" / "package_distribution.ps1").read_text(encoding="utf-8-sig")
         agent = package[package.index("## Agent install from this ZIP"):]
-        self.assertRegex(agent, r"-ConfigureMcp -Clients <id>")
+        self.assertRegex(agent, r"-ConfigureMcp -Clients [a-z-]+")
         self.assertNotIn("--clients $Clients --create-missing", package)
         self.assertRegex(package, r'if \(\$Clients -ne "all"\) \{\s*\$configureArgs \+= "--create-missing"')
 

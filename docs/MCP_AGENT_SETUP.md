@@ -42,10 +42,10 @@ Close `Roamer.exe` before running the packaged installer:
 powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1
 ```
 
-Then configure only the MCP client you work in (ids: claude-code, codex, cursor, opencode, kimi, zcode, antigravity, deepseek, qwen):
+Then configure only the MCP client you work in. The example configures Codex; replace `codex` with your client id (claude-code, codex, cursor, opencode, kimi, zcode, antigravity, deepseek or qwen):
 
 ```powershell
-& "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --configure --clients <id>
+& "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --configure --clients codex
 ```
 
 The package installs the bundle to `%APPDATA%\Autodesk\ApplicationPlugins\NavisHelper.bundle` and the configurator to `%LOCALAPPDATA%\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe`. It runs `McpConfigurator --install-server` with an explicit `--install-root "%LOCALAPPDATA%\NavisHelper"`, storing the server in `versions\<version>-<treehash8>` behind the `McpServer` junction. It prints `MCP client path: %LOCALAPPDATA%\NavisHelper\McpServer\NavisHelper.McpServer.exe` with the environment variable expanded. Requested client configuration and detection use that junction executable. Restart or reload the MCP client after configuration.

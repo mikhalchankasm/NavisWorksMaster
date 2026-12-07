@@ -551,10 +551,10 @@ If an AI agent receives this package as a ZIP file, it should use the ZIP direct
 1. Unpack the ZIP to a normal folder.
 2. Close Autodesk Navisworks if it is running.
 3. Run PowerShell from the unpacked package folder. Administrator rights are not required.
-4. Execute, naming only the MCP client the agent runs in (claude-code, codex, cursor, opencode, kimi, zcode, antigravity, deepseek, qwen):
+4. Execute, naming only the MCP client the agent runs in. The example names Codex; replace `codex` with the agent's client id (claude-code, codex, cursor, opencode, kimi, zcode, antigravity, deepseek or qwen):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1 -ConfigureMcp -Clients <id>
+powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1 -ConfigureMcp -Clients codex
 ```
 
 The agent should not clone the repository or download GitHub Release assets when this ZIP is already available.
