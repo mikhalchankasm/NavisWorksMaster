@@ -99,9 +99,11 @@ public sealed class ClashReportOperationTrackerTests
     public void FailRunning_MarksActiveOperationFailedAndCancelled()
     {
         var tracker = CreateTracker();
-        tracker.Start("", "", "", 0, 0);
+        var operation = tracker.Start("", "", "", 0, 0);
 
         tracker.FailRunning("Host shutdown");
+        Assert.True(tracker.WasInvalidated(operation));
+        tracker.Complete(operation, true, "Late cancellation");
         var status = tracker.GetStatus("");
 
         Assert.False(status.IsRunning);

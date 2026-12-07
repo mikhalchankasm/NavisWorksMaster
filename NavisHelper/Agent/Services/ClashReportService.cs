@@ -565,8 +565,9 @@ namespace NavisHelper.Agent.Services
             response.AccumulatedResultCount = reportFileResponse.Items.Count;
             ClashReportArtifactWriter.WriteBcf(response, reportFileResponse, () => _owner.IsClashReportCancellationRequested(operation));
             var cancelled = _owner.IsClashReportCancellationRequested(operation);
+            var invalidated = _owner._clashReportOperations.WasInvalidated(operation);
             response.Cancelled = reportFileResponse.Cancelled = cancelled;
-            if (clusterArtifacts && cancelled)
+            if (invalidated || (clusterArtifacts && cancelled))
             {
                 response.NextResultOffset = 0;
                 response.HasMoreResults = false;
@@ -582,7 +583,9 @@ namespace NavisHelper.Agent.Services
             reportFileResponse.NextResultOffset = response.NextResultOffset;
             reportFileResponse.HasMoreResults = response.HasMoreResults;
             reportFileResponse.Truncated = response.Truncated;
-            response.Message = clusterArtifacts && cancelled
+            response.Message = invalidated
+                ? "Report scope was invalidated. Partial artifacts were written. Rebuild from resultOffset=0 or choose an empty outputDirectory."
+                : clusterArtifacts && cancelled
                 ? "Cluster report generation was cancelled. Partial artifacts were written; rerun the complete filtered scope from resultOffset=0 with overwrite=true to rebuild all cluster artifacts."
                 : cancelled
                 ? "Clash report batch cancelled. Partial report artifacts were written."

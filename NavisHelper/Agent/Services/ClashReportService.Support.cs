@@ -37,9 +37,13 @@ namespace NavisHelper.Agent.Services
             response.ReportPath = response.ManifestPath = response.ClashBoxesPath = response.BcfPath = string.Empty;
             response.ReturnedResultCount = response.AccumulatedResultCount = 0;
             response.ReturnedStatusCounts.Clear();
-            response.NextResultOffset = response.ResultOffset;
-            response.HasMoreResults = response.Truncated = true;
-            response.Message = "Clash report cancelled before output changes. Retry this batch in the same loaded document session.";
+            var invalidated = _owner._clashReportOperations.WasInvalidated(operation);
+            response.NextResultOffset = invalidated ? 0 : response.ResultOffset;
+            response.HasMoreResults = !invalidated;
+            response.Truncated = true;
+            response.Message = invalidated
+                ? "Report scope was invalidated before output changed. Rebuild from resultOffset=0 or choose an empty outputDirectory."
+                : "Clash report cancelled before output changes. Retry this batch in the same loaded document session.";
             _owner._clashReportOperations.ClearArtifactPaths(operation);
             _owner.CompleteClashReportOperation(operation, true, response.Message);
             return response;
