@@ -125,6 +125,7 @@ internal static class DeepSeekPatchConfig
         {
             if (!lines[index].StartsWith(key, StringComparison.Ordinal)) continue;
             var rest = Body(lines[index])[key.Length..];
+            if (rest.Length > 0 && rest[0] != ' ' && rest[0] != '\t') continue;
             if (!blockOnly || rest.Length == 0 || (char.IsWhiteSpace(rest[0]) && IsTrivia(rest))) return index;
         }
         return -1;
@@ -149,44 +150,77 @@ internal static class DeepSeekPatchConfig
     {
         if (IsTrivia(line)) return;
         var value = Body(line).TrimStart();
-        var indent = Body(line).Length - value.Length;
-        while (value.StartsWith("- ", StringComparison.Ordinal)) value = value[2..].TrimStart();
-        var quote = '\0';
-        var scalarStart = 0;
+        var sequence = value.StartsWith("- ", StringComparison.Ordinal);
+        if (sequence) value = value[2..].TrimStart();
+        // The greedy key includes internal colons, but its final colon must delimit a value.
+        var pair = Regex.Match(value, @"^(?<key>[A-Za-z0-9_.@/:-]+):(?:[ \t]+(?<value>.*)|$)");
+        if (pair.Success)
+        {
+            value = pair.Groups["value"].Value.Trim();
+            if (pair.Groups["key"].Value is "config" or "servers" or "navishelper")
+            {
+                if (IsTrivia(value)) return;
+                throw new InvalidDataException("Unsupported MCP layout; edit cordis.patch.yml by hand before retrying.");
+            }
+        }
+        else if (!sequence)
+        {
+            throw new InvalidDataException("Unsupported MCP layout; edit cordis.patch.yml by hand before retrying.");
+        }
+        if (!IsSupportedScalar(value))
+            throw new InvalidDataException("Unsupported MCP layout; edit cordis.patch.yml by hand before retrying.");
+    }
+
+    private static bool IsSupportedScalar(string value)
+    {
+        if (IsTrivia(value)) return true;
+        if (value[0] is '\'' or '"')
+        {
+            var end = QuotedEnd(value, 0);
+            return end >= 0 && (end + 1 == value.Length ||
+                (char.IsWhiteSpace(value[end + 1]) && IsTrivia(value[(end + 1)..])));
+        }
+        if (value[0] == '[') return IsSupportedFlowSequence(value);
+        if ("&*!|>{%@`".Contains(value[0])) return false;
+        var comment = Regex.Match(value, @"[ \t]#");
+        var plain = comment.Success ? value[..comment.Index] : value;
+        return !Regex.IsMatch(plain, @":[ \t]");
+    }
+
+    private static bool IsSupportedFlowSequence(string value)
+    {
+        var depth = 0;
         for (var index = 0; index < value.Length; index++)
         {
             var current = value[index];
-            if (quote != '\0')
+            if ((current is '\'' or '"') && IsTokenStart(value, index))
             {
-                if (quote == '"' && current == '\\') index++;
-                else if (current == quote)
-                {
-                    if (quote == '\'' && index + 1 < value.Length && value[index + 1] == '\'') index++;
-                    else
-                    {
-                        if ((indent == 2 || indent == 4) && (value[0] == '\'' || value[0] == '"') &&
-                            value[(index + 1)..].TrimStart().StartsWith(':'))
-                            throw new InvalidDataException("Quoted keys at the MCP config/servers levels are unsupported.");
-                        quote = '\0';
-                    }
-                }
+                index = QuotedEnd(value, index);
+                if (index < 0) return false;
+                if (index + 1 < value.Length && !char.IsWhiteSpace(value[index + 1]) && !",]".Contains(value[index + 1]))
+                    return false;
             }
-            else if ((current == '\'' || current == '"') && IsTokenStart(value, index))
-                quote = current;
-            else if (current == '#' && (index == 0 || char.IsWhiteSpace(value[index - 1])))
-                break;
-            else if ((current == '&' || current == '*') && IsTokenStart(value, index) &&
-                index + 1 < value.Length && !char.IsWhiteSpace(value[index + 1]) && !"[]{},".Contains(value[index + 1]))
-                throw new InvalidDataException("Anchors and aliases in the MCP item are unsupported.");
-            else if (current == ':' && scalarStart == 0 &&
-                (index + 1 == value.Length || char.IsWhiteSpace(value[index + 1])))
-                scalarStart = index + 1;
+            else if (current == '#' && (index == 0 || value[index - 1] is ' ' or '\t')) return false;
+            else if ("{}&*!|>".Contains(current) && IsTokenStart(value, index)) return false;
+            else if (current == '[') depth++;
+            else if (current == ']' && --depth == 0) return IsTrivia(value[(index + 1)..]);
         }
-        value = value[scalarStart..].TrimStart();
-        // YAML properties can precede a block scalar indicator.
-        value = Regex.Replace(value, @"^(?:!(?:<[^>]+>|[^\s]+)[ \t]+)+", "");
-        if (Regex.IsMatch(value, @"^[|>](?:[+-][1-9]?|[1-9][+-]?)?(?:\s+#.*|\s*)$"))
-            throw new InvalidDataException("Block scalars in the MCP item are unsupported.");
+        return false;
+    }
+
+    private static int QuotedEnd(string value, int start)
+    {
+        var quote = value[start];
+        for (var index = start + 1; index < value.Length; index++)
+        {
+            if (quote == '"' && value[index] == '\\') index++;
+            else if (value[index] == quote)
+            {
+                if (quote == '\'' && index + 1 < value.Length && value[index + 1] == '\'') index++;
+                else return index;
+            }
+        }
+        return -1;
     }
 
     private static bool IsTokenStart(string value, int index) =>
