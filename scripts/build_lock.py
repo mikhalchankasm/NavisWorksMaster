@@ -64,13 +64,13 @@ def acquire(lock_file: Path, timeout: float, poll: float):
     deadline = time.monotonic() + timeout
     announced = False
     # A zero timeout still permits the initial nonblocking attempt.
-    first_attempt = True
-    while first_attempt or time.monotonic() < deadline:
+    allow_immediate = timeout == 0
+    while allow_immediate or time.monotonic() < deadline:
         if try_lock(handle):
-            if first_attempt or time.monotonic() < deadline:
+            if allow_immediate or time.monotonic() < deadline:
                 return handle
             break
-        first_attempt = False
+        allow_immediate = False
         if time.monotonic() >= deadline:
             break
         if not announced:

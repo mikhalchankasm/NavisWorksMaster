@@ -570,14 +570,20 @@ try {
         if ($recoveryErrors.Count) { throw "$failure $($recoveryErrors -join ' ')" }
         throw $failure
     }
+    if (-not $SkipMcp) {
+        $server = Join-Path $InstallRoot "McpServer\NavisHelper.McpServer.exe"
+        try { Assert-InstalledFile $server "MCP server executable" }
+        catch {
+            $backups = @($replacements | ForEach-Object { $_.Backup }) -join ', '
+            throw "Server activation returned success but its executable could not be verified. Retained backups: $backups. $_"
+        }
+    }
     foreach ($entry in $replacements) {
         try { Remove-InstallBackup $entry.Backup $entry.Destination }
         catch { Write-Warning "Installation succeeded; backup retained at '$($entry.Backup)': $_" }
     }
     Write-Host "Installed bundle to $destinationBundle"
     if (-not $SkipMcp) {
-        $server = Join-Path $InstallRoot "McpServer\NavisHelper.McpServer.exe"
-        Assert-InstalledFile $server "MCP server executable"
         Write-Host "MCP client path: $server"
         Write-Host "Installed MCP configurator to $destinationMcpConfigurator"
         # Client configuration runs after the server and bundle have been committed.
