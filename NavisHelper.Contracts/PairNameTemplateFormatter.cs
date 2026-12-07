@@ -7,7 +7,8 @@ namespace NavisHelper.Agent.Contracts
     public static class PairNameTemplateFormatter
     {
         private const int MaxTemplateLength = 1000;
-        private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
+        // Wall clock on a cold CI runner reached 600 ms for the first match (2026-12-07); 2 s still stops runaway patterns.
+        private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
         private static readonly Regex TokenRegex = new Regex(@"\{([^{}]+)\}", RegexOptions.CultureInvariant, RegexTimeout);
 
         public static string Format(string template, int index, string aName, string bName)
@@ -30,7 +31,7 @@ namespace NavisHelper.Agent.Contracts
             }
             catch (RegexMatchTimeoutException ex)
             {
-                throw new ArgumentException("A pair-name regex transform exceeded the 250 ms safety timeout.", nameof(template), ex);
+                throw new ArgumentException("A pair-name regex transform exceeded the 2 s safety timeout.", nameof(template), ex);
             }
         }
 
