@@ -126,7 +126,9 @@ public sealed class ViewpointInterchangeRecheckBcfAcceptanceTests
             "the status loop must reach the check before editing");
         AssertCancellationCheckpoint(import[reveal..saveView], import);
         AssertCancellationCheckpoint(import[statusTopics..resultLoop], import);
-        AssertCancellationCheckpoint(import[resultLoop..statusWrite], import);
+        var resultBody = import[resultLoop..statusWrite];
+        AssertCancellationCheckpoint(resultBody, import);
+        Assert.Matches(@"if\s*\([^)]*IsCancelled[^)]*\)\s*\{[^}]*break;", resultBody);
     }
 
     private static void AssertCancellationCheckpoint(string beforeWrite, string import)

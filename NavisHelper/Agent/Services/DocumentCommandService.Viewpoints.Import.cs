@@ -365,13 +365,14 @@ namespace NavisHelper.Agent.Services
                     response.UnmatchedClashStatusCount++;
                 foreach (var result in matches)
                 {
+                    var alreadyMatches = result.Status == status;
                     if (HostRequestDeadline.Current?.Expired == true || HostRequestDeadline.Current?.IsCancelled == true)
                     {
                         WarnBcfStatusUpdateStopped(response);
                         stopRequested = true;
                         break;
                     }
-                    if (result.Status == status)
+                    if (alreadyMatches)
                         continue;
                     if (apply)
                     {
