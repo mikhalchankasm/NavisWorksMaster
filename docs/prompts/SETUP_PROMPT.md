@@ -83,7 +83,7 @@ Id клиентов: claude-code, codex, cursor, opencode, kimi, zcode, antigrav
 
 & "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --doctor --clients <тот же id>
 
-`--detect` показывает только найденные конфиги; `--doctor` проверяет, какой сервер клиент действительно запустит.
+`--detect` показывает только найденные конфиги; `--doctor` проверяет, какой сервер клиент действительно запустит. Для Claude Code `--doctor` не работает: проверь командой `claude mcp list`, что `navishelper` указывает на этот сервер.
 
 Проверь, что:
 - нужный MCP-клиент найден;
