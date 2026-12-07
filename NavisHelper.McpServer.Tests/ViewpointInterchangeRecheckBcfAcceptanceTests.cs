@@ -114,16 +114,17 @@ public sealed class ViewpointInterchangeRecheckBcfAcceptanceTests
     {
         var import = ReadService("DocumentCommandService.Viewpoints.Import.cs");
         var viewTopics = import.IndexOf("foreach (var plan in plans.Viewpoints)", StringComparison.Ordinal);
-        var saveView = import.IndexOf("SaveCurrentViewpointWithAppearance(", viewTopics, StringComparison.Ordinal);
+        var reveal = import.IndexOf("ClashReportHiddenItemReveal.Reveal(", viewTopics, StringComparison.Ordinal);
+        var saveView = import.IndexOf("SaveCurrentViewpointWithAppearance(", reveal, StringComparison.Ordinal);
         var statuses = import.IndexOf("private static void UpdateBcfClashStatuses(", StringComparison.Ordinal);
         var statusTopics = import.IndexOf("foreach (var plan in statusPlans)", statuses, StringComparison.Ordinal);
-        var resultLoop = import.IndexOf("foreach (var result", statusTopics, StringComparison.Ordinal);
+        var resultLoop = import.IndexOf("foreach (var result in matches)", statusTopics, StringComparison.Ordinal);
         var statusWrite = import.IndexOf("ClashWorkflowService.EditStatus(", resultLoop, StringComparison.Ordinal);
 
-        Assert.True(viewTopics >= 0 && saveView > viewTopics, "the viewpoint loop must reach the check before saving");
+        Assert.True(viewTopics >= 0 && reveal > viewTopics && saveView > reveal, "the viewpoint loop must reach the check before saving");
         Assert.True(statuses >= 0 && statusTopics > statuses && resultLoop > statusTopics && statusWrite > resultLoop,
             "the status loop must reach the check before editing");
-        AssertCancellationCheckpoint(import[viewTopics..saveView], import);
+        AssertCancellationCheckpoint(import[reveal..saveView], import);
         AssertCancellationCheckpoint(import[statusTopics..resultLoop], import);
         AssertCancellationCheckpoint(import[resultLoop..statusWrite], import);
     }

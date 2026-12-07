@@ -363,7 +363,7 @@ namespace NavisHelper.Agent.Services
                 var matches = results[plan.TopicGuid];
                 if (!matches.Any())
                     response.UnmatchedClashStatusCount++;
-                foreach (var result in matches.Where(item => item.Status != status))
+                foreach (var result in matches)
                 {
                     if (HostRequestDeadline.Current?.Expired == true || HostRequestDeadline.Current?.IsCancelled == true)
                     {
@@ -371,6 +371,8 @@ namespace NavisHelper.Agent.Services
                         stopRequested = true;
                         break;
                     }
+                    if (result.Status == status)
+                        continue;
                     if (apply)
                     {
                         try

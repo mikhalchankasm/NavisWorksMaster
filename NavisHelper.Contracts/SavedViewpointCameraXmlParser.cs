@@ -116,14 +116,19 @@ namespace NavisHelper.Agent.Contracts
 
         private static void ValidateLengths(SavedViewpointCameraParseResult result)
         {
-            if (new double?[] { result.PositionX, result.PositionY, result.PositionZ,
-                result.NearPlaneDistance, result.FarPlaneDistance, result.FocalDistance, result.LinearSpeed,
-                result.Projection == SavedViewpointProjectionKind.Orthographic ? result.HeightField : null }
-                .Any(value => value.HasValue && (double.IsNaN(value.Value) || double.IsInfinity(value.Value))))
+            if (IsNonfinite(result.PositionX) || IsNonfinite(result.PositionY) || IsNonfinite(result.PositionZ) ||
+                IsNonfinite(result.NearPlaneDistance) || IsNonfinite(result.FarPlaneDistance) ||
+                IsNonfinite(result.FocalDistance) || IsNonfinite(result.LinearSpeed) ||
+                (result.Projection == SavedViewpointProjectionKind.Orthographic && IsNonfinite(result.HeightField)))
             {
                 result.Success = false;
                 result.Warning = "Skipped viewpoint: camera position or length is nonfinite.";
             }
+        }
+
+        private static bool IsNonfinite(double? value)
+        {
+            return value.HasValue && (double.IsNaN(value.Value) || double.IsInfinity(value.Value));
         }
 
         private static SavedViewpointRenderStyleKind ParseRenderStyle(string value)
