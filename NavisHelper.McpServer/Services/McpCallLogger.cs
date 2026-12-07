@@ -67,8 +67,14 @@ internal sealed class McpCallLogger
         if (lineCount > 200)
             lineCount = 200;
 
-        var logFilePath = GetCurrentLogFilePath();
+        var todayUtc = DateTime.UtcNow.Date;
+        var logFilePath = GetLogFilePath(todayUtc);
         var lines = ReadTailLines(logFilePath, lineCount);
+        for (var daysBack = 1; daysBack <= RetentionDays && lines.Count < lineCount; daysBack++)
+        {
+            var earlierLines = ReadTailLines(GetLogFilePath(todayUtc.AddDays(-daysBack)), lineCount - lines.Count);
+            lines.InsertRange(0, earlierLines);
+        }
         return new McpRecentCallsResponse
         {
             LogFilePath = logFilePath,
@@ -283,7 +289,12 @@ internal sealed class McpCallLogger
 
     private string GetCurrentLogFilePath()
     {
-        return Path.Combine(_logDirectory, "mcp-calls-" + DateTime.UtcNow.ToString("yyyyMMdd") + ".jsonl");
+        return GetLogFilePath(DateTime.UtcNow);
+    }
+
+    private string GetLogFilePath(DateTime dateUtc)
+    {
+        return Path.Combine(_logDirectory, "mcp-calls-" + dateUtc.ToString("yyyyMMdd") + ".jsonl");
     }
 
     private static void RotateLogFileIfNeeded(string logFilePath)

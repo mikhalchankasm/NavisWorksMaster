@@ -75,6 +75,60 @@ public sealed class McpCallLoggerTests : IDisposable
         Assert.True(File.Exists(expiredLogPath));
     }
 
+    [Fact]
+    public void GetRecentCalls_FillsFromEarlierDaysAndBackupsInOrder()
+    {
+        var logger = new McpCallLogger(_tempDirectory);
+        var today = DateTime.UtcNow.Date;
+        string LogPath(int daysBack) =>
+            Path.Combine(_tempDirectory, "mcp-calls-" + today.AddDays(-daysBack).ToString("yyyyMMdd") + ".jsonl");
+        File.WriteAllLines(LogPath(3), new[] { "oldest", "older" });
+        File.WriteAllLines(LogPath(1) + ".3", new[] { "yesterday-backup-3" });
+        File.WriteAllLines(LogPath(1) + ".1", new[] { "yesterday-backup-1" });
+        File.WriteAllLines(LogPath(1), new[] { "yesterday" });
+        File.WriteAllLines(LogPath(0) + ".1", new[] { "today-backup" });
+        File.WriteAllLines(LogPath(0), new[] { "today" });
+
+        var recent = logger.GetRecentCalls(6);
+
+        Assert.Equal(LogPath(0), recent.LogFilePath);
+        Assert.Equal(6, recent.RequestedLineCount);
+        Assert.Equal(6, recent.ReturnedLineCount);
+        Assert.Equal(new[] { "older", "yesterday-backup-3", "yesterday-backup-1", "yesterday", "today-backup", "today" }, recent.Lines);
+    }
+
+    [Fact]
+    public void GetRecentCalls_WithoutTodaysLogIncludesRetentionBoundaryButExcludesExpiredLogs()
+    {
+        var today = DateTime.UtcNow.Date;
+        var retained = Path.Combine(_tempDirectory, "mcp-calls-" + today.AddDays(-14).ToString("yyyyMMdd") + ".jsonl.1");
+        var expired = Path.Combine(_tempDirectory, "mcp-calls-" + today.AddDays(-15).ToString("yyyyMMdd") + ".jsonl");
+        File.WriteAllLines(retained, new[] { "retained" });
+        File.WriteAllLines(expired, new[] { "expired" });
+
+        var recent = new McpCallLogger(_tempDirectory).GetRecentCalls(5);
+
+        Assert.Equal(1, recent.ReturnedLineCount);
+        Assert.Equal(new[] { "retained" }, recent.Lines);
+    }
+
+    [Theory]
+    [InlineData(-1, 1)]
+    [InlineData(0, 1)]
+    [InlineData(201, 200)]
+    public void GetRecentCalls_ClampsCountWhenReadingEarlierLogs(int requested, int expected)
+    {
+        var yesterday = Path.Combine(_tempDirectory, "mcp-calls-" + DateTime.UtcNow.Date.AddDays(-1).ToString("yyyyMMdd") + ".jsonl");
+        var lines = Enumerable.Range(1, 250).Select(value => value.ToString()).ToArray();
+        File.WriteAllLines(yesterday, lines);
+
+        var recent = new McpCallLogger(_tempDirectory).GetRecentCalls(requested);
+
+        Assert.Equal(expected, recent.RequestedLineCount);
+        Assert.Equal(expected, recent.ReturnedLineCount);
+        Assert.Equal(lines.TakeLast(expected), recent.Lines);
+    }
+
     [Theory]
     [InlineData(StartNavisworksOutcomes.HostReady, true, "ok")]
     [InlineData(StartNavisworksOutcomes.ProcessExited, false, "process_exited")]

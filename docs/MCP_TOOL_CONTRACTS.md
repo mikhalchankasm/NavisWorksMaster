@@ -770,7 +770,7 @@ and SHA-256. Existing targets require `overwriteExisting=true`.
 `background=false` is the default. With `background=true`, the server returns
 `backgroundOperationId` immediately with `applied=false`; this is an acknowledgement,
 not the export result. Poll `background_job_status` for the tool's full response.
-The server owns the host call independently of the MCP request, with a 30-minute
+The server owns the host call independently of the MCP request, with a 10-minute
 host timeout (the synchronous path keeps its 10-minute timeout).
 
 `clash_batchtest_import` accepts the supported subset of Autodesk
@@ -2518,9 +2518,10 @@ Server-side, read-only, and requires no host or document. Up to 32 jobs are
 retained; a new start evicts the oldest finished job, never a running one, and is
 refused with `host_busy` while all 32 are running. Ids do not survive a server
 restart. Server disposal cancels running calls. `background=true` is supported by
-`clash_tests_export`, `clash_generate_report` and `clash_bbox_pair_plan`: each
+`clash_tests_export`, `clash_generate_report`, `clash_bbox_pair_plan`,
+`clash_export_points`, and `export_subtree_bounding_boxes`: each
 returns `backgroundOperationId` with `applied=false` at once and runs the host call
-with a 30-minute timeout. While a job runs, the host answers other calls with
+with a 10-minute timeout. While a job runs, the host answers other calls with
 `host_busy`; `background_job_status` itself needs no host. The start reply says so in
 `warnings` (and `message` where the type has one): its counts stay at their defaults
 until the job ends. Verified in L3 on 2026-11-17 (#508).
