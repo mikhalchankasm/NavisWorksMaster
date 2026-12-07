@@ -60,14 +60,17 @@ internal sealed class McpCallLogger
         get { lock (_syncRoot) return _clientName; }
     }
 
-    public McpRecentCallsResponse GetRecentCalls(int lineCount)
+    public McpRecentCallsResponse GetRecentCalls(int lineCount) => GetRecentCalls(lineCount, DateTime.UtcNow.Date);
+
+    // The day is passed in so a read near UTC midnight sees one consistent "today".
+    internal McpRecentCallsResponse GetRecentCalls(int lineCount, DateTime todayUtc)
     {
         if (lineCount < 1)
             lineCount = 1;
         if (lineCount > 200)
             lineCount = 200;
 
-        var todayUtc = DateTime.UtcNow.Date;
+        todayUtc = todayUtc.Date;
         var logFilePath = GetLogFilePath(todayUtc);
         var lines = ReadTailLines(logFilePath, lineCount);
         for (var daysBack = 1; daysBack <= RetentionDays && lines.Count < lineCount; daysBack++)

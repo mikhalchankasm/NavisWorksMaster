@@ -43,6 +43,12 @@ public sealed class McpServerAuditAcceptanceTests : IDisposable
         Assert.True(exports >= 4, "expected the four host snapshot exports");
         Assert.Equal(exports, Regex.Matches(source, @"ThrowIfTruncatedPackage\(").Count - 1);
         Assert.Matches(@"static void ThrowIfTruncatedPackage\(", source);
+
+        var guard = typeof(NavisHelper.McpServer.Tools.NavisworksTransferTools).GetMethod(
+            "ThrowIfTruncatedPackage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        guard.Invoke(null, new object[] { false, "Saved viewpoints" });
+        var refused = Assert.Throws<System.Reflection.TargetInvocationException>(() => guard.Invoke(null, new object[] { true, "Saved viewpoints" }));
+        Assert.IsType<InvalidOperationException>(refused.InnerException);
     }
 
     // Z06-03: a background host call may not ask for more time than the host grants.
@@ -79,7 +85,7 @@ public sealed class McpServerAuditAcceptanceTests : IDisposable
         File.WriteAllLines(LogPath(today.AddDays(-1)), new[] { "{\"n\":1}", "{\"n\":2}", "{\"n\":3}" });
         File.WriteAllLines(LogPath(today), new[] { "{\"n\":4}" });
 
-        var recent = new McpCallLogger(_tempDirectory).GetRecentCalls(4);
+        var recent = new McpCallLogger(_tempDirectory).GetRecentCalls(4, today);
 
         Assert.Equal(4, recent.ReturnedLineCount);
         Assert.Equal(new[] { "{\"n\":1}", "{\"n\":2}", "{\"n\":3}", "{\"n\":4}" }, recent.Lines);
@@ -92,7 +98,7 @@ public sealed class McpServerAuditAcceptanceTests : IDisposable
         File.WriteAllLines(LogPath(today.AddDays(-1)), new[] { "{\"n\":1}" });
         File.WriteAllLines(LogPath(today), new[] { "{\"n\":2}", "{\"n\":3}" });
 
-        var recent = new McpCallLogger(_tempDirectory).GetRecentCalls(2);
+        var recent = new McpCallLogger(_tempDirectory).GetRecentCalls(2, today);
 
         Assert.Equal(new[] { "{\"n\":2}", "{\"n\":3}" }, recent.Lines);
     }
