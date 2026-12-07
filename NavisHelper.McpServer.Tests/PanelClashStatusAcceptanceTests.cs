@@ -30,6 +30,22 @@ public sealed class PanelClashStatusAcceptanceTests
         Assert.DoesNotContain("RefreshClashDataFromDocumentPreservingState(", body, StringComparison.Ordinal);
     }
 
+    // Z04-04 (PR #834 review): the scheduled refresh keeps the selected result, like the preserving refresh.
+    [Fact]
+    public void ScheduledRefresh_KeepsTheSelectedResult()
+    {
+        var body = Method(ReadWpf(LifecycleFile), "private void ScheduleLocalClashMutationRefresh(
+            ICollection<ClashTestSelection> selectedTests,
+            string successResourceKey,
+            Brush successColor,");
+        var capture = body.IndexOf("CaptureSelectedClashResult()", StringComparison.Ordinal);
+        var dispatch = body.IndexOf("Dispatcher.BeginInvoke(", StringComparison.Ordinal);
+        var restore = body.IndexOf("RestoreClashResultSelection(", StringComparison.Ordinal);
+
+        Assert.True(capture > 0 && dispatch > capture, "capture the selected result before the refresh is queued");
+        Assert.True(restore > body.IndexOf("OnClashTestSelected();", StringComparison.Ordinal), "restore it after the test is reselected");
+    }
+
     // Z04-04: the BCF import button goes through the same guard instead of its own immediate refresh.
     [Fact]
     public void BcfImport_UsesTheLocalMutationRefresh()

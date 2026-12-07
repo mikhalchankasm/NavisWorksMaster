@@ -1103,6 +1103,8 @@ namespace NavisHelper.WPF
             params object[] successArguments)
         {
             var scheduledDocumentGeneration = _clashDocumentGeneration;
+            // The reload creates new result wrappers; keep the user's result by identity, as the preserving refresh does.
+            var selectedClash = CaptureSelectedClashResult();
             try
             {
                 Dispatcher.BeginInvoke(new Action(() =>
@@ -1116,6 +1118,8 @@ namespace NavisHelper.WPF
                         _clashUiNeedsRefreshOnAttach = false;
                         RestoreClashTestSelectionByIdentity(selectedTests);
                         OnClashTestSelected();
+                        if (selectedClash != null && _testGrid != null && _testGrid.SelectedItem != null)
+                            RestoreClashResultSelection(selectedClash);
                         _clashContextMenuItem = null;
                         SetGlobalStatusResource(successResourceKey, successColor, successArguments);
                     }
