@@ -13,9 +13,9 @@ internal sealed partial class HostBridgeClient
         var records = InstanceDiscoveryStore.LoadAliveRecords(directory, JsonOptions, _probeHostProcess);
         RememberHostDocuments(records);
 
-        var rememberedDocumentTitle = string.Empty;
+        var rememberedDocumentIdentity = string.Empty;
         if (target != null && !string.IsNullOrWhiteSpace(target.InstanceId))
-            _knownInstanceDocuments.TryGetValue(target.InstanceId.Trim(), out rememberedDocumentTitle);
+            _knownInstanceDocuments.TryGetValue(target.InstanceId.Trim(), out rememberedDocumentIdentity);
 
         var configuredInstanceId = Environment.GetEnvironmentVariable("NAVISHELPER_INSTANCE_ID");
         var configuredDocumentTitle = Environment.GetEnvironmentVariable("NAVISHELPER_DOCUMENT_TITLE");
@@ -25,7 +25,7 @@ internal sealed partial class HostBridgeClient
             configuredInstanceId,
             JsonOptions,
             allowAutoRebind,
-            rememberedDocumentTitle,
+            rememberedDocumentIdentity,
             configuredDocumentTitle);
     }
 
@@ -36,11 +36,13 @@ internal sealed partial class HostBridgeClient
 
         foreach (var record in records)
         {
-            if (record != null &&
-                !string.IsNullOrWhiteSpace(record.InstanceId) &&
-                !string.IsNullOrWhiteSpace(record.DocumentTitle))
+            if (record == null || string.IsNullOrWhiteSpace(record.InstanceId))
+                continue;
+
+            var documentIdentity = HostTargetResolver.DocumentIdentity(record);
+            if (!string.IsNullOrWhiteSpace(documentIdentity))
             {
-                _knownInstanceDocuments[record.InstanceId.Trim()] = record.DocumentTitle.Trim();
+                _knownInstanceDocuments[record.InstanceId.Trim()] = documentIdentity;
             }
         }
     }

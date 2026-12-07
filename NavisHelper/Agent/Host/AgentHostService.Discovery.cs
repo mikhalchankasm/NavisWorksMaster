@@ -29,14 +29,16 @@ namespace NavisHelper.Agent.Host
 
         private void RefreshDiscoveryFile(Document document)
         {
-            var documentTitle = document == null || string.IsNullOrWhiteSpace(document.FileName)
+            var documentPath = document == null || string.IsNullOrWhiteSpace(document.FileName)
                 ? string.Empty
-                : Path.GetFileName(document.FileName);
+                : document.FileName;
+            var documentTitle = Path.GetFileName(documentPath);
 
-            if (string.Equals(documentTitle, _lastDiscoveryDocumentTitle, StringComparison.Ordinal))
+            if (string.Equals(documentTitle, _lastDiscoveryDocumentTitle, StringComparison.Ordinal) &&
+                string.Equals(documentPath, _lastDiscoveryDocumentPath, StringComparison.Ordinal))
                 return;
 
-            WriteDiscoveryFile(documentTitle);
+            WriteDiscoveryFile(documentTitle, documentPath);
         }
 
         private string GetUiDispatcherLabel()
@@ -155,7 +157,7 @@ namespace NavisHelper.Agent.Host
             return result;
         }
 
-        private string GetDocumentTitleSafe()
+        private string GetDocumentPathSafe()
         {
             try
             {
@@ -163,7 +165,7 @@ namespace NavisHelper.Agent.Host
                 if (document == null || string.IsNullOrWhiteSpace(document.FileName))
                     return string.Empty;
 
-                return Path.GetFileName(document.FileName);
+                return document.FileName;
             }
             catch
             {
@@ -199,7 +201,7 @@ namespace NavisHelper.Agent.Host
             }
         }
 
-        private void WriteDiscoveryFile(string documentTitle)
+        private void WriteDiscoveryFile(string documentTitle, string documentPath)
         {
             var directory = GetInstancesDirectory();
             Directory.CreateDirectory(directory);
@@ -213,6 +215,7 @@ namespace NavisHelper.Agent.Host
                 Pid = CurrentProcessId,
                 NavisworksVersion = DetectNavisworksVersion(),
                 DocumentTitle = documentTitle ?? string.Empty,
+                DocumentPath = documentPath ?? string.Empty,
                 StartedAtUtc = _startedAtUtc == default(DateTime) ? DateTime.UtcNow : _startedAtUtc,
                 ProcessStartedAtUtc = _processStartedAtUtc,
                 PluginVersion = pluginAssembly.Version,
@@ -228,6 +231,7 @@ namespace NavisHelper.Agent.Host
                 File.WriteAllText(tempPath, JsonConvert.SerializeObject(record, JsonSettings), Encoding.UTF8);
                 MoveDiscoveryFileIntoPlace(tempPath, _discoveryFilePath);
                 _lastDiscoveryDocumentTitle = documentTitle ?? string.Empty;
+                _lastDiscoveryDocumentPath = documentPath ?? string.Empty;
             }
             catch (Exception ex)
             {

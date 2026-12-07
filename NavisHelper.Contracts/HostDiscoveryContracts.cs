@@ -11,6 +11,7 @@ namespace NavisHelper.Agent.Contracts
         public int Pid { get; set; }
         public string NavisworksVersion { get; set; }
         public string DocumentTitle { get; set; }
+        public string DocumentPath { get; set; }
         public DateTime StartedAtUtc { get; set; }
         public DateTime? ProcessStartedAtUtc { get; set; }
         public string PluginVersion { get; set; }
