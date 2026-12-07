@@ -327,6 +327,12 @@ namespace NavisHelper.Agent.Services
             var deadlineExpired = false;
             foreach (var plan in statusPlans)
             {
+                // Checked per topic too, so topics whose results already match cannot run past the deadline.
+                if (HostRequestDeadline.Current?.Expired == true)
+                {
+                    AddUniqueWarning(response.Warnings, "BCF status update deadline exceeded; remaining clash statuses left unchanged.");
+                    break;
+                }
                 if (!Enum.TryParse(plan.ClashStatus, true, out ClashResultStatus status))
                     continue;
                 var matches = results[plan.TopicGuid];
@@ -517,10 +523,7 @@ namespace NavisHelper.Agent.Services
             var parsed = SavedViewpointCameraXmlParser.Parse(viewElement, targetMetresPerUnit);
             warning = parsed.Warning;
             if (!parsed.Success)
-            {
-                warning = parsed.Warning;
                 return false;
-            }
 
             try
             {

@@ -33,7 +33,7 @@ namespace NavisHelper.Agent.Contracts
             }
 
             var scale = sourceMetresPerUnit / targetMetresPerUnit;
-            if (scale == 1) return result;
+            if (scale == 1 || double.IsNaN(scale) || double.IsInfinity(scale)) return result;
             result.PositionX *= scale;
             result.PositionY *= scale;
             result.PositionZ *= scale;

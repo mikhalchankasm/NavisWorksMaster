@@ -24,6 +24,8 @@ namespace NavisHelper.Agent.Contracts
             if (string.IsNullOrWhiteSpace(bcfPath)) throw new ArgumentException("A BCF path is required.", nameof(bcfPath));
             if (maxSnapshotBytes < 0) throw new ArgumentOutOfRangeException(nameof(maxSnapshotBytes));
             if (maxEntries < 0) throw new ArgumentOutOfRangeException(nameof(maxEntries));
+            // Never above what the reader accepts: a larger limit would write an archive nobody can import.
+            maxEntries = Math.Min(maxEntries, BcfArchiveLimits.MaxEntries);
             warnings = new List<string>();
             var factor = report.MetresPerModelUnit;
             if (!factor.HasValue || double.IsNaN(factor.Value) || double.IsInfinity(factor.Value) || factor.Value <= 0)

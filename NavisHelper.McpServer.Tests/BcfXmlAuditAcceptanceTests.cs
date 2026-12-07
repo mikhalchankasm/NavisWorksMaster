@@ -100,6 +100,22 @@ public sealed class BcfXmlAuditAcceptanceTests : IDisposable
         Assert.True(File.Exists(path));
     }
 
+    [Fact]
+    public void Writer_NeverAllowsMoreEntriesThanTheReaderAccepts()
+    {
+        var export = Read("NavisHelper.Contracts", "ClashReportBcfExport.cs");
+
+        Assert.Contains("Math.Min(maxEntries, BcfArchiveLimits.MaxEntries)", export, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void XmlUnits_AnOverflowingScaleKeepsTheFileValues()
+    {
+        var parsed = SavedViewpointCameraXmlParser.Parse(View("m", "ortho", "5"), double.Epsilon);
+
+        Assert.True(double.IsFinite(parsed.PositionX));
+    }
+
     // Z02-03: BCF status writes stop at the host request deadline instead of running past it.
     [Fact]
     public void StatusWrites_StopAtTheDeadline()
