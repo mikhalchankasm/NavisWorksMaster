@@ -202,7 +202,9 @@ internal sealed class ServerVersionStore
                     Directory.Move(backup, previous);
                     return previous;
                 }
-                DeleteTree(backup);
+                // The verified version is already in place; a locked backup is removed after a later commit.
+                try { DeleteTree(backup); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }
             else
                 Directory.Move(backup, previous);
