@@ -36,10 +36,11 @@ internal sealed class ServerVersionStore
         using var storeLock = AcquireStoreLock();
         CleanupStagingDirectories();
         RecoverActivation();
-        var recoveredLegacy = RecoverLegacyBackup();
         var source = Path.GetFullPath(sourceDirectory);
         if (!File.Exists(Path.Combine(source, Server + ".exe")))
             throw new FileNotFoundException("MCP server executable was not found.", Path.Combine(source, Server + ".exe"));
+        // Only once the source is known to be installable: a refused install must not consume the backup.
+        var recoveredLegacy = RecoverLegacyBackup();
         var destination = Path.Combine(_versions, VersionName(source));
         if (destination.StartsWith(source + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new IOException("The source tree cannot contain the version store.");
@@ -113,7 +114,9 @@ internal sealed class ServerVersionStore
             }
 
             // Reinstalling the active version must preserve the rollback slot.
-            var next = new State(destination, recoveredLegacy ?? (Same(previous, destination) ? state.Previous : previous));
+            var rollback = recoveredLegacy != null && !Same(recoveredLegacy, destination) ? recoveredLegacy
+                : Same(previous, destination) ? state.Previous : previous;
+            var next = new State(destination, rollback);
             Activate(next);
             if (legacyBackup != null)
             {
@@ -149,7 +152,7 @@ internal sealed class ServerVersionStore
                 return new FileStream(Path.Combine(_root, "versions.lock"), FileMode.OpenOrCreate,
                     FileAccess.ReadWrite, FileShare.None);
             }
-            catch (IOException ex)
+            catch (IOException ex) when (IsLockContention(ex))
             {
                 var remaining = _lockWait - elapsed.Elapsed;
                 if (remaining <= TimeSpan.Zero)
@@ -157,6 +160,13 @@ internal sealed class ServerVersionStore
                 Thread.Sleep(remaining < TimeSpan.FromMilliseconds(50) ? remaining : TimeSpan.FromMilliseconds(50));
             }
         }
+    }
+
+    // Only another holder is worth waiting for; a full disk or a denied path fails at once with its own message.
+    private static bool IsLockContention(IOException ex)
+    {
+        var code = ex.HResult & 0xFFFF;
+        return code == 32 || code == 33;
     }
 
     private string? RecoverLegacyBackup()

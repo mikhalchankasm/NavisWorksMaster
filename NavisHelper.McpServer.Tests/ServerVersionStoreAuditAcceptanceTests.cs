@@ -71,8 +71,10 @@ public sealed class ServerVersionStoreAuditAcceptanceTests : IDisposable
         var source = Source("a", "2.10.0.0", "A");
         using (File.Open(Path.Combine(_root, "versions.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
-            var busy = new ServerVersionStore(_root, _ => true, TimeSpan.FromMilliseconds(200));
+            var busy = new ServerVersionStore(_root, _ => true, TimeSpan.FromMilliseconds(400));
+            var waited = System.Diagnostics.Stopwatch.StartNew();
             var error = Assert.Throws<IOException>(() => busy.Install(source));
+            Assert.True(waited.ElapsedMilliseconds >= 300, "the installer must wait for the lock before giving up");
             Assert.Contains("another", error.Message, StringComparison.OrdinalIgnoreCase);
             Assert.False(Directory.Exists(Link));
         }
@@ -112,6 +114,32 @@ public sealed class ServerVersionStoreAuditAcceptanceTests : IDisposable
         Assert.True(result.Activated);
         Assert.Equal(Path.Combine(_root, "versions", "2.9.0.0-" + TreeSha8(legacy)), result.PreviousDirectory?.TrimEnd('\\'));
         Assert.False(Directory.Exists(backup));
+    }
+
+    [Fact]
+    public void Install_KeepsTheLegacyBackupWhenTheSourceIsRefused()
+    {
+        var store = new ServerVersionStore(_root, _ => true, TimeSpan.FromSeconds(5));
+        var backup = Path.Combine(_root, "McpServer.legacy-" + Guid.NewGuid().ToString("N"));
+        CopyDirectory(Source("legacy", "2.9.0.0", "L"), backup);
+
+        Assert.Throws<FileNotFoundException>(() => store.Install(Path.Combine(_temp, "missing")));
+
+        Assert.True(Directory.Exists(backup));
+    }
+
+    [Fact]
+    public void Install_DoesNotRollBackToTheVersionItActivates()
+    {
+        var legacy = Source("same", "2.10.0.0", "S");
+        var store = new ServerVersionStore(_root, _ => true, TimeSpan.FromSeconds(5));
+        var backup = Path.Combine(_root, "McpServer.legacy-" + Guid.NewGuid().ToString("N"));
+        CopyDirectory(legacy, backup);
+
+        var result = store.Install(legacy);
+
+        Assert.True(result.Activated);
+        Assert.NotEqual(result.VersionDirectory.TrimEnd('\\'), result.PreviousDirectory?.TrimEnd('\\'));
     }
 
     [Fact]
