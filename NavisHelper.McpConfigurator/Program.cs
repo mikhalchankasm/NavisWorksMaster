@@ -252,6 +252,12 @@ internal static partial class Program
                 "ZCode",
                 Path.Combine(userProfile, ".zcode", "cli", "config.json"),
                 Path.Combine(userProfile, ".zcode")),
+            new GenericMcpServersJsonAdapter("antigravity", "Antigravity",
+                Path.Combine(userProfile, ".gemini", "config", "mcp_config.json"), Path.Combine(userProfile, ".gemini", "antigravity")),
+            new GenericMcpServersJsonAdapter("qwen", "Qwen Code",
+                Path.Combine(userProfile, ".qwen", "settings.json"), Path.Combine(userProfile, ".qwen")),
+            new DeepSeekHarnessAdapter(Path.Combine(userProfile, ".dsh", "profiles", "desktop", "cordis.patch.yml"),
+                Path.Combine(userProfile, ".dsh")),
         };
     }
 
@@ -422,7 +428,7 @@ internal static partial class Program
         Console.WriteLine("  NavisHelper.McpConfigurator.exe --prune-servers [--install-root <dir>]");
         Console.WriteLine();
         Console.WriteLine("Client ids:");
-        Console.WriteLine("  claude-desktop, claude-code, codex, cursor, opencode, kimi, zcode");
+        Console.WriteLine("  claude-desktop, claude-code, codex, cursor, opencode, kimi, zcode, antigravity, deepseek, qwen");
     }
 
 

@@ -46,6 +46,15 @@ namespace NavisHelper.Agent.Contracts
                         name.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append('|').Append(value).Append('|');
                     }
                     guid = NameGuid(name.ToString());
+                    if (seen.Contains(guid))
+                    {
+                        foreach (var value in new[] { row.TestIndex.ToString(CultureInfo.InvariantCulture),
+                            row.ResultIndex.ToString(CultureInfo.InvariantCulture) })
+                        {
+                            name.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append('|').Append(value).Append('|');
+                        }
+                        guid = NameGuid(name.ToString());
+                    }
                 }
                 if (!seen.Add(guid))
                 {
@@ -79,12 +88,13 @@ namespace NavisHelper.Agent.Contracts
                     continue;
                 }
 
-                if (options.LoadSnapshotPng == null) continue;
+                var snapshotLoader = options.LoadSnapshotPng;
+                if (snapshotLoader == null) continue;
                 Func<byte[]> loadSnapshot = () =>
                 {
                     try
                     {
-                        var png = options.LoadSnapshotPng(row);
+                        var png = snapshotLoader(row);
                         return png != null && png.Length > 0 ? png : null;
                     }
                     catch (Exception ex) when (!(ex is OperationCanceledException))
