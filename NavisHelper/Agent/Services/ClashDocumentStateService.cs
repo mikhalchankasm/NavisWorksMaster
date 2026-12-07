@@ -31,7 +31,7 @@ namespace NavisHelper.Agent.Services
             catch (Exception ex)
             {
                 try { snapshot.Selection?.Dispose(); }
-                catch { }
+                catch (Exception disposeError) { Logger.Warn("Could not dispose the partial selection snapshot: " + disposeError.Message, "ClashMcp"); }
                 snapshot.Selection = null;
                 warnings.Add("selection: " + ex.Message);
             }
@@ -235,11 +235,11 @@ namespace NavisHelper.Agent.Services
         {
             // These wrappers are owned copies; selected items and document objects are borrowed.
             try { Viewpoint?.Dispose(); }
-            catch { }
+            catch (Exception ex) { Logger.Warn("Could not dispose the captured viewpoint copy: " + ex.Message, "ClashMcp"); }
             Viewpoint = null;
 
             try { Selection?.Dispose(); }
-            catch { }
+            catch (Exception ex) { Logger.Warn("Could not dispose the captured selection copy: " + ex.Message, "ClashMcp"); }
             Selection = null;
         }
     }
