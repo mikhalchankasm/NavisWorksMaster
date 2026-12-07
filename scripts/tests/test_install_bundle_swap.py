@@ -123,7 +123,7 @@ class ZipInstallRecoveryTests(unittest.TestCase):
         path.write_text(contents, encoding="utf-8")
 
     def run_fixture(self, *args: str, fail_client_configuration: bool = False,
-                    missing_activated_server: bool = False, activation_committed_then_failed: bool = False) -> subprocess.CompletedProcess:
+                    missing_activated_server: bool = False, server_recovery_file: str | None = None) -> subprocess.CompletedProcess:
         # The generated entry point can only see temporary install roots. Its system-wide
         # and Autodesk preflights are removed and its native configurator is a fixture.
         script = install_script()
@@ -145,12 +145,13 @@ class ZipInstallRecoveryTests(unittest.TestCase):
             activate = "& $configurator --install-server $sourceMcpServer --install-root $InstallRoot"
             self.assertEqual(1, script.count(activate))
             script = script.replace(activate, "$global:LASTEXITCODE = 0")
-        if activation_committed_then_failed:
+        if server_recovery_file is not None:
+            self.assertIn(server_recovery_file, ("state.json", "legacy-migration.json"))
             activate = "& $configurator --install-server $sourceMcpServer --install-root $InstallRoot"
             self.assertEqual(1, script.count(activate))
             script = script.replace(activate,
                 r'New-Item -ItemType Directory -Force -Path (Join-Path $InstallRoot "versions") | Out-Null'
-                '\n    ' + r'Set-Content (Join-Path $InstallRoot "versions/state.json") "{}"'
+                '\n    ' + rf'Set-Content (Join-Path $InstallRoot "versions/{server_recovery_file}") "{{}}"'
                 '\n    $global:LASTEXITCODE = 12')
         path = self.package / "fixture.ps1"
         self.write(path, script)
@@ -204,8 +205,14 @@ class ZipInstallRecoveryTests(unittest.TestCase):
         self.assertFalse((self.old_bundle.parent / ".navishelper-zip-install.lock.pending").exists())
 
     def test_failure_after_server_state_changes_preserves_recovery_and_blocks_retry(self):
+        self.assert_uncertain_activation_preserves_recovery("state.json")
+
+    def test_interrupted_legacy_migration_preserves_recovery_and_blocks_retry(self):
+        self.assert_uncertain_activation_preserves_recovery("legacy-migration.json")
+
+    def assert_uncertain_activation_preserves_recovery(self, recovery_file: str):
         self.write(self.package / "McpConfigurator" / self.CONFIGURATOR, "new")
-        result = self.run_fixture(activation_committed_then_failed=True)
+        result = self.run_fixture(server_recovery_file=recovery_file)
 
         self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("Retained backups", result.stdout + result.stderr)

@@ -544,6 +544,7 @@ try {
         throw "An earlier ZIP installation was interrupted. Inspect the bundle, MCP installation and .old-* backups before clearing '$pendingInstall'."
     }
     $statePath = Join-Path $InstallRoot "versions\state.json"
+    $legacyIntentPath = Join-Path $InstallRoot "versions\legacy-migration.json"
     $previousState = if ($SkipMcp) { '' } else { Get-ServerStateStamp $statePath }
     $activationStarted = $false
     $replacements = [System.Collections.Generic.List[object]]::new()
@@ -574,7 +575,8 @@ try {
         $activationUncertain = $false
         if ($activationStarted) {
             try {
-                $activationUncertain = (Test-Path -LiteralPath ($statePath + '.next')) -or
+                $activationUncertain = (Test-Path -LiteralPath $legacyIntentPath) -or
+                    (Test-Path -LiteralPath ($statePath + '.next')) -or
                     ((Get-ServerStateStamp $statePath) -ne $previousState)
             }
             catch { $activationUncertain = $true }
