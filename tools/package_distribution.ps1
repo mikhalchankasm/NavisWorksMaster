@@ -550,10 +550,6 @@ try {
             if ($LASTEXITCODE -ne 0) {
                 throw "MCP server installation failed with exit code $LASTEXITCODE."
             }
-            $server = Join-Path $InstallRoot "McpServer\NavisHelper.McpServer.exe"
-            Assert-InstalledFile $server "MCP server executable"
-            Write-Host "MCP client path: $server"
-            Write-Host "Installed MCP configurator to $destinationMcpConfigurator"
         }
     }
     catch {
@@ -579,8 +575,12 @@ try {
         catch { Write-Warning "Installation succeeded; backup retained at '$($entry.Backup)': $_" }
     }
     Write-Host "Installed bundle to $destinationBundle"
-    # Client configuration is optional and runs after the server and bundle have been committed.
     if (-not $SkipMcp) {
+        $server = Join-Path $InstallRoot "McpServer\NavisHelper.McpServer.exe"
+        Assert-InstalledFile $server "MCP server executable"
+        Write-Host "MCP client path: $server"
+        Write-Host "Installed MCP configurator to $destinationMcpConfigurator"
+        # Client configuration runs after the server and bundle have been committed.
         if ($ConfigureMcp) {
             # "all" updates only clients that already have a config; named clients may get a new one.
             $configureArgs = @("--configure", "--clients", $Clients, "--mcp-server", $server)

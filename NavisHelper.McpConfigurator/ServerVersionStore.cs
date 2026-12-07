@@ -204,8 +204,16 @@ internal sealed class ServerVersionStore
                 continue;
             }
 
-            EnsurePlainDirectory(backup);
-            var previous = Path.Combine(_versions, VersionName(backup));
+            string previous;
+            try
+            {
+                EnsurePlainDirectory(backup);
+                previous = Path.Combine(_versions, VersionName(backup));
+            }
+            catch (Exception ex) when (intent != null && (ex is IOException or InvalidDataException or JsonException))
+            {
+                continue;
+            }
             if (intent != null && !Same(previous, intent)) continue;
             Directory.CreateDirectory(_versions);
             WriteLegacyIntent(previous);

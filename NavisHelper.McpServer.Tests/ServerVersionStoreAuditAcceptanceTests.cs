@@ -179,6 +179,7 @@ public sealed class ServerVersionStoreAuditAcceptanceTests : IDisposable
         var previous = Path.Combine(versions, "2.9.0.0-" + TreeSha8(legacy));
         CopyDirectory(legacy, previous);
         File.WriteAllText(Path.Combine(previous, Exe), "damaged");
+        Directory.CreateDirectory(Path.Combine(_root, "McpServer.legacy-000"));
         CopyDirectory(legacy, Path.Combine(_root, "McpServer.legacy-" + Guid.NewGuid().ToString("N")));
         File.WriteAllText(Path.Combine(versions, "legacy-migration.json"), System.Text.Json.JsonSerializer.Serialize(previous));
 
