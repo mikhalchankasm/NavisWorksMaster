@@ -40,6 +40,9 @@ namespace NavisHelper.Agent.Host
             if (!fields.Any(item => string.Equals((string)item, fieldName, StringComparison.OrdinalIgnoreCase)))
                 fields.Add(fieldName);
 
+            if (!ReferenceEquals(property.Parent, payload))
+                return;
+
             if (string.Equals(fieldName, "groups", StringComparison.OrdinalIgnoreCase))
             {
                 payload["groups_truncated"] = true;
@@ -85,7 +88,11 @@ namespace NavisHelper.Agent.Host
             if (array != null)
             {
                 var property = array.Parent as JProperty;
+                if (property != null && string.Equals(property.Name, "truncated_fields", StringComparison.OrdinalIgnoreCase))
+                    return;
+
                 var isPaged = payload != null && property != null
+                    && ReferenceEquals(property.Parent, payload)
                     && payload.Property("next_" + GetSingularName(property.Name) + "_offset") != null;
                 var minimumCount = isPaged ? 1 : 0;
                 if (array.Count > minimumCount && (largest == null || array.Count > largest.Count))
