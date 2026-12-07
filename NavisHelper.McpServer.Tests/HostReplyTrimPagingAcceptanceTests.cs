@@ -81,6 +81,34 @@ public sealed class HostReplyTrimPagingAcceptanceTests
         Assert.True((bool)page["has_more_groups"]!);
     }
 
+    // Pre-PR review: a single oversized paged row must not make the trimmer loop forever on its own bookkeeping.
+    [Fact]
+    public void ASingleOversizedRow_EventuallyStopsTrimming()
+    {
+        var page = ResultsPage(offset: 0, count: 1, total: 1);
+        page["warnings"] = new JArray("a", "b", "c");
+
+        var passes = 0;
+        while (HostReplyArrayTrimmer.TrimLargestArray(page))
+            Assert.True(++passes < 20, "trimming terminates");
+
+        Assert.Single((JArray)page["results"]!);
+    }
+
+    // Pre-PR review: only a paged array directly on the payload moves the payload's cursor.
+    [Fact]
+    public void ANestedArray_DoesNotMoveTheOuterCursor()
+    {
+        var page = ResultsPage(offset: 10, count: 2, total: 20);
+        ((JObject)page["results"]![0]!)["results"] = new JArray(Enumerable.Range(0, 8));
+
+        HostReplyArrayTrimmer.TrimLargestArray(page);
+
+        Assert.Equal(12, (int)page["next_result_offset"]!);
+        Assert.Equal(2, (int)page["returned_result_count"]!);
+        Assert.Equal(2, ((JArray)page["results"]!).Count);
+    }
+
     [Fact]
     public void TheHostDelegatesToTheLinkedTrimmer()
     {
