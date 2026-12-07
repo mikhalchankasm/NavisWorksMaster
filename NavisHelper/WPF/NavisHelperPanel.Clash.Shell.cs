@@ -597,10 +597,18 @@ namespace NavisHelper.WPF
             exportActions.Children.Add(ClashActionButton("Panel_Clash_Action_SaveViewpoint", "Panel_Clash_Action_SaveViewpoint_ToolTip", SaveCurrentClashManualViewpoint));
             exportActions.Children.Add(ClashActionButton("Panel_Clash_Action_Gif", "Panel_Clash_Action_Gif_ToolTip", CreateClashOrbitGif));
             exportActions.Children.Add(ClashActionButton("Panel_Clash_Action_Bcf", "Panel_Clash_Action_Bcf_ToolTip", ExportSelectedClashesToBcf));
+            List<ClashTestSelection> bcfImportSelectedTests = null;
             exportActions.Children.Add(ClashActionButton(
                 "Panel_Clash_Action_BcfImport", "Panel_Clash_Action_BcfImport_ToolTip",
-                new ClashBcfImportWorkflow(SetGlobalStatusResource,
-                    reason => RefreshClashDataFromDocumentPreservingState(reason)).ImportBcfToSavedViewpoints));
+                new ClashBcfImportWorkflow(
+                    () =>
+                    {
+                        bcfImportSelectedTests = CaptureSelectedClashTestSelections();
+                        return BeginLocalClashMutationRefresh();
+                    },
+                    (resourceKey, color, arguments) =>
+                        ScheduleLocalClashMutationRefresh(bcfImportSelectedTests, resourceKey, color, arguments),
+                    CancelLocalClashMutationRefresh).ImportBcfToSavedViewpoints));
             exportActions.Children.Add(ClashActionButton("Panel_Clash_Action_AssignedTo", "Panel_Clash_Action_AssignedTo_ToolTip", SetClashAssignedToPrompt));
 
             var actionCards = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };

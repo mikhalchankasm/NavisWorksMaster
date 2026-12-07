@@ -81,6 +81,8 @@ namespace NavisHelper.WPF
 
         private object[] _globalStatusArguments;
 
+        private int _globalStatusVersion;
+
         private ProgressBar _globalBusyBar;
 
         private TabControl _mainTabControl;
@@ -941,6 +943,7 @@ namespace NavisHelper.WPF
             Brush color = null,
             params object[] arguments)
         {
+            _globalStatusVersion++;
             _globalStatusResourceKey = resourceKey;
             _globalStatusArguments = arguments ?? new object[0];
             ApplyGlobalStatusResource();
@@ -1329,12 +1332,16 @@ namespace NavisHelper.WPF
                 {
                     try
                     {
+                        var statusVersion = _globalStatusVersion;
                         command.Execute();
                         command.LastUsed = DateTime.Now;
-                        SetGlobalStatusResource(
-                            "Panel_CommandPalette_Executed_Format",
-                            Brushes.DarkGreen,
-                            PaletteCommandTitleStatusArgument(command));
+                        if (statusVersion == _globalStatusVersion)
+                        {
+                            SetGlobalStatusResource(
+                                "Panel_CommandPalette_Executed_Format",
+                                Brushes.DarkGreen,
+                                PaletteCommandTitleStatusArgument(command));
+                        }
                     }
                     catch (Exception ex)
                     {

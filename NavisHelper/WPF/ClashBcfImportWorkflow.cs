@@ -11,17 +11,23 @@ namespace NavisHelper.WPF
 {
     internal sealed class ClashBcfImportWorkflow
     {
-        private readonly Action<string, Brush, object[]> _setStatusResource;
-        private readonly Action<string> _refreshClashData;
+        private readonly Func<bool> _beginLocalRefresh;
+        private readonly Action<string, Brush, object[]> _scheduleLocalRefresh;
+        private readonly Action _cancelLocalRefresh;
 
-        internal ClashBcfImportWorkflow(Action<string, Brush, object[]> setStatusResource, Action<string> refreshClashData)
+        internal ClashBcfImportWorkflow(
+            Func<bool> beginLocalRefresh,
+            Action<string, Brush, object[]> scheduleLocalRefresh,
+            Action cancelLocalRefresh)
         {
-            _setStatusResource = setStatusResource;
-            _refreshClashData = refreshClashData;
+            _beginLocalRefresh = beginLocalRefresh;
+            _scheduleLocalRefresh = scheduleLocalRefresh;
+            _cancelLocalRefresh = cancelLocalRefresh;
         }
 
         internal void ImportBcfToSavedViewpoints()
         {
+            var ownsLocalRefresh = false;
             try
             {
                 var document = Autodesk.Navisworks.Api.Application.ActiveDocument;
@@ -63,6 +69,9 @@ namespace NavisHelper.WPF
                 if (answer != MessageBoxResult.Yes && answer != MessageBoxResult.No)
                     return;
 
+                if (!_beginLocalRefresh())
+                    return;
+                ownsLocalRefresh = true;
                 var imported = service.SavedViewpointsImport(document, new SavedViewpointsImportRequest
                 {
                     InputPath = dialog.FileName,
@@ -72,13 +81,14 @@ namespace NavisHelper.WPF
                 });
                 foreach (var warning in imported.Warnings)
                     Logger.Warn(warning, "ClashBcfImport");
-                _refreshClashData("BCF import");
-                _setStatusResource("Panel_Clash_BcfImport_Done_Format",
+                _scheduleLocalRefresh("Panel_Clash_BcfImport_Done_Format",
                     imported.Warnings.Count > 0 ? Brushes.Orange : Brushes.DarkGreen,
                     new object[] { imported.ImportedViewpointCount, imported.UpdatedClashStatusCount, folderPath, imported.Warnings.Count });
             }
             catch (Exception ex)
             {
+                if (ownsLocalRefresh)
+                    _cancelLocalRefresh();
                 MessageBox.Show(
                     UiLocalizationService.Current.Format("Panel_Common_Error_Format", ex.Message),
                     UiLocalizationService.Current.GetString("Panel_Clash_BcfImport_Title"), MessageBoxButton.OK, MessageBoxImage.Error);
