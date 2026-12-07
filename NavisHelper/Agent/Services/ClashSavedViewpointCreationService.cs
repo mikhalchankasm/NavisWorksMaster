@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using Autodesk.Navisworks.Api;
+using NavisHelper.Agent.Contracts;
 using NavisHelper.Core;
 
 namespace NavisHelper.Agent.Services
@@ -99,18 +99,8 @@ namespace NavisHelper.Agent.Services
         {
             // One read of the folder per batch instead of a full Children scan per candidate.
             var existingNames = target.GetExistingNames();
-            var name = string.IsNullOrWhiteSpace(baseName) ? "Clash" : baseName;
-            if (!existingNames.Contains(name))
-                return name;
-
-            for (var i = 2; i < 10000; i++)
-            {
-                var candidate = name + " (" + i.ToString(CultureInfo.InvariantCulture) + ")";
-                if (!existingNames.Contains(candidate))
-                    return candidate;
-            }
-
-            return name + " " + Guid.NewGuid().ToString("N").Substring(0, 8);
+            return SavedItemNamePolicy.MakeUnique(
+                baseName, "Clash", existingNames.Contains, () => Guid.NewGuid().ToString("N").Substring(0, 8));
         }
 
         private static string BuildViewpointPath(string folderPath, string viewpointName)

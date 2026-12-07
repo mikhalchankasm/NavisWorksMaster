@@ -2442,6 +2442,9 @@ Cancel — stop without importing.</value></data>
   <data name="Panel_Selection_SectionBoxApplied_Format" xml:space="preserve"><value>Section Box: {0} items; overall expansion {1} mm, X/Y/Z addition {2}/{3}/{4} mm; shift {5}/{6}/{7} mm</value></data>
   <data name="Panel_Selection_SectionBoxAppliedSaved_Format" xml:space="preserve"><value>Section Box: {0} items (saved area); overall expansion {1} mm, X/Y/Z addition {2}/{3}/{4} mm; shift {5}/{6}/{7} mm</value></data>
   <data name="Panel_Clash_Preview_Failed" xml:space="preserve"><value>Could not show the clash.</value></data>
+  <data name="Panel_Clash_Preview_ItemsNotInLoadedModels" xml:space="preserve">
+    <value>Clash preview items do not belong to the models loaded in the active document.</value>
+  </data>
   <data name="Panel_Clash_Preview_RestoreFailed" xml:space="preserve"><value>Could not restore the previous Pair only mode.</value></data>
   <data name="Panel_Clash_Preview_NoItems_Format" xml:space="preserve"><value>No items: {0}</value></data>
   <data name="Panel_Clash_Preview_EmptyGroup" xml:space="preserve"><value>The group contains no clashes.</value></data>

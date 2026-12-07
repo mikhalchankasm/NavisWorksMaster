@@ -529,7 +529,7 @@ class RunTests(unittest.TestCase):
             f"granting read ACE to {profile / 'AppData'} for sandbox users\n",
             encoding="utf-8",
         )
-        with mock.patch.dict(subject.os.environ, {"USERPROFILE": str(profile)}):
+        with mock.patch.object(subject.os, "environ", {**subject.os.environ, "USERPROFILE": str(profile)}):
             record = self.execute_advisor(ProcessResult(return_code=0, stdout="ok", stderr="", duration_seconds=1.0))
         log = record["host"]["sandboxLog"]
         self.assertEqual([entry["name"] for entry in log["files"]], ["sandbox.2026-09-26.log"])

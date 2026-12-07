@@ -16,6 +16,8 @@ namespace NavisHelper.Agent.Services
 {
     internal sealed partial class DocumentCommandService
     {
+        private const int MaxSavedViewpointXmlItems = 100000;
+
         public SavedViewpointsImportResponse SavedViewpointsImport(Document document, SavedViewpointsImportRequest request)
         {
             if (document == null)
@@ -192,11 +194,8 @@ namespace NavisHelper.Agent.Services
                     if (!apply && plan.Camera != null)
                     {
                         var names = previewTarget.GetExistingNames();
-                        var baseName = string.IsNullOrWhiteSpace(name) ? "Clash" : name;
-                        name = baseName;
-                        for (var suffix = 2; names.Contains(name) && suffix < 10000; suffix++)
-                            name = baseName + " (" + suffix.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
-                        if (names.Contains(name)) name = baseName + " " + Guid.NewGuid().ToString("N").Substring(0, 8);
+                        name = SavedItemNamePolicy.MakeUnique(
+                            name, "Clash", names.Contains, () => Guid.NewGuid().ToString("N").Substring(0, 8));
                         previewTarget.ReserveName(name);
                     }
                     string warning = null;
@@ -257,6 +256,8 @@ namespace NavisHelper.Agent.Services
                     var preview = new SavedViewpointsImportPlan { Type = "view", Name = name, SourcePath = plan.TopicGuid.ToString() };
                     if (warning != null) preview.Warnings.Add(warning);
                     AddImportPreview(response, preview, CombineSavedItemPath(targetFolderPath, name), previewLimit, imported);
+                    if (HostRequestDeadline.Current?.Expired == true)
+                        throw new AgentCommandException(ErrorCodes.RequestTimeout, "BCF import exceeded the host request deadline.");
                 }
                 if (revealedViewpointCount > 0)
                 {
@@ -267,8 +268,6 @@ namespace NavisHelper.Agent.Services
                         AddUniqueWarning(response.Warnings, "Hidden clash items were shown for the viewpoints of " + revealedViewpointCount +
                             " BCF topic(s); items for " + restoreFailedCount + " topic(s) could not be hidden again.");
                 }
-                if (HostRequestDeadline.Current?.Expired == true)
-                    throw new AgentCommandException(ErrorCodes.RequestTimeout, "BCF import exceeded the host request deadline.");
                 if (request.UpdateClashStatus == true)
                     UpdateBcfClashStatuses(document, plans, apply, response, clashResults);
                 response.Changed = apply ? (bool?)(response.ImportedViewpointCount > 0 ||
@@ -377,7 +376,7 @@ namespace NavisHelper.Agent.Services
                 var settings = new System.Xml.XmlReaderSettings
                 {
                     DtdProcessing = System.Xml.DtdProcessing.Prohibit,
-                    MaxCharactersInDocument = 256L * 1024 * 1024,
+                    MaxCharactersInDocument = 64L * 1024 * 1024,
                     XmlResolver = null,
                 };
                 using (var reader = System.Xml.XmlReader.Create(inputPath, settings))
@@ -438,6 +437,9 @@ namespace NavisHelper.Agent.Services
                         var nextSourcePath = CombineSavedItemPath(sourcePath, folderName);
                         if (preserveXmlFolders)
                         {
+                            if (plans.Count >= MaxSavedViewpointXmlItems)
+                                throw new AgentCommandException(ErrorCodes.SchemaViolation,
+                                    "Saved viewpoints XML exceeds the 100000 view and folder item limit.");
                             plans.Add(new SavedViewpointsImportPlan
                             {
                                 Type = "folder",
@@ -456,6 +458,9 @@ namespace NavisHelper.Agent.Services
                     if (!IsXmlElement(element, "view"))
                         continue;
 
+                    if (plans.Count >= MaxSavedViewpointXmlItems)
+                        throw new AgentCommandException(ErrorCodes.SchemaViolation,
+                            "Saved viewpoints XML exceeds the 100000 view and folder item limit.");
                     var name = NormalizeImportedSavedItemName(ReadStringAttribute(element, "name"), "Imported Viewpoint");
                     var plan = new SavedViewpointsImportPlan
                     {
