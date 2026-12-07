@@ -55,15 +55,16 @@ public sealed class BcfImportFollowUpAcceptanceTests
     }
 
     [Fact]
-    public void Panel_ReportsTheImportBeforeARefreshFailure()
+    // #795 (GitHub review of #790): the refresh sets the global status itself and never throws,
+    // so it runs first and the import summary is the last status the user sees.
+    public void Panel_ShowsTheImportSummaryAfterTheRefresh()
     {
         var workflow = Read("NavisHelper", "WPF", "ClashBcfImportWorkflow.cs");
 
         var refresh = workflow.IndexOf("_refreshClashData(", StringComparison.Ordinal);
         var done = workflow.IndexOf("\"Panel_Clash_BcfImport_Done_Format\"", StringComparison.Ordinal);
-        Assert.True(done > 0 && refresh > done, "the result is shown first, then the refresh runs");
-        var refreshTry = workflow.LastIndexOf("try", refresh, StringComparison.Ordinal);
-        Assert.True(refreshTry > done, "the refresh has its own try/catch");
+        Assert.True(refresh > 0 && done > refresh, "the refresh runs first, then the import summary is shown");
+        Assert.DoesNotContain("Panel_Clash_RefreshFailedAfterMutation_Format", workflow, StringComparison.Ordinal);
     }
 
     [Theory]

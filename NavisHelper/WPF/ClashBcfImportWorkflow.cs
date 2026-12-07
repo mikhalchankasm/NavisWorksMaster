@@ -66,20 +66,10 @@ namespace NavisHelper.WPF
                 });
                 foreach (var warning in imported.Warnings)
                     Logger.Warn(warning, "ClashBcfImport");
+                _refreshClashData("BCF import");
                 _setStatusResource("Panel_Clash_BcfImport_Done_Format",
                     imported.Warnings.Count > 0 ? Brushes.Orange : Brushes.DarkGreen,
                     new object[] { imported.ImportedViewpointCount, imported.UpdatedClashStatusCount, folderPath, imported.Warnings.Count });
-                try
-                {
-                    _refreshClashData("BCF import");
-                }
-                catch (Exception ex)
-                {
-                    Logger.Warn("Clash UI refresh failed after BCF import: " + ex.Message, "ClashBcfImport");
-                    MessageBox.Show(
-                        UiLocalizationService.Current.Format("Panel_Clash_RefreshFailedAfterMutation_Format", ex.Message),
-                        UiLocalizationService.Current.GetString("Panel_Clash_BcfImport_Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
             }
             catch (Exception ex)
             {
