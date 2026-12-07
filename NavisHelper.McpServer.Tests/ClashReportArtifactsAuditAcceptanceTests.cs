@@ -13,7 +13,7 @@ namespace NavisHelper.McpServer.Tests;
 public sealed class ClashReportArtifactsAuditAcceptanceTests : IDisposable
 {
     private static readonly DateTimeOffset Now = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
-    private static readonly byte[] Jpeg = { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 0x4A, 0x46, 0x49, 0x46, 0, 1, 0xFF, 0xC0, 0, 0x11, 8, 0xFF, 0xD9 };
+    private static readonly byte[] Jpeg = BcfSnapshotFollowUpAcceptanceTests.MinimalJpeg;
     private readonly string folder = Path.Combine(Path.GetTempPath(), "nh-bcf-audit-" + Guid.NewGuid().ToString("N"));
 
     public ClashReportArtifactsAuditAcceptanceTests() => Directory.CreateDirectory(Path.Combine(folder, "images"));
