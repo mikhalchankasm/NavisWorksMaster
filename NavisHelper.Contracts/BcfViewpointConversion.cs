@@ -82,7 +82,8 @@ namespace NavisHelper.Agent.Contracts
             {
                 result.Camera = ImportCamera(perspective.ViewPoint, perspective.Direction, perspective.UpVector, metresPerModelUnit);
                 result.Camera.Projection = "perspective";
-                result.Camera.AspectRatio = perspective.AspectRatio;
+                if (perspective.AspectRatio > 0 && !double.IsInfinity(perspective.AspectRatio.Value))
+                    result.Camera.AspectRatio = perspective.AspectRatio;
                 result.Camera.HeightField = perspective.FieldOfView > 0 && perspective.FieldOfView < 180
                     ? (double?)(perspective.FieldOfView * (Math.PI / 180)) : null;
             }
@@ -90,7 +91,8 @@ namespace NavisHelper.Agent.Contracts
             {
                 result.Camera = ImportCamera(orthogonal.ViewPoint, orthogonal.Direction, orthogonal.UpVector, metresPerModelUnit);
                 result.Camera.Projection = "orthographic";
-                result.Camera.AspectRatio = orthogonal.AspectRatio;
+                if (orthogonal.AspectRatio > 0 && !double.IsInfinity(orthogonal.AspectRatio.Value))
+                    result.Camera.AspectRatio = orthogonal.AspectRatio;
                 result.Camera.HeightField = orthogonal.ViewToWorldScale > 0
                     ? (double?)(orthogonal.ViewToWorldScale / metresPerModelUnit) : null;
                 if (result.Camera.HeightField == 0)

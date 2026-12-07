@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Xml;
 using System.Xml.Linq;
 using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.Clash;
@@ -375,13 +374,13 @@ namespace NavisHelper.Agent.Services
             XDocument xml;
             try
             {
-                var settings = new XmlReaderSettings
+                var settings = new System.Xml.XmlReaderSettings
                 {
-                    DtdProcessing = DtdProcessing.Prohibit,
+                    DtdProcessing = System.Xml.DtdProcessing.Prohibit,
                     MaxCharactersInDocument = 256L * 1024 * 1024,
                     XmlResolver = null,
                 };
-                using (var reader = XmlReader.Create(inputPath, settings))
+                using (var reader = System.Xml.XmlReader.Create(inputPath, settings))
                     xml = XDocument.Load(reader, LoadOptions.None);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Xml.XmlException)
@@ -414,68 +413,80 @@ namespace NavisHelper.Agent.Services
             if (element == null || plans == null)
                 return;
 
-            var pending = new Stack<(XElement Element, string XmlFolderPath, string SourcePath, int FolderDepth)>();
-            pending.Push((element, xmlFolderPath, sourcePath, 0));
-            while (pending.Count > 0)
+            var pending = new Stack<(IEnumerator<XElement> Children, string XmlFolderPath, string SourcePath, int FolderDepth)>();
+            pending.Push((Enumerable.Repeat(element, 1).GetEnumerator(), xmlFolderPath, sourcePath, 0));
+            try
             {
-                var current = pending.Pop();
-                element = current.Element;
-                xmlFolderPath = current.XmlFolderPath;
-                sourcePath = current.SourcePath;
-                if (IsXmlElement(element, "viewfolder") || IsXmlElement(element, "folder"))
+                while (pending.Count > 0)
                 {
-                    int depth = current.FolderDepth + 1;
-                    if (depth > 256)
-                        throw new AgentCommandException(ErrorCodes.SchemaViolation, "Saved viewpoints XML exceeds the 256 folder level limit.");
-                    var folderName = NormalizeImportedSavedItemName(ReadStringAttribute(element, "name"), "Imported Folder");
-                    var nextXmlFolderPath = CombineSavedItemPath(xmlFolderPath, folderName);
-                    var nextSourcePath = CombineSavedItemPath(sourcePath, folderName);
-                    if (preserveXmlFolders)
+                    var current = pending.Peek();
+                    if (!current.Children.MoveNext())
                     {
-                        plans.Add(new SavedViewpointsImportPlan
+                        pending.Pop().Children.Dispose();
+                        continue;
+                    }
+                    element = current.Children.Current;
+                    xmlFolderPath = current.XmlFolderPath;
+                    sourcePath = current.SourcePath;
+                    if (IsXmlElement(element, "viewfolder") || IsXmlElement(element, "folder"))
+                    {
+                        int depth = current.FolderDepth + 1;
+                        if (depth > 256)
+                            throw new AgentCommandException(ErrorCodes.SchemaViolation, "Saved viewpoints XML exceeds the 256 folder level limit.");
+                        var folderName = NormalizeImportedSavedItemName(ReadStringAttribute(element, "name"), "Imported Folder");
+                        var nextXmlFolderPath = CombineSavedItemPath(xmlFolderPath, folderName);
+                        var nextSourcePath = CombineSavedItemPath(sourcePath, folderName);
+                        if (preserveXmlFolders)
                         {
-                            Type = "folder",
-                            Name = folderName,
-                            RelativePath = nextXmlFolderPath,
-                            RelativeFolderPath = xmlFolderPath,
-                            SourcePath = nextSourcePath,
-                        });
+                            plans.Add(new SavedViewpointsImportPlan
+                            {
+                                Type = "folder",
+                                Name = folderName,
+                                RelativePath = nextXmlFolderPath,
+                                RelativeFolderPath = xmlFolderPath,
+                                SourcePath = nextSourcePath,
+                            });
+                        }
+
+                        pending.Push((element.Elements().GetEnumerator(),
+                            preserveXmlFolders ? nextXmlFolderPath : xmlFolderPath, nextSourcePath, depth));
+                        continue;
                     }
 
-                    // Push siblings in reverse so the stack retains the XML's depth-first document order.
-                    foreach (var child in element.Elements().Reverse())
-                        pending.Push((child, preserveXmlFolders ? nextXmlFolderPath : xmlFolderPath, nextSourcePath, depth));
-                    continue;
+                    if (!IsXmlElement(element, "view"))
+                        continue;
+
+                    var name = NormalizeImportedSavedItemName(ReadStringAttribute(element, "name"), "Imported Viewpoint");
+                    var plan = new SavedViewpointsImportPlan
+                    {
+                        Type = "view",
+                        Name = name,
+                        RelativeFolderPath = xmlFolderPath,
+                        RelativePath = CombineSavedItemPath(xmlFolderPath, name),
+                        SourcePath = CombineSavedItemPath(sourcePath, name),
+                        Xml = element,
+                    };
+
+                    Viewpoint viewpoint;
+                    string warning;
+                    if (TryBuildViewpointFromXml(element, out viewpoint, out warning))
+                    {
+                        plan.Viewpoint = viewpoint;
+                        plan.RedlinesJson = BuildRedlinesJson(element, plan.Warnings);
+                        AddUnsupportedViewpointXmlWarnings(element, plan.Warnings);
+                    }
+                    else
+                    {
+                        plan.Warnings.Add(string.IsNullOrWhiteSpace(warning) ? "Skipped viewpoint without a supported camera: " + plan.SourcePath : warning);
+                    }
+
+                    plans.Add(plan);
                 }
-
-                if (!IsXmlElement(element, "view"))
-                    continue;
-
-                var name = NormalizeImportedSavedItemName(ReadStringAttribute(element, "name"), "Imported Viewpoint");
-                var plan = new SavedViewpointsImportPlan
-                {
-                    Type = "view",
-                    Name = name,
-                    RelativeFolderPath = xmlFolderPath,
-                    RelativePath = CombineSavedItemPath(xmlFolderPath, name),
-                    SourcePath = CombineSavedItemPath(sourcePath, name),
-                    Xml = element,
-                };
-
-                Viewpoint viewpoint;
-                string warning;
-                if (TryBuildViewpointFromXml(element, out viewpoint, out warning))
-                {
-                    plan.Viewpoint = viewpoint;
-                    plan.RedlinesJson = BuildRedlinesJson(element, plan.Warnings);
-                    AddUnsupportedViewpointXmlWarnings(element, plan.Warnings);
-                }
-                else
-                {
-                    plan.Warnings.Add(string.IsNullOrWhiteSpace(warning) ? "Skipped viewpoint without a supported camera: " + plan.SourcePath : warning);
-                }
-
-                plans.Add(plan);
+            }
+            finally
+            {
+                while (pending.Count > 0)
+                    pending.Pop().Children.Dispose();
             }
         }
 
