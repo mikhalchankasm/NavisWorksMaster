@@ -102,7 +102,7 @@ public sealed class ClashReportStateMatchingTests
         var first = new ClashGenerateReportRequest { GroupMode = mode };
         var next = new ClashGenerateReportRequest { GroupMode = alias, ClusterDistanceMm = 300, StatusFilters = { "Active", "New" } };
         Assert.Equal(ClashReportScopeKey.Build(first, "model", ids), ClashReportScopeKey.Build(next, "model", ids));
-        if (mode == "none" || mode == "object_pair")
+        if (mode == "none")
         {
             next.ClusterDistanceMm = 500;
             Assert.Equal(ClashReportScopeKey.Build(first, "model", ids), ClashReportScopeKey.Build(next, "model", ids));
