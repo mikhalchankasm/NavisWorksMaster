@@ -2318,6 +2318,20 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_Camera_Failed_Format" xml:space="preserve"><value>Ошибка CAM: {0}</value></data>
   <data name="Panel_Clash_Bcf_SelectResult" xml:space="preserve"><value>Выберите коллизию для экспорта.</value></data>
   <data name="Panel_Clash_Bcf_Title" xml:space="preserve"><value>Экспорт BCF</value></data>
+  <data name="Panel_Clash_Action_BcfImport" xml:space="preserve"><value>Импорт BCF</value></data>
+  <data name="Panel_Clash_Action_BcfImport_ToolTip" xml:space="preserve"><value>Предварительный просмотр и импорт видов BCF с возможностью обновления статусов коллизий</value></data>
+  <data name="Panel_Clash_BcfImport_Title" xml:space="preserve"><value>Импорт BCF</value></data>
+  <data name="Panel_Clash_BcfImport_FileFilter" xml:space="preserve"><value>BCF (*.bcf;*.bcfzip)|*.bcf;*.bcfzip|Все файлы|*.*</value></data>
+  <data name="Panel_Clash_BcfImport_Summary_Format" xml:space="preserve"><value>Тем: {0}
+Видов с камерой: {1}
+Статусов коллизий к изменению: {2}
+Тем без соответствующей коллизии: {3}
+Предупреждений: {4}
+
+Да — импортировать виды и обновить статусы коллизий.
+Нет — импортировать только виды.
+Отмена — завершить без импорта.</value></data>
+  <data name="Panel_Clash_BcfImport_Done_Format" xml:space="preserve"><value>BCF импортирован: видов — {0}, статусов коллизий обновлено — {1}; папка: {2}; предупреждений: {3}</value></data>
   <data name="Panel_Clash_InvalidResult" xml:space="preserve"><value>Неверная запись коллизии.</value></data>
   <data name="Panel_Clash_Bcf_SaveTitle" xml:space="preserve"><value>Экспорт в BCF</value></data>
   <data name="Panel_Clash_Bcf_FileFilter" xml:space="preserve"><value>BCF (*.bcf)|*.bcf|ZIP (*.zip)|*.zip|Все файлы|*.*</value></data>
