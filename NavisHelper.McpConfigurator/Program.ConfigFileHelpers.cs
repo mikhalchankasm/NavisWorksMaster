@@ -67,9 +67,21 @@ internal static partial class Program
 
     internal static void EnsureLocalTransport(JsonObject server, string expectedType)
     {
-        if (server["url"] != null || server["httpUrl"] != null || (server["type"] != null && (server["type"] is not JsonValue value ||
-            !value.TryGetValue<string>(out var type) || !string.Equals(type, expectedType, StringComparison.OrdinalIgnoreCase))))
+        if (HasRemoteTransport(key => server[key], expectedType))
             throw new InvalidDataException("Existing MCP server '" + ServerName + "' does not use '" + expectedType + "' transport.");
+    }
+
+    internal static bool HasRemoteTransport(Func<string, object?> field, string expectedType)
+    {
+        if (field("url") != null || field("httpUrl") != null || field("serverUrl") != null || field("sseUrl") != null)
+            return true;
+
+        var transport = field("type");
+        if (transport == null)
+            return false;
+        if (transport is JsonValue value && value.TryGetValue<string>(out var text))
+            transport = text;
+        return transport is not string type || !string.Equals(type, expectedType, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void WriteJson(string path, JsonObject root)

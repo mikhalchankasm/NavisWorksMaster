@@ -226,6 +226,8 @@ internal static partial class Program
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var openCodeConfigPath = Path.GetFullPath(ResolveOpenCodeConfigPath(
+            userProfile, appData, Environment.GetEnvironmentVariable("OPENCODE_CONFIG")));
 
         return new IMcpClientAdapter[]
         {
@@ -241,7 +243,7 @@ internal static partial class Program
                 "Cursor",
                 Path.Combine(userProfile, ".cursor", "mcp.json"),
                 Path.Combine(userProfile, ".cursor")),
-            new OpenCodeJsonAdapter(Path.Combine(appData, "OpenCode", "opencode.json"), Path.Combine(appData, "OpenCode")),
+            new OpenCodeJsonAdapter(openCodeConfigPath, Path.GetDirectoryName(openCodeConfigPath)!),
             new GenericMcpServersJsonAdapter(
                 "kimi",
                 "Kimi Code",
@@ -259,6 +261,21 @@ internal static partial class Program
             new DeepSeekHarnessAdapter(Path.Combine(userProfile, ".dsh", "profiles", "desktop", "cordis.patch.yml"),
                 Path.Combine(userProfile, ".dsh")),
         };
+    }
+
+    internal static string ResolveOpenCodeConfigPath(string userProfile, string appData, string? overridePath)
+    {
+        if (!string.IsNullOrEmpty(overridePath))
+            return overridePath;
+
+        var standard = Path.Combine(userProfile, ".config", "opencode", "opencode.json");
+        var candidates = new[]
+        {
+            standard,
+            Path.Combine(userProfile, ".config", "opencode", "opencode.jsonc"),
+            Path.Combine(appData, "OpenCode", "opencode.json")
+        };
+        return candidates.FirstOrDefault(File.Exists) ?? standard;
     }
 
     private static IReadOnlyList<IMcpClientAdapter> SelectAdapters(IReadOnlyList<IMcpClientAdapter> adapters, string clients)
