@@ -77,23 +77,28 @@ namespace NavisHelper.Agent.Contracts
         // Exact matching is cubic; above this many candidates per item pair the greedy pass is used.
         private const int ExactLimit = 64;
 
+        // Large groups only: each new result takes its nearest unused old one, with O(old) memory, as before #823.
         private static void AssignGreedy(IReadOnlyList<RerunPoint?> news, IReadOnlyList<RerunPoint?> olds,
             List<int> rows, List<int> cols, double maxDistance, int[] matches)
         {
-            var pairs = new List<Tuple<double, int, int>>();
+            var taken = new bool[olds.Count];
             foreach (var i in rows)
+            {
+                var best = -1;
+                var bestDistance = double.PositiveInfinity;
                 foreach (var j in cols)
                 {
+                    if (taken[j]) continue;
                     var distance = Distance(news[i], olds[j]);
-                    if (distance <= maxDistance) pairs.Add(Tuple.Create(distance, i, j));
+                    if (distance <= maxDistance && distance < bestDistance)
+                    {
+                        best = j;
+                        bestDistance = distance;
+                    }
                 }
-            pairs.Sort((a, b) => a.Item1.CompareTo(b.Item1));
-            var takenOld = new HashSet<int>();
-            foreach (var pair in pairs)
-            {
-                if (matches[pair.Item2] >= 0 || takenOld.Contains(pair.Item3)) continue;
-                matches[pair.Item2] = pair.Item3;
-                takenOld.Add(pair.Item3);
+                if (best < 0) continue;
+                matches[i] = best;
+                taken[best] = true;
             }
         }
 
