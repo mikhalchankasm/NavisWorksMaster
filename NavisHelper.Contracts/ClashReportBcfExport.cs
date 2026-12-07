@@ -68,9 +68,8 @@ namespace NavisHelper.Agent.Contracts
                         if (snapshot.Exists && (snapshot.Attributes & FileAttributes.ReparsePoint) != 0)
                             throw new ArgumentException("Screenshot path is outside the report images folder: " + item.ScreenshotPath);
                         var extension = snapshot.Extension;
-                        var passesThrough = string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase);
+                        // Only a PNG keeps its size in the archive; a JPEG is re-encoded to PNG first.
+                        var passesThrough = string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase);
                         if (budgetExceeded || (passesThrough && snapshot.Exists && snapshot.Length > maxSnapshotBytes - snapshotBytes))
                         {
                             budgetExceeded = true;

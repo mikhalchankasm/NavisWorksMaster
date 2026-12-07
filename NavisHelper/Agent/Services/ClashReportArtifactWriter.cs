@@ -56,13 +56,14 @@ namespace NavisHelper.Agent.Services
 
         private static byte[] ConvertToPng(string path)
         {
+            // report.bcf is BCF 2.1, whose snapshots are PNG (#824): a JPEG screenshot is re-encoded,
+            // while the JPEG in images\ stays as it is.
             var bytes = File.ReadAllBytes(path);
-            var isJpeg = bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
             var isPng = bytes.Take(8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
             using (var input = new MemoryStream(bytes, false))
             using (var image = Image.FromStream(input, false, true))
             {
-                if (isJpeg || isPng) return bytes;
+                if (isPng) return bytes;
                 using (var stream = new MemoryStream())
                 {
                     image.Save(stream, ImageFormat.Png);
