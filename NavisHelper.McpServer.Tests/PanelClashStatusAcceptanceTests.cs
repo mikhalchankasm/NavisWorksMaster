@@ -69,7 +69,7 @@ public sealed class PanelClashStatusAcceptanceTests
         Assert.True(executed > 0, "Executed status not found");
         var before = execute.Substring(0, executed);
         Assert.Contains("_globalStatusVersion", before, StringComparison.Ordinal);
-        Assert.Matches(new Regex(@"if \([^)]*_globalStatusVersion[^)]*\)\s*\{?\s*SetGlobalStatusResource\($"), before.TrimEnd());
+        Assert.Matches(new Regex(@"if \(\s*(\w+\s*==\s*_globalStatusVersion|_globalStatusVersion\s*==\s*\w+)\s*\)\s*\{?\s*SetGlobalStatusResource\($"), before.TrimEnd());
     }
 
     private static string Method(string source, string signature)
