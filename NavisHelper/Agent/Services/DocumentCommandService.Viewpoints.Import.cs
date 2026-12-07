@@ -150,6 +150,7 @@ namespace NavisHelper.Agent.Services
                     .ToLookup(result => result.Guid);
             });
             var revealedViewpointCount = 0;
+            var restoreFailedCount = 0;
             TryResolveSavedViewpointFolder(document.SavedViewpoints, targetFolderPath, false,
                 out var folder, out var folderExists, out _);
             var response = new SavedViewpointsImportResponse
@@ -213,7 +214,7 @@ namespace NavisHelper.Agent.Services
                                     SectionBoxHelper.Disable();
                                 else
                                     SectionBoxHelper.SetSectionBox(new BoundingBox3D(
-                                        new Point3D(box.Min.X, box.Min.Y, box.Min.Z), new Point3D(box.Max.X, box.Max.Y, box.Max.Z)));
+                                        new Point3D(box.Min.X, box.Min.Y, box.Min.Z), new Point3D(box.Max.X, box.Max.Y, box.Max.Z)), keepRotation: false);
                                 ModelItemCollection revealed = null;
                                 try
                                 {
@@ -242,7 +243,10 @@ namespace NavisHelper.Agent.Services
                                 finally
                                 {
                                     if (!ClashReportHiddenItemReveal.Restore(document, revealed))
+                                    {
+                                        restoreFailedCount++;
                                         AddUniqueWarning(response.Warnings, "BCF topic " + plan.TopicGuid + ": its hidden clash items could not be hidden again.");
+                                    }
                                 }
                             }
                         }
@@ -253,8 +257,14 @@ namespace NavisHelper.Agent.Services
                     AddImportPreview(response, preview, CombineSavedItemPath(targetFolderPath, name), previewLimit, imported);
                 }
                 if (revealedViewpointCount > 0)
-                    AddUniqueWarning(response.Warnings, "Hidden clash items were shown for the viewpoints of " + revealedViewpointCount +
-                        " BCF topic(s); their visibility was restored afterwards.");
+                {
+                    if (restoreFailedCount == 0)
+                        AddUniqueWarning(response.Warnings, "Hidden clash items were shown for the viewpoints of " + revealedViewpointCount +
+                            " BCF topic(s); their visibility was restored afterwards.");
+                    else
+                        AddUniqueWarning(response.Warnings, "Hidden clash items were shown for the viewpoints of " + revealedViewpointCount +
+                            " BCF topic(s); items for " + restoreFailedCount + " topic(s) could not be hidden again.");
+                }
                 if (request.UpdateClashStatus == true)
                     UpdateBcfClashStatuses(document, plans, apply, response, clashResults);
                 response.Changed = apply ? (bool?)(response.ImportedViewpointCount > 0 ||
