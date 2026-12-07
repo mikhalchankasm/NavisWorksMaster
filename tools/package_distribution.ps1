@@ -476,7 +476,12 @@ if (-not $SkipMcp) {
     Write-Host "Installed MCP configurator to $destinationMcpConfigurator"
 
     if ($ConfigureMcp) {
-        & $configurator --configure --clients $Clients --create-missing --mcp-server $server
+        # "all" updates only clients that already have a config; named clients may get a new one.
+        $configureArgs = @("--configure", "--clients", $Clients, "--mcp-server", $server)
+        if ($Clients -ne "all") {
+            $configureArgs += "--create-missing"
+        }
+        & $configurator @configureArgs
         if ($LASTEXITCODE -ne 0) {
             throw "MCP configurator failed with exit code $LASTEXITCODE."
         }
@@ -535,7 +540,7 @@ This installs:
 - `NavisHelper.bundle` to `%APPDATA%\Autodesk\ApplicationPlugins\NavisHelper.bundle`.
 - `McpServer` through `McpConfigurator --install-server` to `%LOCALAPPDATA%\NavisHelper\versions\<version>-<treehash8>`, with the `McpServer` junction pointing to the active version.
 - `McpConfigurator` to `%LOCALAPPDATA%\NavisHelper\McpConfigurator`.
-- MCP client config for supported clients when `-ConfigureMcp` is passed.
+- MCP client config when `-ConfigureMcp` is passed: by default only clients that already have a config file are updated; `-Clients <id>` names one client and creates its config if missing.
 
 MCP clients use `%LOCALAPPDATA%\NavisHelper\McpServer\NavisHelper.McpServer.exe`, the junction path printed as `MCP client path:`. Identical versions are reused; old `McpServer-<version>` directories are kept, and a legacy real `McpServer` directory is migrated into the version store with its files preserved. If a running legacy server blocks migration, installation fails; close that MCP client and retry. Restart or reload MCP clients after updating.
 
@@ -546,10 +551,10 @@ If an AI agent receives this package as a ZIP file, it should use the ZIP direct
 1. Unpack the ZIP to a normal folder.
 2. Close Autodesk Navisworks if it is running.
 3. Run PowerShell from the unpacked package folder. Administrator rights are not required.
-4. Execute:
+4. Execute, naming only the MCP client the agent runs in (claude-code, codex, cursor, opencode, kimi, zcode, antigravity, deepseek, qwen):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1 -ConfigureMcp
+powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1 -ConfigureMcp -Clients <id>
 ```
 
 The agent should not clone the repository or download GitHub Release assets when this ZIP is already available.

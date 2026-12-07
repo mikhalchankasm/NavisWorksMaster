@@ -140,6 +140,34 @@ def check_documented_tool_counts(root: Path, tool_count: int) -> list[str]:
     return errors
 
 
+REFERENCE_TABLES = ("docs/reference/README_FULL.md", "docs/reference/README_FULL.ru.md")
+REFERENCE_ROW = re.compile(r"^\| `([a-z][a-z0-9_]*)` \|")
+UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
+
+
+def check_reference_tables(root: Path, implemented_names: set[str]) -> list[str]:
+    """Every registered tool has exactly one well-formed row in each full reference table."""
+    errors = []
+    for relative_path in REFERENCE_TABLES:
+        content = (root / relative_path).read_text(encoding="utf-8-sig")
+        documented: list[str] = []
+        for number, line in enumerate(content.splitlines(), start=1):
+            match = REFERENCE_ROW.match(line)
+            if not match:
+                continue
+            documented.append(match.group(1))
+            # | `name` | description | parameters |  ->  five pieces around the unescaped pipes.
+            if len(UNESCAPED_PIPE.split(line.rstrip())) != 5:
+                errors.append(f"{relative_path}:{number}: row for {match.group(1)} has an unescaped '|' or a missing cell")
+        for name in sorted(implemented_names - set(documented)):
+            errors.append(f"{relative_path}:1: no row for implemented MCP tool {name}")
+        for name in sorted(set(documented) - implemented_names):
+            errors.append(f"{relative_path}:1: row for unknown MCP tool {name}")
+        for name in sorted({name for name in documented if documented.count(name) > 1}):
+            errors.append(f"{relative_path}:1: more than one row for MCP tool {name}")
+    return errors
+
+
 def render_index(tools: list[ToolInfo]) -> str:
     lines = [
         BEGIN_MARKER,
@@ -195,6 +223,7 @@ def main(argv: list[str]) -> int:
     catalog_path = root / "docs" / "NAVISWORKS_MCP_COMMAND_CATALOG.md"
     tools = extract_tools(root)
     count_errors = check_documented_tool_counts(root, len(tools))
+    count_errors += check_reference_tables(root, {tool.tool_name for tool in tools})
     if count_errors:
         for error in count_errors:
             print(error)

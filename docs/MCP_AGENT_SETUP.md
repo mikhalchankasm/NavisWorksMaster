@@ -39,7 +39,13 @@ For a packaged user install, replace the command path with the installed `NavisH
 Close `Roamer.exe` before running the packaged installer:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1 -ConfigureMcp
+powershell -ExecutionPolicy Bypass -File .\Install-NavisHelperBundle.ps1
+```
+
+Then configure only the MCP client you work in (ids: claude-code, codex, cursor, opencode, kimi, zcode, antigravity, deepseek, qwen):
+
+```powershell
+& "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --configure --clients <id>
 ```
 
 The package installs the bundle to `%APPDATA%\Autodesk\ApplicationPlugins\NavisHelper.bundle` and the configurator to `%LOCALAPPDATA%\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe`. It runs `McpConfigurator --install-server` with an explicit `--install-root "%LOCALAPPDATA%\NavisHelper"`, storing the server in `versions\<version>-<treehash8>` behind the `McpServer` junction. It prints `MCP client path: %LOCALAPPDATA%\NavisHelper\McpServer\NavisHelper.McpServer.exe` with the environment variable expanded. Requested client configuration and detection use that junction executable. Restart or reload the MCP client after configuration.
@@ -64,18 +70,14 @@ After connecting an agent:
 
 ## Read-Only Workflows
 
+These tools only read the document; they change nothing and write no files.
+
 Selection:
 
 - `selection_status`
 - `selection_copy_names`
-- `dump_subtree_names` (`csv` or `jsonl`, hard-limited synchronous small root subtree name dump)
-- `start_subtree_names_dump` / `dump_subtree_names_status` / `cancel_subtree_names_dump` (chunked large root subtree name dumps)
-
-For large external name/position lookup dumps, prefer `includePath=false` for speed. Enable full paths only when the output needs hierarchy context.
 - `selection_property_report`
-- `selection_export_properties` (`csv` or `xlsx`, dry-run by default)
 - `selection_distinct_property_values`
-- `selection_color_by_property` (dry-run by default)
 - `selected_items_preview`
 - `selected_items_ancestry`
 - `selected_items_tree`
@@ -84,48 +86,65 @@ Clashes:
 
 - `clash_list_tests`
 - `clash_list_results`
-- `clash_generate_report`
 - `clash_report_status`
-- `cancel_clash_report`
-- `clash_manage_tests`
-- `clash_bbox_pair_plan`
-- `clash_pair_tests_create`
-- `clash_tests_from_sets`
-- `clash_tests_export`
-- `clash_batchtest_import`
-- `clash_create_matrix_from_selection`
-- `clash_save_viewpoints`
 
-Use `clash_tests_from_sets` for new set-bound tests. Use
-`clash_tests_export` plus a JSON transfer plan, or
-`clash_batchtest_import` for the supported `nw-exchange-12.0` Selection Set
-locator subset, when moving definitions between documents. Dry-run export and
-BBox planning do not write files. A Selection Set `itemId` is local to the
-current document/tree; exact full set path is the portable reference. Transfer
-tools never carry old Clash results, viewpoints, comments, or calculation
-history.
-
-Startup/timing:
+Startup and model navigation:
 
 - `list_recent_navisworks_files`
-- `open_latest_navisworks_file`
-- `start_navisworks`
-- `mcp_task_timer_start` / `mcp_task_timer_finish` (optional cross-tool workflow timer; every individual MCP tool call already returns automatic `navishelper_timing`)
-
-Model navigation/context:
-
 - `host_status`
 - `list_root_items`
 - `find_root_items_by_name`
 - `find_items`
 - `current_viewpoint_info`
 - `list_saved_viewpoints`
-- `saved_viewpoints_export`
-- `saved_viewpoints_manage`
-- `saved_viewpoints_reorder`
 - `list_selection_sets`
 
 For `find_items` property searches, prefer display `category` + `property` names with `dataType`. `categoryInternal` and `propertyInternal` are fallback-only. Run exactly one logical query/search per call; multiple targets must be separate sequential `find_items` calls.
+
+## File Exports
+
+These tools leave the document unchanged but write files on the Navisworks host:
+
+- `dump_subtree_names` (`csv` or `jsonl`, hard-limited synchronous small root subtree name dump)
+- `start_subtree_names_dump` / `dump_subtree_names_status` / `cancel_subtree_names_dump` (chunked large root subtree name dumps)
+- `selection_export_properties` (`csv` or `xlsx`, dry-run by default)
+- `saved_viewpoints_export`
+- `clash_tests_export` (dry-run by default)
+- `clash_bbox_pair_plan` (dry-run by default)
+
+For large external name/position lookup dumps, prefer `includePath=false` for speed. Enable full paths only when the output needs hierarchy context.
+
+## Document-Changing Workflows
+
+These tools change the document (tests, results, viewpoints, colours). Each is dry-run by default: review the preview, then pass `apply=true`.
+
+- `selection_color_by_property`
+- `clash_generate_report` (also captures views and writes report files; `cancel_clash_report` stops it)
+- `clash_manage_tests`
+- `clash_pair_tests_create`
+- `clash_tests_from_sets`
+- `clash_batchtest_import`
+- `clash_create_matrix_from_selection`
+- `clash_save_viewpoints`
+- `saved_viewpoints_manage`
+- `saved_viewpoints_reorder`
+
+Use `clash_tests_from_sets` for new set-bound tests. To move definitions
+between documents, write a plan with `clash_tests_export` and pass it back to
+`clash_tests_from_sets` as `planPath`, or use `clash_batchtest_import` for the
+supported `nw-exchange-12.0` Selection Set locator subset. Dry-run export and
+BBox planning do not write files. A Selection Set `itemId` is local to the
+current document/tree; exact full set path is the portable reference. Transfer
+tools never carry old Clash results, viewpoints, comments, or calculation
+history.
+
+## Startup and Session Tools
+
+These start or open Navisworks, or keep state in the MCP server only:
+
+- `open_latest_navisworks_file`
+- `start_navisworks`
+- `mcp_task_timer_start` / `mcp_task_timer_finish` (optional cross-tool workflow timer; every individual MCP tool call already returns automatic `navishelper_timing`)
 
 ## View-Changing, Non-Destructive Workflows
 
