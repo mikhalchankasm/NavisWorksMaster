@@ -90,6 +90,7 @@ namespace NavisHelper.Agent.Host
         private Document _trackedDocument;
         private string _lastDocumentFileName = string.Empty;
         private string _lastDiscoveryDocumentTitle = string.Empty;
+        private string _lastDiscoveryDocumentPath = string.Empty;
         private volatile int _lastKnownModelCount;
         private volatile int _lastKnownRootItemCount;
 

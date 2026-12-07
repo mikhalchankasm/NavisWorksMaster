@@ -77,7 +77,8 @@ namespace NavisHelper.Agent.Host
                         StartListener();
                     }
 
-                    WriteDiscoveryFile(GetDocumentTitleSafe());
+                    var documentPath = GetDocumentPathSafe();
+                    WriteDiscoveryFile(Path.GetFileName(documentPath), documentPath);
                     _isStarted = true;
                     Logger.Info("AgentHost started. Pipe=" + _pipeName + " " + GetLoadedAssemblyInfo(), "AgentHost");
                 }
@@ -111,6 +112,7 @@ namespace NavisHelper.Agent.Host
             _uiControl = null;
             _lastDocumentFileName = string.Empty;
             _lastDiscoveryDocumentTitle = string.Empty;
+            _lastDiscoveryDocumentPath = string.Empty;
         }
 
         private static void RunFailedStartRollbackStep(Action step, string resource)
@@ -168,6 +170,7 @@ namespace NavisHelper.Agent.Host
                 _uiControl = null;
                 _lastDocumentFileName = string.Empty;
                 _lastDiscoveryDocumentTitle = string.Empty;
+                _lastDiscoveryDocumentPath = string.Empty;
                 _isStarted = false;
 
                 Logger.Info("AgentHost stopped.", "AgentHost");
