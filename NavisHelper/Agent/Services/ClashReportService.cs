@@ -75,6 +75,7 @@ namespace NavisHelper.Agent.Services
             var artifactPaths = ClashReportOutputHelper.BuildArtifactPaths(outputDirectory);
             var response = new ClashGenerateReportResponse
             {
+                ScopeKey = ClashReportScopeKey.Build(request),
                 Applied = apply,
                 RunTestsRequested = runTestsRequested,
                 RequestedTestName = FormatRequestedTestNames(request.TestName, request.TestNames, null),
@@ -100,6 +101,12 @@ namespace NavisHelper.Agent.Services
                 try
                 {
                     previousReport = JsonConvert.DeserializeObject<ClashGenerateReportResponse>(File.ReadAllText(response.ManifestPath, Encoding.UTF8));
+                    if (previousReport != null && previousReport.ScopeKey != null
+                        && !string.Equals(previousReport.ScopeKey, response.ScopeKey, StringComparison.Ordinal))
+                    {
+                        previousReport = null;
+                        previousReportError = "Existing manifest was written for a different report scope.";
+                    }
                     if (previousReport != null)
                     {
                         var previousScale = previousReport.MetresPerModelUnit;

@@ -11,11 +11,13 @@ namespace NavisHelper.Core
     {
         private const string EmptyCollection = "{\"Type\":\"RedlineCollection\",\"Version\":1,\"Values\":[]}";
 
-        public static void SetSupportedRedlines(Autodesk.Navisworks.Api.View view, string json, ICollection<string> warnings)
+        public static int SetSupportedRedlines(Autodesk.Navisworks.Api.View view, string json, ICollection<string> warnings)
         {
             if (view == null)
                 throw new ArgumentNullException(nameof(view));
-            view.SetRedlines(FilterUnsupportedTypes(json, warnings));
+            var filtered = FilterUnsupportedTypes(json, warnings);
+            view.SetRedlines(filtered);
+            return (JObject.Parse(filtered)["Values"] as JArray)?.Count ?? 0;
         }
 
         public static string FilterUnsupportedTypes(string json, ICollection<string> warnings)

@@ -1,0 +1,36 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+
+namespace NavisHelper.Agent.Contracts
+{
+    public static class ClashReportScopeKey
+    {
+        public static string Build(ClashGenerateReportRequest request)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            var key = new StringBuilder("v1|");
+            AppendSet(key, (request.TestNames ?? new List<string>()).Concat(new[] { request.TestName }));
+            AppendSet(key, request.StatusFilters);
+            key.Append(request.IncludeAllStatuses == true ? "1|" : "0|");
+            key.Append(request.Dedupe == true ? "1|" : "0|");
+            AppendSet(key, request.ExcludeItemNameContains);
+            AppendSet(key, new[] { string.IsNullOrWhiteSpace(request.GroupMode) ? "none" : request.GroupMode });
+            return key.ToString();
+        }
+
+        private static void AppendSet(StringBuilder key, IEnumerable<string> values)
+        {
+            var normalized = (values ?? Enumerable.Empty<string>())
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(value => value.Trim().ToUpperInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(value => value, StringComparer.Ordinal);
+            foreach (var value in normalized)
+                key.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(value);
+            key.Append('|');
+        }
+    }
+}
