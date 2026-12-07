@@ -23,7 +23,7 @@ Tell Claude, Codex or Cursor what to do with your model, and NavisHelper does it
 ## What it does
 
 - **Find and show.** Select items by name or property, hide, isolate and color them.
-- **Clashes.** Review Clash Detective results, group them, isolate a clash, save viewpoints and reports.
+- **Clashes.** Review Clash Detective results, group them, isolate a clash, save viewpoints and reports, and exchange them with other BIM tools as BCF (export and import with status write-back).
 - **Viewpoints and sections.** One viewpoint per item, section planes and boxes, markups.
 - **Fly-throughs.** Animations from saved viewpoints, exported to PNG, JPG or AVI.
 - **Reports.** Properties and model-tree names to Excel.

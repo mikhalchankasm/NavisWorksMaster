@@ -51,9 +51,9 @@ useful inventory, but are not evidence of equality: code can change while `AppVe
 does not. If the checkout server is not built, no server can be verified and the run
 refuses to approve the install just as it does when no plugin version was built.
 
-The inventory still cannot say which server a client runs. For each of the six clients
-`NavisHelper.McpConfigurator` writes -- Claude Desktop, Codex, Cursor, OpenCode, Kimi Code
-and ZCode -- the guard names the configured server folder and whether it holds the
+The inventory still cannot say which server a client runs. For each of the nine clients
+`NavisHelper.McpConfigurator` writes -- Claude Desktop, Codex, Cursor, OpenCode, Kimi Code,
+ZCode, Antigravity, Qwen Code and DeepSeek Harness -- the guard names the configured server folder and whether it holds the
 checkout's build. Claude Desktop instead uses its installed NavisHelper .mcpb extension
 servers when any exist under `%APPDATA%/Claude/Claude Extensions`: each is verified,
 and drift in any one wins. Its config paths are then notes because Desktop rewrites
@@ -127,7 +127,7 @@ SERVER_DLL = "NavisHelper.McpServer.dll"
 SERVER_EXE = "NavisHelper.McpServer.exe"
 CONFIGURATOR_EXE = "NavisHelper.McpConfigurator.exe"
 
-# The six clients McpConfigurator writes, with the config file each one reads. The
+# The nine clients McpConfigurator writes, with the config file each one reads. The
 # configurator's adapter list is the authority for both; Claude Code is deliberately
 # absent because its servers live in its own settings rather than in one of these files.
 CLIENT_CONFIG_LAYOUT = (
@@ -137,6 +137,9 @@ CLIENT_CONFIG_LAYOUT = (
     ("opencode", "APPDATA", "OpenCode/opencode.json"),
     ("kimi", "USERPROFILE", ".kimi-code/mcp.json"),
     ("zcode", "USERPROFILE", ".zcode/cli/config.json"),
+    ("antigravity", "USERPROFILE", ".gemini/config/mcp_config.json"),
+    ("qwen", "USERPROFILE", ".qwen/settings.json"),
+    ("deepseek", "USERPROFILE", ".dsh/profiles/desktop/cordis.patch.yml"),
 )
 
 # Taken from the environment rather than resolved once, so the self-test can point the
@@ -953,9 +956,15 @@ def selftest() -> int:
         ("a ZCode config pointing at a folder that holds no server", b"CHECKOUT",
          {"zcode": lambda servers: zcode_config(servers / "McpServer-removed")}, 1,
          ("zcode: missing", "MCP CLIENT DRIFT: zcode"), None),
+        ("a DeepSeek Harness patch layer pointing at the matching install", b"CHECKOUT",
+         {"deepseek": lambda servers: "- id: mcp\n  config:\n    servers:\n      navishelper:\n"
+          "        transport: stdio\n        command: '"
+          + str(servers / FIXTURE_MATCHING / SERVER_EXE).replace("'", "''") + "'\n"}, 0,
+         ("deepseek: matches",), "MCP CLIENT DRIFT"),
         ("no client config at all", b"CHECKOUT", {}, 0,
          ("claude-desktop: no config", "codex: no config", "cursor: no config",
-          "opencode: no config", "kimi: no config", "zcode: no config", "Claude Code"),
+          "opencode: no config", "kimi: no config", "zcode: no config", "antigravity: no config",
+          "qwen: no config", "deepseek: no config", "Claude Code"),
          "MCP CLIENT DRIFT"),
         ("another server's secret beside the NavisHelper path", b"CHECKOUT",
          {"claude-desktop": lambda servers: json_config(servers / FIXTURE_MATCHING,
