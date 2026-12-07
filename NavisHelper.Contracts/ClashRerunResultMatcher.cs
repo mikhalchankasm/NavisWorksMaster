@@ -30,28 +30,85 @@ namespace NavisHelper.Agent.Contracts
             for (var i = 0; i < matches.Length; i++) matches[i] = -1;
             if (olds.Count == 0 || news.Count == 0) return matches;
 
-            var costs = new double[news.Count, olds.Count];
+            // Only results with at least one partner inside the tolerance take part; the rest stay -1.
+            var rows = new List<int>();
+            var columnsUsed = new HashSet<int>();
             for (var i = 0; i < news.Count; i++)
             {
+                var feasible = false;
                 for (var j = 0; j < olds.Count; j++)
                 {
-                    var distance = Distance(news[i], olds[j]);
+                    if (Distance(news[i], olds[j]) <= maxDistance)
+                    {
+                        feasible = true;
+                        columnsUsed.Add(j);
+                    }
+                }
+                if (feasible) rows.Add(i);
+            }
+            if (rows.Count == 0) return matches;
+            var cols = new List<int>(columnsUsed);
+            cols.Sort();
+
+            if (rows.Count > ExactLimit || cols.Count > ExactLimit)
+            {
+                AssignGreedy(news, olds, rows, cols, maxDistance, matches);
+                return matches;
+            }
+
+            var costs = new double[rows.Count, cols.Count];
+            for (var i = 0; i < rows.Count; i++)
+            {
+                for (var j = 0; j < cols.Count; j++)
+                {
+                    var distance = Distance(news[rows[i]], olds[cols[j]]);
                     costs[i, j] = distance <= maxDistance
                         ? (maxDistance == 0 ? 0 : distance / maxDistance)
                         : double.PositiveInfinity;
                 }
             }
 
-            // Rectangular Hungarian assignment with a dummy column for each new result.
-            // Real costs are in [0, 1]; one unmatched penalty exceeds every possible
-            // total real cost, so cardinality takes precedence over total distance.
-            var columns = olds.Count + news.Count;
-            var unmatchedCost = news.Count + 1.0;
-            var rowPotential = new double[news.Count + 1];
+            var assigned = Assign(costs, rows.Count, cols.Count);
+            for (var j = 0; j < cols.Count; j++)
+                if (assigned[j] >= 0) matches[rows[assigned[j]]] = cols[j];
+            return matches;
+        }
+
+        // Exact matching is cubic; above this many candidates per item pair the greedy pass is used.
+        private const int ExactLimit = 64;
+
+        private static void AssignGreedy(IReadOnlyList<RerunPoint?> news, IReadOnlyList<RerunPoint?> olds,
+            List<int> rows, List<int> cols, double maxDistance, int[] matches)
+        {
+            var pairs = new List<Tuple<double, int, int>>();
+            foreach (var i in rows)
+                foreach (var j in cols)
+                {
+                    var distance = Distance(news[i], olds[j]);
+                    if (distance <= maxDistance) pairs.Add(Tuple.Create(distance, i, j));
+                }
+            pairs.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+            var takenOld = new HashSet<int>();
+            foreach (var pair in pairs)
+            {
+                if (matches[pair.Item2] >= 0 || takenOld.Contains(pair.Item3)) continue;
+                matches[pair.Item2] = pair.Item3;
+                takenOld.Add(pair.Item3);
+            }
+        }
+
+        // Rectangular Hungarian assignment with a dummy column for each row. Real costs are in [0, 1];
+        // one unmatched penalty exceeds every possible total real cost, so cardinality comes first.
+        // Returns, per real column, the row assigned to it or -1.
+        private static int[] Assign(double[,] costs, int rowCount, int columnCount)
+        {
+            var columns = columnCount + rowCount;
+            var unmatchedCost = rowCount + 1.0;
+            var rowPotential = new double[rowCount + 1];
             var columnPotential = new double[columns + 1];
             var assignedRow = new int[columns + 1];
             var predecessor = new int[columns + 1];
-            for (var row = 1; row <= news.Count; row++)
+            for (var row = 1; row <= rowCount; row++)
             {
                 assignedRow[0] = row;
                 var column = 0;
@@ -67,7 +124,7 @@ namespace NavisHelper.Agent.Contracts
                     for (var j = 1; j <= columns; j++)
                     {
                         if (visited[j]) continue;
-                        var cost = j <= olds.Count ? costs[currentRow - 1, j - 1] : unmatchedCost;
+                        var cost = j <= columnCount ? costs[currentRow - 1, j - 1] : unmatchedCost;
                         var reduced = cost - rowPotential[currentRow] - columnPotential[j];
                         if (reduced < minimum[j])
                         {
@@ -102,9 +159,10 @@ namespace NavisHelper.Agent.Contracts
                 while (column != 0);
             }
 
-            for (var j = 1; j <= olds.Count; j++)
-                if (assignedRow[j] != 0) matches[assignedRow[j] - 1] = j - 1;
-            return matches;
+            var result = new int[columnCount];
+            for (var j = 1; j <= columnCount; j++)
+                result[j - 1] = assignedRow[j] - 1;
+            return result;
         }
 
         private static double Distance(RerunPoint? first, RerunPoint? second)

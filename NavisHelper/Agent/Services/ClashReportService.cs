@@ -101,8 +101,11 @@ namespace NavisHelper.Agent.Services
                 try
                 {
                     previousReport = JsonConvert.DeserializeObject<ClashGenerateReportResponse>(File.ReadAllText(response.ManifestPath, Encoding.UTF8));
-                    if (previousReport != null && previousReport.ScopeKey != null
-                        && !string.Equals(previousReport.ScopeKey, response.ScopeKey, StringComparison.Ordinal))
+                    // A manifest from before ScopeKey still names its tests; compare those at least.
+                    if (previousReport != null && (previousReport.ScopeKey != null
+                        ? !string.Equals(previousReport.ScopeKey, response.ScopeKey, StringComparison.Ordinal)
+                        : !string.IsNullOrWhiteSpace(previousReport.RequestedTestName) && !string.IsNullOrWhiteSpace(response.RequestedTestName)
+                          && !string.Equals(previousReport.RequestedTestName, response.RequestedTestName, StringComparison.OrdinalIgnoreCase)))
                     {
                         previousReport = null;
                         previousReportError = "Existing manifest was written for a different report scope.";

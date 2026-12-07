@@ -29,6 +29,19 @@ public sealed class ClashReportStateAuditAcceptanceTests
     }
 
     [Fact]
+    public void RerunMatching_IsFastWhenNothingIsInTolerance()
+    {
+        var olds = new List<RerunPoint?> { new RerunPoint(0, 0, 0) };
+        var news = Enumerable.Range(0, 2000).Select(i => (RerunPoint?)new RerunPoint(1000 + i, 0, 0)).ToList();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        var match = ClashRerunResultMatcher.Match(olds, news, maxDistance: 10);
+
+        Assert.All(match, index => Assert.Equal(-1, index));
+        Assert.True(watch.ElapsedMilliseconds < 2000, "took " + watch.ElapsedMilliseconds + " ms");
+    }
+
+    [Fact]
     public void RerunMatching_PairsCentrelessResultsOnlyWithEachOther()
     {
         var olds = new List<RerunPoint?> { null, new RerunPoint(0, 0, 0) };
