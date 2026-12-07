@@ -92,7 +92,7 @@ namespace NavisHelper.Agent.Contracts
                         size = reader.ReadUInt64();
                         offset = reader.ReadUInt64();
                     }
-                    if (count > 100000 || size > 64 * 1024 * 1024) throw new InvalidDataException("BCF directory limit exceeded.");
+                    if (count > BcfArchiveLimits.MaxEntries || size > 64 * 1024 * 1024) throw new InvalidDataException("BCF directory limit exceeded.");
                     if (offset > (ulong)input.Length || size > (ulong)input.Length - offset)
                         throw new InvalidDataException("Invalid ZIP directory bounds.");
                     // Crc32 is not exposed by ZipArchiveEntry on netstandard2.0; use its central directory field.
@@ -110,7 +110,7 @@ namespace NavisHelper.Agent.Contracts
                             input.Position = directoryEnd;
                             break;
                         }
-                        if (checksums.Count == 100000) throw new InvalidDataException("BCF directory limit exceeded.");
+                        if (checksums.Count == BcfArchiveLimits.MaxEntries) throw new InvalidDataException("BCF directory limit exceeded.");
                         if (input.Position > directoryEnd - 42 || signature != 0x02014b50)
                             throw new InvalidDataException("Invalid ZIP directory entry.");
                         input.Position += 12;
@@ -173,7 +173,7 @@ namespace NavisHelper.Agent.Contracts
 
             public BcfReadResult Read(ZipArchive archive, List<(uint Crc, ulong Compressed, ulong Length)> expectedChecksums)
             {
-                if (archive.Entries.Count > 100000) throw new InvalidDataException("BCF entry limit exceeded.");
+                if (archive.Entries.Count > BcfArchiveLimits.MaxEntries) throw new InvalidDataException("BCF entry limit exceeded.");
                 if (archive.Entries.Count != expectedChecksums.Count) throw new InvalidDataException("ZIP entry count mismatch.");
                 for (var i = 0; i < archive.Entries.Count; i++)
                 {

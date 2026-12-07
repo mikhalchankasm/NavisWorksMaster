@@ -10,6 +10,43 @@ namespace NavisHelper.Agent.Contracts
     /// </summary>
     public static class SavedViewpointCameraXmlParser
     {
+        public static SavedViewpointCameraParseResult Parse(XElement viewElement, double targetMetresPerUnit)
+        {
+            var result = Parse(viewElement);
+            if (!result.Success || targetMetresPerUnit <= 0
+                || double.IsNaN(targetMetresPerUnit) || double.IsInfinity(targetMetresPerUnit))
+                return result;
+
+            var units = viewElement.Ancestors().Select(element => element.Attribute("units")).FirstOrDefault(attribute => attribute != null);
+            double sourceMetresPerUnit;
+            switch (units?.Value.Trim().ToLowerInvariant())
+            {
+                case "m": sourceMetresPerUnit = 1; break;
+                case "cm": sourceMetresPerUnit = 0.01; break;
+                case "mm": sourceMetresPerUnit = 0.001; break;
+                case "ft": sourceMetresPerUnit = 0.3048; break;
+                case "in": sourceMetresPerUnit = 0.0254; break;
+                case "km": sourceMetresPerUnit = 1000; break;
+                case "yd": sourceMetresPerUnit = 0.9144; break;
+                case "mi": sourceMetresPerUnit = 1609.344; break;
+                default: return result;
+            }
+
+            var scale = sourceMetresPerUnit / targetMetresPerUnit;
+            if (scale == 1) return result;
+            result.PositionX *= scale;
+            result.PositionY *= scale;
+            result.PositionZ *= scale;
+            result.NearPlaneDistance *= scale;
+            result.FarPlaneDistance *= scale;
+            result.FocalDistance *= scale;
+            result.LinearSpeed *= scale;
+            if (result.Projection == SavedViewpointProjectionKind.Orthographic)
+                result.HeightField *= scale;
+            result.Warning = "Saved viewpoint camera units converted to document units.";
+            return result;
+        }
+
         public static SavedViewpointCameraParseResult Parse(XElement viewElement)
         {
             var result = new SavedViewpointCameraParseResult();

@@ -18,11 +18,12 @@ namespace NavisHelper.Agent.Contracts
 
         public static bool TryWrite(ClashGenerateReportResponse report, string bcfPath, string author,
             DateTimeOffset generatedAt, Func<string, byte[]> readSnapshotPng, out List<string> warnings,
-            long maxSnapshotBytes = DefaultMaxSnapshotBytes)
+            long maxSnapshotBytes = DefaultMaxSnapshotBytes, int maxEntries = BcfArchiveLimits.MaxEntries)
         {
             if (report == null) throw new ArgumentNullException(nameof(report));
             if (string.IsNullOrWhiteSpace(bcfPath)) throw new ArgumentException("A BCF path is required.", nameof(bcfPath));
             if (maxSnapshotBytes < 0) throw new ArgumentOutOfRangeException(nameof(maxSnapshotBytes));
+            if (maxEntries < 0) throw new ArgumentOutOfRangeException(nameof(maxEntries));
             warnings = new List<string>();
             var factor = report.MetresPerModelUnit;
             if (!factor.HasValue || double.IsNaN(factor.Value) || double.IsInfinity(factor.Value) || factor.Value <= 0)
@@ -86,7 +87,10 @@ namespace NavisHelper.Agent.Contracts
                         return bytes;
                     },
                 });
-                BcfArchiveWriter.Write(result.Document, bcfPath);
+                if (!FitsEntryLimit(result.Document, maxEntries))
+                    failure = "BCF export skipped: archive entries exceed the limit of " + maxEntries.ToString(CultureInfo.InvariantCulture) + ".";
+                else
+                    BcfArchiveWriter.Write(result.Document, bcfPath);
             }
             catch (Exception ex) when (!(ex is OperationCanceledException))
             {
@@ -105,6 +109,32 @@ namespace NavisHelper.Agent.Contracts
                     + " snapshots omitted for the size budget.");
             if (failure != null) warnings.Add(failure);
             return failure == null;
+        }
+
+        private static bool FitsEntryLimit(BcfDocument document, int maxEntries)
+        {
+            long entries = document.Project == null ? 1 : 2;
+            long possibleSnapshots = 0;
+            foreach (var topic in document.Topics)
+            {
+                // Each topic has a directory entry and markup, plus an optional viewpoint and snapshot.
+                entries += topic.Viewpoint == null ? 2 : 3;
+                if (topic.Viewpoint != null && (topic.SnapshotPng?.Length > 0 || topic.SnapshotPngLoader != null))
+                    possibleSnapshots++;
+            }
+            if (entries > maxEntries) return false;
+            if (entries + possibleSnapshots <= maxEntries) return true;
+
+            // Resolve snapshots only near the limit; retain their bytes so loaders and size budgets run once.
+            foreach (var topic in document.Topics)
+            {
+                if (topic.Viewpoint == null) continue;
+                if (topic.SnapshotPng == null || topic.SnapshotPng.Length == 0)
+                    topic.SnapshotPng = topic.SnapshotPngLoader?.Invoke();
+                topic.SnapshotPngLoader = null;
+                if (topic.SnapshotPng?.Length > 0 && ++entries > maxEntries) return false;
+            }
+            return true;
         }
     }
 }
