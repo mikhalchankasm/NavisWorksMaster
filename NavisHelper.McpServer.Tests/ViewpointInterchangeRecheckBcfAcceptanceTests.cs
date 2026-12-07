@@ -128,7 +128,7 @@ public sealed class ViewpointInterchangeRecheckBcfAcceptanceTests
         AssertCancellationCheckpoint(import[statusTopics..resultLoop], import);
         var resultBody = import[resultLoop..statusWrite];
         AssertCancellationCheckpoint(resultBody, import);
-        Assert.Matches(@"if\s*\([^)]*IsCancelled[^)]*\)\s*\{[^}]*break;", resultBody);
+        Assert.Matches(@"if\s*\([^)]*IsCancelled[^)]*\)\s*\{[^}]*\bbreak;", resultBody);
     }
 
     private static void AssertCancellationCheckpoint(string beforeWrite, string import)
