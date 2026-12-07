@@ -92,6 +92,7 @@ public sealed class HostDispatchAuditAcceptanceTests
 
         Assert.Equal(40, (int)page["next_result_offset"]!);
         Assert.Null(page["has_more_clusters"]);
+        Assert.Equal(((JArray)page["clusters"]!).Count, (int)page["returned_cluster_count"]!);
     }
 
     // Z01-02: a request cancelled while it waited for the UI thread fails before the command runs.
@@ -105,24 +106,34 @@ public sealed class HostDispatchAuditAcceptanceTests
         Assert.True(end > start, "RefreshDiscoveryFile not found in the lambda");
         var beforeCommand = dispatch.Substring(start, end - start);
 
-        Assert.Contains("IsCancellationRequested", beforeCommand, StringComparison.Ordinal);
-        Assert.Contains("ErrorCodes.OperationCancelled", beforeCommand, StringComparison.Ordinal);
+        Assert.Matches(@"if \(operationLease != null && operationLease\.Token\.IsCancellationRequested\)\s*"
+            + @"throw new AgentCommandException\(ErrorCodes\.OperationCancelled", beforeCommand);
     }
 
     // Z01-03: a failed start rolls back what it opened, and the discovery file is written last.
     [Theory]
     [InlineData("public void Start(SynchronizationContext")]
     [InlineData("public void Start(Control uiControl)")]
+    public void Start_UsesTheSharedTransaction(string signature)
+    {
+        var lifecycle = Read("NavisHelper", "Agent", "Host", "AgentHostService.Lifecycle.cs").Replace("\r\n", "\n");
+        var start = lifecycle.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(start >= 0, signature + " not found");
+        var end = lifecycle.IndexOf("\n        p", start + signature.Length, StringComparison.Ordinal);
+        Assert.Contains("StartCore(", lifecycle.Substring(start, end - start), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("private void StartCore(")]
     public void Start_RollsBackAndPublishesDiscoveryLast(string signature)
     {
         var lifecycle = Read("NavisHelper", "Agent", "Host", "AgentHostService.Lifecycle.cs").Replace("\r\n", "\n");
         var start = lifecycle.IndexOf(signature, StringComparison.Ordinal);
         Assert.True(start >= 0, signature + " not found");
-        var end = lifecycle.IndexOf("\n        public ", start + signature.Length, StringComparison.Ordinal);
+        var end = lifecycle.IndexOf("\n        p", start + signature.Length, StringComparison.Ordinal);
         var body = lifecycle.Substring(start, (end > start ? end : lifecycle.Length) - start);
 
-        Assert.Contains("catch", body, StringComparison.Ordinal);
-        Assert.Contains("RollbackFailedStart(", body, StringComparison.Ordinal);
+        Assert.Matches(@"catch\s*\{\s*RollbackFailedStart\(\);\s*throw;", body);
         var listener = body.LastIndexOf("StartListener();", StringComparison.Ordinal);
         var discovery = body.IndexOf("WriteDiscoveryFile(", StringComparison.Ordinal);
         Assert.True(listener > 0 && discovery > listener, "the discovery file must be written after the listeners start");

@@ -83,7 +83,14 @@ namespace NavisHelper.Agent.Host
             {
                 var rule = FindPagingRule(payload, fieldName);
                 if (rule == null)
+                {
+                    // No cursor to repair (a report's next_result_offset counts processed results), but the
+                    // returned count must still describe the rows actually sent.
+                    var singular = fieldName.EndsWith("s", StringComparison.Ordinal) ? fieldName.Substring(0, fieldName.Length - 1) : fieldName;
+                    if (payload.Property("returned_" + singular + "_count") != null)
+                        payload["returned_" + singular + "_count"] = array.Count;
                     return;
+                }
 
                 if (payload.Property(rule.CountField) != null)
                     payload[rule.CountField] = array.Count;
