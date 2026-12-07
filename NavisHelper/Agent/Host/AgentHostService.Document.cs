@@ -14,6 +14,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.ApplicationParts;
+using Autodesk.Navisworks.Api.DocumentParts;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.Agent.Services;
 using NavisHelper.Agent.Session;
@@ -26,6 +27,8 @@ namespace NavisHelper.Agent.Host
 {
     internal sealed partial class AgentHostService : IDisposable
     {
+
+        private DocumentModels _trackedReportModels;
 
         private HostStatusResponse BuildHostStatus(Document document)
         {
@@ -219,23 +222,43 @@ namespace NavisHelper.Agent.Host
 
         private void AttachTrackedDocument(Document document, DocumentResetTrigger trigger)
         {
-            if (ReferenceEquals(_trackedDocument, document))
+            if (!ReferenceEquals(_trackedDocument, document))
             {
-                UpdateTrackedDocumentMetadata(document, trigger);
-                return;
+                DetachTrackedDocument();
+                _trackedDocument = document;
+                if (_trackedDocument != null)
+                    _trackedDocument.FileNameChanged += OnTrackedDocumentFileNameChanged;
             }
 
-            DetachTrackedDocument();
-            _trackedDocument = document;
-
-            if (_trackedDocument != null)
-                _trackedDocument.FileNameChanged += OnTrackedDocumentFileNameChanged;
-
+            WatchReportModels(document?.Models);
             UpdateTrackedDocumentMetadata(document, trigger);
+        }
+
+        private void WatchReportModels(DocumentModels models)
+        {
+            if (ReferenceEquals(_trackedReportModels, models))
+                return;
+            if (_trackedReportModels != null)
+            {
+                try { _trackedReportModels.CollectionChanged -= OnReportModelsChanged; }
+                catch (Exception ex)
+                {
+                    Logger.Warn("Could not detach the report model collection: " + ex.Message, "AgentHost");
+                }
+            }
+            _trackedReportModels = models;
+            if (models != null)
+                models.CollectionChanged += OnReportModelsChanged;
+        }
+
+        private void OnReportModelsChanged(object sender, EventArgs e)
+        {
+            _commandService.FailRunningClashReport("The loaded model collection changed.");
         }
 
         private void DetachTrackedDocument()
         {
+            WatchReportModels(null);
             if (_trackedDocument != null)
             {
                 _trackedDocument.FileNameChanged -= OnTrackedDocumentFileNameChanged;

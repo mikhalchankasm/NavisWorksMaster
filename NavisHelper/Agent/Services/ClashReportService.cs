@@ -38,6 +38,8 @@ namespace NavisHelper.Agent.Services
 
         public void FailRunningClashReport(string reason)
         {
+            _reportDocument = null;
+            _reportDocumentKey = null;
             _owner._clashReportOperations.FailRunning(reason);
         }
 

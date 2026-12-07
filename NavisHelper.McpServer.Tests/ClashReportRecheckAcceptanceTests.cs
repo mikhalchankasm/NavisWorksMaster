@@ -81,6 +81,18 @@ public sealed class ClashReportRecheckAcceptanceTests
     }
 
     [Fact]
+    public void Report_InvalidatesScopeOnModelReloadEvenWhenDocumentIsReused()
+    {
+        var host = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Host", "AgentHostService.Document.cs"));
+        var service = ReadService("ClashReportService.cs");
+
+        Assert.Contains("models.CollectionChanged += OnReportModelsChanged;", host, StringComparison.Ordinal);
+        Assert.Contains("_trackedReportModels.CollectionChanged -= OnReportModelsChanged;", host, StringComparison.Ordinal);
+        Assert.Matches(@"void OnReportModelsChanged\([^)]*\)\s*\{\s*_commandService\.FailRunningClashReport\(", host);
+        Assert.Matches(@"void FailRunningClashReport\([^)]*\)\s*\{\s*_reportDocument\s*=\s*null;\s*_reportDocumentKey\s*=\s*null;", service);
+    }
+
+    [Fact]
     public void Report_ChecksHostCancellationAsWellAsItsDedicatedCancelFlag()
     {
         var service = ReadService("ClashReportService.cs");
