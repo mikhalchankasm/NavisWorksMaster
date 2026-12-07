@@ -1168,7 +1168,7 @@ namespace NavisHelper
             var identity = PanelDocumentIdentity.Capture(doc, items);
             if (identity != null && identity.Matches(doc, preCapturedRoots)) return identity;
             LastStatus = "Clash preview items do not belong to the models loaded in the active document.";
-            LastUiOutcome = PreviewManagerUiOutcome.None;
+            LastUiOutcome = new PreviewManagerUiOutcome(PreviewManagerUiOutcomeKind.ClashItemsNotInLoadedModels);
             LastSuccess = false;
             return null;
         }

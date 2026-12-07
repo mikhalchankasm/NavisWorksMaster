@@ -2442,6 +2442,9 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Selection_SectionBoxApplied_Format" xml:space="preserve"><value>Section box: {0} объектов; общее расширение {1} мм, добавка X/Y/Z {2}/{3}/{4} мм; смещение {5}/{6}/{7} мм</value></data>
   <data name="Panel_Selection_SectionBoxAppliedSaved_Format" xml:space="preserve"><value>Section box: {0} объектов (сохранённая область); общее расширение {1} мм, добавка X/Y/Z {2}/{3}/{4} мм; смещение {5}/{6}/{7} мм</value></data>
   <data name="Panel_Clash_Preview_Failed" xml:space="preserve"><value>Не удалось показать коллизию.</value></data>
+  <data name="Panel_Clash_Preview_ItemsNotInLoadedModels" xml:space="preserve">
+    <value>Объекты предпросмотра коллизии не принадлежат моделям, загруженным в активный документ.</value>
+  </data>
   <data name="Panel_Clash_Preview_RestoreFailed" xml:space="preserve"><value>Не удалось восстановить предыдущий режим «Только пара».</value></data>
   <data name="Panel_Clash_Preview_NoItems_Format" xml:space="preserve"><value>Нет элементов: {0}</value></data>
   <data name="Panel_Clash_Preview_EmptyGroup" xml:space="preserve"><value>В группе нет коллизий.</value></data>

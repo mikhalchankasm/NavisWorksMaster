@@ -454,7 +454,7 @@ class AgentHomeIsolationTests(unittest.TestCase):
             "</feed></packageSourceCredentials></configuration>", encoding="utf-8")
         packages = self.operator / ".nuget" / "packages"
         packages.mkdir(parents=True)
-        with mock.patch.dict(subject.os.environ, {"NUGET_PACKAGES": ""}):
+        with mock.patch.object(subject.os, "environ", {**subject.os.environ, "NUGET_PACKAGES": ""}):
             home = self.prepare("codex")
         config = (Path(home.env["APPDATA"]) / "NuGet" / "NuGet.Config").read_text(encoding="utf-8")
         self.assertIn("<packageSources>\n    <clear />\n  </packageSources>", config)
@@ -463,7 +463,7 @@ class AgentHomeIsolationTests(unittest.TestCase):
         self.assertNotIn("packageSourceCredentials", config)
 
     def test_a_missing_operator_package_folder_leaves_no_fallback(self) -> None:
-        with mock.patch.dict(subject.os.environ, {"NUGET_PACKAGES": ""}):
+        with mock.patch.object(subject.os, "environ", {**subject.os.environ, "NUGET_PACKAGES": ""}):
             config = subject._nuget_config(self.root / "nobody")
         self.assertIn("<clear />", config)
         self.assertNotIn("fallbackPackageFolders", config)
