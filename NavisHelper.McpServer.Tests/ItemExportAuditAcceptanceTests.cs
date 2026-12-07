@@ -81,14 +81,17 @@ public sealed class ItemExportAuditAcceptanceTests
     public void NavisworksHost_ExportsToAStagingFile()
     {
         var host = Read("NavisHelper", "Agent", "Services", "NavisworksFbxExportHost.cs");
-        var start = host.IndexOf("public string Export(string path)", StringComparison.Ordinal);
-        Assert.True(start > 0, "Export not found");
+        var start = host.IndexOf("public string Export(string path, bool overwrite)", StringComparison.Ordinal);
+        Assert.True(start > 0, "The exporter must receive the job's overwrite policy");
         var end = host.IndexOf("public bool FileExists(", start, StringComparison.Ordinal);
         var export = host.Substring(start, end - start);
 
         Assert.Matches(new Regex(@"DriveIOPlugin\(\s*""LcFbxExporterPlugin""\s*,\s*(?!path\b)\w+"), export);
-        Assert.Matches(new Regex(@"File\.(Move|Replace)\("), export);
+        Assert.Matches(@"FbxOutputFile\.Publish\([^;]*,\s*overwrite\)", export);
         Assert.Contains("File.Delete(", export, StringComparison.Ordinal);
+
+        var job = Read("NavisHelper.Contracts", "FbxLevelExportJob.cs");
+        Assert.Matches(@"\.Export\(\s*path\s*,\s*_overwrite\s*\)", job);
     }
 
     // Z04-09: while a job runs the panel ignores only its own NWD publish; another file opening resets the list.
@@ -115,6 +118,59 @@ public sealed class ItemExportAuditAcceptanceTests
 
         Assert.NotEmpty(value);
         Assert.DoesNotContain(wrongWord, value, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StagedPublish_EnforcesThePolicyWhenADestinationAppears(bool overwrite)
+    {
+        // In this race the destination was absent during initial validation but exists at publication.
+        var folder = Directory.CreateTempSubdirectory("nh-fbx-publish-");
+        try
+        {
+            var staging = Path.Combine(folder.FullName, "staged.fbx");
+            var destination = Path.Combine(folder.FullName, "destination.fbx");
+            File.WriteAllText(staging, "new export");
+            File.WriteAllText(destination, "other writer");
+
+            var publisher = typeof(FbxLevelExportJob).Assembly.GetType("NavisHelper.Agent.Contracts.FbxOutputFile");
+            Assert.NotNull(publisher);
+            var publish = publisher.GetMethod("Publish");
+            Assert.NotNull(publish);
+            if (overwrite)
+            {
+                publish.Invoke(null, new object[] { staging, destination, true });
+                Assert.Equal("new export", File.ReadAllText(destination));
+            }
+            else
+            {
+                var failure = Assert.Throws<System.Reflection.TargetInvocationException>(
+                    () => publish.Invoke(null, new object[] { staging, destination, false }));
+                Assert.IsAssignableFrom<IOException>(failure.InnerException);
+                Assert.Equal("other writer", File.ReadAllText(destination));
+            }
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("DatasmithExportJobService.cs")]
+    [InlineData("HiddenFileTransferRunner.cs")]
+    public void AutomationLaunch_StripsTheAiWorkerKeyBeforeStarting(string file)
+    {
+        var source = Read("NavisHelper.McpServer", "Services", file);
+        var startInfo = source.IndexOf("new ProcessStartInfo(", StringComparison.Ordinal);
+        Assert.True(startInfo >= 0, "Runner start info not found");
+        var launch = source.IndexOf("Process.Start(", startInfo, StringComparison.Ordinal);
+        if (launch < 0)
+            launch = source.IndexOf(".Start()", startInfo, StringComparison.Ordinal);
+        Assert.True(launch > startInfo, "Runner launch not found");
+        Assert.Matches(@"startInfo\.Environment(?:Variables)?\.Remove\(\s*AiWorkerProtocol\.KeyEnvironmentVariable\s*\)",
+            source.Substring(startInfo, launch - startInfo));
     }
 
     private static string Read(params string[] parts)
