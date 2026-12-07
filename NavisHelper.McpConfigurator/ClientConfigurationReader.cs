@@ -28,6 +28,7 @@ internal static class ClientConfigurationReader
                 return new("config_too_large");
             var text = new UTF8Encoding(false, true).GetString(bytes, 0, length).TrimStart('\uFEFF');
             Func<string, object?> field;
+            Func<string, object?> transportField;
             if (clientId == "deepseek")
             {
                 var deepSeekCommand = DeepSeekPatchConfig.ReadCommand(text);
@@ -38,9 +39,10 @@ internal static class ClientConfigurationReader
                     "command" => deepSeekCommand,
                     "enabled" => deepSeekEnabled,
                     "type" => DeepSeekPatchConfig.ReadField(text, "transport"),
-                    "url" or "httpUrl" => DeepSeekPatchConfig.ReadField(text, key),
+                    "url" or "httpUrl" or "serverUrl" or "sseUrl" => DeepSeekPatchConfig.ReadField(text, key),
                     _ => null
                 };
+                transportField = field;
             }
             else if (clientId == "codex")
             {
@@ -48,6 +50,7 @@ internal static class ClientConfigurationReader
                 if (server == null)
                     return new("not_configured");
                 field = key => server.TryGetValue(key, out var value) ? value : null;
+                transportField = field;
             }
             else
             {
@@ -66,6 +69,7 @@ internal static class ClientConfigurationReader
                     server = value as JsonObject ?? throw new InvalidDataException();
                 }
                 field = key => Normalize(server[key]);
+                transportField = Program.JsonField(server);
             }
             var enabled = Flag(field("enabled"), true);
             _ = Flag(field("disabled"), false);
@@ -77,8 +81,7 @@ internal static class ClientConfigurationReader
                 return new("unsupported_setting");
             if (!enabled)
                 return new("disabled");
-            if (field("url") != null || field("httpUrl") != null || field("type") is { } transport &&
-                !Equals(transport, clientId == "opencode" ? "local" : "stdio"))
+            if (Program.HasRemoteTransport(transportField, clientId == "opencode" ? "local" : "stdio"))
                 return new("unsupported_command");
 
             string command;
