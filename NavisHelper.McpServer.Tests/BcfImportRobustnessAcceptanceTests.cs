@@ -79,7 +79,42 @@ public sealed class BcfImportRobustnessAcceptanceTests
     {
         var reader = Read("NavisHelper.Contracts", "BcfArchiveReader.cs");
 
-        Assert.Contains("\"AspectRatio\"", reader, StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"Child\(\w+,\s*""AspectRatio""\)|Text\(\w+,\s*""AspectRatio""\)|""AspectRatio""\)"), reader);
+    }
+
+    // Pass-1 review: an invalid aspect ratio from a direct caller is dropped, not planned.
+    [Theory]
+    [InlineData(-1.0)]
+    [InlineData(0.0)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NaN)]
+    public void Planner_DropsAnInvalidAspectRatio(double ratio)
+    {
+        var viewpoint = Ortho();
+        viewpoint.OrthogonalCamera.AspectRatio = ratio;
+
+        var plan = BcfImportPlanner.Plan(Document(viewpoint), 1.0);
+
+        Assert.Null(plan.Viewpoints.Single().Camera.AspectRatio);
+    }
+
+    // Pass-1 review: the folder walk must not buffer every sibling of a very wide folder (no Reverse()/ToList()).
+    [Fact]
+    public void Host_WalksFoldersWithoutBufferingSiblings()
+    {
+        var collect = Method(Read("NavisHelper", "Agent", "Services", "DocumentCommandService.Viewpoints.Import.cs"), "CollectSavedViewpointImportPlans(");
+
+        Assert.DoesNotContain(".Reverse()", collect, StringComparison.Ordinal);
+        Assert.DoesNotContain(".ToList()", collect, StringComparison.Ordinal);
+    }
+
+    // L2: System.Xml must not be imported wholesale next to Newtonsoft (Formatting becomes ambiguous).
+    [Fact]
+    public void Host_DoesNotImportSystemXmlNamespaceWholesale()
+    {
+        var host = Read("NavisHelper", "Agent", "Services", "DocumentCommandService.Viewpoints.Import.cs");
+
+        Assert.DoesNotMatch(new Regex(@"^using System\.Xml;", RegexOptions.Multiline), host);
     }
 
     // F23: an unknown comment date is left out instead of printing year 0001.
@@ -104,6 +139,8 @@ public sealed class BcfImportRobustnessAcceptanceTests
         var statuses = import.IndexOf("UpdateBcfClashStatuses(document", loop, StringComparison.Ordinal);
 
         Assert.True(loop > 0 && check > loop && check < statuses, "the deadline is checked inside the topic loop");
+        var nextTopicCheck = import.IndexOf("HostRequestDeadline.Current", check + 1, StringComparison.Ordinal);
+        Assert.True(nextTopicCheck > check && nextTopicCheck < statuses, "a second check guards the status write-back");
         Assert.Contains("ErrorCodes.RequestTimeout", import, StringComparison.Ordinal);
     }
 
@@ -117,6 +154,8 @@ public sealed class BcfImportRobustnessAcceptanceTests
         var dialog = workflow.IndexOf("MessageBoxButton.YesNoCancel", preview, StringComparison.Ordinal);
 
         Assert.True(format > preview && format < dialog, "the format is checked before the confirmation");
+        var stop = workflow.IndexOf("return;", format, StringComparison.Ordinal);
+        Assert.True(stop > format && stop < dialog, "a non-BCF preview returns before the confirmation");
     }
 
     // F20: the Saved Viewpoints XML path reads with a size cap, no DTDs and a bounded, iterative folder walk.
@@ -128,7 +167,8 @@ public sealed class BcfImportRobustnessAcceptanceTests
 
         Assert.Contains("DtdProcessing.Prohibit", parse, StringComparison.Ordinal);
         Assert.Contains("MaxCharactersInDocument", parse, StringComparison.Ordinal);
-        Assert.DoesNotContain("XDocument.Load(path", parse, StringComparison.Ordinal);
+        Assert.Contains("XDocument.Load(reader", parse, StringComparison.Ordinal);
+        Assert.DoesNotContain("XDocument.Load(inputPath", parse, StringComparison.Ordinal);
         var collect = Method(host, "CollectSavedViewpointImportPlans(");
         Assert.Single(Regex.Matches(collect, @"CollectSavedViewpointImportPlans\("));
         Assert.Matches(new Regex(@"Stack<|Queue<"), collect);
