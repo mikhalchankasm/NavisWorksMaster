@@ -110,6 +110,23 @@ class BuildMcpbTests(unittest.TestCase):
         second = self.build(name="b.mcpb").read_bytes()
         self.assertEqual(first, second)
 
+    def _deps(self, version: str) -> None:
+        targets = {".NETCoreApp,Version=v10.0": {f"NavisHelper.McpServer/{version}": {}}}
+        (self.server / "NavisHelper.McpServer.deps.json").write_text(json.dumps({"targets": targets}), encoding="utf-8")
+
+    def test_a_stale_server_folder_is_refused_without_output(self) -> None:
+        """#829 (Z09-05): a server built for another version is not stamped with this one."""
+        self._deps("2.9.0.0")
+        output = self.temp / "stale.mcpb"
+        result = run("--server-dir", str(self.server), "--output", str(output), "--version", "2.10.0.0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("2.9.0.0", result.stdout + result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_a_matching_server_folder_is_packaged(self) -> None:
+        self._deps("2.10.0.3")
+        self.assertEqual(self.manifest(self.build("2.10.0.3"))["version"], "2.10.0+3")
+
     def test_missing_server_executable_is_refused_without_output(self) -> None:
         (self.server / EXE).unlink()
         output = self.temp / "refused.mcpb"

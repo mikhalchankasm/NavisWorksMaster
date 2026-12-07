@@ -390,6 +390,48 @@ def _deepseek_server(text: str) -> dict:
     return {}
 
 
+def strip_json_comments(text: str) -> str:
+    """JSON with // and /* */ comments, as Qwen Code reads settings.json (#829), made plain JSON.
+
+    Comments inside strings are kept; a comment becomes spaces and newlines so offsets stay put.
+    """
+    out: list[str] = []
+    index, length = 0, len(text)
+    in_string = False
+    while index < length:
+        char = text[index]
+        if in_string:
+            out.append(char)
+            if char == "\\" and index + 1 < length:
+                out.append(text[index + 1])
+                index += 2
+                continue
+            if char == '"':
+                in_string = False
+            index += 1
+            continue
+        if char == '"':
+            in_string = True
+            out.append(char)
+            index += 1
+            continue
+        if text.startswith("//", index):
+            end = text.find("\n", index)
+            end = length if end < 0 else end
+            out.append(" " * (end - index))
+            index = end
+            continue
+        if text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            end = length if end < 0 else end + 2
+            out.append("".join(c if c == "\n" else " " for c in text[index:end]))
+            index = end
+            continue
+        out.append(char)
+        index += 1
+    return "".join(out)
+
+
 def configured_server_folders(config: Path, client: str | None = None) -> list[Path]:
     """Read only the NavisHelper launch binding; never emit configuration text."""
     try:
@@ -399,7 +441,7 @@ def configured_server_folders(config: Path, client: str | None = None) -> list[P
         elif config.suffix.lower() == ".toml":
             server = tomllib.loads(text).get("mcp_servers", {}).get("navishelper", {})
         else:
-            root = json.loads(text)
+            root = json.loads(strip_json_comments(text))
             mcp = root.get("mcp", {})
             if not isinstance(mcp, dict):
                 mcp = {}

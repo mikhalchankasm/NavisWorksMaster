@@ -17,6 +17,19 @@ def gh(*args):
     return result.stdout.strip()
 
 
+def delete_remote_branch(repo, branch, expected_oid):
+    """Delete the head only if it still points at expected_oid (#829).
+
+    The REST DELETE has no precondition, so a push to the branch between the check and the
+    delete would be lost. A leased push deletes nothing when the ref has moved.
+    """
+    ref = "refs/heads/" + branch
+    subprocess.run(
+        ["git", "push", "--quiet", f"--force-with-lease={ref}:{expected_oid}", f"https://github.com/{repo}.git", ":" + ref],
+        capture_output=True, text=True, check=True, encoding="utf-8", errors="replace", timeout=GH_TIMEOUT,
+    )
+
+
 def open_prs(repo):
     lines = gh(
         "api", "--paginate",
@@ -105,7 +118,7 @@ def main():
             if head_sha != pr["headRefOid"]:
                 print(f"KEEP {branch} moved after merge of #{pr['number']}")
                 continue
-            gh("api", "-X", "DELETE", f"repos/{repo}/git/refs/heads/{quote(branch, safe='/')}")
+            delete_remote_branch(repo, branch, head_sha)
             print(f"DELETED {branch} #{pr['number']}")
         return 0
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError, KeyError, TypeError) as error:

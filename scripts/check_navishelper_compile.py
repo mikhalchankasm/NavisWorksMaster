@@ -428,6 +428,23 @@ def validate_addin_plugin_reachability(
     return class_count
 
 
+CONDITIONAL_DIRECTIVE_RE = re.compile(r"^[ \t]*#[ \t]*(if|elif)\b", re.MULTILINE)
+
+
+def validate_no_conditional_compilation(sources: dict[str, str], errors: list[str]) -> None:
+    """Refuse #if/#elif in compiled plugin sources (#829).
+
+    The [Plugin] and reachability checks read source text and would count a registration inside an
+    inactive branch as live. No compiled source uses conditional compilation today; one that needs it
+    must first teach these checks which symbols each configuration defines.
+    """
+    for path, source in sources.items():
+        match = CONDITIONAL_DIRECTIVE_RE.search(source)
+        if match:
+            line_number = source.count("\n", 0, match.start()) + 1
+            errors.append(f"Conditional compilation at {path}:{line_number} is not understood by this guard")
+
+
 def validate_reachability_guard_fixtures(errors: list[str]) -> None:
     """Keep the lightweight source guard honest on its important edge cases."""
 
@@ -471,6 +488,17 @@ def validate_reachability_guard_fixtures(errors: list[str]) -> None:
                 f"AddInPlugin reachability guard fixture failed ({title}); "
                 f"expected error={should_fail}, actual errors={fixture_errors}"
             )
+
+    for title, source, should_fail in (
+        ("#if around a registration", "#if DEBUG\n[Plugin(\"X\", \"Y\")]\n#endif\n", True),
+        ("indented #elif", "  #elif NW2027\n", True),
+        ("#if inside a string", 'var text = "x #if y";\n', False),
+        ("#region only", "#region A\n#endregion\n", False),
+    ):
+        fixture_errors = []
+        validate_no_conditional_compilation({"Fixture.cs": source}, fixture_errors)
+        if bool(fixture_errors) != should_fail:
+            errors.append(f"Conditional compilation guard fixture failed ({title}); expected error={should_fail}")
 
 
 def read_partial_limits(errors: list[str]) -> dict[str, int]:
@@ -589,6 +617,7 @@ def main() -> int:
         compiled_sources, errors
     )
     validate_partial_limits(compiled_sources, errors)
+    validate_no_conditional_compilation(compiled_sources, errors)
     duplicate_ids = {
         key: locations for key, locations in plugin_occurrences.items() if len(locations) > 1
     }

@@ -312,6 +312,24 @@ class PrMergeAndCleanupTests(unittest.TestCase):
         self.assertEqual(cleanup_merged_branches.keep_reason("feat/base", "main", prs), "base of #42")
         self.assertIsNone(cleanup_merged_branches.keep_reason("feat/merged", "main", prs))
 
+    def test_cleanup_deletes_a_branch_only_under_a_lease(self):
+        """#829 (Z09-02): the delete carries the checked head, so a branch that just moved is kept."""
+        calls = []
+
+        def run(args, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, "", "")
+
+        with mock.patch.object(cleanup_merged_branches.subprocess, "run", side_effect=run):
+            cleanup_merged_branches.delete_remote_branch("owner/repo", "codex/x", "abc123")
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][:3], ["git", "push", "--quiet"])
+        self.assertIn("--force-with-lease=refs/heads/codex/x:abc123", calls[0])
+        self.assertEqual(calls[0][-1], ":refs/heads/codex/x")
+        source = (Path(__file__).resolve().parents[2] / "scripts" / "curator" / "cleanup_merged_branches.py").read_text(encoding="utf-8")
+        self.assertNotIn('"-X", "DELETE"', source)
+
 
 if __name__ == "__main__":
     unittest.main()
