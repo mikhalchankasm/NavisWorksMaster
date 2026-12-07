@@ -13,8 +13,9 @@ namespace NavisHelper.Agent.Contracts
             if (request == null) throw new ArgumentNullException(nameof(request));
             var key = new StringBuilder("v1|");
             AppendSet(key, (request.TestNames ?? new List<string>()).Concat(new[] { request.TestName }));
-            AppendSet(key, request.StatusFilters);
-            key.Append(request.IncludeAllStatuses == true ? "1|" : "0|");
+            // The effective filter, as the report applies it: no filter and ["New","Active"] are the same scope.
+            var statuses = ClashStatusFilterHelper.Normalize(request.StatusFilters, request.IncludeAllStatuses == true, true);
+            AppendSet(key, statuses.IncludeAllStatuses ? new[] { "*" } : (IEnumerable<string>)statuses.StatusFilters);
             key.Append(request.Dedupe == true ? "1|" : "0|");
             AppendSet(key, request.ExcludeItemNameContains);
             AppendSet(key, new[] { string.IsNullOrWhiteSpace(request.GroupMode) ? "none" : request.GroupMode });
