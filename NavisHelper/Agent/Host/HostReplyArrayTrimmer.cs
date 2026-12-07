@@ -12,6 +12,7 @@ namespace NavisHelper.Agent.Host
             new PagingRule("clusters", "result_offset", "next_result_offset", "returned_cluster_count", "has_more_clusters", "has_more_clusters"),
             new PagingRule("tests", "offset", "next_offset", "returned_test_count", "has_more_tests", "next_offset"),
             new PagingRule("pairs", "offset", "next_offset", "returned_pair_count", "pairs_truncated", null),
+            new PagingRule("items", "offset", "next_offset", "returned_item_count", "truncated", "filtered_item_count"),
         };
 
         private sealed class PagingRule
