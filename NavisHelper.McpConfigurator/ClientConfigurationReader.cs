@@ -32,7 +32,15 @@ internal static class ClientConfigurationReader
             {
                 var deepSeekCommand = DeepSeekPatchConfig.ReadCommand(text);
                 if (deepSeekCommand == null) return new("not_configured");
-                field = key => key == "command" ? deepSeekCommand : null;
+                var deepSeekEnabled = DeepSeekPatchConfig.ReadEnabled(text);
+                field = key => key switch
+                {
+                    "command" => deepSeekCommand,
+                    "enabled" => deepSeekEnabled,
+                    "type" => DeepSeekPatchConfig.ReadField(text, "transport"),
+                    "url" or "httpUrl" => DeepSeekPatchConfig.ReadField(text, key),
+                    _ => null
+                };
             }
             else if (clientId == "codex")
             {
@@ -63,13 +71,13 @@ internal static class ClientConfigurationReader
             _ = Flag(field("disabled"), false);
             // Only documented flags are interpreted; other clients may ignore them.
             if (field("disabled") != null ||
-                (field("enabled") != null && clientId is not ("codex" or "opencode")) ||
+                (field("enabled") != null && clientId is not ("codex" or "opencode" or "deepseek")) ||
                 (clientId == "codex" && field("experimental_environment") is { } placement &&
                  !Equals(placement, "local")))
                 return new("unsupported_setting");
             if (!enabled)
                 return new("disabled");
-            if (field("url") != null || field("type") is { } transport &&
+            if (field("url") != null || field("httpUrl") != null || field("type") is { } transport &&
                 !Equals(transport, clientId == "opencode" ? "local" : "stdio"))
                 return new("unsupported_command");
 
