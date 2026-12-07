@@ -185,6 +185,8 @@ namespace NavisHelper.Agent.Services
                 }
                 foreach (var plan in plans.Viewpoints)
                 {
+                    if (HostRequestDeadline.Current?.Expired == true)
+                        throw new AgentCommandException(ErrorCodes.RequestTimeout, "BCF import exceeded the host request deadline.");
                     var imported = false;
                     var name = plan.Name;
                     if (!apply && plan.Camera != null)
@@ -265,6 +267,8 @@ namespace NavisHelper.Agent.Services
                         AddUniqueWarning(response.Warnings, "Hidden clash items were shown for the viewpoints of " + revealedViewpointCount +
                             " BCF topic(s); items for " + restoreFailedCount + " topic(s) could not be hidden again.");
                 }
+                if (HostRequestDeadline.Current?.Expired == true)
+                    throw new AgentCommandException(ErrorCodes.RequestTimeout, "BCF import exceeded the host request deadline.");
                 if (request.UpdateClashStatus == true)
                     UpdateBcfClashStatuses(document, plans, apply, response, clashResults);
                 response.Changed = apply ? (bool?)(response.ImportedViewpointCount > 0 ||
@@ -370,7 +374,14 @@ namespace NavisHelper.Agent.Services
             XDocument xml;
             try
             {
-                xml = XDocument.Load(inputPath, LoadOptions.None);
+                var settings = new System.Xml.XmlReaderSettings
+                {
+                    DtdProcessing = System.Xml.DtdProcessing.Prohibit,
+                    MaxCharactersInDocument = 256L * 1024 * 1024,
+                    XmlResolver = null,
+                };
+                using (var reader = System.Xml.XmlReader.Create(inputPath, settings))
+                    xml = XDocument.Load(reader, LoadOptions.None);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Xml.XmlException)
             {
@@ -402,56 +413,81 @@ namespace NavisHelper.Agent.Services
             if (element == null || plans == null)
                 return;
 
-            if (IsXmlElement(element, "viewfolder") || IsXmlElement(element, "folder"))
+            var pending = new Stack<(IEnumerator<XElement> Children, string XmlFolderPath, string SourcePath, int FolderDepth)>();
+            pending.Push((Enumerable.Repeat(element, 1).GetEnumerator(), xmlFolderPath, sourcePath, 0));
+            try
             {
-                var folderName = NormalizeImportedSavedItemName(ReadStringAttribute(element, "name"), "Imported Folder");
-                var nextXmlFolderPath = CombineSavedItemPath(xmlFolderPath, folderName);
-                var nextSourcePath = CombineSavedItemPath(sourcePath, folderName);
-                if (preserveXmlFolders)
+                while (pending.Count > 0)
                 {
-                    plans.Add(new SavedViewpointsImportPlan
+                    var current = pending.Peek();
+                    if (!current.Children.MoveNext())
                     {
-                        Type = "folder",
-                        Name = folderName,
-                        RelativePath = nextXmlFolderPath,
+                        pending.Pop().Children.Dispose();
+                        continue;
+                    }
+                    element = current.Children.Current;
+                    xmlFolderPath = current.XmlFolderPath;
+                    sourcePath = current.SourcePath;
+                    if (IsXmlElement(element, "viewfolder") || IsXmlElement(element, "folder"))
+                    {
+                        int depth = current.FolderDepth + 1;
+                        if (depth > 256)
+                            throw new AgentCommandException(ErrorCodes.SchemaViolation, "Saved viewpoints XML exceeds the 256 folder level limit.");
+                        var folderName = NormalizeImportedSavedItemName(ReadStringAttribute(element, "name"), "Imported Folder");
+                        var nextXmlFolderPath = CombineSavedItemPath(xmlFolderPath, folderName);
+                        var nextSourcePath = CombineSavedItemPath(sourcePath, folderName);
+                        if (preserveXmlFolders)
+                        {
+                            plans.Add(new SavedViewpointsImportPlan
+                            {
+                                Type = "folder",
+                                Name = folderName,
+                                RelativePath = nextXmlFolderPath,
+                                RelativeFolderPath = xmlFolderPath,
+                                SourcePath = nextSourcePath,
+                            });
+                        }
+
+                        pending.Push((element.Elements().GetEnumerator(),
+                            preserveXmlFolders ? nextXmlFolderPath : xmlFolderPath, nextSourcePath, depth));
+                        continue;
+                    }
+
+                    if (!IsXmlElement(element, "view"))
+                        continue;
+
+                    var name = NormalizeImportedSavedItemName(ReadStringAttribute(element, "name"), "Imported Viewpoint");
+                    var plan = new SavedViewpointsImportPlan
+                    {
+                        Type = "view",
+                        Name = name,
                         RelativeFolderPath = xmlFolderPath,
-                        SourcePath = nextSourcePath,
-                    });
+                        RelativePath = CombineSavedItemPath(xmlFolderPath, name),
+                        SourcePath = CombineSavedItemPath(sourcePath, name),
+                        Xml = element,
+                    };
+
+                    Viewpoint viewpoint;
+                    string warning;
+                    if (TryBuildViewpointFromXml(element, out viewpoint, out warning))
+                    {
+                        plan.Viewpoint = viewpoint;
+                        plan.RedlinesJson = BuildRedlinesJson(element, plan.Warnings);
+                        AddUnsupportedViewpointXmlWarnings(element, plan.Warnings);
+                    }
+                    else
+                    {
+                        plan.Warnings.Add(string.IsNullOrWhiteSpace(warning) ? "Skipped viewpoint without a supported camera: " + plan.SourcePath : warning);
+                    }
+
+                    plans.Add(plan);
                 }
-
-                foreach (var child in element.Elements())
-                    CollectSavedViewpointImportPlans(child, preserveXmlFolders ? nextXmlFolderPath : xmlFolderPath, nextSourcePath, preserveXmlFolders, plans);
-                return;
             }
-
-            if (!IsXmlElement(element, "view"))
-                return;
-
-            var name = NormalizeImportedSavedItemName(ReadStringAttribute(element, "name"), "Imported Viewpoint");
-            var plan = new SavedViewpointsImportPlan
+            finally
             {
-                Type = "view",
-                Name = name,
-                RelativeFolderPath = xmlFolderPath,
-                RelativePath = CombineSavedItemPath(xmlFolderPath, name),
-                SourcePath = CombineSavedItemPath(sourcePath, name),
-                Xml = element,
-            };
-
-            Viewpoint viewpoint;
-            string warning;
-            if (TryBuildViewpointFromXml(element, out viewpoint, out warning))
-            {
-                plan.Viewpoint = viewpoint;
-                plan.RedlinesJson = BuildRedlinesJson(element, plan.Warnings);
-                AddUnsupportedViewpointXmlWarnings(element, plan.Warnings);
+                while (pending.Count > 0)
+                    pending.Pop().Children.Dispose();
             }
-            else
-            {
-                plan.Warnings.Add(string.IsNullOrWhiteSpace(warning) ? "Skipped viewpoint without a supported camera: " + plan.SourcePath : warning);
-            }
-
-            plans.Add(plan);
         }
 
         private static bool TryBuildViewpointFromXml(XElement viewElement, out Viewpoint viewpoint, out string warning)

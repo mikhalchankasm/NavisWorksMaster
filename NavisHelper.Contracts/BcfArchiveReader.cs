@@ -332,7 +332,8 @@ namespace NavisHelper.Agent.Contracts
                         view.PerspectiveCamera = new BcfPerspectiveCamera
                         {
                             ViewPoint = Vector(camera, "CameraViewPoint"), Direction = Vector(camera, "CameraDirection"),
-                            UpVector = Vector(camera, "CameraUpVector"), FieldOfView = Number(camera, "FieldOfView")
+                            UpVector = Vector(camera, "CameraUpVector"), FieldOfView = Number(camera, "FieldOfView"),
+                            AspectRatio = AspectRatio(camera, folder)
                         };
                     }
                     catch (FormatException) { Warn(folder, "Invalid PerspectiveCamera."); }
@@ -346,7 +347,8 @@ namespace NavisHelper.Agent.Contracts
                         view.OrthogonalCamera = new BcfOrthogonalCamera
                         {
                             ViewPoint = Vector(camera, "CameraViewPoint"), Direction = Vector(camera, "CameraDirection"),
-                            UpVector = Vector(camera, "CameraUpVector"), ViewToWorldScale = Number(camera, "ViewToWorldScale")
+                            UpVector = Vector(camera, "CameraUpVector"), ViewToWorldScale = Number(camera, "ViewToWorldScale"),
+                            AspectRatio = AspectRatio(camera, folder)
                         };
                     }
                     catch (FormatException) { Warn(folder, "Invalid OrthogonalCamera."); }
@@ -362,6 +364,17 @@ namespace NavisHelper.Agent.Contracts
                     catch (OverflowException) { Warn(folder, "Invalid clipping plane."); }
                 }
                 return view;
+            }
+
+            private double? AspectRatio(XElement camera, string folder)
+            {
+                var text = Text(camera, "AspectRatio");
+                if (text == null) return null;
+                if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                    && value > 0 && !double.IsNaN(value) && !double.IsInfinity(value))
+                    return value;
+                Warn(folder, "Invalid AspectRatio.");
+                return null;
             }
 
             private byte[] ReadEntry(ZipArchiveEntry entry, int limit, string owner, out int length, bool exactSize = true)

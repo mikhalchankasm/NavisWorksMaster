@@ -103,6 +103,8 @@ namespace NavisHelper.Agent.Contracts
                 var view = BcfViewpointConversion.FromBcf(viewpoint, factor);
                 item.Camera = view.Camera;
                 item.SectionBox = view.SectionBox;
+                if (viewpoint.ClippingPlanes != null && viewpoint.ClippingPlanes.Count > 0 && item.SectionBox == null)
+                    warnings.Add(item.Title + ": clipping planes not imported (only a six-plane axis-aligned box is supported).");
             }
             catch (ArgumentException exception)
             {
@@ -118,7 +120,9 @@ namespace NavisHelper.Agent.Contracts
             {
                 if (comment == null) continue;
                 string author = string.IsNullOrEmpty(comment.Author) ? "unknown" : comment.Author;
-                lines.Add(author + " (" + comment.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + "): " + comment.Text);
+                string date = comment.Date == default(DateTimeOffset) ? string.Empty
+                    : " (" + comment.Date.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + ")";
+                lines.Add(author + date + ": " + comment.Text);
             }
         }
     }

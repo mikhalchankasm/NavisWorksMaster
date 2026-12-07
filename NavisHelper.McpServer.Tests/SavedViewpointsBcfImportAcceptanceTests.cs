@@ -58,7 +58,9 @@ public sealed class SavedViewpointsBcfImportAcceptanceTests
     {
         var host = string.Concat(Directory.GetFiles(Path.Combine(Root(), "NavisHelper", "Agent", "Services"), "DocumentCommandService.Viewpoints.*.cs")
             .Select(File.ReadAllText));
-        var bcf = host.Substring(host.IndexOf("SavedViewpointsImportResponse ImportBcfViewpoints(", StringComparison.Ordinal));
+        var start = host.IndexOf("SavedViewpointsImportResponse ImportBcfViewpoints(", StringComparison.Ordinal);
+        // #803 (audit T1): stop at the next member, so the helper's own declaration cannot satisfy the check.
+        var bcf = host.Substring(start, host.IndexOf("\n        private ", start + 10, StringComparison.Ordinal) - start);
 
         Assert.Contains("RemoveImportedBcfItems(", bcf, StringComparison.Ordinal);
     }

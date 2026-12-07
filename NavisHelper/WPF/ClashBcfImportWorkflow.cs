@@ -48,6 +48,12 @@ namespace NavisHelper.WPF
                     Apply = false,
                     UpdateClashStatus = true
                 });
+                if (!string.Equals(preview.Format, "bcf", StringComparison.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show(UiLocalizationService.Current.GetString("Panel_Clash_BcfImport_NotBcf"),
+                        UiLocalizationService.Current.GetString("Panel_Clash_BcfImport_Title"));
+                    return;
+                }
                 var answer = MessageBox.Show(
                     UiLocalizationService.Current.Format("Panel_Clash_BcfImport_Summary_Format",
                         preview.BcfTopicCount, preview.ParsedViewpointCount, preview.UpdatedClashStatusCount,
