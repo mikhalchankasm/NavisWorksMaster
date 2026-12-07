@@ -21,11 +21,15 @@ public sealed class ClientConfigurationReaderTests : IDisposable
     [InlineData("opencode")]
     [InlineData("zcode")]
     [InlineData("codex")]
+    [InlineData("antigravity")]
+    [InlineData("qwen")]
+    [InlineData("deepseek")]
     public void SupportedClient_ReturnsOnlyBinding_AndPreservesBytes(string client)
     {
         var content = client == "codex"
             ? "\uFEFF[mcp_servers.\"navishelper\"]\ncommand = '" + Server +
               "'\nargs = ['--token', '" + Secret + "']\n[mcp_servers.navishelper.env]\nKEY = '" + Secret + "'\n"
+            : client == "deepseek" ? DeepSeekPatchConfig.SetServer("# " + Secret + "\n", Server, out _)
             : Config(client, new JsonObject
             {
                 ["command"] = client == "opencode" ? new JsonArray(Server, "--token", Secret) : JsonValue.Create(Server),

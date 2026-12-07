@@ -15,7 +15,8 @@ internal static class ClientConfigurationReader
 
     internal static ClientBinding Read(string clientId, string configPath)
     {
-        if (clientId is not ("claude-desktop" or "cursor" or "kimi" or "opencode" or "zcode" or "codex"))
+        if (clientId is not ("claude-desktop" or "cursor" or "kimi" or "opencode" or "zcode" or "codex" or
+            "antigravity" or "qwen" or "deepseek"))
             return new("unsupported_client");
         try
         {
@@ -27,7 +28,13 @@ internal static class ClientConfigurationReader
                 return new("config_too_large");
             var text = new UTF8Encoding(false, true).GetString(bytes, 0, length).TrimStart('\uFEFF');
             Func<string, object?> field;
-            if (clientId == "codex")
+            if (clientId == "deepseek")
+            {
+                var deepSeekCommand = DeepSeekPatchConfig.ReadCommand(text);
+                if (deepSeekCommand == null) return new("not_configured");
+                field = key => key == "command" ? deepSeekCommand : null;
+            }
+            else if (clientId == "codex")
             {
                 var server = CodexTomlConfig.ReadServer(text);
                 if (server == null)
