@@ -69,6 +69,7 @@ namespace NavisHelper.WPF
             }
 
             var affected = 0;
+            var cancelled = false;
             var runWarnings = new List<string>();
             var interactiveBusy = NavisHelper.Agent.AgentRuntime.BeginInteractiveOperation("Clash Test: run all");
             Progress progress = null;
@@ -91,6 +92,7 @@ namespace NavisHelper.WPF
                     affected++;
                     progress.Update((double)(i + 1) / tests.Count);
                 }
+                cancelled = progress.IsCanceled;
             }
             catch (Exception ex)
             {
@@ -107,7 +109,9 @@ namespace NavisHelper.WPF
             }
 
             RefreshClashResultsAfterTestOperation(selectedTests, selectedClash, false);
-            if (runWarnings.Count > 0)
+            if (cancelled)
+                SetGlobalStatusResource("Panel_Clash_RunAll_Cancelled_Format", Brushes.Orange, affected, tests.Count);
+            else if (runWarnings.Count > 0)
                 SetGlobalStatusResource("Panel_Clash_RunAll_CompletedWithWarning_Format", Brushes.DarkOrange, affected, tests.Count);
             else
                 SetGlobalStatusResource("Panel_Clash_RunAll_Completed_Format", Brushes.DarkGreen, affected, tests.Count);
@@ -198,7 +202,43 @@ namespace NavisHelper.WPF
             if (confirm != MessageBoxResult.Yes)
                 return;
 
-            DeleteClashTests(safeZeroRows.Select(row => row.Test).ToList());
+            var stillEmptyTests = KeepStillEmptyClashTests(safeZeroRows.Select(row => row.Test).ToList());
+            var skippedChanged = safeZeroRows.Count - stillEmptyTests.Count;
+            if (stillEmptyTests.Count > 0)
+                DeleteClashTests(stillEmptyTests);
+            if (skippedChanged > 0)
+                SetGlobalStatusResource("Panel_Clash_DeleteZero_Changed_Format", Brushes.Orange, skippedChanged);
+        }
+
+        private List<ClashTest> KeepStillEmptyClashTests(IList<ClashTest> candidates)
+        {
+            var stillEmptyTests = new List<ClashTest>();
+            var doc = NwApplication.ActiveDocument;
+            if (doc == null || doc.IsClear)
+                return stillEmptyTests;
+
+            var clash = doc.GetClash();
+            if (clash == null || clash.TestsData == null)
+                return stillEmptyTests;
+
+            var candidateGuids = new HashSet<Guid>(candidates.Where(test => test != null).Select(test => test.Guid));
+            foreach (var test in ClashApiCompat.GetClashTests(clash))
+            {
+                if (test == null || !candidateGuids.Contains(test.Guid))
+                    continue;
+
+                var total = 0;
+                var nw = 0;
+                var act = 0;
+                var rev = 0;
+                var appr = 0;
+                var res = 0;
+                AccumulateClashResultCounts(test.Children, ref total, ref nw, ref act, ref rev, ref appr, ref res);
+                if (total == 0)
+                    stillEmptyTests.Add(test);
+            }
+
+            return stillEmptyTests;
         }
 
         private static string FormatClashTestPreview(IEnumerable<string> names, int totalCount)
@@ -255,6 +295,7 @@ namespace NavisHelper.WPF
             }
 
             var affected = 0;
+            var cancelled = false;
             var interactiveBusy = NavisHelper.Agent.AgentRuntime.BeginInteractiveOperation("Clash Test: delete");
             Progress progress = null;
             try
@@ -278,6 +319,7 @@ namespace NavisHelper.WPF
                         progress.Update((double)affected / total);
                     }
                 }
+                cancelled = progress.IsCanceled;
             }
             finally
             {
@@ -295,7 +337,10 @@ namespace NavisHelper.WPF
             _loadedResults.Clear();
             _clashVirtualGroupState.ClearActiveGroups();
             LoadClashTests();
-            SetGlobalStatusResource("Panel_Clash_Delete_Completed_Format", Brushes.DarkGreen, affected);
+            if (cancelled)
+                SetGlobalStatusResource("Panel_Clash_Delete_Cancelled_Format", Brushes.Orange, affected, testsToDelete.Count);
+            else
+                SetGlobalStatusResource("Panel_Clash_Delete_Completed_Format", Brushes.DarkGreen, affected);
             return affected;
         }
 
