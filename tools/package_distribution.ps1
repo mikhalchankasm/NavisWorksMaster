@@ -565,7 +565,7 @@ Or run the configurator:
 & "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --configure --clients all
 ```
 
-Supported client ids: `claude-desktop`, `claude-code`, `codex`, `cursor`, `opencode`, `kimi`, `zcode`.
+Supported client ids: `claude-desktop`, `claude-code`, `codex`, `cursor`, `opencode`, `kimi`, `zcode`, `antigravity`, `deepseek`, `qwen`.
 
 ## Optional smoke test
 

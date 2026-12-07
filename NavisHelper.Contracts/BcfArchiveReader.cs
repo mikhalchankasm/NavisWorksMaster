@@ -169,6 +169,7 @@ namespace NavisHelper.Agent.Contracts
             private readonly Dictionary<string, int> warningCounts = new Dictionary<string, int>(StringComparer.Ordinal);
             private readonly Dictionary<ZipArchiveEntry, uint> checksums = new Dictionary<ZipArchiveEntry, uint>();
             private long bytesRead;
+            private long bytesAllocated;
 
             public BcfReadResult Read(ZipArchive archive, List<(uint Crc, ulong Compressed, ulong Length)> expectedChecksums)
             {
@@ -381,7 +382,11 @@ namespace NavisHelper.Agent.Contracts
                                 bytesRead++;
                                 if (bytesRead > 1024L * 1024 * 1024) throw new InvalidDataException("BCF total read limit exceeded.");
                                 if (length >= entry.Length) throw new InvalidDataException("Invalid entry length.");
-                                var expanded = new byte[(int)Math.Min(entry.Length, limit)];
+                                var expandedSize = (int)Math.Min(entry.Length, limit);
+                                bytesAllocated += expandedSize;
+                                if (bytesAllocated > 1024L * 1024 * 1024)
+                                    throw new InvalidDataException("BCF allocation limit exceeded.");
+                                var expanded = new byte[expandedSize];
                                 Buffer.BlockCopy(buffer, 0, expanded, 0, length);
                                 buffer = expanded;
                                 buffer[length] = (byte)next;
@@ -410,7 +415,8 @@ namespace NavisHelper.Agent.Contracts
                         return bytes;
                     }
                 }
-                catch (InvalidDataException) when (bytesRead <= 1024L * 1024 * 1024)
+                catch (InvalidDataException) when (bytesRead <= 1024L * 1024 * 1024
+                    && bytesAllocated <= 1024L * 1024 * 1024)
                 { Warn(owner, "Unreadable entry: " + entry.FullName); return null; }
             }
 

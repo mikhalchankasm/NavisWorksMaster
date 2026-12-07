@@ -273,6 +273,27 @@ internal static partial class Program
         }
     }
 
+    internal sealed class DeepSeekHarnessAdapter : FileAdapter
+    {
+        public DeepSeekHarnessAdapter(string configPath, string clientRootPath)
+            : base("deepseek", "DeepSeek Harness", configPath, clientRootPath) { }
+
+        private string ReadText() => File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath, Encoding.UTF8) : "";
+
+        protected override void ConfigureFile(string mcpServerPath)
+        {
+            var updated = DeepSeekPatchConfig.SetServer(ReadText(), mcpServerPath, out var changed);
+            if (changed) WriteTextAtomic(ConfigPath, updated);
+        }
+
+        protected override bool RemoveFileEntry()
+        {
+            var updated = DeepSeekPatchConfig.RemoveServer(ReadText(), out var changed);
+            if (changed) WriteTextAtomic(ConfigPath, updated);
+            return changed;
+        }
+    }
+
     internal sealed class CodexTomlAdapter : FileAdapter
     {
         public CodexTomlAdapter(string configPath, string clientRootPath)
