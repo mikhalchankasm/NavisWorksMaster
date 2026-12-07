@@ -448,7 +448,12 @@ namespace NavisHelper.WPF
             }
 
             RefreshClashResultsAfterTestOperation(selectedTestIdentities, selectedClash, string.Equals(operation, "run", StringComparison.OrdinalIgnoreCase));
-            if (cancelled)
+            if (cancelled && runWarnings.Count > 0)
+            {
+                SetGlobalStatusResource("Panel_Clash_Operation_Run_CancelledWithWarning_Format",
+                    Brushes.DarkOrange, affected, selectedTests.Count);
+            }
+            else if (cancelled)
             {
                 SetGlobalStatusResource(
                     "Panel_Clash_Operation_Cancelled_Format", Brushes.Orange, affected, selectedTests.Count);

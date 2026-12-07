@@ -2308,6 +2308,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_Viewpoint_Failed_Format" xml:space="preserve"><value>Ошибка VP: {0}</value></data>
   <data name="Panel_Clash_Operation_Progress_Format" xml:space="preserve"><value>Clash Test: {0}</value></data>
   <data name="Panel_Clash_Operation_Cancelled_Format" xml:space="preserve"><value>Clash Test: операция отменена (выполнено {0}/{1})</value></data>
+  <data name="Panel_Clash_Operation_Run_CancelledWithWarning_Format" xml:space="preserve"><value>Clash Test: запуск отменён (выполнено {0}/{1}); ignore-rules пропущены (см. лог / action=reset)</value></data>
   <data name="Panel_Clash_Operation_Run_Completed_Format" xml:space="preserve"><value>Clash Test: выполнено ({0})</value></data>
   <data name="Panel_Clash_Operation_Run_CompletedWithWarning_Format" xml:space="preserve"><value>Clash Test: выполнено ({0}); ignore-rules пропущены (см. лог / action=reset)</value></data>
   <data name="Panel_Clash_Operation_Reset_Completed_Format" xml:space="preserve"><value>Clash Test: сброшено ({0})</value></data>

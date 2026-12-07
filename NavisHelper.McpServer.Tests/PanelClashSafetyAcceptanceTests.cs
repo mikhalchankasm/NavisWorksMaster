@@ -97,9 +97,13 @@ public sealed class PanelClashSafetyAcceptanceTests
         var refresh = method.IndexOf("RefreshClashResultsAfterTestOperation(", StringComparison.Ordinal);
         Assert.True(refresh > 0);
         var result = method.Substring(refresh);
-        Assert.Matches("if\\s*\\([^)]*\\)\\s*\\{\\s*SetGlobalStatusResource\\(\\s*\"" + key +
-            "\"[^;]*affected\\s*,\\s*selectedTests\\.Count\\s*\\)[^;]*;\\s*(?:return;\\s*)?\\}\\s*(?:else|$)", result);
+         Assert.Matches(@"if\s*\(cancelled\)\s*\{\s*SetGlobalStatusResource\(\s*""" + key +
+            @"""[^;]*affected\s*,\s*selectedTests\.Count\s*\)[^;]*;\s*\}\s*else", result);
+        const string runWithWarning = "Panel_Clash_Operation_Run_CancelledWithWarning_Format";
+        Assert.Matches(@"if\s*\(cancelled\s*&&\s*runWarnings\.Count\s*>\s*0\)\s*\{\s*SetGlobalStatusResource\(\s*""" +
+            runWithWarning + @"""[^;]*affected\s*,\s*selectedTests\.Count\s*\)", result);
         AssertResource(key);
+        AssertResource(runWithWarning);
     }
 
     private static void AssertResource(string key)
