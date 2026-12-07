@@ -31,6 +31,29 @@ public sealed class BcfImportRevealAcceptanceTests
     }
 
     [Fact]
+    public void Import_DoesNotClaimARestoreThatFailed()
+    {
+        var import = Method(Host(), "SavedViewpointsImportResponse ImportBcfViewpoints(");
+        var summary = import.IndexOf("Hidden clash items were shown", StringComparison.Ordinal);
+        var guard = import.LastIndexOf("if (", summary, StringComparison.Ordinal);
+
+        Assert.Contains("restoreFailed", import.Substring(guard, summary - guard), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // #786 GitHub review: an axis-aligned BCF or report box must not inherit the rotation of the user's current box.
+    [Theory]
+    [InlineData("DocumentCommandService.Viewpoints.Import.cs")]
+    [InlineData("ClashReportItemProcessingService.cs")]
+    public void AxisAlignedBoxes_DropTheCurrentRotation(string file)
+    {
+        var source = File.ReadAllText(Path.Combine(Root(), "NavisHelper", "Agent", "Services", file));
+        var helper = File.ReadAllText(Path.Combine(Root(), "NavisHelper", "Core", "SectionBoxHelper.cs"));
+
+        Assert.Contains("SetSectionBox(BoundingBox3D box, bool keepRotation = true)", helper, StringComparison.Ordinal);
+        Assert.Contains("keepRotation: false", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ClashResults_AreEnumeratedOnceForRevealAndStatuses()
     {
         var host = Host();
