@@ -306,6 +306,7 @@ internal static class HiddenFileTransferRunner
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
+            startInfo.Environment.Remove(DatasmithExportPlan.AiWorkerKeyEnvironmentVariable);
             foreach (var arg in BuildRunnerArguments(navisworksDirectory, resolvedSource, requestPath, outputPath, runnerJob.Name))
                 startInfo.ArgumentList.Add(arg);
             process.StartInfo = startInfo;

@@ -15,6 +15,24 @@ namespace NavisHelper.Agent.Contracts
         long FreeBytes(string folder);
     }
 
+    /// <summary>Optional host capability for enforcing the job's policy at FBX publication.</summary>
+    public interface IFbxExportOverwriteHost
+    {
+        string Export(string path, bool overwrite);
+    }
+
+    /// <summary>Publishes a staged FBX without replacing another writer's output unless allowed.</summary>
+    public static class FbxOutputFile
+    {
+        public static void Publish(string staging, string destination, bool overwrite)
+        {
+            if (overwrite && File.Exists(destination))
+                File.Replace(staging, destination, null);
+            else
+                File.Move(staging, destination);
+        }
+    }
+
     /// <summary>Checks that the model items retained by the export plan are still valid.</summary>
     public interface IFbxExportDocumentGuard
     {
@@ -211,7 +229,8 @@ namespace NavisHelper.Agent.Contracts
                             host.SetHidden(hide, true);
                         if ((_formats & ItemExportFormats.Fbx) != 0)
                         {
-                            error = host.Export(path);
+                            var overwriteHost = host as IFbxExportOverwriteHost;
+                            error = overwriteHost != null ? overwriteHost.Export(path, _overwrite) : host.Export(path);
                             if (error == null)
                                 writtenPaths.Add(path);
                         }

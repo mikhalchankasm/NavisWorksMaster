@@ -8,6 +8,7 @@ internal static class DatasmithExportPlan
 {
     internal const string DefaultNavisworksVersion = "2026";
     internal const string RunnerPathEnvironmentVariable = "NAVISHELPER_AUTOMATION_RUNNER";
+    internal const string AiWorkerKeyEnvironmentVariable = "OPEN_ROUTER_NW_KEY";
     internal static IReadOnlyList<string> SupportedVersions { get; } = Array.AsReadOnly(new[] { "2024", "2025", "2026" });
     private static readonly IReadOnlyList<string> OutputFileExtensions = Array.AsReadOnly(new[] { ".udatasmith" });
 
