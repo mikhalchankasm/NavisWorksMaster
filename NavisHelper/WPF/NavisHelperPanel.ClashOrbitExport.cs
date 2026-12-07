@@ -353,10 +353,14 @@ namespace NavisHelper.WPF
             // Short sibling name: a long but valid GIF name plus a suffix could pass the 255-character limit.
             var tempPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outputPath)) ?? string.Empty,
                 "~nh" + Guid.NewGuid().ToString("N").Substring(0, 12) + ".tmp");
+            var tempCreated = false;
             try
             {
                 using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write))
+                {
+                    tempCreated = true;
                     encoder.Save(stream);
+                }
 
                 if (File.Exists(outputPath))
                     File.Replace(tempPath, outputPath, null);
@@ -367,7 +371,7 @@ namespace NavisHelper.WPF
             {
                 try
                 {
-                    if (File.Exists(tempPath))
+                    if (tempCreated && File.Exists(tempPath))
                         File.Delete(tempPath);
                 }
                 catch (Exception ex)
