@@ -6,6 +6,34 @@ namespace NavisHelper.Agent.Host
 {
     internal static class HostReplyArrayTrimmer
     {
+        private static readonly PagingRule[] PagingRules =
+        {
+            new PagingRule("results", "result_offset", "next_result_offset", "returned_result_count", "has_more_results", "next_result_offset"),
+            new PagingRule("clusters", "result_offset", "next_result_offset", "returned_cluster_count", "has_more_clusters", "has_more_clusters"),
+            new PagingRule("tests", "offset", "next_offset", "returned_test_count", "has_more_tests", "next_offset"),
+            new PagingRule("pairs", "offset", "next_offset", "returned_pair_count", "pairs_truncated", null),
+        };
+
+        private sealed class PagingRule
+        {
+            internal readonly string ArrayField;
+            internal readonly string OffsetField;
+            internal readonly string NextOffsetField;
+            internal readonly string CountField;
+            internal readonly string MoreField;
+            internal readonly string RequiredField;
+
+            internal PagingRule(string arrayField, string offsetField, string nextOffsetField, string countField, string moreField, string requiredField)
+            {
+                ArrayField = arrayField;
+                OffsetField = offsetField;
+                NextOffsetField = nextOffsetField;
+                CountField = countField;
+                MoreField = moreField;
+                RequiredField = requiredField;
+            }
+        }
+
         internal static bool TrimLargestArray(JToken token)
         {
             var largest = FindLargestArray(token);
@@ -53,23 +81,30 @@ namespace NavisHelper.Agent.Host
             }
             else
             {
-                var singular = GetSingularName(fieldName);
-                var nextOffsetField = "next_" + singular + "_offset";
-                if (payload.Property(nextOffsetField) == null)
+                var rule = FindPagingRule(payload, fieldName);
+                if (rule == null)
+                {
+                    // No cursor to repair (a report's next_result_offset counts processed results), but the
+                    // returned count must still describe the rows actually sent.
+                    var singular = fieldName.EndsWith("s", StringComparison.Ordinal) ? fieldName.Substring(0, fieldName.Length - 1) : fieldName;
+                    if (payload.Property("returned_" + singular + "_count") != null)
+                        payload["returned_" + singular + "_count"] = array.Count;
                     return;
+                }
 
-                var returnedCountField = "returned_" + singular + "_count";
-                if (payload.Property(returnedCountField) != null)
-                    payload[returnedCountField] = array.Count;
-                var offset = payload.Value<int?>(singular + "_offset").GetValueOrDefault();
-                payload[nextOffsetField] = offset + array.Count;
-                payload["has_more_" + fieldName] = true;
+                if (payload.Property(rule.CountField) != null)
+                    payload[rule.CountField] = array.Count;
+                var offset = payload.Value<int?>(rule.OffsetField).GetValueOrDefault();
+                payload[rule.NextOffsetField] = offset + array.Count;
+                payload[rule.MoreField] = true;
             }
         }
 
-        private static string GetSingularName(string fieldName)
+        private static PagingRule FindPagingRule(JObject payload, string fieldName)
         {
-            return fieldName.EndsWith("s", StringComparison.Ordinal) ? fieldName.Substring(0, fieldName.Length - 1) : fieldName;
+            return PagingRules.FirstOrDefault(rule =>
+                string.Equals(rule.ArrayField, fieldName, StringComparison.OrdinalIgnoreCase)
+                && (rule.RequiredField == null || payload.Property(rule.RequiredField) != null));
         }
 
         private static JArray FindLargestArray(JToken token)
@@ -93,7 +128,9 @@ namespace NavisHelper.Agent.Host
 
                 var isPaged = payload != null && property != null
                     && ReferenceEquals(property.Parent, payload)
-                    && payload.Property("next_" + GetSingularName(property.Name) + "_offset") != null;
+                    && (FindPagingRule(payload, property.Name) != null
+                        || (string.Equals(property.Name, "groups", StringComparison.OrdinalIgnoreCase)
+                            && payload.Property("next_group_offset") != null));
                 var minimumCount = isPaged ? 1 : 0;
                 if (array.Count > minimumCount && (largest == null || array.Count > largest.Count))
                     largest = array;

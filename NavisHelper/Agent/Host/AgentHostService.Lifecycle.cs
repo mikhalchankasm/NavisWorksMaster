@@ -32,38 +32,7 @@ namespace NavisHelper.Agent.Host
             if (uiContext == null)
                 throw new ArgumentNullException(nameof(uiContext));
 
-            lock (_listenerSync)
-            {
-                if (_isStarted)
-                    return;
-
-                _uiContext = uiContext;
-                _uiControl = null;
-                _shutdownCts = new CancellationTokenSource();
-
-                var startedAt = DateTime.UtcNow;
-                var version = DetectNavisworksVersion();
-                var pid = CurrentProcessId;
-                _startedAtUtc = startedAt;
-                _processStartedAtUtc = GetCurrentProcessStartTimeUtc();
-
-                _instanceId = string.Format("nw-{0}-{1}-{2:yyyyMMddTHHmmssZ}", version, pid, startedAt);
-                _pipeName = "navishelper-mcp-" + pid;
-                _discoveryFilePath = Path.Combine(GetInstancesDirectory(), _instanceId + ".json");
-
-                CleanupOwnStaleDiscoveryFiles(pid);
-                WriteDiscoveryFile(GetDocumentTitleSafe());
-                SubscribeToApplicationEvents();
-                AttachTrackedDocument(Autodesk.Navisworks.Api.Application.ActiveDocument, DocumentResetTrigger.ActiveDocumentChanged);
-
-                for (var index = 0; index < ListenerSlots; index++)
-                {
-                    StartListener();
-                }
-
-                _isStarted = true;
-                Logger.Info("AgentHost started. Pipe=" + _pipeName + " " + GetLoadedAssemblyInfo(), "AgentHost");
-            }
+            StartCore(uiContext, null);
         }
 
         public void Start(Control uiControl)
@@ -71,37 +40,88 @@ namespace NavisHelper.Agent.Host
             if (uiControl == null)
                 throw new ArgumentNullException(nameof(uiControl));
 
+            StartCore(null, uiControl);
+        }
+
+        // One transaction for both UI targets: a failure rolls back everything it opened, and the
+        // discovery file is published only after the listeners exist.
+        private void StartCore(SynchronizationContext uiContext, Control uiControl)
+        {
             lock (_listenerSync)
             {
                 if (_isStarted)
                     return;
 
-                _uiContext = null;
-                _uiControl = uiControl;
-                _shutdownCts = new CancellationTokenSource();
-
-                var startedAt = DateTime.UtcNow;
-                var version = DetectNavisworksVersion();
-                var pid = CurrentProcessId;
-                _startedAtUtc = startedAt;
-                _processStartedAtUtc = GetCurrentProcessStartTimeUtc();
-
-                _instanceId = string.Format("nw-{0}-{1}-{2:yyyyMMddTHHmmssZ}", version, pid, startedAt);
-                _pipeName = "navishelper-mcp-" + pid;
-                _discoveryFilePath = Path.Combine(GetInstancesDirectory(), _instanceId + ".json");
-
-                CleanupOwnStaleDiscoveryFiles(pid);
-                WriteDiscoveryFile(GetDocumentTitleSafe());
-                SubscribeToApplicationEvents();
-                AttachTrackedDocument(Autodesk.Navisworks.Api.Application.ActiveDocument, DocumentResetTrigger.ActiveDocumentChanged);
-
-                for (var index = 0; index < ListenerSlots; index++)
+                try
                 {
-                    StartListener();
-                }
+                    _uiContext = uiContext;
+                    _uiControl = uiControl;
+                    _shutdownCts = new CancellationTokenSource();
 
-                _isStarted = true;
-                Logger.Info("AgentHost started. Pipe=" + _pipeName + " " + GetLoadedAssemblyInfo(), "AgentHost");
+                    var startedAt = DateTime.UtcNow;
+                    var version = DetectNavisworksVersion();
+                    var pid = CurrentProcessId;
+                    _startedAtUtc = startedAt;
+                    _processStartedAtUtc = GetCurrentProcessStartTimeUtc();
+
+                    _instanceId = string.Format("nw-{0}-{1}-{2:yyyyMMddTHHmmssZ}", version, pid, startedAt);
+                    _pipeName = "navishelper-mcp-" + pid;
+                    _discoveryFilePath = Path.Combine(GetInstancesDirectory(), _instanceId + ".json");
+
+                    CleanupOwnStaleDiscoveryFiles(pid);
+                    SubscribeToApplicationEvents();
+                    AttachTrackedDocument(Autodesk.Navisworks.Api.Application.ActiveDocument, DocumentResetTrigger.ActiveDocumentChanged);
+
+                    for (var index = 0; index < ListenerSlots; index++)
+                    {
+                        StartListener();
+                    }
+
+                    WriteDiscoveryFile(GetDocumentTitleSafe());
+                    _isStarted = true;
+                    Logger.Info("AgentHost started. Pipe=" + _pipeName + " " + GetLoadedAssemblyInfo(), "AgentHost");
+                }
+                catch
+                {
+                    RollbackFailedStart();
+                    throw;
+                }
+            }
+        }
+
+        private void RollbackFailedStart()
+        {
+            _isStarted = false;
+            var shutdownCts = _shutdownCts;
+            _shutdownCts = null;
+            if (shutdownCts != null)
+                RunFailedStartRollbackStep(() => shutdownCts.Cancel(), "listener cancellation");
+
+            foreach (var listener in _listeners.ToArray())
+                RunFailedStartRollbackStep(() => listener.Dispose(), "pipe listener");
+            _listeners.Clear();
+
+            RunFailedStartRollbackStep(UnsubscribeApplicationEvents, "application events");
+            RunFailedStartRollbackStep(DetachTrackedDocument, "tracked document");
+            RunFailedStartRollbackStep(DeleteDiscoveryFile, "discovery file");
+            if (shutdownCts != null)
+                RunFailedStartRollbackStep(() => shutdownCts.Dispose(), "cancellation source");
+
+            _uiContext = null;
+            _uiControl = null;
+            _lastDocumentFileName = string.Empty;
+            _lastDiscoveryDocumentTitle = string.Empty;
+        }
+
+        private static void RunFailedStartRollbackStep(Action step, string resource)
+        {
+            try
+            {
+                step();
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("Could not clean up " + resource + " after failed agent host start: " + ex.Message, "AgentHost");
             }
         }
 
