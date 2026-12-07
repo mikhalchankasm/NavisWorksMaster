@@ -17,7 +17,7 @@ internal static class OpenCodeConfig
         if (root["mcp"] is not JsonObject mcp) return null;
         var native = NativeServers(mcp);
         if (native?.ContainsKey("navishelper") == true &&
-            (forMutation || IsUsableNativeServer(native["navishelper"])))
+            (forMutation || IsNativeServer(native["navishelper"])))
             return native;
 
         return mcp.ContainsKey("navishelper") ? mcp : native ?? mcp;
@@ -29,14 +29,13 @@ internal static class OpenCodeConfig
     private static string? ServerType(JsonObject server) =>
         server["type"] is JsonValue value && value.TryGetValue<string>(out var name) ? name : null;
 
-    internal static bool IsUsableNativeServer(JsonNode? candidate) =>
+    // OpenCode's native schema decodes an empty command array or URL before merging entries.
+    internal static bool IsNativeServer(JsonNode? candidate) =>
         candidate is JsonObject server &&
         (!server.ContainsKey("disabled") || server["disabled"] is JsonValue disabled && disabled.TryGetValue<bool>(out _)) &&
         (ServerType(server) switch
         {
-            "local" => server["command"] is JsonArray command && command.Count > 0 &&
-                command[0] is JsonValue executable && executable.TryGetValue<string>(out var program) &&
-                !string.IsNullOrWhiteSpace(program) &&
+            "local" => server["command"] is JsonArray command &&
                 command.All(arg => arg is JsonValue part && part.TryGetValue<string>(out _)),
             "remote" => server["url"] is JsonValue url && url.TryGetValue<string>(out _),
             _ => false,

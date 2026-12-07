@@ -252,7 +252,7 @@ internal static partial class Program
                 command[0] = mcpServerPath;
             if (ReferenceEquals(entries, mcp))
                 server["enabled"] ??= true;
-            else if (!OpenCodeConfig.IsUsableNativeServer(server))
+            else if (!OpenCodeConfig.IsNativeServer(server))
                 throw new InvalidDataException("The native OpenCode NavisHelper entry is malformed; correct it before retrying.");
             WriteJson(ConfigPath, root);
         }

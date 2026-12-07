@@ -447,7 +447,7 @@ def configured_server_folders(config: Path, client: str | None = None) -> list[P
         text = config.read_text(encoding="utf-8-sig")
         if config.suffix.lower() in (".yml", ".yaml"):
             server = _deepseek_server(text)
-        elif config.suffix.lower() == ".toml":
+        elif client != "opencode" and config.suffix.lower() == ".toml":
             server = tomllib.loads(text).get("mcp_servers", {}).get("navishelper", {})
         else:
             # OpenCode and Qwen Code accept JSONC even when their file extension is .json.
@@ -476,8 +476,7 @@ def configured_server_folders(config: Path, client: str | None = None) -> list[P
             native_entry = native.get("navishelper")
             use_native = isinstance(native_entry, dict) and isinstance(native_entry.get("disabled", False), bool) and (
                 native_entry.get("type") == "local" and isinstance(native_entry.get("command"), list) and
-                bool(native_entry["command"]) and all(isinstance(arg, str) for arg in native_entry["command"]) and
-                bool(native_entry["command"][0].strip()) or
+                all(isinstance(arg, str) for arg in native_entry["command"]) or
                 native_entry.get("type") == "remote" and isinstance(native_entry.get("url"), str))
             if client == "opencode":
                 server = native_entry if use_native else mcp.get("navishelper", {})

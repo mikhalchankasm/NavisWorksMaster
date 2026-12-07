@@ -143,7 +143,7 @@ class DriftClientPathTests(unittest.TestCase):
             path.write_text(encoded, encoding="utf-8")
             return [str(folder) for folder in drift.configured_server_folders(path, "opencode")]
 
-        for name in ("opencode.json", "opencode.jsonc"):
+        for name in ("opencode.json", "opencode.jsonc", "custom.toml"):
             with self.subTest(name=name):
                 self.assertEqual([r"C:\native\McpServer"], effective_paths(name))
 
@@ -157,9 +157,12 @@ class DriftClientPathTests(unittest.TestCase):
         document["mcp"]["servers"]["type"] = {"type": "remote", "url": "https://example.com/mcp"}
         self.assertEqual([r"C:\native\McpServer"], effective_paths("opencode.json"))
 
-        # An invalid native record cannot shadow a valid legacy binding.
+        # A decoded native binding shadows V1 even if its endpoint cannot be started.
         native["command"] = []
-        self.assertEqual([r"C:\legacy\McpServer"], effective_paths("opencode.json"))
+        self.assertEqual([], effective_paths("opencode.json"))
+        document["mcp"]["servers"]["navishelper"] = {"type": "remote", "url": ""}
+        self.assertEqual([], effective_paths("opencode.json"))
+        # A native record that fails schema decoding cannot shadow a valid legacy binding.
         document["mcp"]["servers"]["navishelper"] = None
         legacy["disabled"] = True
         self.assertEqual([r"C:\legacy\McpServer"], effective_paths("opencode.json"))

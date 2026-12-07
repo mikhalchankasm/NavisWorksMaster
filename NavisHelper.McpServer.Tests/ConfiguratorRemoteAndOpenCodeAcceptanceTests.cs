@@ -155,6 +155,15 @@ public sealed class ConfiguratorRemoteAndOpenCodeAcceptanceTests : IDisposable
         File.WriteAllText(path, mcp.Parent!.ToJsonString());
         Assert.Equal(new ClientBinding("configured", command), ClientConfigurationReader.Read("opencode", path));
 
+        native["command"] = new JsonArray();
+        File.WriteAllText(path, mcp.Parent!.ToJsonString());
+        Assert.Equal("unsupported_command", ClientConfigurationReader.Read("opencode", path).Status);
+
+        native["type"] = "remote";
+        native["url"] = "";
+        File.WriteAllText(path, mcp.Parent!.ToJsonString());
+        Assert.Equal("unsupported_command", ClientConfigurationReader.Read("opencode", path).Status);
+
         mcp["servers"]!["navishelper"] = null;
         legacy["disabled"] = true;
         File.WriteAllText(path, mcp.Parent!.ToJsonString());
