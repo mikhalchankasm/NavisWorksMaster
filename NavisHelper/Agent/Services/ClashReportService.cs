@@ -572,7 +572,7 @@ namespace NavisHelper.Agent.Services
             }
             else
             {
-                page = ClashResultPagingHelper.CreateReturnedPage(resultOffset, limit, matchedRows.Count, response.Items.Count, cancelled);
+                page = ClashResultPagingHelper.CreateReturnedPage(resultOffset, limit, matchedRows.Count, response.Items.Count, false);
                 response.NextResultOffset = page.NextOffset;
                 response.HasMoreResults = page.HasMore;
                 response.Truncated = response.HasMoreResults;
@@ -583,7 +583,8 @@ namespace NavisHelper.Agent.Services
             response.Message = clusterArtifacts && cancelled
                 ? "Cluster report generation was cancelled. Partial artifacts were written; rerun the complete filtered scope from resultOffset=0 with overwrite=true to rebuild all cluster artifacts."
                 : cancelled
-                ? "Clash report batch cancelled. Partial report artifacts were written. Continue manually with resultOffset=" + response.NextResultOffset + " and append=true if needed."
+                ? "Clash report batch cancelled. Partial report artifacts were written."
+                    + (response.HasMoreResults ? " Continue manually with resultOffset=" + response.NextResultOffset + " and append=true." : string.Empty)
                 : response.HasMoreResults
                 ? "Clash report batch generated. Continue with resultOffset=" + response.NextResultOffset + " and append=true."
                 : "Clash report generated.";
