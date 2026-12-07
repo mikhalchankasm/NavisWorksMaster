@@ -49,7 +49,7 @@ namespace NavisHelper.Agent.Services
                 if (box != null)
                 {
                     ViewpointCameraHelper.ApplyIso1ViewToBox(document, box, clashResult == null ? null : clashResult.Center);
-                    SectionBoxHelper.SetSectionBox(box);
+                    SectionBoxHelper.SetSectionBox(box, keepRotation: false);
                 }
 
                 try { processed.Camera = SavedViewpointTransferService.ReadCamera(document.CurrentViewpoint.Value); }

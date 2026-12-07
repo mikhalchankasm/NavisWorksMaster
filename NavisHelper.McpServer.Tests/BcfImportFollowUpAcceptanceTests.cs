@@ -30,7 +30,14 @@ public sealed class BcfImportFollowUpAcceptanceTests
 
         var guard = method.IndexOf("return;", StringComparison.Ordinal);
         var enumerate = method.IndexOf("EnumerateResults(", StringComparison.Ordinal);
-        Assert.True(guard > 0 && guard < enumerate, "no clash result is enumerated when no topic status maps");
+        // #791: the lookup may be shared with the reveal step; it must then be lazy so this guard still saves the scan.
+        Assert.True(guard > 0 && (enumerate < 0 || guard < enumerate), "no clash result is enumerated when no topic status maps");
+        if (enumerate < 0)
+        {
+            Assert.Contains("Lazy<", Host(), StringComparison.Ordinal);
+            var lookup = method.IndexOf("clashResults.Value", StringComparison.Ordinal);
+            Assert.True(lookup < 0 || guard < lookup, "the lazy lookup is touched only after the early return");
+        }
     }
 
     [Fact]
@@ -38,8 +45,10 @@ public sealed class BcfImportFollowUpAcceptanceTests
     {
         var import = Method(Host(), "SavedViewpointsImportResponse ImportBcfViewpoints(");
 
-        var catchStart = import.LastIndexOf("catch", import.IndexOf("finally", StringComparison.Ordinal), StringComparison.Ordinal);
-        var catchBlock = import.Substring(catchStart, import.IndexOf("finally", catchStart, StringComparison.Ordinal) - catchStart);
+        // The outer try/catch/finally of the method is the last finally; #791 nests one inside the loop.
+        var outerFinally = import.LastIndexOf("finally", StringComparison.Ordinal);
+        var catchStart = import.LastIndexOf("catch", outerFinally, StringComparison.Ordinal);
+        var catchBlock = import.Substring(catchStart, outerFinally - catchStart);
         Assert.Contains("RemoveImportedBcfItems(", catchBlock, StringComparison.Ordinal);
         Assert.Contains("throw new AgentCommandException(", catchBlock, StringComparison.Ordinal);
         Assert.Contains("rollbackWarnings)", catchBlock, StringComparison.Ordinal);

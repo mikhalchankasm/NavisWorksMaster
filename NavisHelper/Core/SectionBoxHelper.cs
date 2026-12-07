@@ -27,7 +27,7 @@ namespace NavisHelper.Core
         /// Section box по BoundingBox3D напрямую через ClippingPlanes API.
         /// Не использует FIT_SELECTION — задаёт box целиком программно.
         /// </summary>
-        public static void SetSectionBox(BoundingBox3D box)
+        public static void SetSectionBox(BoundingBox3D box, bool keepRotation = true)
         {
             if (box == null) return;
             var view = Application.ActiveDocument?.ActiveView;
@@ -35,29 +35,32 @@ namespace NavisHelper.Core
 
             var c = CultureInfo.InvariantCulture;
 
-            // Пробуем сохранить текущий rotation если есть
+            // Preserve the current rotation only when requested.
             string rotation = "0,0,0";
-            try
+            if (keepRotation)
             {
-                string current = view.GetClippingPlanes();
-                if (!string.IsNullOrEmpty(current))
+                try
                 {
-                    int rotIdx = current.IndexOf("\"Rotation\"", StringComparison.Ordinal);
-                    if (rotIdx >= 0)
+                    string current = view.GetClippingPlanes();
+                    if (!string.IsNullOrEmpty(current))
                     {
-                        int rotStart = current.IndexOf("[", rotIdx, StringComparison.Ordinal);
-                        if (rotStart >= 0)
+                        int rotIdx = current.IndexOf("\"Rotation\"", StringComparison.Ordinal);
+                        if (rotIdx >= 0)
                         {
-                            int rotEnd = current.IndexOf("]", rotStart, StringComparison.Ordinal);
-                            if (rotEnd > rotStart)
-                                rotation = current.Substring(rotStart + 1, rotEnd - rotStart - 1);
+                            int rotStart = current.IndexOf("[", rotIdx, StringComparison.Ordinal);
+                            if (rotStart >= 0)
+                            {
+                                int rotEnd = current.IndexOf("]", rotStart, StringComparison.Ordinal);
+                                if (rotEnd > rotStart)
+                                    rotation = current.Substring(rotStart + 1, rotEnd - rotStart - 1);
+                            }
                         }
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                Logger.Error("Failed to read current section-box rotation: " + ex.Message, "SectionBox");
+                catch (Exception ex)
+                {
+                    Logger.Error("Failed to read current section-box rotation: " + ex.Message, "SectionBox");
+                }
             }
 
             string json = string.Format(c,
