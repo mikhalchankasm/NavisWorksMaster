@@ -77,5 +77,20 @@ class DriftClientPathTests(unittest.TestCase):
         self.assertEqual(1, len(self._folders("mcp.json", text)))
 
 
+    # #814: read only the key each client uses, and skip dotnet exec options.
+    def test_zcode_reads_only_its_servers_key(self) -> None:
+        text = json.dumps({"mcp": {"navishelper": {"command": "C:\\Old\\McpServer\\" + EXE},
+                                   "servers": {"navishelper": {"command": "C:\\NH\\McpServer\\" + EXE}}}})
+        path = self.dir / "config.json"
+        path.write_text(text, encoding="utf-8")
+        self.assertEqual(["C:\\NH\\McpServer"], [str(f) for f in drift.configured_server_folders(path, "zcode")])
+
+    def test_dotnet_exec_options_are_skipped(self) -> None:
+        text = json.dumps({"mcpServers": {"navishelper": {"command": "dotnet", "args": [
+            "exec", "--runtimeconfig", "C:\\NH\\McpServer\\x.runtimeconfig.json", "--depsfile", "C:\\NH\\McpServer\\x.deps.json",
+            "C:\\NH\\McpServer\\NavisHelper.McpServer.dll"]}}})
+        self.assertEqual(["C:\\NH\\McpServer"], self._folders("settings.json", text))
+
+
 if __name__ == "__main__":
     unittest.main()
