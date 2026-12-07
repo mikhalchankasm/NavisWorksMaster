@@ -59,7 +59,7 @@ public sealed class AuditSmallItemsAcceptanceTests
         Assert.True(int.Parse(cap.Groups[1].Value, CultureInfo.InvariantCulture) <= 64, "at most 64 M characters");
         Assert.Matches(new Regex(@"MaxSavedViewpointXmlItems\s*=\s*100000"), host);
         // Pass-1 review: folders count against the limit even when they are not preserved as plan rows.
-        Assert.Matches(new Regex(@"bxmlItemCountb"), host);
+        Assert.Matches(new Regex(@"\bxmlItemCount\b"), host);
     }
 
     // #803 leftover: the per-topic deadline check sits inside the loop body.
