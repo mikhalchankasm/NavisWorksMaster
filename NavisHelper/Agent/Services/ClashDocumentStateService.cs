@@ -138,9 +138,12 @@ namespace NavisHelper.Agent.Services
 
             document.ActiveView.SetRedlines(snapshot.Redlines);
             var restoredRedlines = document.ActiveView.GetRedlines();
-            if (!TryCountRedlinePrimitives(snapshot.Redlines, out var capturedCount)
-                || !TryCountRedlinePrimitives(restoredRedlines, out var restoredCount)
-                || restoredCount >= capturedCount)
+            if (!TryCountRedlinePrimitives(snapshot.Redlines, out var capturedCount) || capturedCount == 0)
+                return string.Empty;
+            // A readback that does not parse cannot confirm the markup came back, so it is reported too.
+            if (!TryCountRedlinePrimitives(restoredRedlines, out var restoredCount))
+                restoredCount = 0;
+            if (restoredCount >= capturedCount)
                 return string.Empty;
 
             var warning = "Could not fully restore Navisworks redlines after " + operationContext

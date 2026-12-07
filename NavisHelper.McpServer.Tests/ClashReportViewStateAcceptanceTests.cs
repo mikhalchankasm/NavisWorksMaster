@@ -68,7 +68,9 @@ public sealed class ClashReportViewStateAcceptanceTests
                  })
         {
             var source = Read("NavisHelper", "Agent", "Services", file);
-            Assert.Matches(new Regex(Regex.Escape(variable) + @"\??\.Dispose\(\)"), source);
+            var disposals = Regex.Matches(source, Regex.Escape(variable) + @"\??\.Dispose\(\)").Count;
+            // The report service captures in two paths (report and save-viewpoints); each disposes its own.
+            Assert.True(disposals >= (file == "ClashReportService.cs" ? 2 : 1), file + " disposes its snapshot " + disposals + " time(s)");
         }
     }
 
