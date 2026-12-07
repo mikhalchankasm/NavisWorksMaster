@@ -37,6 +37,8 @@
              Link="AI\OpenRouterClient.cs" />
     <Compile Include="..\NavisHelper.AiWorker\AiWorkerRequestHandler.cs"
              Link="AI\AiWorkerRequestHandler.cs" />
+    <Compile Include="..\NavisHelper.AiWorker\AiWorkerInput.cs"
+             Link="AI\AiWorkerInput.cs" />
     <Compile Include="..\NavisHelper.AiWorker\OpenRouterColorResponseParser.cs"
              Link="AI\OpenRouterColorResponseParser.cs" />
     <Compile Include="..\NavisHelper.AiWorker\OpenRouterRequestFactory.cs"

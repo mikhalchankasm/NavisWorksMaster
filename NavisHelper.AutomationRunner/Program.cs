@@ -178,7 +178,9 @@ namespace NavisHelper.AutomationRunner
             }
 
             var output = new FileInfo(parsed.OutputPath);
-            if (DatasmithExporter.IsFreshExport(result.ExporterReturnCode, output.Exists, output.Exists ? output.LastWriteTimeUtc : DateTime.MinValue, writeUtcBeforeExport))
+            if (DatasmithExporter.IsFreshExport(result.ExporterReturnCode, output.Exists,
+                output.Exists ? output.LastWriteTimeUtc : DateTime.MinValue, writeUtcBeforeExport,
+                output.Exists ? output.Length : 0))
             {
                 result.FileSizeBytes = output.Length;
                 result.Ok = true;
