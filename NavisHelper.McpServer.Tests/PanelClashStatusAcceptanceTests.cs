@@ -52,7 +52,8 @@ public sealed class PanelClashStatusAcceptanceTests
         var body = Method(ReadWpf(LifecycleFile), "SetSelectedClashStatus(");
 
         Assert.Contains("\"Panel_Clash_Status_\" + status", body, StringComparison.Ordinal);
-        Assert.DoesNotMatch(new Regex(@"[,(]\s*status\s*[,)]"), body);
+        // The engine call ApplyResultUpdates(..., status, ...) keeps the enum; the two user-facing texts must not.
+        Assert.DoesNotMatch(new Regex(@"""Panel_Clash_(BulkStatus_Message|StatusUpdated)_Format""[^;]*[,(]\s*status\s*[,)]"), body);
     }
 
     // Z04-07: the palette reports "Executed" only when the command did not set a status of its own.
