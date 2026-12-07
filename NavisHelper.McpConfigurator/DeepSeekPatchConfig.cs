@@ -97,6 +97,7 @@ internal static class DeepSeekPatchConfig
                 throw new InvalidDataException("Unsupported first key in the MCP item.");
             for (var index = item; index < end; index++)
                 CheckLayout(lines[index]);
+            CheckIndentation(lines, item, end, 2);
             // Leave trailing top-level comments and blank lines outside the edited item.
             while (end > item + 1 && IsTrivia(lines[end - 1])) end--;
             var config = Find(lines, item + 1, end, "  config:");
@@ -146,9 +147,41 @@ internal static class DeepSeekPatchConfig
             throw new InvalidDataException("Unsupported MCP layout; edit cordis.patch.yml by hand before retrying.");
     }
 
+    private static void CheckIndentation(List<string> lines, int start, int end, int indent)
+    {
+        var first = true;
+        for (var index = start; index < end; index++)
+        {
+            if (IsTrivia(lines[index])) continue;
+            var body = Body(lines[index]);
+            var actual = body.TakeWhile(c => c == ' ').Count();
+            if (indent == 2 && index == start && body.StartsWith("- ", StringComparison.Ordinal))
+                actual = 2;
+            var sequence = body.TrimStart().StartsWith("- ", StringComparison.Ordinal);
+            if (((first || indent < 8) ? actual != indent : actual < indent) || (indent == 6 && sequence))
+                throw new InvalidDataException("Unsupported MCP layout; edit cordis.patch.yml by hand before retrying.");
+            first = false;
+            if (indent == 8) continue;
+
+            var blockEnd = BlockEnd(lines, index, end, indent);
+            if (HasKeys(lines, index + 1, blockEnd))
+            {
+                var pair = Regex.Match(body.TrimStart(), @"^(?:- )?(?<key>[A-Za-z0-9_.@/:-]+):(?:[ \t]+(?<value>.*)|$)");
+                if (!pair.Success || !IsTrivia(pair.Groups["value"].Value))
+                    throw new InvalidDataException("Unsupported MCP layout; edit cordis.patch.yml by hand before retrying.");
+                var key = pair.Groups["key"].Value;
+                if ((indent == 2 && key == "config") || (indent == 4 && key == "servers") || indent == 6)
+                    CheckIndentation(lines, index + 1, blockEnd, indent + 2);
+            }
+            index = blockEnd - 1;
+        }
+    }
+
     private static void CheckLayout(string line)
     {
         if (IsTrivia(line)) return;
+        if (line.TakeWhile(char.IsWhiteSpace).Any(c => c != ' '))
+            throw new InvalidDataException("Unsupported MCP layout; edit cordis.patch.yml by hand before retrying.");
         var value = Body(line).TrimStart();
         var sequence = value.StartsWith("- ", StringComparison.Ordinal);
         if (sequence) value = value[2..].TrimStart();
