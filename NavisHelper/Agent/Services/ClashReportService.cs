@@ -237,8 +237,32 @@ namespace NavisHelper.Agent.Services
             var matchedRows = scopePage.MatchedRows;
             var rows = scopePage.Rows;
             var page = scopePage.Page;
-            if (response.LargeReportConfirmationRequired && apply)
-                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Filtered report scope contains " + matchedRows.Count.ToString(CultureInfo.InvariantCulture) + " clashes. Ask the user to confirm a large report, then retry with confirmLargeReport=true and batched generation.");
+            string resultScopeFingerprint = null;
+            if (apply)
+            {
+                if (_owner.IsClashReportCancellationRequested(operation))
+                    return CancelBeforeReportOutput(response, operation);
+                if (response.LargeReportConfirmationRequired)
+                    throw new AgentCommandException(ErrorCodes.SchemaViolation, "Filtered report scope contains "
+                        + matchedRows.Count.ToString(CultureInfo.InvariantCulture)
+                        + " clashes. Ask the user to confirm a large report, then retry with confirmLargeReport=true and batched generation.");
+                resultScopeFingerprint = ClashReportScopeKey.BuildResultFingerprint(
+                    scopePage.OrderedRows.Select(row => (row.TestIndex, row.ResultIndex, GetClashReportResultId(row), row.Status)),
+                    () => _owner.IsClashReportCancellationRequested(operation));
+                if (_owner.IsClashReportCancellationRequested(operation))
+                    return CancelBeforeReportOutput(response, operation);
+                if (append)
+                {
+                    var resultScopeError = ClashReportScopeKey.GetResultFingerprintError(previousReport.ResultScopeFingerprint, resultScopeFingerprint);
+                    if (resultScopeError != null)
+                        throw new AgentCommandException(ErrorCodes.SchemaViolation, resultScopeError);
+                }
+                else if (response.HasMoreResults && resultScopeFingerprint == null)
+                {
+                    throw new AgentCommandException(ErrorCodes.SchemaViolation,
+                        "Cannot start a paged report with clash results without verifiable identities. Increase limit to cover the complete filtered scope, or narrow the scope.");
+                }
+            }
             var offsetMm = NormalizePositiveDouble(request.BoxOffsetMm, DefaultClashReportBoxOffsetMm, "boxOffsetMm");
             var boxMode = NormalizeClashBoxMode(request.BoxMode);
             response.BoxOffsetMm = offsetMm;
@@ -573,6 +597,7 @@ namespace NavisHelper.Agent.Services
             ClashReportArtifactWriter.WriteBcf(response, reportFileResponse, () => _owner.IsClashReportCancellationRequested(operation));
             var cancelled = _owner.IsClashReportCancellationRequested(operation);
             var invalidated = _owner._clashReportOperations.WasInvalidated(operation);
+            reportFileResponse.ResultScopeFingerprint = invalidated ? null : resultScopeFingerprint;
             response.Cancelled = reportFileResponse.Cancelled = cancelled;
             if (invalidated || (clusterArtifacts && cancelled))
             {
@@ -597,7 +622,11 @@ namespace NavisHelper.Agent.Services
                 ? "Cluster report generation was cancelled. Partial artifacts were written; rerun the complete filtered scope from resultOffset=0 with overwrite=true to rebuild all cluster artifacts."
                 : cancelled
                 ? "Clash report batch cancelled. Partial report artifacts were written."
-                    + (response.HasMoreResults ? " Continue manually with resultOffset=" + response.NextResultOffset + " and append=true." : string.Empty)
+                    + (response.HasMoreResults
+                        ? resultScopeFingerprint == null
+                            ? " Rebuild from resultOffset=0 with append=false because one or more result identities cannot be verified."
+                            : " Continue manually with resultOffset=" + response.NextResultOffset + " and append=true."
+                        : string.Empty)
                 : response.HasMoreResults
                 ? "Clash report batch generated. Continue with resultOffset=" + response.NextResultOffset + " and append=true."
                 : "Clash report generated.";

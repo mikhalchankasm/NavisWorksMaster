@@ -37,6 +37,12 @@ namespace NavisHelper.Agent.Services
                 .ThenBy(row => row.ResultIndex);
         }
 
+        private static Guid GetClashReportResultId(ClashReportWorkItem row)
+        {
+            try { return row.Result.Guid; }
+            catch { return Guid.Empty; }
+        }
+
         internal static IEnumerable<ClashReportWorkItem> EnumerateClashReportWorkItems(IEnumerable<SavedItem> children, string testName, string groupPath)
         {
             if (children == null)

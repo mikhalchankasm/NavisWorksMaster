@@ -69,6 +69,7 @@ namespace NavisHelper.Agent.Contracts
     public sealed class ClashGenerateReportResponse
     {
         public string ScopeKey { get; set; }
+        public string ResultScopeFingerprint { get; set; }
         public bool Applied { get; set; }
         public string OperationId { get; set; }
         public string BackgroundOperationId { get; set; }
