@@ -533,12 +533,26 @@ namespace NavisHelper.Agent.Contracts
             if (bytes.Length < 5 || bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF
                 || bytes[bytes.Length - 2] != 0xFF || bytes[bytes.Length - 1] != 0xD9)
                 return false;
-            for (var i = 2; i < bytes.Length - 2; i++)
+            var hasFrame = false;
+            var i = 2;
+            while (i < bytes.Length - 2)
             {
-                if (bytes[i] != 0xFF) continue;
-                var marker = bytes[i + 1];
+                if (bytes[i++] != 0xFF) return false;
+                while (i < bytes.Length - 2 && bytes[i] == 0xFF) i++;
+                if (i >= bytes.Length - 2) return false;
+                var marker = bytes[i++];
+                if (marker == 0xDA) return hasFrame;
+                if (marker == 0x00 || marker == 0xD8 || marker == 0xD9) return false;
+                if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) continue;
+                if (i > bytes.Length - 4) return false;
+                var length = (bytes[i] << 8) | bytes[i + 1];
+                if (length < 2 || length > bytes.Length - 2 - i) return false;
                 if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC)
-                    return true;
+                {
+                    if (length < 8) return false;
+                    hasFrame = true;
+                }
+                i += length;
             }
             return false;
         }
