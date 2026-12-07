@@ -7,10 +7,12 @@ YAML paths with a doubled apostrophe and UNC paths were missed, and unrelated fi
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -101,6 +103,78 @@ class DriftClientPathTests(unittest.TestCase):
             "exec", "--runtimeconfig", "C:\\NH\\McpServer\\x.runtimeconfig.json", "--depsfile", "C:\\NH\\McpServer\\x.deps.json",
             "C:\\NH\\McpServer\\NavisHelper.McpServer.dll"]}}})
         self.assertEqual(["C:\\NH\\McpServer"], self._folders("settings.json", text))
+
+
+    def test_opencode_uses_override_then_standard_configs_then_legacy(self) -> None:
+        profile = self.dir / "UserProfile"
+        appdata = self.dir / "AppData"
+        standard = profile / ".config/opencode/opencode.json"
+        jsonc = standard.with_suffix(".jsonc")
+        legacy = appdata / "OpenCode/opencode.json"
+        custom = self.dir / "custom/opencode.jsonc"
+        roots = {"APPDATA": str(appdata), "USERPROFILE": str(profile)}
+
+        for path in (legacy, jsonc, standard, custom):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("{}", encoding="utf-8")
+
+        def selected(override: str) -> Path | None:
+            values = {**roots, "OPENCODE_CONFIG": override}
+            with mock.patch.object(drift, "CLIENT_ROOTS", values), mock.patch.dict(os.environ, values):
+                return dict(drift.client_config_paths())["opencode"]
+
+        self.assertEqual(custom, selected(str(custom)))
+        self.assertEqual(standard, selected(""))
+        standard.unlink()
+        self.assertEqual(jsonc, selected("  "))
+        jsonc.unlink()
+        self.assertEqual(legacy, selected(""))
+
+    def test_opencode_reports_the_effective_native_v2_server(self) -> None:
+        legacy = {"type": "local", "command": [r"C:\legacy\McpServer" + "\\" + EXE], "enabled": True}
+        native = {"type": "local", "command": [r"C:\native\McpServer" + "\\" + EXE], "disabled": False}
+        document = {"mcp": {"navishelper": legacy, "servers": {"navishelper": native}}}
+
+        def effective_paths(name: str) -> list[str]:
+            path = self.dir / name
+            encoded = json.dumps(document, indent=2)
+            if name.endswith(".jsonc"):
+                encoded = "// User comment.\n" + encoded[:-1] + ",\n}"
+            path.write_text(encoded, encoding="utf-8")
+            return [str(folder) for folder in drift.configured_server_folders(path, "opencode")]
+
+        for name in ("opencode.json", "opencode.jsonc", "custom.toml"):
+            with self.subTest(name=name):
+                self.assertEqual([r"C:\native\McpServer"], effective_paths(name))
+
+        # A disabled native entry still takes precedence over the legacy duplicate.
+        native["disabled"] = True
+        self.assertEqual([], effective_paths("opencode.json"))
+
+        # A server named "type" is a valid sibling in the native container.
+        native["disabled"] = False
+        native["enabled"] = False
+        document["mcp"]["servers"]["type"] = {"type": "remote", "url": "https://example.com/mcp"}
+        self.assertEqual([r"C:\native\McpServer"], effective_paths("opencode.json"))
+
+        # A decoded native binding shadows V1 even if its endpoint cannot be started.
+        native["command"] = []
+        self.assertEqual([], effective_paths("opencode.json"))
+        document["mcp"]["servers"]["navishelper"] = {"type": "remote", "url": ""}
+        self.assertEqual([], effective_paths("opencode.json"))
+        # A native record that fails schema decoding cannot shadow a valid legacy binding.
+        document["mcp"]["servers"]["navishelper"] = None
+        legacy["disabled"] = True
+        self.assertEqual([r"C:\legacy\McpServer"], effective_paths("opencode.json"))
+
+        # A native neighbor does not hide an existing V1 NavisHelper binding.
+        document["mcp"]["servers"] = {"other": native}
+        self.assertEqual([r"C:\legacy\McpServer"], effective_paths("opencode.json"))
+
+        malformed = self.dir / "invalid.jsonc"
+        text = json.dumps(document)
+        malformed.write_text(text[:-1] + ', "invalid": {,}}', encoding="utf-8")
+        self.assertEqual([], drift.configured_server_folders(malformed, "opencode"))
 
 
 if __name__ == "__main__":

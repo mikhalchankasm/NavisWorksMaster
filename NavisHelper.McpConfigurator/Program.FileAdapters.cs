@@ -80,7 +80,7 @@ internal static partial class Program
                 {
                     return new ConfigureResult("skipped", DisplayName);
                 }
-                if (!RemovalOwnership.IsOwnedDocument(Id, document, ownedByRoot))
+                if (!OwnsDocument(document, ownedByRoot))
                     return new ConfigureResult("skipped", DisplayName);
             }
 
@@ -88,15 +88,20 @@ internal static partial class Program
                 return new ConfigureResult("dry-run", $"Would remove NavisHelper MCP server from {DisplayName} at {ConfigPath}.");
 
             var backupPath = BackupIfExists(ConfigPath);
-            var removed = RemoveFileEntry(document ?? RemovalOwnership.ReadDocument(Id, ConfigPath));
+            var removed = RemoveFileEntry(document ?? RemovalOwnership.ReadDocument(Id, ConfigPath), ownedByRoot);
             return removed
                 ? new ConfigureResult("removed", $"{DisplayName} no longer has MCP server '{ServerName}'.", backupPath)
                 : new ConfigureResult("skipped", $"{DisplayName} config did not contain MCP server '{ServerName}'.", backupPath);
         }
 
+        protected virtual bool OwnsDocument(object document, string owner) =>
+            RemovalOwnership.IsOwnedDocument(Id, document, owner);
+
         protected abstract void ConfigureFile(string mcpServerPath);
 
         protected abstract bool RemoveFileEntry(object document);
+
+        protected virtual bool RemoveFileEntry(object document, string? ownedByRoot) => RemoveFileEntry(document);
 
         internal const int MaxRetainedBackupsPerFile = 5;
 
@@ -236,7 +241,8 @@ internal static partial class Program
             var root = ReadJsonObject(ConfigPath);
             root["$schema"] ??= "https://opencode.ai/config.json";
             var mcp = EnsureObject(root, "mcp");
-            var server = EnsureObject(mcp, ServerName);
+            var entries = OpenCodeConfig.Entries(root, forMutation: true)!;
+            var server = EnsureObject(entries, ServerName);
             EnsureLocalTransport(server, "local");
             var command = EnsureArray(server, "command");
             server["type"] ??= "local";
@@ -244,20 +250,42 @@ internal static partial class Program
                 command.Add(mcpServerPath);
             else
                 command[0] = mcpServerPath;
-            server["enabled"] ??= true;
+            if (ReferenceEquals(entries, mcp))
+                server["enabled"] ??= true;
+            else if (!OpenCodeConfig.IsNativeServer(server))
+                throw new InvalidDataException("The native OpenCode NavisHelper entry is malformed; correct it before retrying.");
             WriteJson(ConfigPath, root);
         }
 
-        protected override bool RemoveFileEntry(object document)
+        protected override bool OwnsDocument(object document, string owner) =>
+            MatchingEntries((JsonObject)document, owner).Any();
+
+        protected override bool RemoveFileEntry(object document) => RemoveFileEntry(document, null);
+
+        protected override bool RemoveFileEntry(object document, string? ownedByRoot)
         {
             var root = (JsonObject)document;
-            var mcp = root["mcp"] as JsonObject;
-            if (mcp == null || !mcp.Remove(ServerName))
-                return false;
-
+            var removed = false;
+            foreach (var entries in MatchingEntries(root, ownedByRoot))
+                removed |= entries.Remove(ServerName);
+            if (!removed) return false;
             WriteJson(ConfigPath, root);
             return true;
         }
+
+        private IEnumerable<JsonObject> MatchingEntries(JsonObject root, string? owner)
+        {
+            if (root["mcp"] is not JsonObject mcp) yield break;
+            foreach (var entries in new[] { OpenCodeConfig.NativeServers(mcp), mcp })
+            {
+                if (entries?.ContainsKey(ServerName) != true) continue;
+                if (owner == null || RemovalOwnership.IsOwnedDocument(Id, AsSingleBinding(entries[ServerName]), owner))
+                    yield return entries;
+            }
+        }
+
+        private static JsonObject AsSingleBinding(JsonNode? entry) =>
+            new() { ["mcp"] = new JsonObject { [ServerName] = entry?.DeepClone() } };
     }
 
     internal sealed class ZCodeCliJsonAdapter : FileAdapter

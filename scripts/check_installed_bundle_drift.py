@@ -325,7 +325,16 @@ def client_config_paths() -> list[tuple[str, Path | None]]:
     paths = []
     for client, root_name, relative in CLIENT_CONFIG_LAYOUT:
         root = CLIENT_ROOTS.get(root_name, "")
-        paths.append((client, Path(root) / relative if root else None))
+        path = Path(root) / relative if root else None
+        if client == "opencode":
+            override = os.environ.get("OPENCODE_CONFIG", "")
+            profile = CLIENT_ROOTS.get("USERPROFILE", "")
+            standard = Path(profile) / ".config/opencode/opencode.json" if profile else None
+            candidates = [candidate for candidate in
+                          (standard, standard.with_suffix(".jsonc") if standard else None, path) if candidate is not None]
+            path = (Path(override) if override.strip() else
+                    next((candidate for candidate in candidates if candidate.is_file()), standard or path))
+        paths.append((client, path))
     return paths
 
 
@@ -438,20 +447,49 @@ def configured_server_folders(config: Path, client: str | None = None) -> list[P
         text = config.read_text(encoding="utf-8-sig")
         if config.suffix.lower() in (".yml", ".yaml"):
             server = _deepseek_server(text)
-        elif config.suffix.lower() == ".toml":
+        elif client != "opencode" and config.suffix.lower() == ".toml":
             server = tomllib.loads(text).get("mcp_servers", {}).get("navishelper", {})
         else:
-            # Qwen Code and .jsonc files accept comments; strict JSON clients would reject them.
-            accepts_comments = client == "qwen" or config.suffix.lower() == ".jsonc"
-            root = json.loads(strip_json_comments(text) if accepts_comments else text)
+            # OpenCode and Qwen Code accept JSONC even when their file extension is .json.
+            accepts_comments = client in ("qwen", "opencode") or config.suffix.lower() == ".jsonc"
+            if accepts_comments:
+                text = strip_json_comments(text)
+                # Consume complete strings so commas inside values remain untouched.
+                def strip_trailing_comma(match: re.Match[str]) -> str:
+                    if match[1] is not None:
+                        return match[1]
+                    previous = match.start() - 1
+                    while previous >= 0 and text[previous].isspace():
+                        previous -= 1
+                    return match[2] if previous >= 0 and text[previous] not in "{[," else match[0]
+
+                text = re.sub(r'("(?:\\.|[^"\\])*")|,(\s*[}\]])', strip_trailing_comma, text)
+            root = json.loads(text)
             mcp = root.get("mcp", {})
             if not isinstance(mcp, dict):
                 mcp = {}
-            groups = ((root.get("mcpServers", {}), mcp, mcp.get("servers", {})) if client is None else
-                      (mcp.get("servers", {}),) if client == "zcode" else
-                      (mcp,) if client == "opencode" else (root.get("mcpServers", {}),))
-            server = next((group["navishelper"] for group in groups
-                           if isinstance(group, dict) and "navishelper" in group), {})
+            native = mcp.get("servers", {})
+            if not isinstance(native, dict) or (
+                    native.get("type") in ("local", "remote") or isinstance(native.get("command"), list) or
+                    isinstance(native.get("url"), str) or isinstance(native.get("enabled"), bool)):
+                native = {}
+            native_entry = native.get("navishelper")
+            use_native = isinstance(native_entry, dict) and isinstance(native_entry.get("disabled", False), bool) and (
+                native_entry.get("type") == "local" and isinstance(native_entry.get("command"), list) and
+                all(isinstance(arg, str) for arg in native_entry["command"]) or
+                native_entry.get("type") == "remote" and isinstance(native_entry.get("url"), str))
+            if client == "opencode":
+                server = native_entry if use_native else mcp.get("navishelper", {})
+                if (not isinstance(server, dict) or
+                        (server.get("disabled", False) is not False if use_native else server.get("enabled", True) is not True) or
+                        any(key in server for key in ("url", "httpUrl", "serverUrl", "sseUrl", "args")) or
+                        server.get("type", "local") != "local" or not isinstance(server.get("command"), list)):
+                    return []
+            else:
+                groups = ((root.get("mcpServers", {}), mcp, mcp.get("servers", {})) if client is None else
+                          (mcp.get("servers", {}),) if client == "zcode" else (root.get("mcpServers", {}),))
+                server = next((group["navishelper"] for group in groups
+                               if isinstance(group, dict) and "navishelper" in group), {})
         command = server.get("command")
         args = server.get("args", [])
         if isinstance(command, list):

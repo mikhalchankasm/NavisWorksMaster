@@ -76,42 +76,9 @@ internal static partial class Program
 
             if (options.Configure)
             {
-                var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                var extensionsRoot = Path.Combine(appData, "Claude", "Claude Extensions");
-                foreach (var adapter in selected)
-                {
-                    try
-                    {
-                        if (adapter.Id == "claude-desktop" && ClaudeDesktopStaleEntry.ExtensionInstalled(extensionsRoot))
-                        {
-                            Console.WriteLine("claude-desktop: skipped - Claude Desktop uses the NavisHelper .mcpb extension.");
-                            continue;
-                        }
-                        hadErrors |= !Configure(adapter, mcpServerPath, options.DryRun, options.CreateMissing);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.Error.WriteLine($"{adapter.Id}: failed - {ex.Message}");
-                        hadErrors = true;
-                    }
-                }
-
-                try
-                {
-                    var result = ClaudeDesktopStaleEntry.RemoveIfExtensionInstalled(
-                        Path.Combine(appData, "Claude", "claude_desktop_config.json"), extensionsRoot, options.DryRun);
-                    if (result.Status is "removed" or "dry-run")
-                    {
-                        Console.WriteLine($"claude-desktop: {result.Status} - {result.Detail}");
-                        if (result.BackupPath != null)
-                            Console.WriteLine($"  backup: {result.BackupPath}");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine($"claude-desktop: failed - {ex.Message}");
-                    hadErrors = true;
-                }
+                hadErrors |= !ConfigureClients(adapters, options.Clients,
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    mcpServerPath, options.DryRun, options.CreateMissing);
             }
 
             if (options.Remove)
@@ -129,6 +96,61 @@ internal static partial class Program
             Console.Error.WriteLine("ERROR: " + ex.Message);
             return 1;
         }
+    }
+
+    internal static bool ConfigureClients(IReadOnlyList<IMcpClientAdapter> adapters, string requestedClients,
+        string appData, string mcpServerPath, bool dryRun, bool createMissing)
+    {
+        var selected = SelectAdapters(adapters, requestedClients);
+        var bulk = string.IsNullOrWhiteSpace(requestedClients) || requestedClients.Equals("all", StringComparison.OrdinalIgnoreCase);
+        var hadErrors = false;
+        var extensionsRoot = Path.Combine(appData, "Claude", "Claude Extensions");
+        foreach (var adapter in selected)
+        {
+            try
+            {
+                if (adapter.Id == "claude-desktop" && ClaudeDesktopStaleEntry.ExtensionInstalled(extensionsRoot))
+                {
+                    Console.WriteLine("claude-desktop: skipped - Claude Desktop uses the NavisHelper .mcpb extension.");
+                    continue;
+                }
+                var configPath = adapter switch
+                {
+                    FileAdapter file => file.ReadOnlyConfigPath,
+                    ClaudeCodeCliAdapter cli => cli.ReadOnlyConfigPath,
+                    _ => null,
+                };
+                if (bulk && !createMissing && configPath != null && !File.Exists(configPath))
+                    continue;
+                hadErrors |= !Configure(adapter, mcpServerPath, dryRun, createMissing);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"{adapter.Id}: failed - {ex.Message}");
+                hadErrors = true;
+            }
+        }
+
+        if (selected.Any(adapter => adapter.Id == "claude-desktop"))
+        {
+            try
+            {
+                var result = ClaudeDesktopStaleEntry.RemoveIfExtensionInstalled(
+                    Path.Combine(appData, "Claude", "claude_desktop_config.json"), extensionsRoot, dryRun);
+                if (result.Status is "removed" or "dry-run")
+                {
+                    Console.WriteLine($"claude-desktop: {result.Status} - {result.Detail}");
+                    if (result.BackupPath != null)
+                        Console.WriteLine($"  backup: {result.BackupPath}");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"claude-desktop: failed - {ex.Message}");
+                hadErrors = true;
+            }
+        }
+        return !hadErrors;
     }
 
     private static int RunServerCommand(string[] args)

@@ -86,6 +86,7 @@ internal static partial class Program
     internal sealed class ClaudeCodeCliAdapter : CliAdapter
     {
         private readonly string _configPath;
+        internal string ReadOnlyConfigPath => _configPath;
         private readonly Func<string, string?> _findExecutable;
         private readonly Func<string, IReadOnlyList<string>, string?, ProcessResult> _runProcess;
 
