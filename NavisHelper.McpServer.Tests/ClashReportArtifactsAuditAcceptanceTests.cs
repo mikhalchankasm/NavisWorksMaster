@@ -20,7 +20,8 @@ public sealed class ClashReportArtifactsAuditAcceptanceTests : IDisposable
 
     public void Dispose() => Directory.Delete(folder, true);
 
-    // F10: JPEG screenshots are stored as JPEG, not re-encoded as PNG, and the reader accepts them.
+    // F10: the archive writer and reader accept JPEG bytes (BCF 3.0 allows them). The report itself hands PNG to
+    // the writer since #824 Z05-01, because report.bcf is BCF 2.1 (see Bcf21PngSnapshotAcceptanceTests).
     [Fact]
     public void JpegSnapshots_AreStoredAsJpegAndReadBack()
     {

@@ -92,7 +92,7 @@ public sealed class BcfSnapshotFollowUpAcceptanceTests : IDisposable
 
     // Host: the file is read once; bytes pass through only when their signature is really JPEG or PNG.
     [Fact]
-    public void Host_ReadsOnceAndPassesThroughOnlyRealJpegOrPng()
+    public void Host_ReadsOnceAndPassesThroughOnlyRealPng()
     {
         var writer = Read("NavisHelper", "Agent", "Services", "ClashReportArtifactWriter.cs");
         var convert = writer.Substring(writer.IndexOf("private static byte[] ConvertToPng(", StringComparison.Ordinal));
@@ -100,7 +100,8 @@ public sealed class BcfSnapshotFollowUpAcceptanceTests : IDisposable
         Assert.DoesNotContain("Image.FromFile", convert, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(convert, @"File\.ReadAllBytes\("));
         Assert.Contains("Image.FromStream", convert, StringComparison.Ordinal);
-        Assert.Contains("0xFF", convert, StringComparison.Ordinal);
+        // Since #824 Z05-01 only a real PNG passes through; a JPEG is re-encoded for the BCF 2.1 archive.
+        Assert.Contains("isPng", convert, StringComparison.Ordinal);
     }
 
     private static ClashGenerateReportResponse Report(int count) => new ClashGenerateReportResponse

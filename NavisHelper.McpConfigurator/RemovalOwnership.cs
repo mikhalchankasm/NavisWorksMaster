@@ -27,6 +27,9 @@ internal static class RemovalOwnership
             if (client == "codex")
             {
                 var server = CodexTomlConfig.ReadServer((string)document);
+                if (server != null && Program.HasRemoteTransport(
+                    key => server.TryGetValue(key, out var field) ? field : null, "stdio"))
+                    return false;
                 command = server != null && server.TryGetValue("command", out var value) ? value : null;
                 arguments = server != null && server.TryGetValue("args", out var args) && args is IEnumerable items && args is not string
                     ? items.Cast<object?>().Select(item => item as string) : [];
@@ -34,6 +37,9 @@ internal static class RemovalOwnership
             else if (client == "deepseek")
             {
                 var text = (string)document;
+                if (Program.HasRemoteTransport(
+                    key => DeepSeekPatchConfig.ReadField(text, key == "type" ? "transport" : key), "stdio"))
+                    return false;
                 command = DeepSeekPatchConfig.ReadCommand(text);
                 arguments = DeepSeekPatchConfig.ReadArguments(text);
             }
@@ -46,6 +52,8 @@ internal static class RemovalOwnership
                     "zcode" => json["mcp"]?["servers"]?["navishelper"],
                     _ => json["mcpServers"]?["navishelper"]
                 };
+                if (Program.HasRemoteTransport(Program.JsonField(server as JsonObject), client == "opencode" ? "local" : "stdio"))
+                    return false;
                 var parts = server?["command"] as JsonArray;
                 command = (parts == null ? server?["command"] : parts.FirstOrDefault())?.GetValue<string>();
                 var args = parts == null ? server?["args"] as JsonArray : parts;

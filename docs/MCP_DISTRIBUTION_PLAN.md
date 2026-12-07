@@ -216,7 +216,9 @@ It supports:
 - `claude-code`: native `claude mcp add --scope user`.
 - `codex`: `%USERPROFILE%\.codex\config.toml`, `[mcp_servers.navishelper]`.
 - `cursor`: `%USERPROFILE%\.cursor\mcp.json`, `mcpServers`.
-- `opencode`: `%APPDATA%\OpenCode\opencode.json`, `mcp`.
+- `opencode`: `OPENCODE_CONFIG` override, otherwise the first existing of `%USERPROFILE%\.config\opencode\opencode.json`,
+  `%USERPROFILE%\.config\opencode\opencode.jsonc`, `%APPDATA%\OpenCode\opencode.json`; new configs use the standard `.config` JSON path, `mcp`.
+  Configs with comments can be inspected but must be edited manually.
 - `kimi`: `%USERPROFILE%\.kimi-code\mcp.json`, `mcpServers`.
 - `zcode`: `%USERPROFILE%\.zcode\cli\config.json`, `mcp.servers`.
 - `antigravity`: `%USERPROFILE%\.gemini\config\mcp_config.json`, `mcpServers` (detected via `%USERPROFILE%\.gemini\antigravity`).

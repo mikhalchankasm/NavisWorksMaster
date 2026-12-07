@@ -34,6 +34,7 @@ namespace NavisHelper.Agent.Contracts
         public bool Busy { get; set; }
         public ActiveForegroundOperationInfo ActiveOperation { get; set; }
         public List<ActiveHostJobInfo> ActiveJobs { get; set; } = new List<ActiveHostJobInfo>();
+        public List<string> Warnings { get; set; } = new List<string>();
     }
 
     public sealed class ActiveForegroundOperationInfo

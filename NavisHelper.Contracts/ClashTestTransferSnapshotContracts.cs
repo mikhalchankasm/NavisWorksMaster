@@ -67,6 +67,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ClashTestsSnapshotExportResponse
     {
+        public bool Truncated { get; set; }
         public string SourceDocument { get; set; }
         public int TestCount { get; set; }
         public int ReferencedSetCount { get; set; }

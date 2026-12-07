@@ -7,7 +7,7 @@ namespace NavisHelper.McpServer.Tools;
 
 internal sealed class NavisworksClashResultTools : NavisworksToolBase
 {
-    private const int BackgroundHostTimeoutMs = 1800000;
+    private const int BackgroundHostTimeoutMs = ProtocolConstants.MaximumHostRequestTimeoutMilliseconds;
     private readonly HostBackgroundJobStore _jobs;
 
     public NavisworksClashResultTools(NavisworksToolContext context, HostBackgroundJobStore jobs)

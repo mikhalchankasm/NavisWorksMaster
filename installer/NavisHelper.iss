@@ -93,6 +93,8 @@ Filename: "{app}\McpConfigurator\NavisHelper.McpConfigurator.exe"; \
 [UninstallDelete]
 Type: filesandordirs; Name: "{#BundleInstallDir}"
 Type: filesandordirs; Name: "{app}\versions"
+Type: files; Name: "{app}\versions.lock"
+Type: filesandordirs; Name: "{app}\McpServer.legacy-*"
 Type: filesandordirs; Name: "{app}\ClaudeDesktop"
 
 [Code]

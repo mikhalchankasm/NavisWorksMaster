@@ -104,6 +104,13 @@ internal static class HostTargetResolver
         return EffectFreeToolNames.Value.Contains(command.Trim());
     }
 
+    internal static string DocumentIdentity(InstanceDiscoveryRecord record)
+    {
+        return !string.IsNullOrWhiteSpace(record.DocumentPath)
+            ? record.DocumentPath.Trim()
+            : (record.DocumentTitle ?? string.Empty).Trim();
+    }
+
     internal static bool PayloadCarriesRuntimeHandle(object payload)
     {
         if (payload == null)
@@ -189,17 +196,19 @@ internal static class HostTargetResolver
         if (allowAutoRebind &&
             records.Count == 1 &&
             !string.IsNullOrWhiteSpace(rememberedDocumentTitle) &&
-            !string.IsNullOrWhiteSpace(records[0].DocumentTitle) &&
-            string.Equals(records[0].DocumentTitle.Trim(), rememberedDocumentTitle.Trim(), StringComparison.OrdinalIgnoreCase))
+            string.Equals(DocumentIdentity(records[0]), rememberedDocumentTitle.Trim(), StringComparison.OrdinalIgnoreCase))
         {
             var rebound = records[0];
+            var documentName = string.IsNullOrWhiteSpace(rebound.DocumentTitle)
+                ? DocumentIdentity(rebound)
+                : rebound.DocumentTitle.Trim();
             return new HostResolutionResult
             {
                 Record = rebound,
                 AutoReboundFromInstanceId = instanceId,
                 AutoRebindWarning =
                     "Stale instanceId '" + instanceId + "' was auto-rebound to running host '" + rebound.InstanceId +
-                    "' (same document '" + rebound.DocumentTitle.Trim() + "'). Update instanceId for mutating or handle-based calls.",
+                    "' (same document '" + documentName + "'). Update instanceId for mutating or handle-based calls.",
             };
         }
 
