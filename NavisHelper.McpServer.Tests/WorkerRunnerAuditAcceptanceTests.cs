@@ -57,6 +57,31 @@ public sealed class WorkerRunnerAuditAcceptanceTests
 
         Assert.Equal(atCap, await AiWorkerInput.ReadBoundedAsync(new StringReader(atCap), 64));
         await Assert.ThrowsAsync<InvalidDataException>(() => AiWorkerInput.ReadBoundedAsync(new StringReader(overCap), 64));
+        // The cap holds across reads, not per read.
+        await Assert.ThrowsAsync<InvalidDataException>(() => AiWorkerInput.ReadBoundedAsync(new TrickleReader(overCap), 64));
+        Assert.Equal(atCap, await AiWorkerInput.ReadBoundedAsync(new TrickleReader(atCap), 64));
+    }
+
+    private sealed class TrickleReader : TextReader
+    {
+        private readonly string _text;
+        private int _position;
+
+        public TrickleReader(string text) => _text = text;
+
+        public override int Read(char[] buffer, int index, int count)
+        {
+            if (_position >= _text.Length || count == 0)
+                return 0;
+            buffer[index] = _text[_position++];
+            return 1;
+        }
+
+        public override Task<int> ReadAsync(char[] buffer, int index, int count) => Task.FromResult(Read(buffer, index, count));
+
+        public override int Peek() => _position < _text.Length ? _text[_position] : -1;
+
+        public override int Read() => _position < _text.Length ? _text[_position++] : -1;
     }
 
     [Fact]
@@ -66,6 +91,7 @@ public sealed class WorkerRunnerAuditAcceptanceTests
 
         Assert.Contains("AiWorkerInput.ReadBoundedAsync(", program, StringComparison.Ordinal);
         Assert.DoesNotContain("ReadToEndAsync()", program, StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"\.WaitAsync\(\s*TimeSpan\.From"), program);
     }
 
     // Z08-04: the Datasmith runner child does not inherit the OpenRouter key.
@@ -77,7 +103,10 @@ public sealed class WorkerRunnerAuditAcceptanceTests
         Assert.True(start > 0, "runner start info not found");
         var launch = host.Substring(start, Math.Min(1500, host.Length - start));
 
-        Assert.Matches(new Regex(@"EnvironmentVariables\.Remove\(\s*(AiWorkerProtocol\.KeyEnvironmentVariable|""OPEN_ROUTER_NW_KEY"")"), launch);
+        var removal = Regex.Match(launch, @"EnvironmentVariables\.Remove\(\s*(AiWorkerProtocol\.KeyEnvironmentVariable|""OPEN_ROUTER_NW_KEY"")");
+        Assert.True(removal.Success, "the runner start info must drop the key");
+        var started = launch.IndexOf(".Start()", StringComparison.Ordinal);
+        Assert.True(started < 0 || removal.Index < started, "the key must be removed before the process starts");
     }
 
     private static string Read(params string[] parts)
