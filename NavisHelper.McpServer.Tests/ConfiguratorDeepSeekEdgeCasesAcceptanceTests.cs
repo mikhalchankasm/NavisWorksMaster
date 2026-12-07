@@ -35,6 +35,28 @@ public sealed class ConfiguratorDeepSeekEdgeCasesAcceptanceTests
         Assert.Throws<InvalidDataException>(() => DeepSeekPatchConfig.SetServer(patch, ServerPath, out _));
     }
 
+    // Pass-1 review of #788: the mcp item is checked against a whitelist, not a list of known hazards.
+    [Theory]
+    [InlineData("- id: mcp\n  config:\n    servers:\n      navishelper: {transport: stdio, command: old.exe}\n")]
+    [InlineData("- id: mcp\n  config:\n    servers:\n      'navishelper':\n        transport: stdio\n        command: old.exe\n")]
+    [InlineData("- id: mcp\n  config:\n    servers:\n      github:\n        command: npx\n        env: {TOKEN: x}\n")]
+    public void OnlySimpleBlockMappingsAreEdited(string patch)
+    {
+        Assert.Throws<InvalidDataException>(() => DeepSeekPatchConfig.SetServer(patch, ServerPath, out _));
+    }
+
+    [Fact]
+    public void PlainArgumentsWithCommasAndStarsAreFine()
+    {
+        var patch = "- id: mcp\n  config:\n    servers:\n      rg:\n        command: rg\n        args:\n          - --include=src,*.js\n          - \"quoted, arg\"\n";
+
+        var text = DeepSeekPatchConfig.SetServer(patch, ServerPath, out var changed);
+
+        Assert.True(changed);
+        Assert.Equal(ServerPath, DeepSeekPatchConfig.ReadCommand(text));
+        Assert.Equal(patch, DeepSeekPatchConfig.RemoveServer(text, out _));
+    }
+
     [Fact]
     public void ATabBeforeTheHashStartsAComment()
     {
