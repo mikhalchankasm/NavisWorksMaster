@@ -17,7 +17,7 @@ internal sealed class NavisworksClashReportTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Reports existing results; dry-run. apply=true creates section-box viewpoints, screenshots and HTML/JSON.")]
+    [Description("Reports existing results; dry-run. apply=true creates section-box viewpoints, screenshots, HTML/JSON and report.bcf.")]
     [ToolCapabilities(ToolEffects.View | ToolEffects.Document | ToolEffects.Files | ToolEffects.LocalState, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashGenerateReportResponse> ClashGenerateReport(
         [Description("False previews counts/paths; true creates viewpoints/screenshots/report.")] bool apply = false,

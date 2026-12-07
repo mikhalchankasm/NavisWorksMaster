@@ -419,8 +419,8 @@ internal static partial class Program
         Console.WriteLine("Usage:");
         Console.WriteLine("  NavisHelper.McpConfigurator.exe --detect");
         Console.WriteLine(DoctorCommand.Text("Help"));
-        Console.WriteLine("  NavisHelper.McpConfigurator.exe --configure --clients all --mcp-server \"%LOCALAPPDATA%\\NavisHelper\\McpServer-<version>\\NavisHelper.McpServer.exe\"");
-        Console.WriteLine("  NavisHelper.McpConfigurator.exe --configure --clients all --create-missing --mcp-server \"%LOCALAPPDATA%\\NavisHelper\\McpServer-<version>\\NavisHelper.McpServer.exe\"");
+        Console.WriteLine("  NavisHelper.McpConfigurator.exe --configure --clients <id> --mcp-server \"%LOCALAPPDATA%\\NavisHelper\\McpServer\\NavisHelper.McpServer.exe\"");
+        Console.WriteLine("  NavisHelper.McpConfigurator.exe --configure --clients all --create-missing --mcp-server \"%LOCALAPPDATA%\\NavisHelper\\McpServer\\NavisHelper.McpServer.exe\"");
         Console.WriteLine("  NavisHelper.McpConfigurator.exe --configure --clients claude-desktop,cursor,opencode --dry-run");
         Console.WriteLine("  NavisHelper.McpConfigurator.exe --remove --clients all");
         Console.WriteLine("  NavisHelper.McpConfigurator.exe --install-server <sourceDir> [--install-root <dir>]");

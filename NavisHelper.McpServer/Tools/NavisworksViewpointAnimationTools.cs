@@ -9,7 +9,9 @@ internal sealed class NavisworksViewpointAnimationTools : NavisworksToolBase
     public NavisworksViewpointAnimationTools(NavisworksToolContext context) : base(context) { }
 
     [McpServerTool]
-    [Description("Lists, creates or deletes saved viewpoint animations built from copies of saved viewpoints, preserving clipping, overrides and redlines. Consecutive repeated cameras become cuts; optional holds pause at each stop. Dry-run by default. Step timing via frame speeds is unverified until L3.")]
+    [Description("Lists, creates or deletes saved viewpoint animations built from copies of saved viewpoints, preserving clipping, overrides and redlines. " +
+        "Consecutive repeated cameras become cuts; optional holds pause at each stop. Dry-run by default. " +
+        "Step timing via frame speeds is not honoured by Navisworks 2027 exports (measured, see #421).")]
     [ToolCapabilities(ToolEffects.View | ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<ViewpointAnimationResponse> ViewpointAnimation(
         [Description("Operation: list, create or delete.")] string action = "list",
@@ -20,7 +22,7 @@ internal sealed class NavisworksViewpointAnimationTools : NavisworksToolBase
         [Description("Pause at each stop in seconds, 0-3600.")] double holdSeconds = 0,
         [Description("Cut before each consecutive repeated camera in seconds, 0-3600; 0 makes an instant cut.")] double pauseSeconds = 2,
         [Description("Insert an instant cut when section clipping changes; repeated cameras keep their pause cut.")] bool cutOnClipChange = false,
-        [Description("Seconds per move, 0-3600; zero keeps saved speeds. Timing requires L3 validation.")] double stepSeconds = 0,
+        [Description("Seconds per move, 0-3600; zero keeps saved speeds. Navisworks 2027 exports ignore it (measured).")] double stepSeconds = 0,
         [Description("Loop playback when supported by this Navisworks version.")] bool loops = false,
         [Description("none, sync or spline; empty leaves the created default.")] string smoothing = "",
         [Description("Replace an item with the same name in the target folder.")] bool overwrite = false,
