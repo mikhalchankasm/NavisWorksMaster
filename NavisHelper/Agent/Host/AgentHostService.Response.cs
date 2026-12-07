@@ -38,7 +38,7 @@ namespace NavisHelper.Agent.Host
 
             responseTruncated = true;
             MarkPayloadAsTruncated(payloadToken, "Response exceeded the named-pipe frame limit; large arrays were truncated after the command completed.");
-            while (Encoding.UTF8.GetByteCount(json) > MaxFrameLengthBytes && TrimLargestArray(payloadToken))
+            while (Encoding.UTF8.GetByteCount(json) > MaxFrameLengthBytes && HostReplyArrayTrimmer.TrimLargestArray(payloadToken))
             {
                 response = BuildSuccessResponseObject(requestId, elapsedMs, payloadToken);
                 json = response.ToString(Formatting.None);
@@ -89,73 +89,6 @@ namespace NavisHelper.Agent.Host
             }
 
             warnings.Add(message);
-        }
-
-        private static bool TrimLargestArray(JToken token)
-        {
-            var largest = FindLargestArray(token);
-            if (largest == null || largest.Count == 0)
-                return false;
-
-            var removeCount = Math.Max(1, largest.Count / 2);
-            for (var index = 0; index < removeCount && largest.Count > 0; index++)
-                largest.RemoveAt(largest.Count - 1);
-
-            MarkArrayAsTruncated(token as JObject, largest);
-
-            return true;
-        }
-
-        private static void MarkArrayAsTruncated(JObject payload, JArray array)
-        {
-            if (payload == null || array == null)
-                return;
-
-            var property = array.Parent as JProperty;
-            var fieldName = property == null ? string.Empty : property.Name;
-            if (string.IsNullOrWhiteSpace(fieldName))
-                return;
-
-            var fields = payload["truncated_fields"] as JArray;
-            if (fields == null)
-            {
-                fields = new JArray();
-                payload["truncated_fields"] = fields;
-            }
-            if (!fields.Any(item => string.Equals((string)item, fieldName, StringComparison.OrdinalIgnoreCase)))
-                fields.Add(fieldName);
-
-            if (string.Equals(fieldName, "groups", StringComparison.OrdinalIgnoreCase))
-            {
-                payload["groups_truncated"] = true;
-                payload["returned_group_count"] = array.Count;
-                var offset = payload.Value<int?>("group_offset").GetValueOrDefault();
-                payload["has_more_groups"] = true;
-                payload["next_group_offset"] = offset + array.Count;
-            }
-        }
-
-        private static JArray FindLargestArray(JToken token)
-        {
-            JArray largest = null;
-            FindLargestArray(token, ref largest);
-            return largest;
-        }
-
-        private static void FindLargestArray(JToken token, ref JArray largest)
-        {
-            if (token == null)
-                return;
-
-            var array = token as JArray;
-            if (array != null)
-            {
-                if (largest == null || array.Count > largest.Count)
-                    largest = array;
-            }
-
-            foreach (var child in token.Children())
-                FindLargestArray(child, ref largest);
         }
 
         private void WriteError(Stream stream, string requestId, string errorCode, string errorMessage, long elapsedMs)
