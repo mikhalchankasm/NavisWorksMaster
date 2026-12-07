@@ -147,6 +147,13 @@ namespace NavisHelper.Agent.Services
                 return operation.CancelRequested;
         }
 
+        public bool WasInvalidated(ClashReportOperationState operation)
+        {
+            if (operation == null) return false;
+            lock (_sync)
+                return operation.CancelRequested && string.Equals(operation.State, Failed, StringComparison.OrdinalIgnoreCase);
+        }
+
         public void UpdateState(ClashReportOperationState operation, string state, string message)
         {
             if (operation == null)
@@ -161,6 +168,13 @@ namespace NavisHelper.Agent.Services
                 operation.Message = message ?? string.Empty;
                 operation.UpdatedAtUtc = _utcNow();
             }
+        }
+
+        public void ClearArtifactPaths(ClashReportOperationState operation)
+        {
+            if (operation == null) return;
+            lock (_sync)
+                operation.ReportPath = operation.ManifestPath = string.Empty;
         }
 
         public void UpdateBatchScope(ClashReportOperationState operation, int totalBatchCount)
@@ -209,7 +223,10 @@ namespace NavisHelper.Agent.Services
                 return;
 
             lock (_sync)
-                SetFinishedLocked(operation, cancelled ? Cancelled : Done, message, false);
+            {
+                if (IsRunningState(operation.State))
+                    SetFinishedLocked(operation, cancelled ? Cancelled : Done, message, false);
+            }
         }
 
         public void Fail(ClashReportOperationState operation, string message)

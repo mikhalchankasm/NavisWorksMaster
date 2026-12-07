@@ -173,7 +173,10 @@ namespace NavisHelper.Agent.Services
 
         internal bool IsClashReportCancellationRequested(ClashReportOperationState operation)
         {
-            return _clashReportOperations.IsCancellationRequested(operation);
+            var hostStopped = HostRequestDeadline.Current?.ShouldStop == true;
+            if (hostStopped && operation != null)
+                _clashReportOperations.Cancel(operation.OperationId);
+            return _clashReportOperations.IsCancellationRequested(operation) || hostStopped;
         }
 
         internal void UpdateClashReportOperationState(ClashReportOperationState operation, string state, string message)

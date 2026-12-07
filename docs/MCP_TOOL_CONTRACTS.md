@@ -2138,6 +2138,8 @@ Inputs share the same test/status/batch, box, color, marker, and exclusion field
 | `includeClusterMembers` | bool | `true` | Include bounded raw member previews inside cluster summaries. |
 | `maxMembersPerClusterInHtml` | int | `25` | Member preview rows per cluster in manifest/HTML, capped at 200. |
 
+Continue a paged report with `append=true` in the same loaded Navisworks document session and report scope. If the document was reopened or the manifest predates scope verification, restart at `resultOffset=0` in an empty directory, or replace the report with `append=false, overwrite=true`.
+
 Additional outputs beyond `clash_save_viewpoints`:
 
 | Field | Type | Notes |

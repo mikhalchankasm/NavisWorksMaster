@@ -99,9 +99,11 @@ public sealed class ClashReportOperationTrackerTests
     public void FailRunning_MarksActiveOperationFailedAndCancelled()
     {
         var tracker = CreateTracker();
-        tracker.Start("", "", "", 0, 0);
+        var operation = tracker.Start("", "", "", 0, 0);
 
         tracker.FailRunning("Host shutdown");
+        Assert.True(tracker.WasInvalidated(operation));
+        tracker.Complete(operation, true, "Late cancellation");
         var status = tracker.GetStatus("");
 
         Assert.False(status.IsRunning);
@@ -123,6 +125,26 @@ public sealed class ClashReportOperationTrackerTests
         Assert.False(status.CancelRequested);
         Assert.False(status.CancelAccepted);
         Assert.Equal(ClashReportOperationTracker.Done, status.State);
+    }
+
+    [Fact]
+    public void CancellationBeforeOutput_ClearsPathsAndRetainsCancellationStatusAndCounters()
+    {
+        var tracker = CreateTracker();
+        var operation = tracker.Start("out", "out/report.html", "out/manifest.json", 10, 20);
+        tracker.UpdateProgress(operation, 2, 3, 4);
+        tracker.Cancel(operation.OperationId);
+        tracker.ClearArtifactPaths(operation);
+        tracker.Complete(operation, true, "Cancelled");
+        var status = tracker.GetStatus(operation.OperationId);
+        Assert.Equal(ClashReportOperationTracker.Cancelled, status.State);
+        Assert.True(status.CancelRequested);
+        Assert.False(status.IsRunning);
+        Assert.Empty(status.ReportPath);
+        Assert.Empty(status.ManifestPath);
+        Assert.Equal(2, status.ProcessedResultCount);
+        Assert.Equal(3, status.CreatedViewpointCount);
+        Assert.Equal(4, status.ScreenshotCount);
     }
 
     private static ClashReportOperationTracker CreateTracker()

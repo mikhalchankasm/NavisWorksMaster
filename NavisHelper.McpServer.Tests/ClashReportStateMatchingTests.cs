@@ -91,6 +91,31 @@ public sealed class ClashReportStateMatchingTests
         Assert.Null(JsonConvert.DeserializeObject<ClashGenerateReportResponse>("{}")!.ScopeKey);
     }
 
+    [Theory]
+    [InlineData("spatial", "SPATIAL")]
+    [InlineData("hybrid", "mixed")]
+    [InlineData("none", "off")]
+    [InlineData("object_pair", "object_pair")]
+    public void ResolvedScope_NormalizesDefaultsAndAliases(string mode, string alias)
+    {
+        var ids = new[] { Guid.Parse("10000000-0000-4000-8000-000000000001") };
+        var first = new ClashGenerateReportRequest { GroupMode = mode };
+        var next = new ClashGenerateReportRequest { GroupMode = alias, ClusterDistanceMm = 300, StatusFilters = { "Active", "New" } };
+        Assert.Equal(ClashReportScopeKey.Build(first, "model", ids), ClashReportScopeKey.Build(next, "model", ids));
+        if (mode == "none")
+        {
+            next.ClusterDistanceMm = 500;
+            Assert.Equal(ClashReportScopeKey.Build(first, "model", ids), ClashReportScopeKey.Build(next, "model", ids));
+        }
+    }
+
+    [Fact]
+    public void ResolvedScope_RejectsUnverifiableIdentity()
+    {
+        Assert.Throws<ArgumentException>(() => ClashReportScopeKey.Build(new(), "", Array.Empty<Guid>()));
+        Assert.Throws<ArgumentException>(() => ClashReportScopeKey.Build(new(), "model", new[] { Guid.Empty }));
+    }
+
     private static List<RerunPoint?> Points(Random random, int count)
     {
         return Enumerable.Range(0, count).Select(_ => random.Next(5) == 0
