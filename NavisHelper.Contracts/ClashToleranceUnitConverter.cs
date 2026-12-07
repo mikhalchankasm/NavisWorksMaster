@@ -1,9 +1,24 @@
 using System;
+using System.Collections.Generic;
 
 namespace NavisHelper.Agent.Contracts
 {
     public static class ClashToleranceUnitConverter
     {
+        // NW Exchange uses "mi" for miles (nw-exchange-8.0.xsd), unlike the takeoff schemas.
+        private static readonly Dictionary<string, string> ExchangeUnitTokens = new Dictionary<string, string>
+        {
+            { "Meters", "m" }, { "Centimeters", "cm" }, { "Millimeters", "mm" },
+            { "Feet", "ft" }, { "Inches", "in" }, { "Yards", "yrd" },
+            { "Kilometers", "km" }, { "Miles", "mi" }, { "Micrometers", "um" },
+            { "Mils", "mils" }, { "Microinches", "uin" },
+        };
+
+        public static string GetExchangeUnitToken(string unitName)
+        {
+            return ExchangeUnitTokens.TryGetValue(unitName ?? string.Empty, out var token) ? token : null;
+        }
+
         public static double ToMillimeters(double value, string unitName)
         {
             var factor = GetMillimetersPerUnit(unitName);
@@ -18,27 +33,17 @@ namespace NavisHelper.Agent.Contracts
 
         public static bool TryGetUnitScaleToMillimeters(string unitToken, out double factor)
         {
-            string canonical;
-            switch ((unitToken ?? string.Empty).Trim().ToLowerInvariant())
+            var token = (unitToken ?? string.Empty).Trim().ToLowerInvariant();
+            if (token == "yd") token = "yrd";
+            if (token == "mile") token = "mi";
+            foreach (var unit in ExchangeUnitTokens)
             {
-                case "m": canonical = "Meters"; break;
-                case "cm": canonical = "Centimeters"; break;
-                case "mm": canonical = "Millimeters"; break;
-                case "ft": canonical = "Feet"; break;
-                case "in": canonical = "Inches"; break;
-                case "yrd": canonical = "Yards"; break;
-                case "km": canonical = "Kilometers"; break;
-                case "mi": canonical = "Miles"; break;
-                case "um": canonical = "Micrometers"; break;
-                case "mils": canonical = "Mils"; break;
-                case "uin": canonical = "Microinches"; break;
-                default:
-                    factor = 0;
-                    return false;
+                if (unit.Value != token) continue;
+                factor = GetMillimetersPerUnit(unit.Key);
+                return true;
             }
-
-            factor = GetMillimetersPerUnit(canonical);
-            return true;
+            factor = 0;
+            return false;
         }
 
         private static double GetMillimetersPerUnit(string unitName)

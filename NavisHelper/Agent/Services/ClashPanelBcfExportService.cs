@@ -76,9 +76,9 @@ namespace NavisHelper.Agent.Services
                     exported.Warnings.Add(name + ": " + ex.Message);
                 }
             }
-            exported.Warnings.AddRange(ClashReportBcfExport.Write(report, bcfPath, Environment.UserName, DateTimeOffset.Now, null));
-            var failure = exported.Warnings.FirstOrDefault(warning => warning.StartsWith("BCF export failed:", StringComparison.Ordinal));
-            if (failure != null) throw new IOException(failure);
+            var written = ClashReportBcfExport.TryWrite(report, bcfPath, Environment.UserName, DateTimeOffset.Now, null, out var warnings);
+            exported.Warnings.AddRange(warnings);
+            if (!written) throw new IOException(string.Join(Environment.NewLine, exported.Warnings));
             exported.TopicCount = report.Items.Count;
             return exported;
         }

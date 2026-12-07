@@ -47,8 +47,9 @@ public sealed class BcfXmlAuditRegressionTests
     {
         var parsed = SavedViewpointCameraXmlParser.Parse(View(units), 0.001);
 
+        Assert.True(parsed.Success);
         Assert.Equal(2, parsed.PositionX);
-        Assert.Null(parsed.Warning);
+        Assert.Contains("Unknown", parsed.Warning, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

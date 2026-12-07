@@ -184,6 +184,23 @@ public sealed class SavedViewpointCameraXmlParserTests
         Assert.Equal(SavedViewpointProjectionKind.Orthographic, result.Projection);
     }
 
+    [Theory]
+    [InlineData("Meters", "m")]
+    [InlineData("Centimeters", "cm")]
+    [InlineData("Millimeters", "mm")]
+    [InlineData("Feet", "ft")]
+    [InlineData("Inches", "in")]
+    [InlineData("Yards", "yrd")]
+    [InlineData("Kilometers", "km")]
+    [InlineData("Miles", "mi")]
+    [InlineData("Micrometers", "um")]
+    [InlineData("Mils", "mils")]
+    [InlineData("Microinches", "uin")]
+    public void ExchangeUnits_WriteSchemaToken(string unitName, string token)
+    {
+        Assert.Equal(token, ClashToleranceUnitConverter.GetExchangeUnitToken(unitName));
+    }
+
     private static SavedViewpointCameraParseResult Parse(string xml)
     {
         return SavedViewpointCameraXmlParser.Parse(XElement.Parse(xml));
