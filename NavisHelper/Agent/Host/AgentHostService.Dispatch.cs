@@ -49,6 +49,9 @@ namespace NavisHelper.Agent.Host
 
             object payload = InvokeOnUiThread<object>(() =>
             {
+                if (operationLease != null && operationLease.Token.IsCancellationRequested)
+                    throw new AgentCommandException(ErrorCodes.OperationCancelled, "The operation was cancelled before UI dispatch.");
+
                 // Read before any document work: this is the wait for the UI thread, which
                 // is what separates a starved dispatcher from a slow command.
                 var uiWaitMs = startedAt.ElapsedMilliseconds;
