@@ -66,12 +66,15 @@ namespace NavisHelper.Agent.Contracts
                     if (topic.Viewpoint != null && (snapshot == null || snapshot.Length == 0))
                         snapshot = topic.SnapshotPngLoader?.Invoke();
                     var hasSnapshot = HasSnapshot(topic, snapshot);
-                    WriteXml(archive, folder + "markup.bcf", Markup(topic, hasSnapshot));
+                    var snapshotName = hasSnapshot
+                        ? (snapshot.Length >= 3 && snapshot[0] == 0xFF && snapshot[1] == 0xD8 && snapshot[2] == 0xFF
+                            ? "snapshot.jpg" : "snapshot.png") : null;
+                    WriteXml(archive, folder + "markup.bcf", Markup(topic, snapshotName));
                     if (topic.Viewpoint != null)
                         WriteXml(archive, folder + "viewpoint.bcfv", viewpoints[topic.Guid]);
                     if (hasSnapshot)
                     {
-                        using (var stream = CreateEntry(archive, folder + "snapshot.png").Open())
+                        using (var stream = CreateEntry(archive, folder + snapshotName).Open())
                             stream.Write(snapshot, 0, snapshot.Length);
                     }
                 }
@@ -163,7 +166,7 @@ namespace NavisHelper.Agent.Contracts
             return Id(new Guid(bytes));
         }
 
-        private static XElement Markup(BcfTopic topic, bool hasSnapshot)
+        private static XElement Markup(BcfTopic topic, string snapshotName)
         {
             var root = new XElement("Markup",
                 new XElement("Topic", new XAttribute("Guid", Id(topic.Guid)),
@@ -187,7 +190,7 @@ namespace NavisHelper.Agent.Contracts
             {
                 root.Add(new XElement("Viewpoints", new XAttribute("Guid", Id(topic.Viewpoint.Guid)),
                     new XElement("Viewpoint", "viewpoint.bcfv"),
-                    hasSnapshot ? new XElement("Snapshot", "snapshot.png") : null));
+                    snapshotName != null ? new XElement("Snapshot", snapshotName) : null));
             }
             return root;
         }

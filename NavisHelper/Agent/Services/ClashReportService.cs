@@ -100,6 +100,19 @@ namespace NavisHelper.Agent.Services
                 try
                 {
                     previousReport = JsonConvert.DeserializeObject<ClashGenerateReportResponse>(File.ReadAllText(response.ManifestPath, Encoding.UTF8));
+                    if (previousReport != null)
+                    {
+                        var previousScale = previousReport.MetresPerModelUnit;
+                        var currentScale = response.MetresPerModelUnit;
+                        if (previousScale.HasValue != currentScale.HasValue
+                            || (previousScale.HasValue && (double.IsNaN(previousScale.Value) || double.IsInfinity(previousScale.Value)
+                                || Math.Abs(previousScale.Value - currentScale.Value)
+                                    > 1e-9 * Math.Max(Math.Abs(previousScale.Value), Math.Abs(currentScale.Value)))))
+                        {
+                            previousReport = null;
+                            previousReportError = "Existing manifest uses a different document unit scale.";
+                        }
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -286,6 +299,7 @@ namespace NavisHelper.Agent.Services
 
             ClashPreviewManager preview = null;
             var revealedHiddenCount = 0;
+            var restoreFailedCount = 0;
             try
             {
             ClashSavedViewpointTarget targetViewpointFolder = null;
@@ -352,6 +366,7 @@ namespace NavisHelper.Agent.Services
 
                     response.CreatedViewpointCount += processed.CreatedViewpointCount;
                     if (processed.RevealedHiddenItems) revealedHiddenCount++;
+                    if (processed.HiddenItemRestoreFailed) restoreFailedCount++;
                     response.FullBoxTransparencyItemCount += processed.FullBoxTransparencyItemCount;
                     response.ScreenshotCount += processed.ScreenshotCount;
                     response.Warnings.AddRange(processed.Warnings);
@@ -432,6 +447,7 @@ namespace NavisHelper.Agent.Services
 
                     response.CreatedViewpointCount += processed.CreatedViewpointCount;
                     if (processed.RevealedHiddenItems) revealedHiddenCount++;
+                    if (processed.HiddenItemRestoreFailed) restoreFailedCount++;
                     response.FullBoxTransparencyItemCount += processed.FullBoxTransparencyItemCount;
                     response.ScreenshotCount += processed.ScreenshotCount;
                     response.Warnings.AddRange(processed.Warnings);
@@ -463,7 +479,8 @@ namespace NavisHelper.Agent.Services
                 {
                     try
                     {
-                        preview.ResetOverrides();
+                        if (!preview.ResetOverrides())
+                            response.Warnings.Add("Could not fully reset clash preview overrides after clash report generation.");
                     }
                     catch (Exception ex)
                     {
@@ -488,9 +505,17 @@ namespace NavisHelper.Agent.Services
             }
 
             if (revealedHiddenCount > 0)
-                response.Warnings.Add("Hidden clash items were shown for the viewpoints and screenshots of "
-                    + revealedHiddenCount.ToString(CultureInfo.InvariantCulture)
-                    + " clash(es) or cluster(s); their visibility was restored afterwards.");
+            {
+                if (restoreFailedCount == 0)
+                    response.Warnings.Add("Hidden clash items were shown for the viewpoints and screenshots of "
+                        + revealedHiddenCount.ToString(CultureInfo.InvariantCulture)
+                        + " clash(es) or cluster(s); their visibility was restored afterwards.");
+                else
+                    response.Warnings.Add("Hidden clash items were shown for the viewpoints and screenshots of "
+                        + revealedHiddenCount.ToString(CultureInfo.InvariantCulture)
+                        + " clash(es) or cluster(s); items for " + restoreFailedCount.ToString(CultureInfo.InvariantCulture)
+                        + " clash(es) or cluster(s) could not be hidden again.");
+            }
 
             var cancelled = _owner.IsClashReportCancellationRequested(operation) && response.Items.Count < rows.Count;
             response.Cancelled = cancelled;
@@ -790,8 +815,8 @@ namespace NavisHelper.Agent.Services
                 Autodesk.Navisworks.Api.Application.EndProgress();
                 try
                 {
-                    if (preview != null)
-                        preview.ResetOverrides();
+                    if (preview != null && !preview.ResetOverrides())
+                        response.Warnings.Add("Could not fully reset clash preview overrides after saving clash viewpoints.");
                     var warning = ClashDocumentStateService.RestoreAll(document, originalState, "saving clash viewpoints");
                     if (!string.IsNullOrWhiteSpace(warning))
                         response.Warnings.Add(warning);

@@ -282,7 +282,10 @@ namespace NavisHelper.Agent.Contracts
                     var bytes = ReadEntry(snapshotEntry, SnapshotLimit, folder, out _);
                     if (bytes != null)
                     {
-                        if (bytes.Take(PngSignature.Length).SequenceEqual(PngSignature)) topic.SnapshotPng = bytes;
+                        if (bytes.Take(PngSignature.Length).SequenceEqual(PngSignature)
+                            || (bytes.Length >= 5 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF
+                                && bytes[bytes.Length - 2] == 0xFF && bytes[bytes.Length - 1] == 0xD9))
+                            topic.SnapshotPng = bytes;
                         else Warn(folder, "Invalid PNG snapshot.");
                     }
                 }

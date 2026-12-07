@@ -20,6 +20,18 @@ namespace NavisHelper.Agent.Services
             if (response == null || fileResponse == null)
                 return;
 
+            if (!string.IsNullOrEmpty(response.BcfPath))
+            {
+                if (!ClashReportBcfExport.TryWrite(fileResponse, response.BcfPath,
+                    Environment.UserName, DateTimeOffset.Now, ConvertToPng, out var warnings))
+                {
+                    response.BcfPath = string.Empty;
+                    fileResponse.BcfPath = string.Empty;
+                }
+                response.Warnings.AddRange(warnings);
+                if (!ReferenceEquals(response.Warnings, fileResponse.Warnings))
+                    fileResponse.Warnings.AddRange(warnings);
+            }
             File.WriteAllText(response.ManifestPath, JsonConvert.SerializeObject(fileResponse, jsonSettings), Encoding.UTF8);
             File.WriteAllText(response.ClashBoxesPath, JsonConvert.SerializeObject(fileResponse.Items.Select(item => new
             {
@@ -40,17 +52,15 @@ namespace NavisHelper.Agent.Services
                 item.FullBoxTransparencyItemCount,
             }), jsonSettings), Encoding.UTF8);
             File.WriteAllText(response.ReportPath, reportHtml ?? string.Empty, Encoding.UTF8);
-            if (!string.IsNullOrEmpty(response.BcfPath))
-            {
-                if (!ClashReportBcfExport.TryWrite(fileResponse, response.BcfPath,
-                    Environment.UserName, DateTimeOffset.Now, ConvertToPng, out var warnings))
-                    response.BcfPath = string.Empty;
-                response.Warnings.AddRange(warnings);
-            }
         }
 
         private static byte[] ConvertToPng(string path)
         {
+            var extension = Path.GetExtension(path);
+            if (string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase))
+                return File.ReadAllBytes(path);
             using (var image = Image.FromFile(path))
             using (var stream = new MemoryStream())
             {

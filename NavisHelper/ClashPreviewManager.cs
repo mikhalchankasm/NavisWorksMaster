@@ -108,12 +108,12 @@ namespace NavisHelper
                 Logger.Warn($"Failed to capture {colorFailureCount} original colors; first failure: {firstColorException.Message}", "ClashPreview");
 
             // Подсветка (null = без подсветки)
+            _prevColoredItems = allItems;
             if (ColorA != null && items1 != null && items1.Count > 0)
                 doc.Models.OverridePermanentColor(items1, ColorA);
             if (ColorB != null && items2 != null && items2.Count > 0)
                 doc.Models.OverridePermanentColor(items2, ColorB);
 
-            _prevColoredItems = allItems;
             ApplyPairIsolation(doc, allItems);
 
             // Не выделяем — selection перекрашивает поверх наших цветов
@@ -311,12 +311,12 @@ namespace NavisHelper
             if (colorFailureCount > 0)
                 Logger.Warn($"Failed to capture {colorFailureCount} original colors; first failure: {firstColorException.Message}", "ClashPreview");
 
+            _prevColoredItems = allItems;
             if (ColorA != null && items1.Count > 0)
                 doc.Models.OverridePermanentColor(items1, ColorA);
             if (ColorB != null && items2.Count > 0)
                 doc.Models.OverridePermanentColor(items2, ColorB);
 
-            _prevColoredItems = allItems;
             ApplyPairIsolation(doc, allItems);
             doc.CurrentSelection.Clear();
 
