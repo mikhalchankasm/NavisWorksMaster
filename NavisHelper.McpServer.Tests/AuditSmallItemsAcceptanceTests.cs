@@ -58,6 +58,8 @@ public sealed class AuditSmallItemsAcceptanceTests
         Assert.True(cap.Success, "MaxCharactersInDocument as N * 1024 * 1024");
         Assert.True(int.Parse(cap.Groups[1].Value, CultureInfo.InvariantCulture) <= 64, "at most 64 M characters");
         Assert.Matches(new Regex(@"MaxSavedViewpointXmlItems\s*=\s*100000"), host);
+        // Pass-1 review: folders count against the limit even when they are not preserved as plan rows.
+        Assert.Matches(new Regex(@"bxmlItemCountb"), host);
     }
 
     // #803 leftover: the per-topic deadline check sits inside the loop body.
@@ -66,9 +68,14 @@ public sealed class AuditSmallItemsAcceptanceTests
     {
         var host = Read("NavisHelper", "Agent", "Services", "DocumentCommandService.Viewpoints.Import.cs");
         var loop = host.IndexOf("foreach (var plan in plans.Viewpoints)", StringComparison.Ordinal);
+        var statuses = host.IndexOf("UpdateBcfClashStatuses(document", loop, StringComparison.Ordinal);
         var body = host.Substring(loop, host.IndexOf("AddImportPreview(response, preview", loop, StringComparison.Ordinal) - loop);
 
         Assert.Contains("HostRequestDeadline.Current", body, StringComparison.Ordinal);
+        // Pass-1 review: a second check still guards the status write-back after the loop.
+        var lastCheck = host.LastIndexOf("HostRequestDeadline.Current", statuses, StringComparison.Ordinal);
+        var revealSummary = host.LastIndexOf("Hidden clash items were shown", statuses, StringComparison.Ordinal);
+        Assert.True(lastCheck > revealSummary, "a deadline check sits between the topic loop and the status write-back");
     }
 
     // F18: Python tests do not patch the process environment (restoring it deletes empty native variables on Windows).
