@@ -513,7 +513,7 @@ namespace NavisHelper.Agent.Services
             }
             finally
             {
-                if (preview != null)
+                if (preview != null && !_owner._clashReportOperations.WasInvalidated(operation))
                 {
                     try
                     {
@@ -530,9 +530,16 @@ namespace NavisHelper.Agent.Services
 
                 try
                 {
-                    var warning = ClashDocumentStateService.RestoreAll(document, originalState, "clash report generation");
-                    if (!string.IsNullOrWhiteSpace(warning))
-                        response.Warnings.Add(warning);
+                    if (_owner._clashReportOperations.WasInvalidated(operation))
+                    {
+                        response.Warnings.Add("Skipped restoring the previous document view and selection after invalidation of the report scope.");
+                    }
+                    else
+                    {
+                        var warning = ClashDocumentStateService.RestoreAll(document, originalState, "clash report generation");
+                        if (!string.IsNullOrWhiteSpace(warning))
+                            response.Warnings.Add(warning);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -584,7 +591,8 @@ namespace NavisHelper.Agent.Services
             reportFileResponse.HasMoreResults = response.HasMoreResults;
             reportFileResponse.Truncated = response.Truncated;
             response.Message = invalidated
-                ? "Report scope was invalidated. Partial artifacts were written. Rebuild from resultOffset=0 or choose an empty outputDirectory."
+                ? "Report scope was invalidated. Partial artifacts were written. Rebuild from resultOffset=0 with append=false and overwrite=true, "
+                    + "or choose an empty outputDirectory."
                 : clusterArtifacts && cancelled
                 ? "Cluster report generation was cancelled. Partial artifacts were written; rerun the complete filtered scope from resultOffset=0 with overwrite=true to rebuild all cluster artifacts."
                 : cancelled

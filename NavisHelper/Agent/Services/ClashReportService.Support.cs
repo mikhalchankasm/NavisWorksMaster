@@ -42,7 +42,8 @@ namespace NavisHelper.Agent.Services
             response.HasMoreResults = !invalidated;
             response.Truncated = true;
             response.Message = invalidated
-                ? "Report scope was invalidated before output changed. Rebuild from resultOffset=0 or choose an empty outputDirectory."
+                ? "Report scope was invalidated before output changed. Rebuild from resultOffset=0 with append=false and overwrite=true, "
+                    + "or choose an empty outputDirectory."
                 : "Clash report cancelled before output changes. Retry this batch in the same loaded document session.";
             _owner._clashReportOperations.ClearArtifactPaths(operation);
             _owner.CompleteClashReportOperation(operation, true, response.Message);
