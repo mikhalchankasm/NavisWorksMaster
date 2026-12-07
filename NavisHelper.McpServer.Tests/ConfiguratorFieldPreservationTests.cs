@@ -55,6 +55,39 @@ public sealed class ConfiguratorFieldPreservationTests : IDisposable
     }
 
     [Theory]
+    [InlineData("        transport: sse\n")]
+    [InlineData("        transport: 'http' # keep\n")]
+    [InlineData("        url:\n")]
+    [InlineData("        transport: stdio\n        httpUrl: https://example.com/mcp\n")]
+    public void DeepSeek_RefusesRemoteEntriesWithOrWithoutCommand(string remote)
+    {
+        var patch = "- id: mcp\n  config:\n    servers:\n      navishelper:\n" + remote;
+        Assert.Throws<InvalidDataException>(() => DeepSeekPatchConfig.SetServer(patch, ServerPath, out _));
+        patch += "        command: '" + ServerPath + "'\n";
+        Assert.Throws<InvalidDataException>(() => DeepSeekPatchConfig.SetServer(patch, ServerPath, out _));
+        var path = Path.Combine(directory, "remote.yml");
+        File.WriteAllText(path, patch);
+        var binding = ClientConfigurationReader.Read("deepseek", path);
+        Assert.Equal("unsupported_command", binding.Status);
+        Assert.Null(binding.ServerPath);
+    }
+
+    [Theory]
+    [InlineData("'true'")]
+    [InlineData("'false' # keep")]
+    [InlineData("\"true\" # keep")]
+    [InlineData("\"false\"")]
+    public void DeepSeek_RejectsQuotedEnabledFlags(string flag)
+    {
+        var patch = "- id: mcp\n  config:\n    servers:\n      navishelper:\n        command: '" + ServerPath +
+            "'\n        enabled: " + flag + "\n";
+        Assert.Throws<InvalidDataException>(() => DeepSeekPatchConfig.ReadEnabled(patch));
+        var path = Path.Combine(directory, "quoted.yml");
+        File.WriteAllText(path, patch);
+        Assert.Equal("malformed_config", ClientConfigurationReader.Read("deepseek", path).Status);
+    }
+
+    [Theory]
     [InlineData("# header\n  config:\n- id: mcp\n")]
     [InlineData("- id: other\n  - id: mcp\n")]
     [InlineData("- id: mcp\n- 'id': other\n")]

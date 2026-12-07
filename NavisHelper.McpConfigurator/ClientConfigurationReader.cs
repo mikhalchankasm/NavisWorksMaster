@@ -33,7 +33,14 @@ internal static class ClientConfigurationReader
                 var deepSeekCommand = DeepSeekPatchConfig.ReadCommand(text);
                 if (deepSeekCommand == null) return new("not_configured");
                 var deepSeekEnabled = DeepSeekPatchConfig.ReadEnabled(text);
-                field = key => key switch { "command" => deepSeekCommand, "enabled" => deepSeekEnabled, _ => null };
+                field = key => key switch
+                {
+                    "command" => deepSeekCommand,
+                    "enabled" => deepSeekEnabled,
+                    "type" => DeepSeekPatchConfig.ReadField(text, "transport"),
+                    "url" or "httpUrl" => DeepSeekPatchConfig.ReadField(text, key),
+                    _ => null
+                };
             }
             else if (clientId == "codex")
             {
