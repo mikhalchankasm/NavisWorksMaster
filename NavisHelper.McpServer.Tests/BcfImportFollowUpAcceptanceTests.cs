@@ -1,0 +1,102 @@
+using System;
+using System.IO;
+using System.Linq;
+using Xunit;
+
+namespace NavisHelper.McpServer.Tests;
+
+// Curator-owned acceptance test for issue #785: follow-ups of the BCF import (#773, #774).
+// Host behaviour is checked at L3; these tests pin the structure the review asked for.
+public sealed class BcfImportFollowUpAcceptanceTests
+{
+    [Fact]
+    public void StatusEdit_FailureBecomesAWarningAndTheImportContinues()
+    {
+        var method = Method(Host(), "void UpdateBcfClashStatuses(");
+
+        var edit = method.IndexOf("ClashWorkflowService.EditStatus(", StringComparison.Ordinal);
+        var tryBlock = method.LastIndexOf("try", edit, StringComparison.Ordinal);
+        var catchBlock = method.IndexOf("catch", edit, StringComparison.Ordinal);
+        Assert.True(edit > 0 && tryBlock > 0 && catchBlock > edit, "each status edit is its own try/catch unit");
+        var handler = method.Substring(catchBlock, method.IndexOf("}", catchBlock, StringComparison.Ordinal) - catchBlock);
+        Assert.Contains("AddUniqueWarning(", handler, StringComparison.Ordinal);
+        Assert.DoesNotContain("throw", handler, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StatusImport_ReturnsEarlyWhenNoTopicCarriesAStatus()
+    {
+        var method = Method(Host(), "void UpdateBcfClashStatuses(");
+
+        var guard = method.IndexOf("return;", StringComparison.Ordinal);
+        var enumerate = method.IndexOf("EnumerateResults(", StringComparison.Ordinal);
+        Assert.True(guard > 0 && guard < enumerate, "no clash result is enumerated when no topic status maps");
+    }
+
+    [Fact]
+    public void Rollback_RunsInsideTheCatchAndItsWarningsReachTheError()
+    {
+        var import = Method(Host(), "SavedViewpointsImportResponse ImportBcfViewpoints(");
+
+        var catchStart = import.LastIndexOf("catch", import.IndexOf("finally", StringComparison.Ordinal), StringComparison.Ordinal);
+        var catchBlock = import.Substring(catchStart, import.IndexOf("finally", catchStart, StringComparison.Ordinal) - catchStart);
+        Assert.Contains("RemoveImportedBcfItems(", catchBlock, StringComparison.Ordinal);
+        Assert.Contains("throw new AgentCommandException(", catchBlock, StringComparison.Ordinal);
+        Assert.Contains("rollbackWarnings)", catchBlock, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Panel_ReportsTheImportBeforeARefreshFailure()
+    {
+        var workflow = Read("NavisHelper", "WPF", "ClashBcfImportWorkflow.cs");
+
+        var refresh = workflow.IndexOf("_refreshClashData(", StringComparison.Ordinal);
+        var done = workflow.IndexOf("\"Panel_Clash_BcfImport_Done_Format\"", StringComparison.Ordinal);
+        Assert.True(done > 0 && refresh > done, "the result is shown first, then the refresh runs");
+        var refreshTry = workflow.LastIndexOf("try", refresh, StringComparison.Ordinal);
+        Assert.True(refreshTry > done, "the refresh has its own try/catch");
+    }
+
+    [Theory]
+    [InlineData("Resources.resx")]
+    [InlineData("Resources.ru.resx")]
+    public void Panel_FileFilterOffersZipArchives(string file)
+    {
+        var resx = Read("NavisHelper", "Properties", file);
+        var start = resx.IndexOf("name=\"Panel_Clash_BcfImport_FileFilter\"", StringComparison.Ordinal);
+        var value = resx.Substring(start, resx.IndexOf("</data>", start, StringComparison.Ordinal) - start);
+
+        Assert.Contains("*.zip", value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Host_DispatchesZipArchivesToTheBcfReader()
+    {
+        var host = Host();
+        var dispatch = host.Substring(0, host.IndexOf("ParseSavedViewpointsXml(inputPath", StringComparison.Ordinal));
+
+        Assert.Contains("\".zip\"", dispatch, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string Host() => string.Concat(Directory.GetFiles(
+            Path.Combine(Root(), "NavisHelper", "Agent", "Services"), "DocumentCommandService.Viewpoints.*.cs")
+        .OrderBy(path => path, StringComparer.Ordinal).Select(File.ReadAllText));
+
+    private static string Method(string source, string signature)
+    {
+        var start = source.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(start >= 0, signature + " not found");
+        var next = source.IndexOf("\n        private ", start + signature.Length, StringComparison.Ordinal);
+        return next < 0 ? source.Substring(start) : source.Substring(start, next - start);
+    }
+
+    private static string Read(params string[] parts) => File.ReadAllText(Path.Combine(new[] { Root() }.Concat(parts).ToArray()));
+
+    private static string Root()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory != null && !File.Exists(Path.Combine(directory.FullName, "NavisHelper.sln")))
+            directory = directory.Parent;
+        return directory?.FullName ?? throw new InvalidOperationException("Repository root not found.");
+    }
+}

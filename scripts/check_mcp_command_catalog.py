@@ -66,11 +66,6 @@ def extract_tools(root: Path) -> list[ToolInfo]:
             description = ""
             method_name = ""
             for lookahead in range(index + 1, min(index + 30, len(lines))):
-                description_match = description_regex.search("\n".join(lines[lookahead:lookahead + 10]))
-                if description_match and not description:
-                    parts = re.findall(literal, description_match.group("text"))
-                    description = unescape_description("".join(part[1:-1] for part in parts))
-
                 method_match = method_regex.search(lines[lookahead])
                 if method_match:
                     method_name = method_match.group("name")
@@ -78,6 +73,11 @@ def extract_tools(root: Path) -> list[ToolInfo]:
 
             if not method_name:
                 raise ValueError(f"Could not find public tool method after [McpServerTool] in {path}:{index + 1}")
+
+            description_match = description_regex.search("\n".join(lines[index + 1:lookahead]))
+            if description_match:
+                parts = re.findall(literal, description_match.group("text"))
+                description = unescape_description("".join(part[1:-1] for part in parts))
 
             relative_path = path.relative_to(root).as_posix()
             tools.append(
