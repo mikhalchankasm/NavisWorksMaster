@@ -1,0 +1,67 @@
+"""Curator acceptance test for #805 item F16: the drift guard reads the effective NavisHelper command.
+
+The guard used to regex the whole file: JSON-escaped Cyrillic paths (the configurator escapes non-ASCII),
+YAML paths with a doubled apostrophe and UNC paths were missed, and unrelated fields could match.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import check_installed_bundle_drift as drift  # noqa: E402
+
+EXE = "NavisHelper.McpServer.exe"
+
+
+class DriftClientPathTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._temp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._temp.name)
+
+    def tearDown(self) -> None:
+        self._temp.cleanup()
+
+    def _folders(self, name: str, text: str) -> list[str]:
+        path = self.dir / name
+        path.write_text(text, encoding="utf-8")
+        return [str(folder) for folder in drift.configured_server_folders(path)]
+
+    def test_json_escaped_cyrillic_path(self) -> None:
+        server = "C:\\Users\\Иван\\AppData\\Local\\NavisHelper\\McpServer\\" + EXE
+        text = json.dumps({"mcpServers": {"navishelper": {"command": server}}}, ensure_ascii=True)
+        self.assertEqual(["C:\\Users\\Иван\\AppData\\Local\\NavisHelper\\McpServer"], self._folders("settings.json", text))
+
+    def test_yaml_path_with_an_apostrophe(self) -> None:
+        text = ("- id: mcp\n  config:\n    servers:\n      navishelper:\n        transport: stdio\n"
+                "        command: 'C:\\Users\\O''Neil\\NavisHelper\\McpServer\\" + EXE + "'\n")
+        self.assertEqual(["C:\\Users\\O'Neil\\NavisHelper\\McpServer"], self._folders("cordis.patch.yml", text))
+
+    def test_unc_path(self) -> None:
+        server = "\\\\server\\share\\NavisHelper\\McpServer\\" + EXE
+        text = json.dumps({"mcpServers": {"navishelper": {"command": server}}})
+        self.assertEqual(["\\\\server\\share\\NavisHelper\\McpServer"], self._folders("mcp.json", text))
+
+    def test_unrelated_fields_and_servers_are_ignored(self) -> None:
+        text = json.dumps({
+            "notes": "C:\\old\\" + EXE,
+            "mcpServers": {
+                "other": {"command": "D:\\elsewhere\\" + EXE},
+                "navishelper": {"command": "C:\\NH\\McpServer\\" + EXE},
+            },
+        })
+        self.assertEqual(["C:\\NH\\McpServer"], self._folders("settings.json", text))
+
+    def test_dotnet_dll_launch_is_still_found(self) -> None:
+        text = json.dumps({"mcpServers": {"navishelper": {"command": "dotnet", "args": ["C:\\NH\\McpServer\\NavisHelper.McpServer.dll"]}}})
+        self.assertEqual(["C:\\NH\\McpServer"], self._folders("settings.json", text))
+
+
+if __name__ == "__main__":
+    unittest.main()
