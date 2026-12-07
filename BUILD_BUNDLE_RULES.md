@@ -103,8 +103,9 @@ VERIFIED` и отказывается подтвердить установку,
 ### Конфиги клиентов: `MCP CLIENT DRIFT`
 
 Инвентарь не отвечает, какой сервер запустит клиент: это выбирает конфиг клиента, а не
-содержимое диска. Поэтому скрипт читает и конфиги — у шести клиентов, которых пишет
-`NavisHelper.McpConfigurator`: Claude Desktop, Codex, Cursor, OpenCode, Kimi Code и ZCode.
+содержимое диска. Поэтому скрипт читает и конфиги — у девяти клиентов, которых пишет
+`NavisHelper.McpConfigurator`: Claude Desktop, Codex, Cursor, OpenCode, Kimi Code, ZCode,
+Antigravity, Qwen Code и DeepSeek Harness.
 По каждому он называет каталог сервера из конфига и выносит один из пяти вердиктов:
 
 - `matches` — DLL в этом каталоге совпадает по хэшу со сборкой чекаута;
