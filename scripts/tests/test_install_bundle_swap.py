@@ -92,9 +92,9 @@ class InstallerMessageTests(unittest.TestCase):
         english = re.search(r"^english\.McpServerActivationFailed=(.*)$", text, re.M).group(1)
         russian = re.search(r"^russian\.McpServerActivationFailed=(.*)$", text, re.M).group(1)
         self.assertNotIn("previous version keeps working", english)
-        self.assertIn("plugin", english.lower())
+        self.assertIn("plugin is already updated", english)
         self.assertNotIn("Прежняя версия продолжает работать", russian)
-        self.assertIn("плагин", russian.lower())
+        self.assertIn("Плагин Navisworks уже обновлён", russian)
 
 
 if __name__ == "__main__":

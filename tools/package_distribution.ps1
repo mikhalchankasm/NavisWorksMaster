@@ -351,6 +351,7 @@ function Copy-DirectoryFresh([string]$Source, [string]$Destination) {
     $suffix = [Guid]::NewGuid().ToString("N").Substring(0, 12)
     $staging = "$Destination.new-$suffix"
     $previous = "$Destination.old-$suffix"
+    $keepPrevious = $false
     try {
         New-Item -ItemType Directory -Force -Path $staging | Out-Null
         Get-ChildItem -LiteralPath $Source -Force | ForEach-Object {
@@ -359,18 +360,30 @@ function Copy-DirectoryFresh([string]$Source, [string]$Destination) {
         if (Test-Path -LiteralPath $Destination) {
             Move-Item -LiteralPath $Destination -Destination $previous -ErrorAction Stop
         }
+        # Move-Item into an existing folder would nest the tree inside it and still succeed.
+        if (Test-Path -LiteralPath $Destination) {
+            $keepPrevious = Test-Path -LiteralPath $previous
+            throw "Another NavisHelper installation created '$Destination' during this one; run the installer again. The previous bundle is kept in '$previous'."
+        }
         try {
             Move-Item -LiteralPath $staging -Destination $Destination -ErrorAction Stop
         }
         catch {
-            if (Test-Path -LiteralPath $previous) {
+            if ((Test-Path -LiteralPath $previous) -and -not (Test-Path -LiteralPath $Destination)) {
                 Move-Item -LiteralPath $previous -Destination $Destination -ErrorAction SilentlyContinue
+            }
+            if (Test-Path -LiteralPath $previous) {
+                # The working bundle could not be put back: keep it and say where it is.
+                $keepPrevious = $true
+                throw "Installing the new bundle failed and the previous bundle could not be restored; it is kept in '$previous'. $_"
             }
             throw
         }
     }
     finally {
-        foreach ($leftover in @($staging, $previous)) {
+        $leftovers = @($staging)
+        if (-not $keepPrevious) { $leftovers += $previous }
+        foreach ($leftover in $leftovers) {
             if (Test-Path -LiteralPath $leftover) {
                 Remove-Item -LiteralPath $leftover -Recurse -Force -ErrorAction SilentlyContinue
             }
