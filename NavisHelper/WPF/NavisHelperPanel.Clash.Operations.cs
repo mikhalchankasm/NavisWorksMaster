@@ -390,6 +390,7 @@ namespace NavisHelper.WPF
             }
 
             var affected = 0;
+            var cancelled = false;
             var interactiveBusy =
                 NavisHelper.Agent.AgentRuntime.BeginInteractiveOperation(protocolReason);
             var runWarnings = new List<string>();
@@ -408,7 +409,10 @@ namespace NavisHelper.WPF
                 for (var i = 0; i < selectedTests.Count; i++)
                 {
                     if (operationProgress.IsCanceled)
+                    {
+                        cancelled = true;
                         break;
+                    }
 
                     var test = selectedTests[i];
                     if (test == null)
@@ -444,7 +448,17 @@ namespace NavisHelper.WPF
             }
 
             RefreshClashResultsAfterTestOperation(selectedTestIdentities, selectedClash, string.Equals(operation, "run", StringComparison.OrdinalIgnoreCase));
-            if (runWarnings.Count > 0 && string.Equals(operation, "run", StringComparison.OrdinalIgnoreCase))
+            if (cancelled && runWarnings.Count > 0)
+            {
+                SetGlobalStatusResource("Panel_Clash_Operation_Run_CancelledWithWarning_Format",
+                    Brushes.DarkOrange, affected, selectedTests.Count);
+            }
+            else if (cancelled)
+            {
+                SetGlobalStatusResource(
+                    "Panel_Clash_Operation_Cancelled_Format", Brushes.Orange, affected, selectedTests.Count);
+            }
+            else if (runWarnings.Count > 0 && string.Equals(operation, "run", StringComparison.OrdinalIgnoreCase))
             {
                 SetGlobalStatusResource("Panel_Clash_Operation_Run_CompletedWithWarning_Format", Brushes.DarkOrange, affected);
             }
