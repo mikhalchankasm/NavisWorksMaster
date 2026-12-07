@@ -72,14 +72,23 @@ internal static partial class Program
             if (!File.Exists(ConfigPath))
                 return new ConfigureResult("skipped", $"{DisplayName} config was not found.");
 
-            if (ownedByRoot != null && !RemovalOwnership.IsOwned(Id, ConfigPath, ownedByRoot))
-                return new ConfigureResult("skipped", DisplayName);
+            object? document = null;
+            if (ownedByRoot != null)
+            {
+                try { document = RemovalOwnership.ReadDocument(Id, ConfigPath); }
+                catch (Exception ex) when (ex is not (OutOfMemoryException or StackOverflowException))
+                {
+                    return new ConfigureResult("skipped", DisplayName);
+                }
+                if (!RemovalOwnership.IsOwnedDocument(Id, document, ownedByRoot))
+                    return new ConfigureResult("skipped", DisplayName);
+            }
 
             if (dryRun)
                 return new ConfigureResult("dry-run", $"Would remove NavisHelper MCP server from {DisplayName} at {ConfigPath}.");
 
             var backupPath = BackupIfExists(ConfigPath);
-            var removed = RemoveFileEntry();
+            var removed = RemoveFileEntry(document ?? RemovalOwnership.ReadDocument(Id, ConfigPath));
             return removed
                 ? new ConfigureResult("removed", $"{DisplayName} no longer has MCP server '{ServerName}'.", backupPath)
                 : new ConfigureResult("skipped", $"{DisplayName} config did not contain MCP server '{ServerName}'.", backupPath);
@@ -87,7 +96,7 @@ internal static partial class Program
 
         protected abstract void ConfigureFile(string mcpServerPath);
 
-        protected abstract bool RemoveFileEntry();
+        protected abstract bool RemoveFileEntry(object document);
 
         internal const int MaxRetainedBackupsPerFile = 5;
 
@@ -203,9 +212,9 @@ internal static partial class Program
             WriteJson(ConfigPath, root);
         }
 
-        protected override bool RemoveFileEntry()
+        protected override bool RemoveFileEntry(object document)
         {
-            var root = ReadJsonObject(ConfigPath);
+            var root = (JsonObject)document;
             var servers = root["mcpServers"] as JsonObject;
             if (servers == null || !servers.Remove(ServerName))
                 return false;
@@ -239,9 +248,9 @@ internal static partial class Program
             WriteJson(ConfigPath, root);
         }
 
-        protected override bool RemoveFileEntry()
+        protected override bool RemoveFileEntry(object document)
         {
-            var root = ReadJsonObject(ConfigPath);
+            var root = (JsonObject)document;
             var mcp = root["mcp"] as JsonObject;
             if (mcp == null || !mcp.Remove(ServerName))
                 return false;
@@ -265,9 +274,9 @@ internal static partial class Program
             WriteJson(ConfigPath, root);
         }
 
-        protected override bool RemoveFileEntry()
+        protected override bool RemoveFileEntry(object document)
         {
-            var root = ReadJsonObject(ConfigPath);
+            var root = (JsonObject)document;
             if (!ZCodeConfig.RemoveServer(root))
                 return false;
 
@@ -289,9 +298,9 @@ internal static partial class Program
             if (changed) WriteTextAtomic(ConfigPath, updated);
         }
 
-        protected override bool RemoveFileEntry()
+        protected override bool RemoveFileEntry(object document)
         {
-            var updated = DeepSeekPatchConfig.RemoveServer(ReadText(), out var changed);
+            var updated = DeepSeekPatchConfig.RemoveServer((string)document, out var changed);
             if (changed) WriteTextAtomic(ConfigPath, updated);
             return changed;
         }
@@ -311,9 +320,9 @@ internal static partial class Program
             if (!string.Equals(original, updated, StringComparison.Ordinal))
                 WriteTextAtomic(ConfigPath, updated);
         }
-        protected override bool RemoveFileEntry()
+        protected override bool RemoveFileEntry(object document)
         {
-            var original = CodexTomlConfig.ReadFile(ConfigPath);
+            var original = (string)document;
             var updated = CodexTomlConfig.Remove(original);
             if (string.Equals(original, updated, StringComparison.Ordinal))
                 return false;
