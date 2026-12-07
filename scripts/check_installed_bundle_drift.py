@@ -441,7 +441,9 @@ def configured_server_folders(config: Path, client: str | None = None) -> list[P
         elif config.suffix.lower() == ".toml":
             server = tomllib.loads(text).get("mcp_servers", {}).get("navishelper", {})
         else:
-            root = json.loads(strip_json_comments(text))
+            # Qwen Code and .jsonc files accept comments; strict JSON clients would reject them.
+            accepts_comments = client == "qwen" or config.suffix.lower() == ".jsonc"
+            root = json.loads(strip_json_comments(text) if accepts_comments else text)
             mcp = root.get("mcp", {})
             if not isinstance(mcp, dict):
                 mcp = {}

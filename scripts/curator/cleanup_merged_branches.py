@@ -118,7 +118,11 @@ def main():
             if head_sha != pr["headRefOid"]:
                 print(f"KEEP {branch} moved after merge of #{pr['number']}")
                 continue
-            delete_remote_branch(repo, branch, head_sha)
+            try:
+                delete_remote_branch(repo, branch, head_sha)
+            except subprocess.CalledProcessError as error:
+                print(f"KEEP {branch} delete refused (moved or protected): {(error.stderr or '').strip()[:200]}")
+                continue
             print(f"DELETED {branch} #{pr['number']}")
         return 0
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError, ValueError, KeyError, TypeError) as error:

@@ -92,7 +92,9 @@ def check_server_version(server_dir: Path, version: str) -> None:
     targets = json.loads(deps.read_text(encoding="utf-8-sig")).get("targets", {})
     built = {key.split("/", 1)[1] for libraries in targets.values() if isinstance(libraries, dict)
              for key in libraries if key.startswith("NavisHelper.McpServer/")}
-    if built and version not in built:
+    if not built:
+        raise ValueError(f"{deps.name} names no NavisHelper.McpServer version")
+    if version not in built:
         raise ValueError(f"The server folder holds NavisHelper.McpServer {', '.join(sorted(built))}, not {version}")
 
 

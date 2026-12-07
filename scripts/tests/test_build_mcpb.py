@@ -42,6 +42,7 @@ class BuildMcpbTests(unittest.TestCase):
         self._temp.cleanup()
 
     def build(self, version: str | None = "2.10.0.0", name: str = "out.mcpb") -> Path:
+        self._deps(version if version is not None else self._project_version())
         output = self.temp / name
         args = ["--server-dir", str(self.server), "--output", str(output)]
         if version is not None:
@@ -110,6 +111,18 @@ class BuildMcpbTests(unittest.TestCase):
         second = self.build(name="b.mcpb").read_bytes()
         self.assertEqual(first, second)
 
+    @staticmethod
+    def _project_version() -> str:
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import build_mcpb
+        return build_mcpb.project_version()
+
+    def test_a_deps_file_without_the_server_entry_is_refused(self) -> None:
+        output = self.temp / "unknown.mcpb"
+        result = run("--server-dir", str(self.server), "--output", str(output), "--version", "2.10.0.0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(output.exists())
+
     def _deps(self, version: str) -> None:
         targets = {".NETCoreApp,Version=v10.0": {f"NavisHelper.McpServer/{version}": {}}}
         (self.server / "NavisHelper.McpServer.deps.json").write_text(json.dumps({"targets": targets}), encoding="utf-8")
@@ -124,7 +137,6 @@ class BuildMcpbTests(unittest.TestCase):
         self.assertFalse(output.exists())
 
     def test_a_matching_server_folder_is_packaged(self) -> None:
-        self._deps("2.10.0.3")
         self.assertEqual(self.manifest(self.build("2.10.0.3"))["version"], "2.10.0+3")
 
     def test_missing_server_executable_is_refused_without_output(self) -> None:
