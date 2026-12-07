@@ -959,7 +959,7 @@ def selftest() -> int:
         ("a DeepSeek Harness patch layer pointing at the matching install", b"CHECKOUT",
          {"deepseek": lambda servers: "- id: mcp\n  config:\n    servers:\n      navishelper:\n"
           "        transport: stdio\n        command: '"
-          + str(servers / FIXTURE_MATCHING / SERVER_EXE) + "'\n"}, 0,
+          + str(servers / FIXTURE_MATCHING / SERVER_EXE).replace("'", "''") + "'\n"}, 0,
          ("deepseek: matches",), "MCP CLIENT DRIFT"),
         ("no client config at all", b"CHECKOUT", {}, 0,
          ("claude-desktop: no config", "codex: no config", "cursor: no config",
