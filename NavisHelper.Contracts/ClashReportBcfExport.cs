@@ -39,7 +39,8 @@ namespace NavisHelper.Agent.Contracts
             try
             {
                 var reportFolder = Path.GetDirectoryName(Path.GetFullPath(bcfPath));
-                var imagesFolder = Path.Combine(reportFolder, "images") + Path.DirectorySeparatorChar;
+                var imagesDirectory = Path.Combine(reportFolder, "images");
+                var imagesFolder = imagesDirectory + Path.DirectorySeparatorChar;
                 result = ClashReportBcfBuilder.Build(report.Items, new ClashReportBcfOptions
                 {
                     MetresPerModelUnit = factor.Value,
@@ -54,8 +55,16 @@ namespace NavisHelper.Agent.Contracts
                             : Path.GetFullPath(Path.Combine(reportFolder, item.ScreenshotPath.Replace('/', Path.DirectorySeparatorChar)));
                         if (path == null || !path.StartsWith(imagesFolder, StringComparison.OrdinalIgnoreCase))
                             throw new ArgumentException("Screenshot path is outside the report images folder: " + item.ScreenshotPath);
-                        if (budgetExceeded)
+                        for (var directory = new DirectoryInfo(Path.GetDirectoryName(path)); directory != null; directory = directory.Parent)
                         {
+                            if (directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) != 0)
+                                throw new ArgumentException("Screenshot path is outside the report images folder: " + item.ScreenshotPath);
+                            if (string.Equals(directory.FullName, imagesDirectory, StringComparison.OrdinalIgnoreCase)) break;
+                        }
+                        var snapshot = new FileInfo(path);
+                        if (budgetExceeded || (snapshot.Exists && snapshot.Length > maxSnapshotBytes - snapshotBytes))
+                        {
+                            budgetExceeded = true;
                             omittedSnapshots++;
                             return null;
                         }

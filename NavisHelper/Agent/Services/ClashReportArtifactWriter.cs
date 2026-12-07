@@ -60,7 +60,10 @@ namespace NavisHelper.Agent.Services
             if (string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase))
-                return File.ReadAllBytes(path);
+            {
+                using (var image = Image.FromFile(path))
+                    return File.ReadAllBytes(path);
+            }
             using (var image = Image.FromFile(path))
             using (var stream = new MemoryStream())
             {
