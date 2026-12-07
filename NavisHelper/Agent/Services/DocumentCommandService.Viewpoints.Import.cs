@@ -268,6 +268,8 @@ namespace NavisHelper.Agent.Services
                         AddUniqueWarning(response.Warnings, "Hidden clash items were shown for the viewpoints of " + revealedViewpointCount +
                             " BCF topic(s); items for " + restoreFailedCount + " topic(s) could not be hidden again.");
                 }
+                if (HostRequestDeadline.Current?.Expired == true)
+                    throw new AgentCommandException(ErrorCodes.RequestTimeout, "BCF import exceeded the host request deadline.");
                 if (request.UpdateClashStatus == true)
                     UpdateBcfClashStatuses(document, plans, apply, response, clashResults);
                 response.Changed = apply ? (bool?)(response.ImportedViewpointCount > 0 ||
@@ -396,8 +398,9 @@ namespace NavisHelper.Agent.Services
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "The XML file does not contain a viewpoints node.");
 
             var plans = new List<SavedViewpointsImportPlan>();
+            int xmlItemCount = 0;
             foreach (var child in viewpoints.Elements())
-                CollectSavedViewpointImportPlans(child, string.Empty, string.Empty, preserveXmlFolders, plans);
+                CollectSavedViewpointImportPlans(child, string.Empty, string.Empty, preserveXmlFolders, plans, ref xmlItemCount);
 
             return plans;
         }
@@ -407,7 +410,8 @@ namespace NavisHelper.Agent.Services
             string xmlFolderPath,
             string sourcePath,
             bool preserveXmlFolders,
-            IList<SavedViewpointsImportPlan> plans)
+            IList<SavedViewpointsImportPlan> plans,
+            ref int xmlItemCount)
         {
             if (element == null || plans == null)
                 return;
@@ -429,6 +433,9 @@ namespace NavisHelper.Agent.Services
                     sourcePath = current.SourcePath;
                     if (IsXmlElement(element, "viewfolder") || IsXmlElement(element, "folder"))
                     {
+                        if (++xmlItemCount > MaxSavedViewpointXmlItems)
+                            throw new AgentCommandException(ErrorCodes.SchemaViolation,
+                                "Saved viewpoints XML exceeds the 100000 view and folder item limit.");
                         int depth = current.FolderDepth + 1;
                         if (depth > 256)
                             throw new AgentCommandException(ErrorCodes.SchemaViolation, "Saved viewpoints XML exceeds the 256 folder level limit.");
@@ -437,9 +444,6 @@ namespace NavisHelper.Agent.Services
                         var nextSourcePath = CombineSavedItemPath(sourcePath, folderName);
                         if (preserveXmlFolders)
                         {
-                            if (plans.Count >= MaxSavedViewpointXmlItems)
-                                throw new AgentCommandException(ErrorCodes.SchemaViolation,
-                                    "Saved viewpoints XML exceeds the 100000 view and folder item limit.");
                             plans.Add(new SavedViewpointsImportPlan
                             {
                                 Type = "folder",
@@ -458,7 +462,7 @@ namespace NavisHelper.Agent.Services
                     if (!IsXmlElement(element, "view"))
                         continue;
 
-                    if (plans.Count >= MaxSavedViewpointXmlItems)
+                    if (++xmlItemCount > MaxSavedViewpointXmlItems)
                         throw new AgentCommandException(ErrorCodes.SchemaViolation,
                             "Saved viewpoints XML exceeds the 100000 view and folder item limit.");
                     var name = NormalizeImportedSavedItemName(ReadStringAttribute(element, "name"), "Imported Viewpoint");
