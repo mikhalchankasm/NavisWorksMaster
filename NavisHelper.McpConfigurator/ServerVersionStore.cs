@@ -39,8 +39,6 @@ internal sealed class ServerVersionStore
         var source = Path.GetFullPath(sourceDirectory);
         if (!File.Exists(Path.Combine(source, Server + ".exe")))
             throw new FileNotFoundException("MCP server executable was not found.", Path.Combine(source, Server + ".exe"));
-        // Only once the source is known to be installable: a refused install must not consume the backup.
-        var recoveredLegacy = RecoverLegacyBackup();
         var destination = Path.Combine(_versions, VersionName(source));
         if (destination.StartsWith(source + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new IOException("The source tree cannot contain the version store.");
@@ -84,13 +82,17 @@ internal sealed class ServerVersionStore
             }
             else
                 EnsurePlainDirectory(destination);
-            var previous = recoveredLegacy ?? CurrentTarget() ?? state.Current;
+            var previous = CurrentTarget() ?? state.Current;
             if (!_healthCheck(Path.Combine(destination, Server + ".exe")))
             {
                 if (created) DeleteVersion(destination);
                 RemoveEmptyVersions(hadVersions);
                 return new(false, destination, previous);
             }
+
+            // Only once the new server is healthy: a refused or unhealthy install leaves the backup for the next one.
+            var recoveredLegacy = RecoverLegacyBackup();
+            previous = recoveredLegacy ?? previous;
 
             if (Directory.Exists(Link) && new DirectoryInfo(Link).LinkTarget == null)
             {

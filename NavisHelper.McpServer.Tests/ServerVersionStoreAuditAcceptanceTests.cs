@@ -129,6 +129,18 @@ public sealed class ServerVersionStoreAuditAcceptanceTests : IDisposable
     }
 
     [Fact]
+    public void Install_KeepsTheLegacyBackupWhenTheNewServerIsUnhealthy()
+    {
+        var store = new ServerVersionStore(_root, _ => false, TimeSpan.FromSeconds(5));
+        var backup = Path.Combine(_root, "McpServer.legacy-" + Guid.NewGuid().ToString("N"));
+        CopyDirectory(Source("legacy", "2.9.0.0", "L"), backup);
+
+        Assert.False(store.Install(Source("sick", "2.10.0.0", "X")).Activated);
+
+        Assert.True(Directory.Exists(backup));
+    }
+
+    [Fact]
     public void Install_DoesNotRollBackToTheVersionItActivates()
     {
         var legacy = Source("same", "2.10.0.0", "S");
