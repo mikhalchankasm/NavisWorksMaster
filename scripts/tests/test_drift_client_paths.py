@@ -158,6 +158,8 @@ class DriftClientPathTests(unittest.TestCase):
         self.assertEqual([r"C:\native\McpServer"], effective_paths("opencode.json"))
 
         # An invalid native record cannot shadow a valid legacy binding.
+        native["command"] = []
+        self.assertEqual([r"C:\legacy\McpServer"], effective_paths("opencode.json"))
         document["mcp"]["servers"]["navishelper"] = None
         legacy["disabled"] = True
         self.assertEqual([r"C:\legacy\McpServer"], effective_paths("opencode.json"))
@@ -165,6 +167,11 @@ class DriftClientPathTests(unittest.TestCase):
         # A native neighbor does not hide an existing V1 NavisHelper binding.
         document["mcp"]["servers"] = {"other": native}
         self.assertEqual([r"C:\legacy\McpServer"], effective_paths("opencode.json"))
+
+        malformed = self.dir / "invalid.jsonc"
+        text = json.dumps(document)
+        malformed.write_text(text[:-1] + ', "invalid": {,}}', encoding="utf-8")
+        self.assertEqual([], drift.configured_server_folders(malformed, "opencode"))
 
 
 if __name__ == "__main__":

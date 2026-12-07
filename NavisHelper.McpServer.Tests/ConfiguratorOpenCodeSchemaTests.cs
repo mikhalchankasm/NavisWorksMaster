@@ -66,6 +66,43 @@ public sealed class ConfiguratorOpenCodeSchemaTests : IDisposable
     }
 
     [Fact]
+    public void InvalidNativeFlagDoesNotProduceFalseSuccessOrChangeTheFile()
+    {
+        var path = Path.Combine(directory, "opencode.json");
+        var legacy = Path.Combine(directory, "legacy", "NavisHelper.McpServer.exe");
+        var native = Entry("bad");
+        native["disabled"] = "false";
+        var root = new JsonObject
+        {
+            ["mcp"] = new JsonObject { ["navishelper"] = Entry(legacy), ["servers"] = new JsonObject { ["navishelper"] = native } }
+        };
+        var original = root.ToJsonString();
+        File.WriteAllText(path, original);
+        var adapter = new Configurator.OpenCodeJsonAdapter(path, directory);
+
+        Assert.Equal(new ClientBinding("configured", legacy), ClientConfigurationReader.Read("opencode", path));
+        Assert.Throws<InvalidDataException>(() => adapter.Configure("update", false, false));
+        Assert.Equal(original, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void TypelessLegacyServersEntryIsPreservedAsABinding()
+    {
+        var path = Path.Combine(directory, "opencode.json");
+        var root = new JsonObject { ["mcp"] = new JsonObject
+        {
+            ["servers"] = new JsonObject { ["command"] = new JsonArray("other.exe"), ["enabled"] = false }
+        } };
+        File.WriteAllText(path, root.ToJsonString());
+        var adapter = new Configurator.OpenCodeJsonAdapter(path, directory);
+
+        Assert.Equal("configured", adapter.Configure("update", false, false).Status);
+        var bindings = Configurator.ReadJsonObject(path)["mcp"]!;
+        Assert.True(JsonNode.DeepEquals(root["mcp"]!["servers"], bindings["servers"]));
+        Assert.Equal("update", (string?)bindings["navishelper"]!["command"]![0]);
+    }
+
+    [Fact]
     public void CommentedNativeConfigIsReadableButMutationsPreserveItsBytes()
     {
         var command = Path.Combine(directory, "NavisHelper.McpServer.exe");

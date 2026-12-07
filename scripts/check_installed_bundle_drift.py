@@ -455,19 +455,29 @@ def configured_server_folders(config: Path, client: str | None = None) -> list[P
             if accepts_comments:
                 text = strip_json_comments(text)
                 # Consume complete strings so commas inside values remain untouched.
-                text = re.sub(r'("(?:\\.|[^"\\])*")|,(\s*[}\]])',
-                              lambda match: match[1] if match[1] is not None else match[2], text)
+                def strip_trailing_comma(match: re.Match[str]) -> str:
+                    if match[1] is not None:
+                        return match[1]
+                    previous = match.start() - 1
+                    while previous >= 0 and text[previous].isspace():
+                        previous -= 1
+                    return match[2] if previous >= 0 and text[previous] not in "{[," else match[0]
+
+                text = re.sub(r'("(?:\\.|[^"\\])*")|,(\s*[}\]])', strip_trailing_comma, text)
             root = json.loads(text)
             mcp = root.get("mcp", {})
             if not isinstance(mcp, dict):
                 mcp = {}
             native = mcp.get("servers", {})
-            if not isinstance(native, dict) or native.get("type") in ("local", "remote"):
+            if not isinstance(native, dict) or (
+                    native.get("type") in ("local", "remote") or isinstance(native.get("command"), list) or
+                    isinstance(native.get("url"), str) or isinstance(native.get("enabled"), bool)):
                 native = {}
             native_entry = native.get("navishelper")
             use_native = isinstance(native_entry, dict) and isinstance(native_entry.get("disabled", False), bool) and (
                 native_entry.get("type") == "local" and isinstance(native_entry.get("command"), list) and
-                all(isinstance(arg, str) for arg in native_entry["command"]) or
+                bool(native_entry["command"]) and all(isinstance(arg, str) for arg in native_entry["command"]) and
+                bool(native_entry["command"][0].strip()) or
                 native_entry.get("type") == "remote" and isinstance(native_entry.get("url"), str))
             if client == "opencode":
                 server = native_entry if use_native else mcp.get("navishelper", {})
