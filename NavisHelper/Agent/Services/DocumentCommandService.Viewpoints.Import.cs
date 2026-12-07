@@ -39,7 +39,7 @@ namespace NavisHelper.Agent.Services
                 string.Equals(extension, ".bcfzip", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(extension, ".zip", StringComparison.OrdinalIgnoreCase))
                 return ImportBcfViewpoints(document, request, inputPath, targetFolderPath, previewLimit);
-            var plans = ParseSavedViewpointsXml(inputPath, preserveXmlFolders);
+            var plans = ParseSavedViewpointsXml(inputPath, preserveXmlFolders, DocUnitsToMm(document, 1.0) / 1000.0);
 
             GroupItem targetFolder;
             bool targetFolderExists;
@@ -331,8 +331,15 @@ namespace NavisHelper.Agent.Services
 
             var clash = document.GetClash();
             var results = clashResults.Value;
+            var deadlineExpired = false;
             foreach (var plan in statusPlans)
             {
+                // Checked per topic too, so topics whose results already match cannot run past the deadline.
+                if (HostRequestDeadline.Current?.Expired == true)
+                {
+                    AddUniqueWarning(response.Warnings, "BCF status update deadline exceeded; remaining clash statuses left unchanged.");
+                    break;
+                }
                 if (!Enum.TryParse(plan.ClashStatus, true, out ClashResultStatus status))
                     continue;
                 var matches = results[plan.TopicGuid];
@@ -340,6 +347,12 @@ namespace NavisHelper.Agent.Services
                     response.UnmatchedClashStatusCount++;
                 foreach (var result in matches.Where(item => item.Status != status))
                 {
+                    if (HostRequestDeadline.Current?.Expired == true)
+                    {
+                        AddUniqueWarning(response.Warnings, "BCF status update deadline exceeded; remaining clash statuses left unchanged.");
+                        deadlineExpired = true;
+                        break;
+                    }
                     if (apply)
                     {
                         try
@@ -354,6 +367,7 @@ namespace NavisHelper.Agent.Services
                     }
                     response.UpdatedClashStatusCount++;
                 }
+                if (deadlineExpired) break;
             }
         }
 
@@ -377,7 +391,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static List<SavedViewpointsImportPlan> ParseSavedViewpointsXml(string inputPath, bool preserveXmlFolders)
+        private static List<SavedViewpointsImportPlan> ParseSavedViewpointsXml(string inputPath, bool preserveXmlFolders, double targetMetresPerUnit)
         {
             XDocument xml;
             try
@@ -407,7 +421,7 @@ namespace NavisHelper.Agent.Services
             var plans = new List<SavedViewpointsImportPlan>();
             int xmlItemCount = 0;
             foreach (var child in viewpoints.Elements())
-                CollectSavedViewpointImportPlans(child, string.Empty, string.Empty, preserveXmlFolders, plans, ref xmlItemCount);
+                CollectSavedViewpointImportPlans(child, string.Empty, string.Empty, preserveXmlFolders, plans, ref xmlItemCount, targetMetresPerUnit);
 
             return plans;
         }
@@ -418,7 +432,8 @@ namespace NavisHelper.Agent.Services
             string sourcePath,
             bool preserveXmlFolders,
             IList<SavedViewpointsImportPlan> plans,
-            ref int xmlItemCount)
+            ref int xmlItemCount,
+            double targetMetresPerUnit)
         {
             if (element == null || plans == null)
                 return;
@@ -485,9 +500,10 @@ namespace NavisHelper.Agent.Services
 
                     Viewpoint viewpoint;
                     string warning;
-                    if (TryBuildViewpointFromXml(element, out viewpoint, out warning))
+                    if (TryBuildViewpointFromXml(element, targetMetresPerUnit, out viewpoint, out warning))
                     {
                         plan.Viewpoint = viewpoint;
+                        AddUniqueWarning(plan.Warnings, warning);
                         plan.RedlinesJson = BuildRedlinesJson(element, plan.Warnings);
                         AddUnsupportedViewpointXmlWarnings(element, plan.Warnings);
                     }
@@ -506,17 +522,15 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static bool TryBuildViewpointFromXml(XElement viewElement, out Viewpoint viewpoint, out string warning)
+        private static bool TryBuildViewpointFromXml(XElement viewElement, double targetMetresPerUnit, out Viewpoint viewpoint, out string warning)
         {
             viewpoint = null;
             warning = null;
 
-            var parsed = SavedViewpointCameraXmlParser.Parse(viewElement);
+            var parsed = SavedViewpointCameraXmlParser.Parse(viewElement, targetMetresPerUnit);
+            warning = parsed.Warning;
             if (!parsed.Success)
-            {
-                warning = parsed.Warning;
                 return false;
-            }
 
             try
             {
