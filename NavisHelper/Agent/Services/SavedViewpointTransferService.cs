@@ -1038,7 +1038,7 @@ namespace NavisHelper.Agent.Services
             return cam;
         }
 
-        private static Viewpoint BuildViewpoint(SavedViewpointTransferCamera cam, double scale, out string error)
+        internal static Viewpoint BuildViewpoint(SavedViewpointTransferCamera cam, double scale, out string error)
         {
             error = null;
             if (cam == null)
