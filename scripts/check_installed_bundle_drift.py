@@ -111,7 +111,7 @@ import stat
 import sys
 import tomllib
 from datetime import datetime, timezone
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from xml.etree import ElementTree
 
 
@@ -357,10 +357,11 @@ def _deepseek_server(text: str) -> dict:
         server = {}
         for line in lines:
             indent = len(line) - len(line.lstrip(" "))
-            while stack and stack[-1][0] >= indent:
+            body = line.strip()
+            while stack and (stack[-1][0] > indent or
+                             (stack[-1][0] == indent and not (stack[-1][1] == "args" and body.startswith("- ")))):
                 stack.pop()
             parent = [key for _, key in stack]
-            body = line.strip()
             if parent == ["config", "servers", "navishelper", "args"] and body.startswith("- "):
                 server.setdefault("args", []).append(_yaml_scalar(body[2:]))
                 continue
@@ -371,9 +372,18 @@ def _deepseek_server(text: str) -> dict:
                 if key == "command":
                     server[key] = _yaml_scalar(value)
                 elif value.strip().startswith("["):
-                    # Only the first launch argument is relevant; respect quoted commas and apostrophes.
-                    token = re.match(r'''\[\s*("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,\]]+)''', value.strip())
-                    server[key] = [_yaml_scalar(token[1])] if token else []
+                    # Read at most two launch arguments to support dotnet exec; preserve quoted commas.
+                    remaining = value.strip()[1:]
+                    server[key] = []
+                    for _ in range(2):
+                        token = re.match(r'''\s*("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,\]]+)''', remaining)
+                        if not token:
+                            break
+                        server[key].append(_yaml_scalar(token[1]))
+                        remaining = remaining[token.end():].lstrip()
+                        if not remaining.startswith(","):
+                            break
+                        remaining = remaining[1:]
             if not value.strip() or value.lstrip().startswith("#"):
                 stack.append((indent, key))
         return server
@@ -391,9 +401,11 @@ def configured_server_folders(config: Path) -> list[Path]:
         else:
             root = json.loads(text)
             mcp = root.get("mcp", {})
+            if not isinstance(mcp, dict):
+                mcp = {}
             server = next((group["navishelper"] for group in
                            (root.get("mcpServers", {}), mcp, mcp.get("servers", {}))
-                           if "navishelper" in group), {})
+                           if isinstance(group, dict) and "navishelper" in group), {})
         command = server.get("command")
         args = server.get("args", [])
         if isinstance(command, list):
@@ -401,12 +413,14 @@ def configured_server_folders(config: Path) -> list[Path]:
         if not isinstance(command, str):
             return []
         if PureWindowsPath(command).name.lower() in ("dotnet", "dotnet.exe"):
+            if isinstance(args, list) and args and args[0] == "exec":
+                args = args[1:]
             command = args[0] if isinstance(args, list) and args else None
             if not isinstance(command, str) or PureWindowsPath(command).name.lower() != SERVER_DLL.lower():
                 return []
         elif PureWindowsPath(command).name.lower() != SERVER_EXE.lower():
             return []
-        path = PureWindowsPath(command) if PureWindowsPath(command).drive else Path(command)
+        path = PureWindowsPath(command) if PureWindowsPath(command).drive else PurePosixPath(command)
         return [Path(str(path.parent))] if path.is_absolute() else []
     except (OSError, UnicodeError, ValueError, TypeError, AttributeError, KeyError):
         return []

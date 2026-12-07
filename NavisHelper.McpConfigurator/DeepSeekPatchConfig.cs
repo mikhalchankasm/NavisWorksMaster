@@ -87,7 +87,7 @@ internal static class DeepSeekPatchConfig
         return command < 0 ? null : Unquote(Value(lines[command]));
     }
 
-    internal static string? ReadFirstArgument(string text)
+    internal static string? ReadFirstArgument(string text, bool skipExec = false)
     {
         var lines = Lines(text);
         var (_, end, _, _, server) = Locate(lines);
@@ -98,15 +98,27 @@ internal static class DeepSeekPatchConfig
         var value = Value(lines[args]);
         if (IsTrivia(value))
         {
-            var first = lines.Skip(args + 1).Take(BlockEnd(lines, args, serverEnd, 8) - args - 1)
-                .FirstOrDefault(line => !IsTrivia(line))?.Trim();
-            return first?.StartsWith("- ", StringComparison.Ordinal) == true ? Unquote(first[2..].Trim()) : null;
+            var items = lines.Skip(args + 1).Take(BlockEnd(lines, args, serverEnd, 8) - args - 1)
+                .Where(line => !IsTrivia(line)).Select(line => line.Trim())
+                .Select(line => line.StartsWith("- ", StringComparison.Ordinal) ? Unquote(line[2..].Trim()) : null);
+            using var iterator = items.GetEnumerator();
+            var first = iterator.MoveNext() ? iterator.Current : null;
+            return skipExec && first == "exec" ? (iterator.MoveNext() ? iterator.Current : null) : first;
         }
         if (!value.StartsWith('[')) return null;
         value = value[1..].TrimStart();
-        if (value.Length == 0 || value[0] == ']') return null;
-        var length = value[0] is '\'' or '"' ? QuotedEnd(value, 0) + 1 : value.IndexOfAny([',', ']']);
-        return length > 0 ? Unquote(value[..length].TrimEnd()) : null;
+        for (var index = 0; index < 2; index++)
+        {
+            if (value.Length == 0 || value[0] == ']') return null;
+            var length = value[0] is '\'' or '"' ? QuotedEnd(value, 0) + 1 : value.IndexOfAny([',', ']']);
+            if (length <= 0) return null;
+            var argument = Unquote(value[..length].TrimEnd());
+            if (!skipExec || index > 0 || argument != "exec") return argument;
+            value = value[length..].TrimStart();
+            if (!value.StartsWith(',')) return null;
+            value = value[1..].TrimStart();
+        }
+        return null;
     }
 
     private static (int Item, int End, int Config, int Servers, int Server) Locate(List<string> lines)

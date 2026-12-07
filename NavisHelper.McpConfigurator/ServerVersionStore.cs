@@ -51,6 +51,7 @@ internal sealed class ServerVersionStore
         var migrated = false;
         var reusedLegacy = false;
         string? legacy = null;
+        string? legacyBackup = null;
         try
         {
             Directory.CreateDirectory(_versions);
@@ -84,11 +85,14 @@ internal sealed class ServerVersionStore
             {
                 legacy = Path.Combine(_versions, VersionName(Link));
                 reusedLegacy = Directory.Exists(legacy);
-                if (reusedLegacy) VerifyVersion(legacy);
+                if (reusedLegacy)
+                {
+                    VerifyVersion(legacy);
+                    legacyBackup = Link + ".legacy-" + Guid.NewGuid().ToString("N");
+                }
                 try
                 {
-                    if (reusedLegacy) DeleteTree(Link);
-                    else Directory.Move(Link, legacy);
+                    Directory.Move(Link, legacyBackup ?? legacy);
                 }
                 catch (IOException ex)
                 {
@@ -101,6 +105,12 @@ internal sealed class ServerVersionStore
             // Reinstalling the active version must preserve the rollback slot.
             var next = new State(destination, Same(previous, destination) ? state.Previous : previous);
             Activate(next);
+            if (legacyBackup != null)
+            {
+                // Activation is committed; a locked backup may remain for later cleanup.
+                try { DeleteTree(legacyBackup); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
             return new(true, destination, next.Previous);
         }
         catch
@@ -108,8 +118,7 @@ internal sealed class ServerVersionStore
             if (migrated && legacy != null)
             {
                 DeleteJunction(Link);
-                if (reusedLegacy) CopyTree(legacy, Link);
-                else Directory.Move(legacy, Link);
+                Directory.Move(legacyBackup ?? legacy, Link);
             }
             if (created && Directory.Exists(destination) && !Same(CurrentTarget(), destination))
                 DeleteVersion(destination);
