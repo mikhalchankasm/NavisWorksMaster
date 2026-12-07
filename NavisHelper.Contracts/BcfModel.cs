@@ -74,6 +74,7 @@ namespace NavisHelper.Agent.Contracts
         public BcfVector Direction { get; set; }
         public BcfVector UpVector { get; set; }
         public double FieldOfView { get; set; }
+        public double? AspectRatio { get; set; }
     }
 
     public sealed class BcfOrthogonalCamera
@@ -82,6 +83,7 @@ namespace NavisHelper.Agent.Contracts
         public BcfVector Direction { get; set; }
         public BcfVector UpVector { get; set; }
         public double ViewToWorldScale { get; set; }
+        public double? AspectRatio { get; set; }
     }
 
     public sealed class BcfClippingPlane
