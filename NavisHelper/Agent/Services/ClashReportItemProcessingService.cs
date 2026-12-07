@@ -113,7 +113,10 @@ namespace NavisHelper.Agent.Services
             finally
             {
                 if (!ClashReportHiddenItemReveal.Restore(document, revealed))
+                {
+                    processed.HiddenItemRestoreFailed = true;
                     processed.Warnings.Add("Clash " + globalIndex + ": its hidden clash items could not be hidden again.");
+                }
             }
 
             return processed;
@@ -128,6 +131,7 @@ namespace NavisHelper.Agent.Services
         public string ViewpointPath = string.Empty;
         public bool ViewpointCreated;
         public bool RevealedHiddenItems;
+        public bool HiddenItemRestoreFailed;
         public int CreatedViewpointCount;
         public string ScreenshotPath = string.Empty;
         public bool ScreenshotCaptured;

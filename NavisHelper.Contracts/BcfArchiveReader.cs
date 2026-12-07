@@ -282,8 +282,10 @@ namespace NavisHelper.Agent.Contracts
                     var bytes = ReadEntry(snapshotEntry, SnapshotLimit, folder, out _);
                     if (bytes != null)
                     {
-                        if (bytes.Take(PngSignature.Length).SequenceEqual(PngSignature)) topic.SnapshotPng = bytes;
-                        else Warn(folder, "Invalid PNG snapshot.");
+                        if (bytes.Take(PngSignature.Length).SequenceEqual(PngSignature)
+                            || IsJpegSnapshot(bytes))
+                            topic.SnapshotPng = bytes;
+                        else Warn(folder, "Invalid snapshot.");
                     }
                 }
                 else if (Child(listed, "Snapshot") != null) Warn(folder, "Missing snapshot file: " + snapshot);
@@ -511,6 +513,21 @@ namespace NavisHelper.Agent.Contracts
             public override bool ReadAttributeValue() => inner.ReadAttributeValue();
             public override void ResolveEntity() => inner.ResolveEntity();
             public override void Close() => inner.Close();
+        }
+
+        private static bool IsJpegSnapshot(byte[] bytes)
+        {
+            if (bytes.Length < 5 || bytes[0] != 0xFF || bytes[1] != 0xD8 || bytes[2] != 0xFF
+                || bytes[bytes.Length - 2] != 0xFF || bytes[bytes.Length - 1] != 0xD9)
+                return false;
+            for (var i = 2; i < bytes.Length - 2; i++)
+            {
+                if (bytes[i] != 0xFF) continue;
+                var marker = bytes[i + 1];
+                if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC)
+                    return true;
+            }
+            return false;
         }
 
         private static bool IsSelected(XElement component)

@@ -103,7 +103,10 @@ namespace NavisHelper.Agent.Services
             finally
             {
                 if (!ClashReportHiddenItemReveal.Restore(document, revealed))
+                {
+                    processed.HiddenItemRestoreFailed = true;
                     processed.Warnings.Add("Cluster " + clusterIndex + ": its hidden clash items could not be hidden again.");
+                }
             }
 
             return processed;

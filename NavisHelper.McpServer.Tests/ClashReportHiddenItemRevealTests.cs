@@ -36,7 +36,8 @@ public sealed class ClashReportHiddenItemRevealTests
         Assert.True(reveal >= 0, "Reveal call missing");
         Assert.True(reveal < body.IndexOf("SaveCurrentViewpointWithAppearance(", StringComparison.Ordinal), "Reveal must precede the viewpoint");
         Assert.True(reveal < body.IndexOf(capture, StringComparison.Ordinal), "Reveal must precede the screenshot");
-        Assert.Matches(new Regex(@"finally\s*\{\s*if \(!ClashReportHiddenItemReveal\.Restore\(document,\s*revealed\)\)\s*processed\.Warnings\.Add\("), body);
+        Assert.Matches(new Regex(@"finally\s*\{\s*if \(!ClashReportHiddenItemReveal\.Restore\(document,\s*revealed\)\)\s*\{?\s*"
+            + @"(processed\.HiddenItemRestoreFailed = true;\s*)?processed\.Warnings\.Add\("), body);
         // A failed cluster preview throws before any artifact, so it must not count as revealed.
         if (previewFailureThrows)
         {

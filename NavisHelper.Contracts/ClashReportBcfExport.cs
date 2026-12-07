@@ -7,6 +7,8 @@ namespace NavisHelper.Agent.Contracts
 {
     public static class ClashReportBcfExport
     {
+        public const long DefaultMaxSnapshotBytes = 200L * 1024 * 1024;
+
         public static List<string> Write(ClashGenerateReportResponse report, string bcfPath, string author,
             DateTimeOffset generatedAt, Func<string, byte[]> readSnapshotPng)
         {
@@ -15,10 +17,12 @@ namespace NavisHelper.Agent.Contracts
         }
 
         public static bool TryWrite(ClashGenerateReportResponse report, string bcfPath, string author,
-            DateTimeOffset generatedAt, Func<string, byte[]> readSnapshotPng, out List<string> warnings)
+            DateTimeOffset generatedAt, Func<string, byte[]> readSnapshotPng, out List<string> warnings,
+            long maxSnapshotBytes = DefaultMaxSnapshotBytes)
         {
             if (report == null) throw new ArgumentNullException(nameof(report));
             if (string.IsNullOrWhiteSpace(bcfPath)) throw new ArgumentException("A BCF path is required.", nameof(bcfPath));
+            if (maxSnapshotBytes < 0) throw new ArgumentOutOfRangeException(nameof(maxSnapshotBytes));
             warnings = new List<string>();
             var factor = report.MetresPerModelUnit;
             if (!factor.HasValue || double.IsNaN(factor.Value) || double.IsInfinity(factor.Value) || factor.Value <= 0)
@@ -29,8 +33,14 @@ namespace NavisHelper.Agent.Contracts
 
             ClashReportBcfResult result = null;
             string failure = null;
+            long snapshotBytes = 0;
+            var budgetExceeded = false;
+            var omittedSnapshots = 0;
             try
             {
+                var reportFolder = Path.GetDirectoryName(Path.GetFullPath(bcfPath));
+                var imagesDirectory = Path.Combine(reportFolder, "images");
+                var imagesFolder = imagesDirectory + Path.DirectorySeparatorChar;
                 result = ClashReportBcfBuilder.Build(report.Items, new ClashReportBcfOptions
                 {
                     MetresPerModelUnit = factor.Value,
@@ -41,10 +51,33 @@ namespace NavisHelper.Agent.Contracts
                     {
                         if (readSnapshotPng == null || !item.ScreenshotCaptured || string.IsNullOrEmpty(item.ScreenshotPath))
                             return null;
-                        var path = item.ScreenshotPath;
-                        if (!Path.IsPathRooted(path))
-                            path = Path.Combine(Path.GetDirectoryName(bcfPath) ?? string.Empty, path.Replace('/', Path.DirectorySeparatorChar));
-                        return readSnapshotPng(path);
+                        var path = Path.IsPathRooted(item.ScreenshotPath) ? null
+                            : Path.GetFullPath(Path.Combine(reportFolder, item.ScreenshotPath.Replace('/', Path.DirectorySeparatorChar)));
+                        if (path == null || !path.StartsWith(imagesFolder, StringComparison.OrdinalIgnoreCase))
+                            throw new ArgumentException("Screenshot path is outside the report images folder: " + item.ScreenshotPath);
+                        for (var directory = new DirectoryInfo(Path.GetDirectoryName(path)); directory != null; directory = directory.Parent)
+                        {
+                            if (directory.Exists && (directory.Attributes & FileAttributes.ReparsePoint) != 0)
+                                throw new ArgumentException("Screenshot path is outside the report images folder: " + item.ScreenshotPath);
+                            if (string.Equals(directory.FullName, imagesDirectory, StringComparison.OrdinalIgnoreCase)) break;
+                        }
+                        var snapshot = new FileInfo(path);
+                        if (budgetExceeded || (snapshot.Exists && snapshot.Length > maxSnapshotBytes - snapshotBytes))
+                        {
+                            budgetExceeded = true;
+                            omittedSnapshots++;
+                            return null;
+                        }
+                        var bytes = readSnapshotPng(path);
+                        if (bytes == null || bytes.Length == 0) return null;
+                        if (bytes.LongLength > maxSnapshotBytes - snapshotBytes)
+                        {
+                            budgetExceeded = true;
+                            omittedSnapshots++;
+                            return null;
+                        }
+                        snapshotBytes += bytes.LongLength;
+                        return bytes;
                     },
                 });
                 BcfArchiveWriter.Write(result.Document, bcfPath);
@@ -61,6 +94,9 @@ namespace NavisHelper.Agent.Contracts
                 if (omitted > 0)
                     warnings.Add("BCF: " + omitted.ToString(CultureInfo.InvariantCulture) + " more warnings.");
             }
+            if (omittedSnapshots > 0)
+                warnings.Add("BCF: " + omittedSnapshots.ToString(CultureInfo.InvariantCulture)
+                    + " snapshots omitted for the size budget.");
             if (failure != null) warnings.Add(failure);
             return failure == null;
         }
