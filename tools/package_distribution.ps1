@@ -346,12 +346,35 @@ function Copy-DirectoryFresh([string]$Source, [string]$Destination) {
         throw "Source directory was not found: $Source"
     }
     Assert-CopyDestinationSafe $Source $Destination
-    if (Test-Path -LiteralPath $Destination) {
-        Remove-Item -LiteralPath $Destination -Recurse -Force
+    # Build the new tree beside the old one and swap only when the copy finished, so a failed
+    # copy never leaves the user without a working plugin (#827).
+    $suffix = [Guid]::NewGuid().ToString("N").Substring(0, 12)
+    $staging = "$Destination.new-$suffix"
+    $previous = "$Destination.old-$suffix"
+    try {
+        New-Item -ItemType Directory -Force -Path $staging | Out-Null
+        Get-ChildItem -LiteralPath $Source -Force | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $staging -Recurse -Force -ErrorAction Stop
+        }
+        if (Test-Path -LiteralPath $Destination) {
+            Move-Item -LiteralPath $Destination -Destination $previous -ErrorAction Stop
+        }
+        try {
+            Move-Item -LiteralPath $staging -Destination $Destination -ErrorAction Stop
+        }
+        catch {
+            if (Test-Path -LiteralPath $previous) {
+                Move-Item -LiteralPath $previous -Destination $Destination -ErrorAction SilentlyContinue
+            }
+            throw
+        }
     }
-    New-Item -ItemType Directory -Force -Path $Destination | Out-Null
-    Get-ChildItem -LiteralPath $Source -Force | ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination $Destination -Recurse -Force
+    finally {
+        foreach ($leftover in @($staging, $previous)) {
+            if (Test-Path -LiteralPath $leftover) {
+                Remove-Item -LiteralPath $leftover -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
 
