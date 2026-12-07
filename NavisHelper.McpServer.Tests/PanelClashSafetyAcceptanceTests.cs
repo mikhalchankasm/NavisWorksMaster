@@ -86,6 +86,22 @@ public sealed class PanelClashSafetyAcceptanceTests
         AssertResource(key);
     }
 
+    [Fact]
+    public void SelectedTestOperations_ReportCancellationWithBothCounts()
+    {
+        const string key = "Panel_Clash_Operation_Cancelled_Format";
+        var method = Slice(ReadWpf(OperationsFile), "private void ApplySelectedClashTestOperation(",
+            "private static string GetClashOperationCompletedResourceKey(");
+
+        Assert.Matches(@"if\s*\(operationProgress\.IsCanceled\)\s*\{[^}]*=\s*true;[^}]*break;", method);
+        var refresh = method.IndexOf("RefreshClashResultsAfterTestOperation(", StringComparison.Ordinal);
+        Assert.True(refresh > 0);
+        var result = method.Substring(refresh);
+        Assert.Matches("if\\s*\\([^)]*\\)\\s*\\{\\s*SetGlobalStatusResource\\(\\s*\"" + key +
+            "\"[^;]*affected\\s*,\\s*selectedTests\\.Count\\s*\\)[^;]*;\\s*(?:return;\\s*)?\\}\\s*(?:else|$)", result);
+        AssertResource(key);
+    }
+
     private static void AssertResource(string key)
     {
         foreach (var file in new[] { "Resources.resx", "Resources.ru.resx" })
