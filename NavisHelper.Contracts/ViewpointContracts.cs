@@ -78,10 +78,15 @@ namespace NavisHelper.Agent.Contracts
         public bool? PreserveXmlFolders { get; set; }
         public int? PreviewLimit { get; set; }
         public bool? Apply { get; set; }
+        public bool? UpdateClashStatus { get; set; }
     }
 
     public sealed class SavedViewpointsImportResponse
     {
+        public string Format { get; set; } = "xml";
+        public int BcfTopicCount { get; set; }
+        public int UpdatedClashStatusCount { get; set; }
+        public int UnmatchedClashStatusCount { get; set; }
         public bool Apply { get; set; }
         public string InputPath { get; set; }
         public string TargetFolderPath { get; set; }
