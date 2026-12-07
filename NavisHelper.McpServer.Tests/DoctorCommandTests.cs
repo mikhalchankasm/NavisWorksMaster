@@ -115,6 +115,9 @@ public sealed class DoctorCommandTests : IDisposable
     [InlineData("opencode", "opencode.json")]
     [InlineData("zcode", "config.json")]
     [InlineData("codex", "config.toml")]
+    [InlineData("antigravity", "mcp_config.json")]
+    [InlineData("deepseek", "cordis.patch.yml")]
+    [InlineData("qwen", "settings.json")]
     public void AllFileClientsResolveThroughExistingAdapterAuthority(string client, string file)
     {
         var target = Configurator.ResolveDoctorTarget(client);
