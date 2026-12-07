@@ -48,6 +48,36 @@ public sealed class InstallLifecycleAuditAcceptanceTests : IDisposable
         Assert.Null(Configurator.ReadJsonObject(path)["mcpServers"]?["navishelper"]);
     }
 
+    // Pass-1 review: dotnet exec launches and a drive-root owner folder are recognised.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RemoveOwnedBy_RecognisesDotnetExecAndDriveRoots(bool driveRoot)
+    {
+        var app = driveRoot ? Path.GetPathRoot(root)! : Path.Combine(root, "app");
+        var clientRoot = Path.Combine(root, ".qwen-exec");
+        Directory.CreateDirectory(clientRoot);
+        var path = Path.Combine(clientRoot, "settings.json");
+        var dll = Path.Combine(root, "app", "McpServer", "NavisHelper.McpServer.dll");
+        File.WriteAllText(path, new JsonObject { ["mcpServers"] = new JsonObject { ["navishelper"] = new JsonObject
+            { ["command"] = "dotnet", ["args"] = new JsonArray("exec", dll) } } }.ToJsonString());
+        var adapter = new Configurator.GenericMcpServersJsonAdapter("qwen", "Qwen Code", path, clientRoot);
+
+        Assert.Equal("removed", adapter.Remove(false, app).Status);
+    }
+
+    // Pass-1 review: a legacy folder is renamed aside before anything is deleted, so a locked file cannot leave it half-deleted.
+    [Fact]
+    public void Store_RenamesTheLegacyFolderAsideBeforeDeleting()
+    {
+        var store = File.ReadAllText(Path.Combine(RepoRoot(), "NavisHelper.McpConfigurator", "ServerVersionStore.cs"));
+        var migration = store.Substring(store.IndexOf("reusedLegacy", StringComparison.Ordinal));
+        migration = migration.Substring(0, migration.IndexOf("migrated = true", StringComparison.Ordinal));
+
+        Assert.DoesNotContain("DeleteTree(Link)", migration, StringComparison.Ordinal);
+        Assert.Contains("Directory.Move(Link", migration, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Installer_UninstallRemovesOnlyItsOwnBindings()
     {

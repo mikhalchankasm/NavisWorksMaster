@@ -63,5 +63,19 @@ class DriftClientPathTests(unittest.TestCase):
         self.assertEqual(["C:\\NH\\McpServer"], self._folders("settings.json", text))
 
 
+    # Pass-1 review of #805.
+    def test_dotnet_exec_launch_is_found(self) -> None:
+        text = json.dumps({"mcpServers": {"navishelper": {"command": "dotnet", "args": ["exec", "C:\\NH\\McpServer\\NavisHelper.McpServer.dll"]}}})
+        self.assertEqual(["C:\\NH\\McpServer"], self._folders("settings.json", text))
+
+    def test_a_null_mcp_key_does_not_hide_mcp_servers(self) -> None:
+        text = json.dumps({"mcp": None, "mcpServers": {"navishelper": {"command": "C:\\NH\\McpServer\\" + EXE}}})
+        self.assertEqual(["C:\\NH\\McpServer"], self._folders("settings.json", text))
+
+    def test_posix_absolute_path_is_found(self) -> None:
+        text = json.dumps({"mcpServers": {"navishelper": {"command": "/opt/nh srv/McpServer/" + EXE}}})
+        self.assertEqual(1, len(self._folders("mcp.json", text)))
+
+
 if __name__ == "__main__":
     unittest.main()
