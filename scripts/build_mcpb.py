@@ -81,7 +81,25 @@ def entry_info(name: str) -> zipfile.ZipInfo:
     return info
 
 
+def check_server_version(server_dir: Path, version: str) -> None:
+    """Refuse a server folder whose deps.json names another NavisHelper.McpServer version (#829).
+
+    A stale --server-dir would otherwise be stamped with the current version in manifest.json.
+    """
+    deps = server_dir / "NavisHelper.McpServer.deps.json"
+    if not deps.is_file():
+        raise ValueError(f"Missing {deps.name} in the server folder")
+    targets = json.loads(deps.read_text(encoding="utf-8-sig")).get("targets", {})
+    built = {key.split("/", 1)[1] for libraries in targets.values() if isinstance(libraries, dict)
+             for key in libraries if key.startswith("NavisHelper.McpServer/")}
+    if not built:
+        raise ValueError(f"{deps.name} names no NavisHelper.McpServer version")
+    if version not in built:
+        raise ValueError(f"The server folder holds NavisHelper.McpServer {', '.join(sorted(built))}, not {version}")
+
+
 def build(server_dir: Path, output: Path, version: str) -> None:
+    project_version_text = version
     version = bundle_version(version)
     server_dir = server_dir.resolve()
     output = output.resolve()
@@ -89,6 +107,7 @@ def build(server_dir: Path, output: Path, version: str) -> None:
         raise ValueError(f"Missing server executable: {server_dir / EXE}")
     if output.is_relative_to(server_dir):
         raise ValueError("Output must be outside the server directory")
+    check_server_version(server_dir, project_version_text)
 
     entries = {
         "icon.png": ROOT / "NavisHelper/Icons/ColorsByName_32.png",

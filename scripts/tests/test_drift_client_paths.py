@@ -48,6 +48,17 @@ class DriftClientPathTests(unittest.TestCase):
         text = json.dumps({"mcpServers": {"navishelper": {"command": server}}})
         self.assertEqual(["\\\\server\\share\\NavisHelper\\McpServer"], self._folders("mcp.json", text))
 
+    def test_a_commented_qwen_config_is_still_read(self) -> None:
+        """#829 (Z09-03): Qwen Code accepts comments in settings.json; the guard must not call it unconfigured."""
+        text = ('{\n  // user note with a "quote"\n  "mcpServers": {\n    /* block */ "navishelper": {\n'
+                '      "command": "C:\\\\NH\\\\McpServer\\\\' + EXE + '", // trailing\n'
+                '      "args": ["--note=http://not-a-comment"]\n    }\n  }\n}\n')
+        path = self.dir / "settings.json"
+        path.write_text(text, encoding="utf-8")
+        self.assertEqual(["C:\\NH\\McpServer"], [str(f) for f in drift.configured_server_folders(path, "qwen")])
+        # A strict JSON client would reject the same file, so it is not reported as configured.
+        self.assertEqual([], [str(f) for f in drift.configured_server_folders(path, "cursor")])
+
     def test_unrelated_fields_and_servers_are_ignored(self) -> None:
         text = json.dumps({
             "notes": "C:\\old\\" + EXE,
