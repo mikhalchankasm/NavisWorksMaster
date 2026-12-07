@@ -123,7 +123,7 @@ class ZipInstallRecoveryTests(unittest.TestCase):
         path.write_text(contents, encoding="utf-8")
 
     def run_fixture(self, *args: str, fail_client_configuration: bool = False,
-                    missing_activated_server: bool = False) -> subprocess.CompletedProcess:
+                    missing_activated_server: bool = False, activation_committed_then_failed: bool = False) -> subprocess.CompletedProcess:
         # The generated entry point can only see temporary install roots. Its system-wide
         # and Autodesk preflights are removed and its native configurator is a fixture.
         script = install_script()
@@ -145,6 +145,13 @@ class ZipInstallRecoveryTests(unittest.TestCase):
             activate = "& $configurator --install-server $sourceMcpServer --install-root $InstallRoot"
             self.assertEqual(1, script.count(activate))
             script = script.replace(activate, "$global:LASTEXITCODE = 0")
+        if activation_committed_then_failed:
+            activate = "& $configurator --install-server $sourceMcpServer --install-root $InstallRoot"
+            self.assertEqual(1, script.count(activate))
+            script = script.replace(activate,
+                r'New-Item -ItemType Directory -Force -Path (Join-Path $InstallRoot "versions") | Out-Null'
+                '\n    ' + r'Set-Content (Join-Path $InstallRoot "versions/state.json") "{}"'
+                '\n    $global:LASTEXITCODE = 12')
         path = self.package / "fixture.ps1"
         self.write(path, script)
         variables = {**os.environ, "APPDATA": str(self.roaming), "LOCALAPPDATA": str(self.local)}
@@ -191,16 +198,24 @@ class ZipInstallRecoveryTests(unittest.TestCase):
         self.assertEqual("new", (self.old_configurator / self.CONFIGURATOR).read_text(encoding="utf-8"))
         self.assertEqual("activated", (self.local / "NavisHelper/McpServer/NavisHelper.McpServer.exe").read_text(encoding="utf-8").strip())
 
-    def test_activation_without_a_server_keeps_both_rollback_backups(self):
+    def test_unverified_activation_without_a_state_change_restores_both_trees(self):
         self.write(self.package / "McpConfigurator" / self.CONFIGURATOR, "new")
+        self.assert_previous_state(self.run_fixture(missing_activated_server=True), "active MCP server executable")
+        self.assertFalse((self.old_bundle.parent / ".navishelper-zip-install.lock.pending").exists())
 
-        result = self.run_fixture(missing_activated_server=True)
+    def test_failure_after_server_state_changes_preserves_recovery_and_blocks_retry(self):
+        self.write(self.package / "McpConfigurator" / self.CONFIGURATOR, "new")
+        result = self.run_fixture(activation_committed_then_failed=True)
 
         self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("Retained backups", result.stdout + result.stderr)
         for tree, file in ((self.old_bundle, self.WORKER), (self.old_configurator, self.CONFIGURATOR)):
             backup, = tree.parent.glob(tree.name + ".old-*")
             self.assertEqual("old", (backup / file).read_text(encoding="utf-8"))
+            self.assertEqual("new", (tree / file).read_text(encoding="utf-8"))
+        retry = self.run_fixture("-SkipMcp")
+        self.assertNotEqual(0, retry.returncode, retry.stdout + retry.stderr)
+        self.assertIn("earlier ZIP installation was interrupted", retry.stdout + retry.stderr)
 
     def test_an_overlapping_zip_install_leaves_the_existing_tree_alone(self):
         lock = self.old_bundle.parent / ".navishelper-zip-install.lock"

@@ -417,6 +417,13 @@ function Assert-BundleTree([string]$Tree) {
     }
 }
 
+function Get-ServerStateStamp([string]$Path) {
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        return (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash
+    }
+    return ''
+}
+
 function Remove-InstallBackup([string]$Path, [string]$Destination) {
     $full = [System.IO.Path]::GetFullPath($Path)
     $destinationFull = [System.IO.Path]::GetFullPath($Destination)
@@ -532,8 +539,15 @@ New-Item -ItemType Directory -Force -Path $destinationRoot | Out-Null
 $lockPath = Join-Path $destinationRoot ".navishelper-zip-install.lock"
 $installLock = [System.IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
 try {
-    # Retain both replaced trees until the server activation succeeds.
+    $pendingInstall = $lockPath + '.pending'
+    if (Test-Path -LiteralPath $pendingInstall) {
+        throw "An earlier ZIP installation was interrupted. Inspect the bundle, MCP installation and .old-* backups before clearing '$pendingInstall'."
+    }
+    $statePath = Join-Path $InstallRoot "versions\state.json"
+    $previousState = if ($SkipMcp) { '' } else { Get-ServerStateStamp $statePath }
+    $activationStarted = $false
     $replacements = [System.Collections.Generic.List[object]]::new()
+    [System.IO.File]::WriteAllText($pendingInstall, "NavisHelper ZIP installation in progress.")
     try {
         $backup = Copy-DirectoryFresh $sourceBundle $destinationBundle -Validate { param($tree) Assert-BundleTree $tree } -KeepBackup
         $replacements.Add(@{ Destination = $destinationBundle; Backup = $backup })
@@ -546,14 +560,29 @@ try {
             $replacements.Add(@{ Destination = $destinationMcpConfigurator; Backup = $backup })
             $configurator = Join-Path $destinationMcpConfigurator "NavisHelper.McpConfigurator.exe"
             Assert-InstalledFile $configurator "MCP configurator executable"
+            $activationStarted = $true
             & $configurator --install-server $sourceMcpServer --install-root $InstallRoot
             if ($LASTEXITCODE -ne 0) {
                 throw "MCP server installation failed with exit code $LASTEXITCODE."
             }
+            $server = Join-Path $InstallRoot "McpServer\NavisHelper.McpServer.exe"
+            Assert-InstalledFile $server "Active MCP server executable"
         }
     }
     catch {
         $failure = $_
+        $activationUncertain = $false
+        if ($activationStarted) {
+            try {
+                $activationUncertain = (Test-Path -LiteralPath ($statePath + '.next')) -or
+                    ((Get-ServerStateStamp $statePath) -ne $previousState)
+            }
+            catch { $activationUncertain = $true }
+        }
+        if ($activationUncertain) {
+            $backups = @($replacements | ForEach-Object { $_.Backup }) -join ', '
+            throw "The server may have switched before installation stopped. Retained backups: $backups. Marker: $pendingInstall. $failure"
+        }
         $recoveryErrors = @()
         for ($index = $replacements.Count - 1; $index -ge 0; $index--) {
             $entry = $replacements[$index]
@@ -568,16 +597,10 @@ try {
             catch { $recoveryErrors += "Recovery failed; inspect '$($entry.Backup)' and '$failed': $_" }
         }
         if ($recoveryErrors.Count) { throw "$failure $($recoveryErrors -join ' ')" }
+        Remove-Item -LiteralPath $pendingInstall -Force
         throw $failure
     }
-    if (-not $SkipMcp) {
-        $server = Join-Path $InstallRoot "McpServer\NavisHelper.McpServer.exe"
-        try { Assert-InstalledFile $server "MCP server executable" }
-        catch {
-            $backups = @($replacements | ForEach-Object { $_.Backup }) -join ', '
-            throw "Server activation returned success but its executable could not be verified. Retained backups: $backups. $_"
-        }
-    }
+    Remove-Item -LiteralPath $pendingInstall -Force
     foreach ($entry in $replacements) {
         try { Remove-InstallBackup $entry.Backup $entry.Destination }
         catch { Write-Warning "Installation succeeded; backup retained at '$($entry.Backup)': $_" }
