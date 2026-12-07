@@ -108,7 +108,9 @@ class ZipInstallRecoveryTests(unittest.TestCase):
         for bundle, value in ((self.source_bundle, "new"), (self.old_bundle, "old")):
             self.write(bundle / "PackageContents.xml", '<Package AppVersion="2.32.0.0"/>')
             self.write(bundle / self.WORKER, value)
-            self.write(bundle / self.WORKER.with_suffix(".runtimeconfig.json"), "{}")
+            for name in ("NavisHelper.AiWorker.dll", "NavisHelper.AiWorker.deps.json",
+                         "NavisHelper.AiWorker.runtimeconfig.json", "Newtonsoft.Json.dll"):
+                self.write(bundle / self.WORKER.parent / name, "{}")
             for version in ("2024", "2025", "2026", "2027"):
                 for relative in ("NavisHelper.dll", "NavisHelper.Contracts.dll", "ru/NavisHelper.resources.dll"):
                     self.write(bundle / "Contents" / version / relative, value)
@@ -120,7 +122,7 @@ class ZipInstallRecoveryTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(contents, encoding="utf-8")
 
-    def run_fixture(self, *args: str) -> subprocess.CompletedProcess:
+    def run_fixture(self, *args: str, fail_client_configuration: bool = False) -> subprocess.CompletedProcess:
         # The generated entry point can only see temporary install roots. Its system-wide
         # and Autodesk preflights are removed and its native configurator is a fixture.
         script = install_script()
@@ -128,6 +130,16 @@ class ZipInstallRecoveryTests(unittest.TestCase):
             script, count = re.subn(r"^function " + name + r"\b.*?^}", f"function {name} {{}}", script,
                                     flags=re.S | re.M)
             self.assertEqual(1, count, name)
+        if fail_client_configuration:
+            activate = "& $configurator --install-server $sourceMcpServer --install-root $InstallRoot"
+            self.assertEqual(1, script.count(activate))
+            script = script.replace(activate,
+                r'New-Item -ItemType Directory -Force -Path (Join-Path $InstallRoot "McpServer") | Out-Null'
+                '\n    ' + r'Set-Content (Join-Path $InstallRoot "McpServer/NavisHelper.McpServer.exe") "activated"'
+                '\n    $global:LASTEXITCODE = 0')
+            configure = "& $configurator @configureArgs"
+            self.assertEqual(1, script.count(configure))
+            script = script.replace(configure, "$global:LASTEXITCODE = 77")
         path = self.package / "fixture.ps1"
         self.write(path, script)
         variables = {**os.environ, "APPDATA": str(self.roaming), "LOCALAPPDATA": str(self.local)}
@@ -157,6 +169,27 @@ class ZipInstallRecoveryTests(unittest.TestCase):
         fixture.parent.mkdir()
         shutil.copyfile(Path(os.environ["SystemRoot"]) / "System32/where.exe", fixture)
         self.assert_previous_state(self.run_fixture(), "failed")
+
+
+    def test_missing_worker_dependency_keeps_the_previous_bundle(self):
+        (self.source_bundle / self.WORKER.parent / "NavisHelper.AiWorker.dll").unlink()
+        self.assert_previous_state(self.run_fixture("-SkipMcp"), "worker")
+
+    def test_client_configuration_failure_keeps_the_activated_version(self):
+        self.write(self.package / "McpConfigurator" / self.CONFIGURATOR, "new")
+
+        result = self.run_fixture("-ConfigureMcp", fail_client_configuration=True)
+
+        self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("MCP configurator failed", result.stdout + result.stderr)
+        self.assertEqual("new", (self.old_bundle / self.WORKER).read_text(encoding="utf-8"))
+        self.assertEqual("new", (self.old_configurator / self.CONFIGURATOR).read_text(encoding="utf-8"))
+        self.assertEqual("activated", (self.local / "NavisHelper/McpServer/NavisHelper.McpServer.exe").read_text(encoding="utf-8").strip())
+
+    def test_an_overlapping_zip_install_leaves_the_existing_tree_alone(self):
+        lock = self.old_bundle.parent / ".navishelper-zip-install.lock"
+        with lock.open("w+b"):
+            self.assert_previous_state(self.run_fixture("-SkipMcp"), ".navishelper-zip-install.lock")
 
 
 class InstallerMessageTests(unittest.TestCase):

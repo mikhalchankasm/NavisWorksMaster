@@ -172,6 +172,36 @@ public sealed class ServerVersionStoreAuditAcceptanceTests : IDisposable
     }
 
     [Fact]
+    public void Install_RecoversUsableBackupWhenPendingCanonicalTreeIsDamaged()
+    {
+        var legacy = Source("legacy", "2.9.0.0", "L");
+        var versions = Path.Combine(_root, "versions");
+        var previous = Path.Combine(versions, "2.9.0.0-" + TreeSha8(legacy));
+        CopyDirectory(legacy, previous);
+        File.WriteAllText(Path.Combine(previous, Exe), "damaged");
+        CopyDirectory(legacy, Path.Combine(_root, "McpServer.legacy-" + Guid.NewGuid().ToString("N")));
+        File.WriteAllText(Path.Combine(versions, "legacy-migration.json"), System.Text.Json.JsonSerializer.Serialize(previous));
+
+        var store = new ServerVersionStore(_root, _ => true);
+        Assert.True(store.Install(Source("new", "2.10.0.0", "N")).Activated);
+        Assert.True(store.Rollback());
+        Assert.Equal("exe L", File.ReadAllText(Path.Combine(Link, Exe)));
+    }
+
+    [Fact]
+    public void Install_LockedMarkerFromCommittedActivationDoesNotBlockTheNextInstall()
+    {
+        var store = new ServerVersionStore(_root, _ => true);
+        var old = store.Install(Source("old", "2.9.0.0", "L"));
+        var marker = Path.Combine(_root, "versions", "legacy-migration.json");
+        File.WriteAllText(marker, System.Text.Json.JsonSerializer.Serialize(old.VersionDirectory));
+
+        using (File.Open(marker, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.True(store.Install(Source("new", "2.10.0.0", "N")).Activated);
+        Assert.Equal("exe N", File.ReadAllText(Path.Combine(Link, Exe)));
+    }
+
+    [Fact]
     public void Install_KeepsTheLegacyBackupWhenTheSourceIsRefused()
     {
         var store = new ServerVersionStore(_root, _ => true, TimeSpan.FromSeconds(5));

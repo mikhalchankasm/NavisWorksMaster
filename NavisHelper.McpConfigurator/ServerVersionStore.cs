@@ -16,6 +16,8 @@ internal sealed class ServerVersionStore
     private readonly TimeSpan _lockWait;
     private string Link => Path.Combine(_root, "McpServer");
     private string StatePath => Path.Combine(_versions, "state.json");
+    private string LegacyIntentPath => Path.Combine(_versions, "legacy-migration.json");
+    internal Action? LegacyMigrationCheckpoint { get; set; }
     private sealed record State(string? Current, string? Previous);
 
     public ServerVersionStore(string installRoot, Func<string, bool> healthCheck)
@@ -103,6 +105,7 @@ internal sealed class ServerVersionStore
                     VerifyVersion(legacy);
                     legacyBackup = Link + ".legacy-" + Guid.NewGuid().ToString("N");
                 }
+                WriteLegacyIntent(legacy);
                 try
                 {
                     Directory.Move(Link, legacyBackup ?? legacy);
@@ -113,6 +116,7 @@ internal sealed class ServerVersionStore
                 }
                 migrated = true;
                 previous = legacy;
+                LegacyMigrationCheckpoint?.Invoke();
             }
 
             // Reinstalling the active version must preserve the rollback slot.
@@ -120,6 +124,8 @@ internal sealed class ServerVersionStore
                 : Same(previous, destination) ? state.Previous : previous;
             var next = new State(destination, rollback);
             Activate(next);
+            // Activation is committed; cleanup failure must not undo a successful switch.
+            TryRemoveLegacyIntent();
             if (legacyBackup != null)
             {
                 // Activation is committed; a locked backup may remain for later cleanup.
@@ -134,6 +140,7 @@ internal sealed class ServerVersionStore
             {
                 DeleteJunction(Link);
                 Directory.Move(legacyBackup ?? legacy, Link);
+                TryRemoveLegacyIntent();
             }
             if (created && Directory.Exists(destination) && !Same(CurrentTarget(), destination))
                 DeleteVersion(destination);
@@ -177,6 +184,13 @@ internal sealed class ServerVersionStore
         EnsurePlainDirectory(_versions);
         var committed = new DirectoryInfo(Link).LinkTarget != null;
         if (!committed && Directory.Exists(Link)) return null;
+        if (committed) TryRemoveLegacyIntent();
+        var intent = committed ? null : ReadLegacyIntent();
+        if (intent != null && TryVerifyLegacyVersion(intent))
+        {
+            LegacyMigrationCheckpoint?.Invoke();
+            return intent;
+        }
         foreach (var backup in Directory.GetDirectories(_root, "McpServer.legacy-*").Order(StringComparer.OrdinalIgnoreCase))
         {
             if (committed)
@@ -192,7 +206,9 @@ internal sealed class ServerVersionStore
 
             EnsurePlainDirectory(backup);
             var previous = Path.Combine(_versions, VersionName(backup));
+            if (intent != null && !Same(previous, intent)) continue;
             Directory.CreateDirectory(_versions);
+            WriteLegacyIntent(previous);
             if (Directory.Exists(previous))
             {
                 try { VerifyVersion(previous); }
@@ -200,6 +216,7 @@ internal sealed class ServerVersionStore
                 {
                     DeleteVersion(previous);
                     Directory.Move(backup, previous);
+                    LegacyMigrationCheckpoint?.Invoke();
                     return previous;
                 }
                 // The verified version is already in place; a locked backup is removed after a later commit.
@@ -208,9 +225,50 @@ internal sealed class ServerVersionStore
             }
             else
                 Directory.Move(backup, previous);
+            LegacyMigrationCheckpoint?.Invoke();
             return previous;
         }
+        if (intent != null) throw new IOException("The pending legacy MCP server tree is missing or invalid.");
         return null;
+    }
+
+    private void TryRemoveLegacyIntent()
+    {
+        try { File.Delete(LegacyIntentPath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    private bool TryVerifyLegacyVersion(string path)
+    {
+        if (!Directory.Exists(path)) return false;
+        try { VerifyVersion(path); }
+        catch (Exception ex) when (ex is IOException or InvalidDataException) { return false; }
+        return true;
+    }
+
+    private string? ReadLegacyIntent()
+    {
+        if (new FileInfo(LegacyIntentPath).LinkTarget != null)
+            throw new IOException("The legacy MCP migration intent must be a plain file.");
+        if (!File.Exists(LegacyIntentPath)) return null;
+        var path = JsonSerializer.Deserialize<string>(File.ReadAllText(LegacyIntentPath))
+            ?? throw new InvalidDataException("Invalid legacy MCP migration intent.");
+        ValidateVersionPath(path);
+        return path;
+    }
+
+    private void WriteLegacyIntent(string path)
+    {
+        ValidateVersionPath(path);
+        var pending = LegacyIntentPath + ".next";
+        if (new FileInfo(pending).LinkTarget != null)
+            throw new IOException("The pending legacy MCP migration intent must be a plain file.");
+        using (var file = new FileStream(pending, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            JsonSerializer.Serialize(file, path);
+            file.Flush(flushToDisk: true);
+        }
+        File.Move(pending, LegacyIntentPath, overwrite: true);
     }
 
     private void CleanupStagingDirectories()
@@ -250,11 +308,12 @@ internal sealed class ServerVersionStore
         if (!Directory.Exists(_versions)) return Array.Empty<string>();
         var state = ReadState();
         var current = CurrentTarget();
+        var legacy = current == null && !Directory.Exists(Link) ? ReadLegacyIntent() : null;
         var deleted = new List<string>();
         foreach (var directory in Directory.GetDirectories(_versions).OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
         {
             if (Same(directory, current) || Same(directory, state.Current) ||
-                Same(directory, state.Previous) || inUse(directory)) continue;
+                Same(directory, state.Previous) || Same(directory, legacy) || inUse(directory)) continue;
             DeleteVersion(directory);
             deleted.Add(directory);
         }
