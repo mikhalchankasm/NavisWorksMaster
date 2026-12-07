@@ -37,7 +37,8 @@ public sealed class BcfImportRevealAcceptanceTests
         var summary = import.IndexOf("Hidden clash items were shown", StringComparison.Ordinal);
         var guard = import.LastIndexOf("if (", summary, StringComparison.Ordinal);
 
-        Assert.Contains("restoreFailed", import.Substring(guard, summary - guard), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("if (restoreFailedCount == 0)", import.Substring(guard, summary - guard), StringComparison.Ordinal);
+        Assert.Contains("restored afterwards", import.Substring(summary, 300), StringComparison.Ordinal);
     }
 
     // #786 GitHub review: an axis-aligned BCF or report box must not inherit the rotation of the user's current box.
