@@ -109,8 +109,9 @@ import os
 import re
 import stat
 import sys
+import tomllib
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from xml.etree import ElementTree
 
 
@@ -328,20 +329,87 @@ def client_config_paths() -> list[tuple[str, Path | None]]:
     return paths
 
 
-def configured_server_folders(config: Path) -> list[Path]:
-    """The folders of the NavisHelper servers one client config names.
+def _yaml_scalar(value: str) -> str:
+    value = value.strip()
+    if value.startswith('"'):
+        scalar, end = json.JSONDecoder().raw_decode(value)
+    elif value.startswith("'"):
+        match = re.match(r"'((?:[^']|'')*)'", value)
+        if match is None:
+            raise ValueError("Unclosed YAML scalar")
+        scalar, end = match[1].replace("''", "'"), match.end()
+    else:
+        return re.split(r"\s+#", value, maxsplit=1)[0].rstrip()
+    if value[end:].strip() and not value[end:].lstrip().startswith("#"):
+        raise ValueError("Unsupported YAML scalar")
+    return scalar
 
-    Matched, not parsed, and only the folder survives the call: the same file holds
-    every other server that client runs, and printing anything else from it would put
-    their addresses and secrets into a report that gets pasted into issues.
-    """
+
+def _deepseek_server(text: str) -> dict:
+    """Read the supported block layout without loading unrelated patch entries."""
+    items = re.split(r"(?m)^(?=- )", text)
+    for item in items:
+        lines = [line for line in item.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        if not any(re.match(r"^(?:- |  )id:\s*", line) and
+                   _yaml_scalar(line.split(":", 1)[1]) == "mcp" for line in lines):
+            continue
+        stack = []
+        server = {}
+        for line in lines:
+            indent = len(line) - len(line.lstrip(" "))
+            while stack and stack[-1][0] >= indent:
+                stack.pop()
+            parent = [key for _, key in stack]
+            body = line.strip()
+            if parent == ["config", "servers", "navishelper", "args"] and body.startswith("- "):
+                server.setdefault("args", []).append(_yaml_scalar(body[2:]))
+                continue
+            key, separator, value = body.partition(":")
+            if not separator:
+                continue
+            if parent == ["config", "servers", "navishelper"] and key in ("command", "args"):
+                if key == "command":
+                    server[key] = _yaml_scalar(value)
+                elif value.strip().startswith("["):
+                    # Only the first launch argument is relevant; respect quoted commas and apostrophes.
+                    token = re.match(r'''\[\s*("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,\]]+)''', value.strip())
+                    server[key] = [_yaml_scalar(token[1])] if token else []
+            if not value.strip() or value.lstrip().startswith("#"):
+                stack.append((indent, key))
+        return server
+    return {}
+
+
+def configured_server_folders(config: Path) -> list[Path]:
+    """Read only the NavisHelper launch binding; never emit configuration text."""
     try:
-        text = config.read_text(encoding="utf-8", errors="replace")
-    except (OSError, UnicodeError):
+        text = config.read_text(encoding="utf-8-sig")
+        if config.suffix.lower() in (".yml", ".yaml"):
+            server = _deepseek_server(text)
+        elif config.suffix.lower() == ".toml":
+            server = tomllib.loads(text).get("mcp_servers", {}).get("navishelper", {})
+        else:
+            root = json.loads(text)
+            mcp = root.get("mcp", {})
+            server = next((group["navishelper"] for group in
+                           (root.get("mcpServers", {}), mcp, mcp.get("servers", {}))
+                           if "navishelper" in group), {})
+        command = server.get("command")
+        args = server.get("args", [])
+        if isinstance(command, list):
+            command, args = (command[0], command[1:]) if command else (None, [])
+        if not isinstance(command, str):
+            return []
+        if PureWindowsPath(command).name.lower() in ("dotnet", "dotnet.exe"):
+            command = args[0] if isinstance(args, list) and args else None
+            if not isinstance(command, str) or PureWindowsPath(command).name.lower() != SERVER_DLL.lower():
+                return []
+        elif PureWindowsPath(command).name.lower() != SERVER_EXE.lower():
+            return []
+        path = PureWindowsPath(command) if PureWindowsPath(command).drive else Path(command)
+        return [Path(str(path.parent))] if path.is_absolute() else []
+    except (OSError, UnicodeError, ValueError, TypeError, AttributeError, KeyError):
         return []
-    # Both formats quote a Windows path with doubled backslashes.
-    return list(dict.fromkeys(
-        Path(found.replace("\\\\", "\\")).parent for found in SERVER_PATH_RE.findall(text)))
 
 
 def server_verdict(folder: Path, checkout_hash: str | None) -> str:

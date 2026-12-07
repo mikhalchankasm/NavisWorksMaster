@@ -36,22 +36,42 @@ internal sealed class ServerVersionStore
         EnsurePlainDirectory(_root);
         EnsurePlainDirectory(_versions);
         var hadVersions = Directory.Exists(_versions);
+        var state = ReadState();
         var created = !Directory.Exists(destination);
-        if (!created) VerifyVersion(destination);
+        if (!created)
+        {
+            try { VerifyVersion(destination); }
+            catch (Exception ex) when (ex is IOException or InvalidDataException)
+            {
+                if (Same(destination, CurrentTarget()) || Same(destination, state.Current) || Same(destination, state.Previous)) throw;
+                ValidateVersionPath(destination);
+                created = true;
+            }
+        }
         var migrated = false;
+        var reusedLegacy = false;
         string? legacy = null;
         try
         {
             Directory.CreateDirectory(_versions);
             if (created)
             {
-                CopyTree(source, destination);
-                if (!string.Equals(VersionName(destination), Path.GetFileName(destination), StringComparison.Ordinal))
-                    throw new IOException("The MCP server source changed during copying; retry installation.");
+                var staging = destination + ".staging-" + Guid.NewGuid().ToString("N");
+                try
+                {
+                    CopyTree(source, staging);
+                    if (!string.Equals(VersionName(staging), Path.GetFileName(destination), StringComparison.Ordinal))
+                        throw new IOException("The MCP server source changed during copying; retry installation.");
+                    if (Directory.Exists(destination)) DeleteVersion(destination);
+                    Directory.Move(staging, destination);
+                }
+                finally
+                {
+                    if (Directory.Exists(staging)) DeleteVersion(staging);
+                }
             }
             else
                 EnsurePlainDirectory(destination);
-            var state = ReadState();
             var previous = CurrentTarget() ?? state.Current;
             if (!_healthCheck(Path.Combine(destination, Server + ".exe")))
             {
@@ -63,9 +83,13 @@ internal sealed class ServerVersionStore
             if (Directory.Exists(Link) && new DirectoryInfo(Link).LinkTarget == null)
             {
                 legacy = Path.Combine(_versions, VersionName(Link));
-                // If legacy code matches this new copy, move the original into the same slot.
-                if (created && Same(legacy, destination)) DeleteVersion(destination);
-                try { Directory.Move(Link, legacy); }
+                reusedLegacy = Directory.Exists(legacy);
+                if (reusedLegacy) VerifyVersion(legacy);
+                try
+                {
+                    if (reusedLegacy) DeleteTree(Link);
+                    else Directory.Move(Link, legacy);
+                }
                 catch (IOException ex)
                 {
                     throw new IOException("Close MCP clients before migrating the legacy MCP server directory.", ex);
@@ -84,7 +108,8 @@ internal sealed class ServerVersionStore
             if (migrated && legacy != null)
             {
                 DeleteJunction(Link);
-                Directory.Move(legacy, Link);
+                if (reusedLegacy) CopyTree(legacy, Link);
+                else Directory.Move(legacy, Link);
             }
             if (created && Directory.Exists(destination) && !Same(CurrentTarget(), destination))
                 DeleteVersion(destination);

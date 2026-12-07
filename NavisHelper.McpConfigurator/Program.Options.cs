@@ -19,8 +19,9 @@ internal static partial class Program
         public bool CreateMissing { get; private init; }
         public string Clients { get; private init; } = "all";
         public string? McpServerPath { get; private init; }
+        public string? OwnedByRoot { get; private init; }
         internal bool IsDoctorOnly => Doctor && !Configure && !Remove && !Detect &&
-            !DryRun && !CreateMissing && McpServerPath == null;
+            !DryRun && !CreateMissing && McpServerPath == null && OwnedByRoot == null;
 
         public static Options Parse(string[] args)
         {
@@ -65,6 +66,10 @@ internal static partial class Program
                 else if (string.Equals(arg, "--clients", StringComparison.OrdinalIgnoreCase))
                 {
                     options = options with { Clients = ReadValue(args, ref i, arg) };
+                }
+                else if (string.Equals(arg, "--owned-by", StringComparison.OrdinalIgnoreCase))
+                {
+                    options = options with { OwnedByRoot = ReadValue(args, ref i, arg) };
                 }
                 else if (string.Equals(arg, "--mcp-server", StringComparison.OrdinalIgnoreCase))
                 {

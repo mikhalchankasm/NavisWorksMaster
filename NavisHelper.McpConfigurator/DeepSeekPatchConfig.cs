@@ -13,6 +13,14 @@ internal static class DeepSeekPatchConfig
             "        command: '" + command.Replace("'", "''") + "'" };
         var lines = Lines(text);
         var (item, end, config, servers, server) = Locate(lines);
+        if (server >= 0)
+        {
+            var serverEnd = BlockEnd(lines, server, end, 6);
+            var commandLine = Find(lines, server + 1, serverEnd, "        command:");
+            if (commandLine >= 0 && IsTrivia(Value(lines[commandLine])) &&
+                HasKeys(lines, commandLine + 1, BlockEnd(lines, commandLine, serverEnd, 8)))
+                throw new InvalidDataException("Unsupported block-valued MCP command.");
+        }
         if (item < 0)
         {
             changed = true;
@@ -77,6 +85,28 @@ internal static class DeepSeekPatchConfig
         if (server < 0) return null;
         var command = Find(lines, server + 1, BlockEnd(lines, server, end, 6), "        command:");
         return command < 0 ? null : Unquote(Value(lines[command]));
+    }
+
+    internal static string? ReadFirstArgument(string text)
+    {
+        var lines = Lines(text);
+        var (_, end, _, _, server) = Locate(lines);
+        if (server < 0) return null;
+        var serverEnd = BlockEnd(lines, server, end, 6);
+        var args = Find(lines, server + 1, serverEnd, "        args:");
+        if (args < 0) return null;
+        var value = Value(lines[args]);
+        if (IsTrivia(value))
+        {
+            var first = lines.Skip(args + 1).Take(BlockEnd(lines, args, serverEnd, 8) - args - 1)
+                .FirstOrDefault(line => !IsTrivia(line))?.Trim();
+            return first?.StartsWith("- ", StringComparison.Ordinal) == true ? Unquote(first[2..].Trim()) : null;
+        }
+        if (!value.StartsWith('[')) return null;
+        value = value[1..].TrimStart();
+        if (value.Length == 0 || value[0] == ']') return null;
+        var length = value[0] is '\'' or '"' ? QuotedEnd(value, 0) + 1 : value.IndexOfAny([',', ']']);
+        return length > 0 ? Unquote(value[..length].TrimEnd()) : null;
     }
 
     private static (int Item, int End, int Config, int Servers, int Server) Locate(List<string> lines)
