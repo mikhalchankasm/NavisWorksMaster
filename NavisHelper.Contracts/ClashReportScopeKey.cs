@@ -18,7 +18,8 @@ namespace NavisHelper.Agent.Contracts
             AppendSet(key, statuses.IncludeAllStatuses ? new[] { "*" } : (IEnumerable<string>)statuses.StatusFilters);
             key.Append(request.Dedupe == true ? "1|" : "0|");
             AppendSet(key, request.ExcludeItemNameContains);
-            AppendSet(key, new[] { string.IsNullOrWhiteSpace(request.GroupMode) ? "none" : request.GroupMode });
+            // Aliases such as "off" and "none" are one grouping, as the report resolves them.
+            AppendSet(key, new[] { ClashClusterKeyHelper.NormalizeReportMode(request.GroupMode) ?? request.GroupMode ?? "none" });
             return key.ToString();
         }
 
