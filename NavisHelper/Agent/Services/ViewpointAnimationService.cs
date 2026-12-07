@@ -238,7 +238,7 @@ namespace NavisHelper.Agent.Services
 
         private static void SetSpeeds(Viewpoint previous, Viewpoint destination, double seconds, ViewpointAnimationResponse response)
         {
-            Warn(response, "Step timing via frame speeds is unverified until L3.");
+            Warn(response, "Navisworks 2027 does not honour step timing via frame speeds in exported footage (measured, see #421).");
             if (destination.IsReadOnly)
             {
                 Warn(response, "The copied viewpoint is read-only; saved speeds are kept.");

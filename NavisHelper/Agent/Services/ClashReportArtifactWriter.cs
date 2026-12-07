@@ -56,19 +56,18 @@ namespace NavisHelper.Agent.Services
 
         private static byte[] ConvertToPng(string path)
         {
-            var extension = Path.GetExtension(path);
-            if (string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase))
+            var bytes = File.ReadAllBytes(path);
+            var isJpeg = bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+            var isPng = bytes.Take(8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
+            using (var input = new MemoryStream(bytes, false))
+            using (var image = Image.FromStream(input, false, true))
             {
-                using (var image = Image.FromFile(path))
-                    return File.ReadAllBytes(path);
-            }
-            using (var image = Image.FromFile(path))
-            using (var stream = new MemoryStream())
-            {
-                image.Save(stream, ImageFormat.Png);
-                return stream.ToArray();
+                if (isJpeg || isPng) return bytes;
+                using (var stream = new MemoryStream())
+                {
+                    image.Save(stream, ImageFormat.Png);
+                    return stream.ToArray();
+                }
             }
         }
     }
