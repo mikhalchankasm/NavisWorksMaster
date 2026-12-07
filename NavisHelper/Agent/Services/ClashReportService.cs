@@ -310,6 +310,7 @@ namespace NavisHelper.Agent.Services
 
             preview = new ClashPreviewManager
             {
+                KeepSectionBoxRotation = false,
                 OffsetMm = offsetMm,
                 ContextTransparency = contextTransparency,
                 UseContextTransparency = false,
@@ -501,6 +502,10 @@ namespace NavisHelper.Agent.Services
                     var warning = "Could not fully restore Navisworks view/selection/clipping after clash report generation: " + ex.Message;
                     response.Warnings.Add(warning);
                     Logger.Error(warning, "ClashMcp");
+                }
+                finally
+                {
+                    originalState?.Dispose();
                 }
             }
 
@@ -699,6 +704,7 @@ namespace NavisHelper.Agent.Services
 
                 preview = new ClashPreviewManager
                 {
+                    KeepSectionBoxRotation = false,
                     OffsetMm = offsetMm,
                     ContextTransparency = contextTransparency,
                     UseContextTransparency = false,
@@ -736,7 +742,7 @@ namespace NavisHelper.Agent.Services
                         {
                             clashBox = ToBoundingBoxInfo(box);
                             ViewpointCameraHelper.ApplyIso1ViewToBox(document, box, row.Result == null ? null : row.Result.Center);
-                            SectionBoxHelper.SetSectionBox(box);
+                            SectionBoxHelper.SetSectionBox(box, keepRotation: false);
                         }
 
                         if (useRootContextTransparency && contextTransparency > 0)
@@ -775,7 +781,7 @@ namespace NavisHelper.Agent.Services
                                 ClashReportMarkerViewService.ClearActiveViewRedlines(document);
 
                             ViewpointCameraHelper.ApplyIsoOppositeViewToBox(document, box, row.Result == null ? null : row.Result.Center);
-                            SectionBoxHelper.SetSectionBox(box);
+                            SectionBoxHelper.SetSectionBox(box, keepRotation: false);
 
                             if (includeClashPointMarker && row.Result != null && row.Result.Center != null)
                             {
@@ -826,6 +832,10 @@ namespace NavisHelper.Agent.Services
                     var warning = "Could not fully restore Navisworks view/selection/clipping after saving clash viewpoints: " + ex.Message;
                     response.Warnings.Add(warning);
                     Logger.Error(warning, "ClashMcp");
+                }
+                finally
+                {
+                    originalState?.Dispose();
                 }
             }
 

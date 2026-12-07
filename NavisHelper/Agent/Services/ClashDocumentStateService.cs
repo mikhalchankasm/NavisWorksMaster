@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using Autodesk.Navisworks.Api;
 using NavisHelper.Core;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace NavisHelper.Agent.Services
 {
@@ -28,6 +30,8 @@ namespace NavisHelper.Agent.Services
             }
             catch (Exception ex)
             {
+                try { snapshot.Selection?.Dispose(); }
+                catch (Exception disposeError) { Logger.Warn("Could not dispose the partial selection snapshot: " + disposeError.Message, "ClashMcp"); }
                 snapshot.Selection = null;
                 warnings.Add("selection: " + ex.Message);
             }
@@ -113,7 +117,9 @@ namespace NavisHelper.Agent.Services
 
             try
             {
-                RestoreRedlines(document, snapshot);
+                var redlineWarning = RestoreRedlines(document, snapshot, operationContext);
+                if (!string.IsNullOrEmpty(redlineWarning))
+                    warnings.Add(redlineWarning);
             }
             catch (Exception ex)
             {
@@ -125,12 +131,49 @@ namespace NavisHelper.Agent.Services
             return string.Join("; ", warnings);
         }
 
-        private static void RestoreRedlines(Document document, ClashDocumentStateSnapshot snapshot)
+        private static string RestoreRedlines(Document document, ClashDocumentStateSnapshot snapshot, string operationContext)
         {
             if (document == null || snapshot == null || !snapshot.HasRedlines || document.ActiveView == null)
-                return;
+                return string.Empty;
 
             document.ActiveView.SetRedlines(snapshot.Redlines);
+            var restoredRedlines = document.ActiveView.GetRedlines();
+            if (!TryCountRedlinePrimitives(snapshot.Redlines, out var capturedCount) || capturedCount == 0)
+                return string.Empty;
+            // A readback that does not parse cannot confirm the markup came back, so it is reported too.
+            if (!TryCountRedlinePrimitives(restoredRedlines, out var restoredCount))
+                restoredCount = 0;
+            if (restoredCount >= capturedCount)
+                return string.Empty;
+
+            var warning = "Could not fully restore Navisworks redlines after " + operationContext
+                + ": restored " + restoredCount + " of " + capturedCount + " primitives.";
+            Logger.Error(warning, "ClashMcp");
+            return warning;
+        }
+
+        private static bool TryCountRedlinePrimitives(string json, out int count)
+        {
+            count = 0;
+            if (string.IsNullOrWhiteSpace(json))
+                return false;
+
+            try
+            {
+                var root = JObject.Parse(json);
+                var type = root["Type"];
+                var values = root["Values"] as JArray;
+                if (type == null || type.Type != JTokenType.String
+                    || !string.Equals((string)type, "RedlineCollection", StringComparison.Ordinal) || values == null)
+                    return false;
+
+                count = values.Count;
+                return true;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
         }
 
         private static string RestoreClippingPlanes(Document document, ClashDocumentStateSnapshot snapshot)
@@ -180,7 +223,7 @@ namespace NavisHelper.Agent.Services
         }
     }
 
-    internal sealed class ClashDocumentStateSnapshot
+    internal sealed class ClashDocumentStateSnapshot : IDisposable
     {
         public Viewpoint Viewpoint;
         public ModelItemCollection Selection;
@@ -190,5 +233,17 @@ namespace NavisHelper.Agent.Services
         public string Redlines = string.Empty;
         public bool HasRedlines;
         public string Warning = string.Empty;
+
+        public void Dispose()
+        {
+            // These wrappers are owned copies; selected items and document objects are borrowed.
+            try { Viewpoint?.Dispose(); }
+            catch (Exception ex) { Logger.Warn("Could not dispose the captured viewpoint copy: " + ex.Message, "ClashMcp"); }
+            Viewpoint = null;
+
+            try { Selection?.Dispose(); }
+            catch (Exception ex) { Logger.Warn("Could not dispose the captured selection copy: " + ex.Message, "ClashMcp"); }
+            Selection = null;
+        }
     }
 }

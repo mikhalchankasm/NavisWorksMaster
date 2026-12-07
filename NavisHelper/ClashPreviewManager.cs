@@ -42,6 +42,7 @@ namespace NavisHelper
         public double ContextTransparency { get; set; } = 0.7;
         public bool UseContextTransparency { get; set; } = false;
         public bool UseSectionBox { get; set; } = true;
+        public bool KeepSectionBoxRotation { get; set; } = true;
         public bool UseFixedIsoView { get; set; } = false;
         public bool UsePairIsolation { get; set; } = false;
 
@@ -144,7 +145,7 @@ namespace NavisHelper
 
                 LastExpandedBox = expandedBox;
                 if (UseSectionBox)
-                    SectionBoxHelper.SetSectionBox(expandedBox);
+                    SectionBoxHelper.SetSectionBox(expandedBox, keepRotation: KeepSectionBoxRotation);
             }
 
             // Прозрачность контекста
@@ -340,7 +341,7 @@ namespace NavisHelper
 
                 LastExpandedBox = expandedBox;
                 if (UseSectionBox)
-                    SectionBoxHelper.SetSectionBox(expandedBox);
+                    SectionBoxHelper.SetSectionBox(expandedBox, keepRotation: KeepSectionBoxRotation);
             }
 
             if (UseContextTransparency && expandedBox != null)

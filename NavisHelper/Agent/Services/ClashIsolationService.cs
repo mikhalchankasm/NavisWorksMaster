@@ -140,6 +140,7 @@ namespace NavisHelper.Agent.Services
                 if (!string.IsNullOrWhiteSpace(_originalState.Warning))
                 {
                     var warning = _originalState.Warning;
+                    _originalState.Dispose();
                     _originalState = null;
                     throw new AgentCommandException(
                         ErrorCodes.CommandFailed,
@@ -407,6 +408,7 @@ namespace NavisHelper.Agent.Services
             _document = null;
             _documentIdentity = null;
             _preview = null;
+            _originalState?.Dispose();
             _originalState = null;
             _hasActiveIsolation = false;
         }
@@ -594,6 +596,7 @@ namespace NavisHelper.Agent.Services
             }
             finally
             {
+                _originalState?.Dispose();
                 _originalState = null;
             }
         }

@@ -105,7 +105,7 @@ namespace NavisHelper.Agent.Services
                 viewpoint.ZoomBox(box);
             document.CurrentViewpoint.CopyFrom(viewpoint);
             if (applySectionBox)
-                SectionBoxHelper.SetSectionBox(box);
+                SectionBoxHelper.SetSectionBox(box, keepRotation: false);
         }
 
         private static double[] GetRedlineMarkerRadii(View activeView, int pixels)

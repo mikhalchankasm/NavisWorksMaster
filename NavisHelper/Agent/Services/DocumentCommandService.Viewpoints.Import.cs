@@ -288,8 +288,15 @@ namespace NavisHelper.Agent.Services
             }
             finally
             {
-                if (apply)
-                    AddUniqueWarning(response.Warnings, ClashDocumentStateService.RestoreAll(document, snapshot, "BCF import"));
+                try
+                {
+                    if (apply)
+                        AddUniqueWarning(response.Warnings, ClashDocumentStateService.RestoreAll(document, snapshot, "BCF import"));
+                }
+                finally
+                {
+                    snapshot?.Dispose();
+                }
             }
         }
 
