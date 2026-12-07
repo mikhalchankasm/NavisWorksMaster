@@ -9,6 +9,7 @@ using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.ComApi;
 using Autodesk.Navisworks.Api.Interop.ComApi;
 using NavisHelper.Agent.Contracts;
+using NavisHelper.Core;
 using Newtonsoft.Json.Linq;
 
 namespace NavisHelper.Agent.Services
@@ -43,7 +44,7 @@ namespace NavisHelper.Agent.Services
     internal sealed class NavisworksFbxExportHost : IFbxExportHost, IItemExportHost, IFbxExportDocumentGuard
     {
         private readonly Document _document;
-        private readonly int _modelCount;
+        private readonly string _modelFiles;
         private readonly object _runnerGate = new object();
         private KillOnCloseJob _runnerJob;
         private bool _runnerCanceled;
@@ -53,19 +54,28 @@ namespace NavisHelper.Agent.Services
         public NavisworksFbxExportHost(Document document, string operationId)
         {
             _document = document ?? throw new ArgumentNullException(nameof(document));
-            _modelCount = document.Models.Count;
+            _modelFiles = ModelFiles(document);
             TempFolder = Path.Combine(Path.GetTempPath(), "NavisHelper", "item-export", operationId);
         }
 
         public string TempFolder { get; }
         internal bool IsPublishingCopy { get; private set; }
 
-        // Append, remove and reopen change the model count or the document. Root wrappers are not compared:
-        // the export's own NWD publish raises CollectionChanged, and a false alarm would stop every Datasmith job.
+        // Append, remove, replace and reopen change the ordered list of model files or the document. Root wrappers
+        // are not compared: the export's own NWD publish raises CollectionChanged, and a false alarm would stop
+        // every Datasmith job.
         public bool DocumentUnchanged()
         {
             return ReferenceEquals(Autodesk.Navisworks.Api.Application.ActiveDocument, _document)
-                && !_document.IsClear && _document.Models.Count == _modelCount;
+                && !_document.IsClear && string.Equals(ModelFiles(_document), _modelFiles, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string ModelFiles(Document document)
+        {
+            var names = new List<string>();
+            foreach (Model model in document.Models)
+                names.Add(model.SourceFileName + "|" + model.FileName);
+            return names.Count + ":" + string.Join("\n", names);
         }
 
         public void SetHidden(IReadOnlyList<IFbxTreeNode> nodes, bool hidden)
@@ -100,8 +110,16 @@ namespace NavisHelper.Agent.Services
             }
             finally
             {
-                if (File.Exists(stagingPath))
-                    File.Delete(stagingPath);
+                try
+                {
+                    if (File.Exists(stagingPath))
+                        File.Delete(stagingPath);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // The exporter's own result stays the answer; a locked staging file is only logged.
+                    Logger.Warn("Could not delete the FBX staging file " + stagingPath + ": " + ex.Message, "FbxExport");
+                }
             }
         }
 

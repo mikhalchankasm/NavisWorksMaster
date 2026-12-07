@@ -133,17 +133,18 @@ namespace NavisHelper.Agent.Contracts
                 // A reentrant or concurrent Step cannot export the same item twice.
                 if (_stepInProgress)
                     return true;
+                if (_cancelRequested)
+                {
+                    if (_copies.Count == 0 && !_conversionInProgress)
+                        Finish(FbxLevelExportJobStates.Canceled, nowUtc);
+                    return false;
+                }
+                // After cancellation: a cancel the user asked for is honoured even if the model changed too.
                 var documentGuard = host as IFbxExportDocumentGuard;
                 if (documentGuard != null && !documentGuard.DocumentUnchanged())
                 {
                     _errorMessage = "The model changed during the export.";
                     Finish(FbxLevelExportJobStates.Failed, nowUtc);
-                    return false;
-                }
-                if (_cancelRequested)
-                {
-                    if (_copies.Count == 0 && !_conversionInProgress)
-                        Finish(FbxLevelExportJobStates.Canceled, nowUtc);
                     return false;
                 }
                 if (_nextItem == _plan.Items.Count)

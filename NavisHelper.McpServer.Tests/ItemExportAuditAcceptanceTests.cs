@@ -101,7 +101,7 @@ public sealed class ItemExportAuditAcceptanceTests
         var handler = section.Substring(start, Math.Min(900, section.Length - start));
 
         Assert.DoesNotMatch(new Regex(@"if \(_running\)\s*return;"), handler);
-        Assert.Contains("IsPublishingCopy", handler, StringComparison.Ordinal);
+        Assert.Matches(new Regex(@"if \([^)]*IsPublishingCopy\s*==\s*true\)\s*return;"), handler);
     }
 
     // Z04-05: the completion status counts items, not files (FBX + Datasmith = two files per item).
