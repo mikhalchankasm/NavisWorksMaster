@@ -56,7 +56,7 @@ public sealed class ClashDocumentStateAcceptanceTests
 
         Assert.Matches(@"ActiveView\s*==\s*null[\s\S]{0,200}ClippingCaptureFailed\s*=\s*true", capture);
         Assert.Matches(@"snapshot\.Selection\s*=\s*null", capture);
-        Assert.Matches(@"ActiveView\s*==\s*null[\s\S]{0,300}HasClippingPlanes[\s\S]{0,300}return\s+""", clipping);
+        Assert.Matches(@"ActiveView\s*==\s*null[\s\S]{0,400}HasClippingPlanes[\s\S]{0,200}""Could not restore clipping planes", clipping);
     }
 
     [Fact]
