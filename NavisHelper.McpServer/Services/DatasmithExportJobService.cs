@@ -59,6 +59,7 @@ internal sealed class DatasmithExportJobService : IDisposable
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                 };
+                startInfo.Environment.Remove(DatasmithExportPlan.AiWorkerKeyEnvironmentVariable);
                 foreach (var argument in DatasmithExportPlan.BuildRunnerArguments(request, directory, runnerJob.Name,
                     DatasmithRunnerCommandLine.FindConvertNavisworksDirectory(
                         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles))))

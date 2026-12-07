@@ -42,7 +42,8 @@ namespace NavisHelper.Agent.Services
         }
     }
 
-    internal sealed class NavisworksFbxExportHost : IFbxExportHost, IItemExportHost, IFbxExportDocumentGuard
+    internal sealed class NavisworksFbxExportHost : IFbxExportHost, IItemExportHost, IFbxExportDocumentGuard,
+        IFbxExportOverwriteHost
     {
         private readonly Document _document;
         private readonly string _modelFiles;
@@ -87,7 +88,9 @@ namespace NavisHelper.Agent.Services
             _document.Models.SetHidden(items, hidden);
         }
 
-        public string Export(string path)
+        public string Export(string path) => Export(path, true);
+
+        public string Export(string path, bool overwrite)
         {
             var stagingPath = Path.Combine(Path.GetDirectoryName(path), "~nh-" + Guid.NewGuid().ToString("N").Substring(0, 12) + ".fbx");
             try
@@ -99,10 +102,7 @@ namespace NavisHelper.Agent.Services
                     return status.ToString();
                 if (!File.Exists(stagingPath) || new FileInfo(stagingPath).Length == 0)
                     return "The FBX exporter wrote no non-empty file.";
-                if (File.Exists(path))
-                    File.Replace(stagingPath, path, null);
-                else
-                    File.Move(stagingPath, path);
+                FbxOutputFile.Publish(stagingPath, path, overwrite);
                 return null;
             }
             catch (Exception ex)
