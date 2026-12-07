@@ -264,11 +264,16 @@ def fingerprint(checkout: Path) -> str:
     identical and the run looks clean while the owner's work is gone. Every path
     git lists is summarised as well, which is exactly the set porcelain cannot
     tell apart.
+
+    The index is hashed too (#829): a file both staged and edited (MM) keeps its
+    status and its worktree bytes when only its staged version changes.
     """
     head = _git("-C", str(checkout), "rev-parse", "HEAD")
     status = _git("-C", str(checkout), "status", "--porcelain", "-z", "--untracked-files=all", strip=False)
+    index = _git("-C", str(checkout), "ls-files", "-s", "-z", strip=False)
     digest = hashlib.sha256()
     _frame(digest, b"H", head.encode("utf-8"), status.encode("utf-8", "replace"))
+    _frame(digest, b"I", b"index", index.encode("utf-8", "replace"))
     for path in _dirty_paths(status):
         kind, summary = _entry_digest(checkout / path)
         _frame(digest, kind, path.encode("utf-8", "replace"), summary)

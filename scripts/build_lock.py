@@ -90,9 +90,11 @@ def run_in_job(command: list[str]) -> int:
     from executor_primitives import _WindowsJob, _resume_windows_process
 
     process = subprocess.Popen(command, creationflags=0x00000004)  # CREATE_SUSPENDED; subprocess has no name for it
-    job = _WindowsJob()
+    job = None
     try:
         try:
+            # Inside the guard (#829): a failed CreateJobObjectW must not leave the child suspended.
+            job = _WindowsJob()
             job.assign(process)
             _resume_windows_process(process)
         except BaseException:
@@ -101,7 +103,8 @@ def run_in_job(command: list[str]) -> int:
             raise
         return process.wait()
     finally:
-        job.close()
+        if job is not None:
+            job.close()
 
 
 def main(argv=None) -> int:

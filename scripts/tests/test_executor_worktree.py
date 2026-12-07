@@ -93,6 +93,18 @@ class WorktreeTests(unittest.TestCase):
         _git("commit", "-q", "-am", "second", cwd=self.main)
         self.assertNotEqual(before, subject.fingerprint(self.main))
 
+    def test_the_fingerprint_changes_when_a_dirty_file_is_restaged(self) -> None:
+        """#829 (Z09-01): an MM file keeps its status and worktree bytes while its staged version changes."""
+        seed = self.main / "seed.txt"
+        seed.write_text("staged one", encoding="utf-8")
+        _git("add", "seed.txt", cwd=self.main)
+        seed.write_text("worktree", encoding="utf-8")
+        before = subject.fingerprint(self.main)
+        seed.write_text("staged two", encoding="utf-8")
+        _git("add", "seed.txt", cwd=self.main)
+        seed.write_text("worktree", encoding="utf-8")
+        self.assertNotEqual(before, subject.fingerprint(self.main))
+
     def test_overwriting_an_already_modified_tracked_file_is_visible(self) -> None:
         """Porcelain says "modified" either way; only the content tells them apart."""
         (self.main / "seed.txt").write_text("the owner was working on this", encoding="utf-8")
