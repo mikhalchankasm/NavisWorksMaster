@@ -109,6 +109,7 @@ class GrantTests(unittest.TestCase):
         result = subject.restore_worktree_access({**state, "gitPath": None}, set(), Unparsable())
         self.assertFalse(result["restored"])
         self.assertIn(str(state["before"]), exact_writes)
+        self.assertTrue(result["daclRestored"], result)
 
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()

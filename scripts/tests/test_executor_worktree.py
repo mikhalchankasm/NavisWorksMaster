@@ -105,6 +105,13 @@ class WorktreeTests(unittest.TestCase):
         seed.write_text("worktree", encoding="utf-8")
         self.assertNotEqual(before, subject.fingerprint(self.main))
 
+    def test_the_fingerprint_sees_an_overwritten_assume_unchanged_file(self) -> None:
+        """#829: porcelain stays clean for a file marked assume-unchanged, so its bytes are hashed."""
+        _git("update-index", "--assume-unchanged", "seed.txt", cwd=self.main)
+        before = subject.fingerprint(self.main)
+        (self.main / "seed.txt").write_text("overwritten behind git's back", encoding="utf-8")
+        self.assertNotEqual(before, subject.fingerprint(self.main))
+
     def test_overwriting_an_already_modified_tracked_file_is_visible(self) -> None:
         """Porcelain says "modified" either way; only the content tells them apart."""
         (self.main / "seed.txt").write_text("the owner was working on this", encoding="utf-8")

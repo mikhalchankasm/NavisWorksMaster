@@ -125,8 +125,6 @@ class BuildLockTests(unittest.TestCase):
         self.assertEqual(TIMEOUT_EXIT, result.returncode, result.stderr)
         self.assertNotIn("ran", result.stdout)
 
-    def test_a_missing_command_is_a_usage_error(self):
-        self._usage_error()
 
     def test_a_failing_job_object_does_not_leave_the_suspended_child(self):
         """#829 (Z09-04): creating the Job happens where a failure still kills the child."""
@@ -159,7 +157,7 @@ class BuildLockTests(unittest.TestCase):
             started[0].wait()
         self.assertFalse(left_running, "the suspended child outlived the failed Job")
 
-    def _usage_error(self):
+    def test_a_missing_command_is_a_usage_error(self):
         result = subprocess.run([sys.executable, str(SCRIPT), "--lock-file", str(self.lock)],
                                 capture_output=True, encoding="utf-8", errors="replace", timeout=60)
         self.assertEqual(2, result.returncode)

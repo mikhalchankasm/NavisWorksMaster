@@ -301,11 +301,15 @@ def restore_worktree_access(
             result["after" if role == "root" else "gitAfter"] = text
             exact = exact and text == before
         except (OSError, ValueError) as exc:
+            exact_before_failure = exact
             exact = False
             problems.append(f"{role}: {type(exc).__name__}: {exc}")
             # Last resort: the snapshot text itself, even when the current DACL could not be parsed.
             try:
                 backend.write_exact(path, before)
+                text = backend.read(path)
+                result["after" if role == "root" else "gitAfter"] = text
+                exact = exact_before_failure and text == before
             except (OSError, ValueError) as again:
                 problems.append(f"{role}: the snapshot could not be written back: {again}")
     if not exact and not problems:
