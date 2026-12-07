@@ -211,7 +211,7 @@ namespace NavisHelper.Agent.Services
             response.SetReturnedResultCount(rows.Count);
             response.SetAccumulatedResultCount(rows.Count);
 
-            return new ClashReportScopePage<TWorkItem>(matchedRows, rows, page);
+            return new ClashReportScopePage<TWorkItem>(matchedRows, sortedRows, rows, page);
         }
 
         private static ScopePageResponseAdapter CreateReportAdapter(ClashGenerateReportResponse response)
@@ -282,14 +282,16 @@ namespace NavisHelper.Agent.Services
 
     internal sealed class ClashReportScopePage<TWorkItem>
     {
-        public ClashReportScopePage(List<TWorkItem> matchedRows, List<TWorkItem> rows, ClashResultPageInfo page)
+        public ClashReportScopePage(List<TWorkItem> matchedRows, List<TWorkItem> orderedRows, List<TWorkItem> rows, ClashResultPageInfo page)
         {
             MatchedRows = matchedRows ?? new List<TWorkItem>();
+            OrderedRows = orderedRows;
             Rows = rows ?? new List<TWorkItem>();
             Page = page;
         }
 
         public List<TWorkItem> MatchedRows { get; private set; }
+        public IReadOnlyList<TWorkItem> OrderedRows { get; }
         public List<TWorkItem> Rows { get; private set; }
         public ClashResultPageInfo Page { get; private set; }
     }
