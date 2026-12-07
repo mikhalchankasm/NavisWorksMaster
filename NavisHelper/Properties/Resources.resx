@@ -2307,6 +2307,7 @@ Waiting for a response…
   <data name="Panel_Clash_Viewpoint_Saved_Format" xml:space="preserve"><value>Viewpoint saved: {0}/{1}</value></data>
   <data name="Panel_Clash_Viewpoint_Failed_Format" xml:space="preserve"><value>Viewpoint error: {0}</value></data>
   <data name="Panel_Clash_Operation_Progress_Format" xml:space="preserve"><value>Clash Test: {0}</value></data>
+  <data name="Panel_Clash_Operation_Cancelled_Format" xml:space="preserve"><value>Clash Test: operation cancelled ({0}/{1} completed)</value></data>
   <data name="Panel_Clash_Operation_Run_Completed_Format" xml:space="preserve"><value>Clash Test: run ({0})</value></data>
   <data name="Panel_Clash_Operation_Run_CompletedWithWarning_Format" xml:space="preserve"><value>Clash Test: run ({0}); ignore rules skipped (see log / action=reset)</value></data>
   <data name="Panel_Clash_Operation_Reset_Completed_Format" xml:space="preserve"><value>Clash Test: reset ({0})</value></data>
