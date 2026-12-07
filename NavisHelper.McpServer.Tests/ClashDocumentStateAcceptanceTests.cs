@@ -28,7 +28,9 @@ public sealed class ClashDocumentStateAcceptanceTests
         Assert.Contains("private static string RestoreClippingPlanes(", source, StringComparison.Ordinal);
         var restore = Method(source, "public static string RestoreAll(");
         Assert.Contains("RestoreClippingPlanes(", restore, StringComparison.Ordinal);
-        Assert.Matches(@"warnings\.Add\(|AddWarning\(", restore);
+        var clippingCall = restore.IndexOf("RestoreClippingPlanes(", StringComparison.Ordinal);
+        var viewpointCall = restore.IndexOf("RestoreViewpoint(", StringComparison.Ordinal);
+        Assert.Matches(@"warnings\.Add\(\s*clipping", restore.Substring(clippingCall, viewpointCall - clippingCall));
     }
 
     [Fact]
@@ -41,6 +43,20 @@ public sealed class ClashDocumentStateAcceptanceTests
         var guard = clipping.IndexOf("ClippingCaptureFailed", StringComparison.Ordinal);
         var disable = clipping.IndexOf("SectionBoxHelper.Disable()", StringComparison.Ordinal);
         Assert.True(guard > 0 && disable > guard, "a failed clipping capture returns before the section box is disabled");
+    }
+
+    // Pre-PR review: no active view at capture means clipping was not read, so restore must not touch it;
+    // no active view at restore with captured clipping is a warning; a failed selection capture is not restored.
+    [Fact]
+    public void Restore_HandlesAMissingActiveViewAndAFailedSelectionCapture()
+    {
+        var source = Source();
+        var capture = Method(source, "public static ClashDocumentStateSnapshot Capture(");
+        var clipping = Method(source, "private static string RestoreClippingPlanes(");
+
+        Assert.Matches(@"ActiveView\s*==\s*null[\s\S]{0,200}ClippingCaptureFailed\s*=\s*true", capture);
+        Assert.Matches(@"snapshot\.Selection\s*=\s*null", capture);
+        Assert.Matches(@"ActiveView\s*==\s*null[\s\S]{0,300}HasClippingPlanes[\s\S]{0,300}return\s+""", clipping);
     }
 
     [Fact]
