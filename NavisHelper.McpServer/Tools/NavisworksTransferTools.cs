@@ -132,6 +132,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                 var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
                 exportResponse = await _hostBridgeClient.SavedViewpointsSnapshotExportAsync(
                     exportRequest, cancellationToken, sourceTarget, TransferHostTimeoutMs).ConfigureAwait(false);
+                ThrowIfTruncatedPackage(exportResponse.Truncated, "Saved viewpoints");
             }
 
             package = exportResponse.Package ?? throw new InvalidOperationException("Viewpoints export returned an empty package.");
@@ -278,6 +279,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                 var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
                 exportResponse = await _hostBridgeClient.SelectionSetsSnapshotExportAsync(
                     exportRequest, cancellationToken, sourceTarget, TransferHostTimeoutMs).ConfigureAwait(false);
+                ThrowIfTruncatedPackage(exportResponse.Truncated, "Selection sets");
             }
 
             package = exportResponse.Package ?? throw new InvalidOperationException("Selection sets export returned an empty package.");
@@ -748,6 +750,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                     var sourceTarget = CreateTarget(sourceInstanceId, sourceNavisworksVersion);
                     exportResponse = await _hostBridgeClient.ClashTestsSnapshotExportAsync(
                         exportRequest, cancellationToken, sourceTarget, TransferHostTimeoutMs).ConfigureAwait(false);
+                    ThrowIfTruncatedPackage(exportResponse.Truncated, "Clash tests");
                 }
             }
 
@@ -907,6 +910,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                 cancellationToken,
                 sourceTarget,
                 TransferHostTimeoutMs).ConfigureAwait(false);
+            ThrowIfTruncatedPackage(export.Truncated, "Referenced selection sets");
 
             latestPackage = export.Package;
             MergeWarnings(warnings, export.Warnings);
@@ -940,6 +944,13 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         }
 
         return latestPackage;
+    }
+
+    private static void ThrowIfTruncatedPackage(bool truncated, string what)
+    {
+        if (truncated)
+            throw new InvalidOperationException(
+                $"{what} snapshot reply was cut to fit the pipe frame. Export fewer items or use exportPath from a smaller scope.");
     }
 
     private static Dictionary<string, string> CollectRemappedSetPaths(TransferSelectionSetsResponse setsTransfer)

@@ -361,6 +361,7 @@ a new truncation flag appears on a contract without being documented.
 | `needsRemapTruncated` | `transfer_saved_viewpoints`, `transfer_selection_sets`, `transfer_clash_tests` | more items/conditions/sets failed exact/name matching than the 200-entry `needsRemap` cap; `totalNeedsRemapCount` and match stats report all unmatched/ambiguous entries |
 | `notEvaluatedCount` (match stats) | `transfer_saved_viewpoints`, `transfer_selection_sets`, `transfer_clash_tests`, `transfer_project_data` (dry-run only) | the target item index ran past its 15 s dry-run budget (`TransferItemIndexBudget`, #656), so explicit item references were not matched and appear in `needsRemap` with reason `not_evaluated`; a warning says so, and later dry-runs on the same target skip the index for 5 minutes. `apply=true` builds the full index |
 | `previewTruncated` | `transfer_saved_viewpoints`, `transfer_selection_sets`, `transfer_clash_tests` | more folders/viewpoints/sets/clash tests were planned or transferred than `previewLimit`; counters still cover the entire transfer |
+| `truncated` | host snapshot exports behind `transfer_saved_viewpoints`, `transfer_selection_sets`, `transfer_clash_tests` (`SavedViewpointsSnapshotExportResponse`, `SelectionSetsSnapshotExportResponse`, `ClashTestsSnapshotExportResponse`) | the host cut the snapshot to fit the named-pipe frame. The MCP server never writes or imports such a package: the tool fails and asks for a smaller scope (#825) |
 
 `selection_copy_names` and `selection_property_report` accept `offset` (default 0; negative values are a schema violation) and return `offset`, `nextOffset` and `budgetTruncated`. An offset at or beyond the selection returns an empty page. `truncated` (names) and `itemsTruncated` (report) mean `nextOffset` is present. Report `itemIndex` is the 1-based absolute selection position. An item that `rowLimit` would cut after the first item of a page is left out of that page and starts the next one, so following `nextOffset` never returns a row twice; a page whose only item is cut by `rowLimit` keeps its rows and moves past it with `rowsTruncated=true`, so following `nextOffset` always ends (raise `rowLimit` or narrow the filters to get its other rows). `selection_export_properties` keeps its existing limits and all rows within them, without offset or byte paging.
 
@@ -432,7 +433,7 @@ contract cannot skip that description.
 | `ScanTruncated` | `FindDuplicateGeometryResponse` |
 | `TestsTruncated` | `ClashManageTestsResponse`, `ClashPairTestsCreateResponse`, `ClashRunBatchResponse` |
 | `TraversalTruncated` | `FindItemsByBboxResponse`, `IsolateByBoxResponse` |
-| `Truncated` | `BuildMtrViewpointsResponse`, `ClashCommentSelectionResult`, `ClashGenerateReportResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashListResultsResponse`, `ClashListTestsResponse`, `ClashRenumberResultsResponse`, `ClashRootMatrixResponse`, `ClashSaveViewpointsResponse`, `ExporterPluginOptions`, `GetItemTextureMappingResponse`, `ItemAppearanceResponse`, `ItemViewpointsResponse`, `ListItemChildrenResponse`, `ListRootItemsResponse`, `ListSavedViewpointsResponse`, `ListSelectionSetsResponse`, `SavedViewpointsImportResponse`, `SelectedItemsAncestryResponse`, `SelectedItemsPreviewResponse`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionSetsBuildViewpointsResponse`, `VisibilityRootSummaryResult` |
+| `Truncated` | `BuildMtrViewpointsResponse`, `ClashCommentSelectionResult`, `ClashGenerateReportResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashListResultsResponse`, `ClashListTestsResponse`, `ClashRenumberResultsResponse`, `ClashRootMatrixResponse`, `ClashSaveViewpointsResponse`, `ClashTestsSnapshotExportResponse`, `ExporterPluginOptions`, `GetItemTextureMappingResponse`, `ItemAppearanceResponse`, `ItemViewpointsResponse`, `ListItemChildrenResponse`, `ListRootItemsResponse`, `ListSavedViewpointsResponse`, `ListSelectionSetsResponse`, `SavedViewpointsImportResponse`, `SavedViewpointsSnapshotExportResponse`, `SelectedItemsAncestryResponse`, `SelectedItemsPreviewResponse`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionSetsBuildViewpointsResponse`, `SelectionSetsSnapshotExportResponse`, `VisibilityRootSummaryResult` |
 | `ValuesTruncated` | `SelectionDistinctPropertyValuesResponse` |
 
 <!-- END GENERATED TRUNCATION FLAG INVENTORY -->
@@ -770,7 +771,7 @@ and SHA-256. Existing targets require `overwriteExisting=true`.
 `background=false` is the default. With `background=true`, the server returns
 `backgroundOperationId` immediately with `applied=false`; this is an acknowledgement,
 not the export result. Poll `background_job_status` for the tool's full response.
-The server owns the host call independently of the MCP request, with a 30-minute
+The server owns the host call independently of the MCP request, with a 10-minute
 host timeout (the synchronous path keeps its 10-minute timeout).
 
 `clash_batchtest_import` accepts the supported subset of Autodesk
@@ -2518,9 +2519,10 @@ Server-side, read-only, and requires no host or document. Up to 32 jobs are
 retained; a new start evicts the oldest finished job, never a running one, and is
 refused with `host_busy` while all 32 are running. Ids do not survive a server
 restart. Server disposal cancels running calls. `background=true` is supported by
-`clash_tests_export`, `clash_generate_report` and `clash_bbox_pair_plan`: each
+`clash_tests_export`, `clash_generate_report`, `clash_bbox_pair_plan`,
+`clash_export_points`, and `export_subtree_bounding_boxes`: each
 returns `backgroundOperationId` with `applied=false` at once and runs the host call
-with a 30-minute timeout. While a job runs, the host answers other calls with
+with a 10-minute timeout. While a job runs, the host answers other calls with
 `host_busy`; `background_job_status` itself needs no host. The start reply says so in
 `warnings` (and `message` where the type has one): its counts stay at their defaults
 until the job ends. Verified in L3 on 2026-11-17 (#508).

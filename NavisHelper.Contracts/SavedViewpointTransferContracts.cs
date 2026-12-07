@@ -347,6 +347,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class SavedViewpointsSnapshotExportResponse
     {
+        public bool Truncated { get; set; }
         public string SourceDocument { get; set; }
         public int FolderCount { get; set; }
         public int ViewpointCount { get; set; }
