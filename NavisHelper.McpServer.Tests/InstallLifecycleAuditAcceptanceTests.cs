@@ -94,6 +94,17 @@ public sealed class InstallLifecycleAuditAcceptanceTests : IDisposable
         Assert.Equal("exe A", File.ReadAllText(Path.Combine(next.PreviousDirectory!, Exe)));
     }
 
+    // GitHub review of #813: a command whose value is a nested block is refused, not half-replaced.
+    [Theory]
+    [InlineData("        command:\n          - old.exe\n")]
+    [InlineData("        command:\n          path: old.exe\n")]
+    public void DeepSeek_RefusesABlockValuedCommand(string command)
+    {
+        var patch = "- id: mcp\n  config:\n    servers:\n      navishelper:\n        transport: stdio\n" + command;
+
+        Assert.Throws<InvalidDataException>(() => DeepSeekPatchConfig.SetServer(patch, @"C:\New\" + Exe, out _));
+    }
+
     // T2: the drift guard's client table lists exactly the configurator's file clients (Claude Code uses its CLI).
     [Fact]
     public void DriftGuard_ClientTableMatchesTheConfiguratorFileClients()
