@@ -199,7 +199,7 @@ class ZipInstallRecoveryTests(unittest.TestCase):
         self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("Retained backups", result.stdout + result.stderr)
         for tree, file in ((self.old_bundle, self.WORKER), (self.old_configurator, self.CONFIGURATOR)):
-            backup, = tree.parent.glob(tree.name + ".previous-*")
+            backup, = tree.parent.glob(tree.name + ".old-*")
             self.assertEqual("old", (backup / file).read_text(encoding="utf-8"))
 
     def test_an_overlapping_zip_install_leaves_the_existing_tree_alone(self):
