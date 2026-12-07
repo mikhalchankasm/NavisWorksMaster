@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using NavisHelper.Agent.Host;
 using Newtonsoft.Json.Linq;
 using Xunit;
@@ -137,6 +140,46 @@ public sealed class HostDispatchAuditAcceptanceTests
         var listener = body.LastIndexOf("StartListener();", StringComparison.Ordinal);
         var discovery = body.IndexOf("WriteDiscoveryFile(", StringComparison.Ordinal);
         Assert.True(listener > 0 && discovery > listener, "the discovery file must be written after the listeners start");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("write")]
+    [InlineData("drain")]
+    public void CommittedClose_SchedulesExitAfterAttemptingReply(string? failingStep)
+    {
+        var helper = typeof(HostReplyArrayTrimmer).Assembly.GetType("NavisHelper.Agent.Host.CloseNavisworksReplyDelivery");
+        Assert.NotNull(helper);
+        var method = helper.GetMethod("Deliver", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        var deliver = method.CreateDelegate<Action<Action, Action, Action>>();
+        var steps = new List<string>();
+        var failure = new IOException("The client disconnected.");
+
+        void Attempt(string step)
+        {
+            steps.Add(step);
+            if (step == failingStep)
+                throw failure;
+        }
+
+        var error = Record.Exception(() => deliver(() => Attempt("write"), () => Attempt("drain"), () => steps.Add("exit")));
+
+        if (error != null)
+            Assert.Same(failure, error);
+        var expected = failingStep == "write" ? new[] { "write", "exit" } : new[] { "write", "drain", "exit" };
+        Assert.Equal(expected, steps);
+    }
+
+    [Fact]
+    public void Dispatch_RecordsCommittedCloseBeforeItsReplyDelivery()
+    {
+        var dispatch = Read("NavisHelper", "Agent", "Host", "AgentHostService.Dispatch.cs");
+        var completion = Regex.Match(dispatch, @"\bRecordOperationCompleted\s*\(");
+        var delivery = Regex.Match(dispatch, @"\bCloseNavisworksReplyDelivery\s*\.\s*Deliver\s*\(");
+
+        Assert.True(delivery.Success, "close response delivery must use the tested helper");
+        Assert.True(completion.Success && completion.Index < delivery.Index, "history must record the committed command before reply delivery");
     }
 
     private static string Read(params string[] parts)
