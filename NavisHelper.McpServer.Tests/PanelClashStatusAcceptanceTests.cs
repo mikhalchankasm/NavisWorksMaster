@@ -34,10 +34,9 @@ public sealed class PanelClashStatusAcceptanceTests
     [Fact]
     public void ScheduledRefresh_KeepsTheSelectedResult()
     {
-        var body = Method(ReadWpf(LifecycleFile), "private void ScheduleLocalClashMutationRefresh(
-            ICollection<ClashTestSelection> selectedTests,
-            string successResourceKey,
-            Brush successColor,");
+        var body = Method(ReadWpf(LifecycleFile),
+            "private void ScheduleLocalClashMutationRefresh(\n            ICollection<ClashTestSelection> selectedTests,\n"
+            + "            string successResourceKey,\n            Brush successColor,");
         var capture = body.IndexOf("CaptureSelectedClashResult()", StringComparison.Ordinal);
         var dispatch = body.IndexOf("Dispatcher.BeginInvoke(", StringComparison.Ordinal);
         var restore = body.IndexOf("RestoreClashResultSelection(", StringComparison.Ordinal);
