@@ -2217,8 +2217,10 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_RunAll_Progress" xml:space="preserve"><value>Clash Test: запуск всех</value></data>
   <data name="Panel_Clash_RunAll_Failed_Format" xml:space="preserve"><value>Ошибка запуска всех тестов: {0}</value></data>
   <data name="Panel_Clash_RunAll_Completed_Format" xml:space="preserve"><value>Clash Test: выполнено ({0}/{1})</value></data>
+  <data name="Panel_Clash_RunAll_Cancelled_Format" xml:space="preserve"><value>Clash Test: запуск отменён (выполнено {0}/{1})</value></data>
   <data name="Panel_Clash_RunAll_CompletedWithWarning_Format" xml:space="preserve"><value>Clash Test: выполнено ({0}/{1}); ignore-rules пропущены (см. лог / action=reset)</value></data>
   <data name="Panel_Clash_DeleteZero_None" xml:space="preserve"><value>Нулевых Clash Test не найдено</value></data>
+  <data name="Panel_Clash_DeleteZero_Changed_Format" xml:space="preserve"><value>Clash Test: удалено {0}; пропущено {1}, изменённых или удалённых после подтверждения</value></data>
   <data name="Panel_Clash_DeleteZero_Unrun_Message_Format" xml:space="preserve"><value>Ничего не удалено.&#xA;&#xA;Найдено нулевых тестов: {0}, но они похожи на незапущенные: у них нет LastRun.{1}&#xA;&#xA;Сначала запустите проверки, затем повторите удаление нулевых тестов.</value></data>
   <data name="Panel_Clash_DeleteZero_Unrun_Title" xml:space="preserve"><value>Нулевые тесты не удалены</value></data>
   <data name="Panel_Clash_DeleteZero_Unrun_Status" xml:space="preserve"><value>Нулевые тесты не удалены: все найденные тесты не запускались</value></data>
@@ -2228,6 +2230,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_Delete_None" xml:space="preserve"><value>Нет Clash Test для удаления</value></data>
   <data name="Panel_Clash_Delete_Progress" xml:space="preserve"><value>Clash Test: удаление</value></data>
   <data name="Panel_Clash_Delete_Completed_Format" xml:space="preserve"><value>Clash Test: удалено ({0})</value></data>
+  <data name="Panel_Clash_Delete_Cancelled_Format" xml:space="preserve"><value>Clash Test: удаление отменено (удалено {0}/{1})</value></data>
   <data name="Panel_Clash_SelectTest" xml:space="preserve"><value>Выберите Clash Test</value></data>
   <data name="Panel_Clash_DeleteSelected_Message_Format" xml:space="preserve"><value>Удалить выбранные Clash Test: {0}?</value></data>
   <data name="Panel_Clash_DeleteSelected_Title" xml:space="preserve"><value>Удалить Clash Test</value></data>
