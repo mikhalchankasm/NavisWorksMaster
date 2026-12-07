@@ -13,19 +13,27 @@ internal sealed class ServerVersionStore
     private readonly string _root;
     private readonly string _versions;
     private readonly Func<string, bool> _healthCheck;
+    private readonly TimeSpan _lockWait;
     private string Link => Path.Combine(_root, "McpServer");
     private string StatePath => Path.Combine(_versions, "state.json");
     private sealed record State(string? Current, string? Previous);
 
     public ServerVersionStore(string installRoot, Func<string, bool> healthCheck)
+        : this(installRoot, healthCheck, TimeSpan.FromMinutes(2))
+    {
+    }
+
+    internal ServerVersionStore(string installRoot, Func<string, bool> healthCheck, TimeSpan lockWait)
     {
         _root = Path.GetFullPath(installRoot);
         _versions = Path.Combine(_root, "versions");
         _healthCheck = healthCheck;
+        _lockWait = lockWait;
     }
 
     public ServerActivation Install(string sourceDirectory)
     {
+        using var storeLock = AcquireStoreLock();
         CleanupStagingDirectories();
         RecoverActivation();
         var source = Path.GetFullPath(sourceDirectory);
@@ -82,6 +90,10 @@ internal sealed class ServerVersionStore
                 return new(false, destination, previous);
             }
 
+            // Only once the new server is healthy: a refused or unhealthy install leaves the backup for the next one.
+            var recoveredLegacy = RecoverLegacyBackup();
+            previous = recoveredLegacy ?? previous;
+
             if (Directory.Exists(Link) && new DirectoryInfo(Link).LinkTarget == null)
             {
                 legacy = Path.Combine(_versions, VersionName(Link));
@@ -104,7 +116,9 @@ internal sealed class ServerVersionStore
             }
 
             // Reinstalling the active version must preserve the rollback slot.
-            var next = new State(destination, Same(previous, destination) ? state.Previous : previous);
+            var rollback = recoveredLegacy != null && !Same(recoveredLegacy, destination) ? recoveredLegacy
+                : Same(previous, destination) ? state.Previous : previous;
+            var next = new State(destination, rollback);
             Activate(next);
             if (legacyBackup != null)
             {
@@ -128,6 +142,77 @@ internal sealed class ServerVersionStore
         }
     }
 
+    private FileStream AcquireStoreLock()
+    {
+        EnsurePlainDirectory(_root);
+        Directory.CreateDirectory(_root);
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                return new FileStream(Path.Combine(_root, "versions.lock"), FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException ex) when (IsLockContention(ex))
+            {
+                var remaining = _lockWait - elapsed.Elapsed;
+                if (remaining <= TimeSpan.Zero)
+                    throw new IOException("Another NavisHelper installation is running; could not acquire the version store lock.", ex);
+                Thread.Sleep(remaining < TimeSpan.FromMilliseconds(50) ? remaining : TimeSpan.FromMilliseconds(50));
+            }
+        }
+    }
+
+    // Only another holder is worth waiting for; a full disk or a denied path fails at once with its own message.
+    private static bool IsLockContention(IOException ex)
+    {
+        var code = ex.HResult & 0xFFFF;
+        return code == 32 || code == 33;
+    }
+
+    private string? RecoverLegacyBackup()
+    {
+        EnsurePlainDirectory(_root);
+        EnsurePlainDirectory(_versions);
+        var committed = new DirectoryInfo(Link).LinkTarget != null;
+        if (!committed && Directory.Exists(Link)) return null;
+        foreach (var backup in Directory.GetDirectories(_root, "McpServer.legacy-*").Order(StringComparer.OrdinalIgnoreCase))
+        {
+            if (committed)
+            {
+                try
+                {
+                    EnsurePlainDirectory(backup);
+                    DeleteTree(backup);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                continue;
+            }
+
+            EnsurePlainDirectory(backup);
+            var previous = Path.Combine(_versions, VersionName(backup));
+            Directory.CreateDirectory(_versions);
+            if (Directory.Exists(previous))
+            {
+                try { VerifyVersion(previous); }
+                catch (Exception ex) when (ex is IOException or InvalidDataException)
+                {
+                    DeleteVersion(previous);
+                    Directory.Move(backup, previous);
+                    return previous;
+                }
+                // The verified version is already in place; a locked backup is removed after a later commit.
+                try { DeleteTree(backup); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            else
+                Directory.Move(backup, previous);
+            return previous;
+        }
+        return null;
+    }
+
     private void CleanupStagingDirectories()
     {
         try
@@ -146,6 +231,7 @@ internal sealed class ServerVersionStore
 
     public bool Rollback()
     {
+        using var storeLock = AcquireStoreLock();
         RecoverActivation();
         var state = ReadState();
         if (state.Previous == null || !Directory.Exists(state.Previous))
@@ -159,6 +245,7 @@ internal sealed class ServerVersionStore
 
     public IReadOnlyList<string> Prune(Func<string, bool> inUse)
     {
+        using var storeLock = AcquireStoreLock();
         RecoverActivation();
         if (!Directory.Exists(_versions)) return Array.Empty<string>();
         var state = ReadState();
