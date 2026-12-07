@@ -350,7 +350,9 @@ namespace NavisHelper.WPF
                 encoder.Frames.Add(frame);
             }
 
-            var tempPath = outputPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            // Short sibling name: a long but valid GIF name plus a suffix could pass the 255-character limit.
+            var tempPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outputPath)) ?? string.Empty,
+                "~nh" + Guid.NewGuid().ToString("N").Substring(0, 12) + ".tmp");
             try
             {
                 using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write))

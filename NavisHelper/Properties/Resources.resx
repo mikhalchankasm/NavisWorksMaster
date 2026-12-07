@@ -2220,7 +2220,7 @@ Waiting for a response…
   <data name="Panel_Clash_RunAll_Cancelled_Format" xml:space="preserve"><value>Clash Test: running cancelled ({0}/{1} completed)</value></data>
   <data name="Panel_Clash_RunAll_CompletedWithWarning_Format" xml:space="preserve"><value>Clash Test: completed ({0}/{1}); ignore rules skipped (see log / action=reset)</value></data>
   <data name="Panel_Clash_DeleteZero_None" xml:space="preserve"><value>No zero-result Clash Tests found</value></data>
-  <data name="Panel_Clash_DeleteZero_Changed_Format" xml:space="preserve"><value>Skipped {0} Clash Tests that changed or were removed after confirmation.</value></data>
+  <data name="Panel_Clash_DeleteZero_Changed_Format" xml:space="preserve"><value>Clash Test: deleted ({0}); skipped {1} that changed or were removed after confirmation</value></data>
   <data name="Panel_Clash_DeleteZero_Unrun_Message_Format" xml:space="preserve"><value>Nothing was deleted.&#xA;&#xA;Found {0} zero-result tests, but they appear not to have run because LastRun is missing.{1}&#xA;&#xA;Run the tests first, then try deleting zero-result tests again.</value></data>
   <data name="Panel_Clash_DeleteZero_Unrun_Title" xml:space="preserve"><value>Zero-result tests were not deleted</value></data>
   <data name="Panel_Clash_DeleteZero_Unrun_Status" xml:space="preserve"><value>Zero-result tests were not deleted: none of the tests found have run</value></data>

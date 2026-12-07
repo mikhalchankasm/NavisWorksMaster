@@ -190,6 +190,7 @@ namespace NavisHelper.WPF
                 : UiLocalizationService.Current.Format(
                     "Panel_Clash_DeleteZero_Skipped_Format",
                     skippedUnrunRows.Count);
+            var confirmedDocument = NwApplication.ActiveDocument;
             var confirm = MessageBox.Show(
                 UiLocalizationService.Current.Format(
                     "Panel_Clash_DeleteZero_Confirm_Format",
@@ -202,19 +203,19 @@ namespace NavisHelper.WPF
             if (confirm != MessageBoxResult.Yes)
                 return;
 
-            var stillEmptyTests = KeepStillEmptyClashTests(safeZeroRows.Select(row => row.Test).ToList());
+            var stillEmptyTests = KeepStillEmptyClashTests(confirmedDocument, safeZeroRows.Select(row => row.Test).ToList());
             var skippedChanged = safeZeroRows.Count - stillEmptyTests.Count;
-            if (stillEmptyTests.Count > 0)
-                DeleteClashTests(stillEmptyTests);
-            if (skippedChanged > 0)
-                SetGlobalStatusResource("Panel_Clash_DeleteZero_Changed_Format", Brushes.Orange, skippedChanged);
+            var deleted = stillEmptyTests.Count > 0 ? DeleteClashTests(stillEmptyTests) : 0;
+            if (skippedChanged > 0 && deleted == stillEmptyTests.Count)
+                SetGlobalStatusResource("Panel_Clash_DeleteZero_Changed_Format", Brushes.Orange, deleted, skippedChanged);
         }
 
-        private List<ClashTest> KeepStillEmptyClashTests(IList<ClashTest> candidates)
+        // Re-reads the confirmed document's tests and keeps only those that are still empty and have run.
+        private List<ClashTest> KeepStillEmptyClashTests(Document confirmedDocument, IList<ClashTest> candidates)
         {
             var stillEmptyTests = new List<ClashTest>();
             var doc = NwApplication.ActiveDocument;
-            if (doc == null || doc.IsClear)
+            if (doc == null || doc.IsClear || !ReferenceEquals(doc, confirmedDocument))
                 return stillEmptyTests;
 
             var clash = doc.GetClash();
@@ -234,7 +235,7 @@ namespace NavisHelper.WPF
                 var appr = 0;
                 var res = 0;
                 AccumulateClashResultCounts(test.Children, ref total, ref nw, ref act, ref rev, ref appr, ref res);
-                if (total == 0)
+                if (total == 0 && IsClashTestRunAtLeastOnce(test))
                     stillEmptyTests.Add(test);
             }
 

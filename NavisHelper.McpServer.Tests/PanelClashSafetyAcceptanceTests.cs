@@ -25,6 +25,7 @@ public sealed class PanelClashSafetyAcceptanceTests
 
         Assert.Matches(@"IsCanceled|\bcancell?ed\b", between);
         Assert.Contains("Panel_Clash_Gif_Cancelled", between, StringComparison.Ordinal);
+        Assert.Matches(@"""Panel_Clash_Gif_Cancelled""[^;]*;\s*return;", between);
     }
 
     // Z04-01: the GIF is encoded to a temporary file and moved into place, so a failed encode keeps the old file.
