@@ -26,6 +26,7 @@ internal sealed class ServerVersionStore
 
     public ServerActivation Install(string sourceDirectory)
     {
+        CleanupStagingDirectories();
         RecoverActivation();
         var source = Path.GetFullPath(sourceDirectory);
         if (!File.Exists(Path.Combine(source, Server + ".exe")))
@@ -125,6 +126,22 @@ internal sealed class ServerVersionStore
             RemoveEmptyVersions(hadVersions);
             throw;
         }
+    }
+
+    private void CleanupStagingDirectories()
+    {
+        try
+        {
+            EnsurePlainDirectory(_root);
+            EnsurePlainDirectory(_versions);
+            if (!Directory.Exists(_versions)) return;
+            foreach (var staging in Directory.GetDirectories(_versions, "*.staging-*"))
+            {
+                try { DeleteVersion(staging); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     public bool Rollback()

@@ -109,38 +109,34 @@ internal static class DeepSeekPatchConfig
         return field < 0 ? null : Value(lines[field]);
     }
 
-    internal static string? ReadFirstArgument(string text, bool skipExec = false)
+    internal static IEnumerable<string?> ReadArguments(string text)
     {
         var lines = Lines(text);
         var (_, end, _, _, server) = Locate(lines);
-        if (server < 0) return null;
+        if (server < 0) yield break;
         var serverEnd = BlockEnd(lines, server, end, 6);
         var args = Find(lines, server + 1, serverEnd, "        args:");
-        if (args < 0) return null;
+        if (args < 0) yield break;
         var value = Value(lines[args]);
         if (IsTrivia(value))
         {
             var items = lines.Skip(args + 1).Take(BlockEnd(lines, args, serverEnd, 8) - args - 1)
                 .Where(line => !IsTrivia(line)).Select(line => line.Trim())
                 .Select(line => line.StartsWith("- ", StringComparison.Ordinal) ? Unquote(line[2..].Trim()) : null);
-            using var iterator = items.GetEnumerator();
-            var first = iterator.MoveNext() ? iterator.Current : null;
-            return skipExec && first == "exec" ? (iterator.MoveNext() ? iterator.Current : null) : first;
+            foreach (var item in items) yield return item;
+            yield break;
         }
-        if (!value.StartsWith('[')) return null;
+        if (!value.StartsWith('[')) yield break;
         value = value[1..].TrimStart();
-        for (var index = 0; index < 2; index++)
+        while (value.Length > 0 && value[0] != ']')
         {
-            if (value.Length == 0 || value[0] == ']') return null;
             var length = value[0] is '\'' or '"' ? QuotedEnd(value, 0) + 1 : value.IndexOfAny([',', ']']);
-            if (length <= 0) return null;
-            var argument = Unquote(value[..length].TrimEnd());
-            if (!skipExec || index > 0 || argument != "exec") return argument;
+            if (length <= 0) yield break;
+            yield return Unquote(value[..length].TrimEnd());
             value = value[length..].TrimStart();
-            if (!value.StartsWith(',')) return null;
+            if (!value.StartsWith(',')) yield break;
             value = value[1..].TrimStart();
         }
-        return null;
     }
 
     private static (int Item, int End, int Config, int Servers, int Server) Locate(List<string> lines)

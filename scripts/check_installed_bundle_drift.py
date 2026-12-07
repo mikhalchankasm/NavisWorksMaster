@@ -372,10 +372,10 @@ def _deepseek_server(text: str) -> dict:
                 if key == "command":
                     server[key] = _yaml_scalar(value)
                 elif value.strip().startswith("["):
-                    # Read at most two launch arguments to support dotnet exec; preserve quoted commas.
+                    # Preserve quoted commas while reading dotnet exec options and the DLL path.
                     remaining = value.strip()[1:]
                     server[key] = []
-                    for _ in range(2):
+                    while remaining:
                         token = re.match(r'''\s*("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^,\]]+)''', remaining)
                         if not token:
                             break
@@ -390,7 +390,7 @@ def _deepseek_server(text: str) -> dict:
     return {}
 
 
-def configured_server_folders(config: Path) -> list[Path]:
+def configured_server_folders(config: Path, client: str | None = None) -> list[Path]:
     """Read only the NavisHelper launch binding; never emit configuration text."""
     try:
         text = config.read_text(encoding="utf-8-sig")
@@ -403,8 +403,10 @@ def configured_server_folders(config: Path) -> list[Path]:
             mcp = root.get("mcp", {})
             if not isinstance(mcp, dict):
                 mcp = {}
-            server = next((group["navishelper"] for group in
-                           (root.get("mcpServers", {}), mcp, mcp.get("servers", {}))
+            groups = ((root.get("mcpServers", {}), mcp, mcp.get("servers", {})) if client is None else
+                      (mcp.get("servers", {}),) if client == "zcode" else
+                      (mcp,) if client == "opencode" else (root.get("mcpServers", {}),))
+            server = next((group["navishelper"] for group in groups
                            if isinstance(group, dict) and "navishelper" in group), {})
         command = server.get("command")
         args = server.get("args", [])
@@ -415,6 +417,12 @@ def configured_server_folders(config: Path) -> list[Path]:
         if PureWindowsPath(command).name.lower() in ("dotnet", "dotnet.exe"):
             if isinstance(args, list) and args and args[0] == "exec":
                 args = args[1:]
+            while isinstance(args, list) and args and isinstance(args[0], str) and args[0] in (
+                    "--runtimeconfig", "--depsfile", "--additionalprobingpath", "--additional-deps",
+                    "--fx-version", "--roll-forward"):
+                if len(args) < 2 or not isinstance(args[1], str):
+                    return []
+                args = args[2:]
             command = args[0] if isinstance(args, list) and args else None
             if not isinstance(command, str) or PureWindowsPath(command).name.lower() != SERVER_DLL.lower():
                 return []
@@ -497,7 +505,7 @@ def check_client_configs(matching_install: Path | None) -> bool:
         if not config.is_file():
             print(f"{prefix}: no config")
             continue
-        folders = configured_server_folders(config)
+        folders = configured_server_folders(config, client)
         if not folders:
             print(f"{prefix}: not configured")
             continue
