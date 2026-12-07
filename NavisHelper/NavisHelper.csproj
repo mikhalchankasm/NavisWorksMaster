@@ -710,6 +710,7 @@
     <Compile Include="WPF\NavisHelperPanel.Clash.Settings.cs" />
     <Compile Include="WPF\NavisHelperPanel.ClashDiagnostics.cs" />
     <Compile Include="WPF\NavisHelperPanel.ClashExport.cs" />
+    <Compile Include="WPF\ClashBcfImportWorkflow.cs" />
     <Compile Include="WPF\NavisHelperPanel.ClashOrbitExport.cs" />
     <Compile Include="WPF\NavisHelperPanel.Resources.cs" />
     <Compile Include="WPF\PanelLocalizationBindings.cs" />

@@ -62,14 +62,18 @@ internal sealed class NavisworksViewpointTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Imports standard Navisworks Saved Viewpoints XML by parsing view/viewfolder nodes and creating folders/viewpoints in the active document. Defaults to dry-run. Supports camera/folder import and rlellipse/rlline/rlarrow/rltext redlines; unsupported XML details such as other redline types, clip planes, hide/material overrides are reported as warnings.")]
+    [Description("Imports standard Navisworks Saved Viewpoints XML by parsing view/viewfolder nodes and creating folders/viewpoints in the active document. Defaults to dry-run. " +
+        "Supports camera/folder import and rlellipse/rlline/rlarrow/rltext redlines; " +
+        "unsupported XML details such as other redline types, clip planes, hide/material overrides are reported as warnings. " +
+        "A .bcf file (BCF 2.0/2.1/3.0) imports one viewpoint per topic with its camera, section box and comments.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<SavedViewpointsImportResponse> SavedViewpointsImport(
-        [Description("Path to a Navisworks Saved Viewpoints XML file exported from the Saved Viewpoints palette.")] string inputPath,
+        [Description("Path to a Navisworks Saved Viewpoints XML file exported from the Saved Viewpoints palette, or to a .bcf/.bcfzip file.")] string inputPath,
         [Description("Target folder path under Saved Viewpoints. Missing folders are created only when apply=true. Empty means root.")] string targetFolderPath = "",
         [Description("Preserve viewfolder nesting from the XML below the target folder. Default is true.")] bool preserveXmlFolders = true,
         [Description("Maximum planned/imported items to include in the response. Default is 200, maximum is 1000.")] int previewLimit = 200,
         [Description("False previews the import, true creates folders and viewpoints. Default is false/dry-run.")] bool apply = false,
+        [Description("For a .bcf file: also set the status of clash results whose GUID equals a topic GUID. Default is false.")] bool updateClashStatus = false,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -81,6 +85,7 @@ internal sealed class NavisworksViewpointTools : NavisworksToolBase
             PreserveXmlFolders = preserveXmlFolders,
             PreviewLimit = previewLimit,
             Apply = apply,
+            UpdateClashStatus = updateClashStatus,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 
