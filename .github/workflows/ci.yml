@@ -118,6 +118,10 @@ jobs:
       - name: Test the read-tool measurement harness
         run: python -m unittest scripts.tests.test_measure_read_tools
 
+      # The ZIP install script's bundle swap, run in pwsh against temporary folders.
+      - name: Test the ZIP install bundle swap
+        run: python -m unittest scripts.tests.test_install_bundle_swap
+
       # Docs and guard parsers: fixtures plus the repository's own docs and sources.
       - name: Test the documentation guards
         run: >-

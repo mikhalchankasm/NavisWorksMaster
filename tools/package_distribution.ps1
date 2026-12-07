@@ -346,12 +346,48 @@ function Copy-DirectoryFresh([string]$Source, [string]$Destination) {
         throw "Source directory was not found: $Source"
     }
     Assert-CopyDestinationSafe $Source $Destination
-    if (Test-Path -LiteralPath $Destination) {
-        Remove-Item -LiteralPath $Destination -Recurse -Force
+    # Build the new tree beside the old one and swap only when the copy finished, so a failed
+    # copy never leaves the user without a working plugin (#827).
+    $suffix = [Guid]::NewGuid().ToString("N").Substring(0, 12)
+    $staging = "$Destination.new-$suffix"
+    $previous = "$Destination.old-$suffix"
+    $keepPrevious = $false
+    try {
+        New-Item -ItemType Directory -Force -Path $staging | Out-Null
+        Get-ChildItem -LiteralPath $Source -Force | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $staging -Recurse -Force -ErrorAction Stop
+        }
+        if (Test-Path -LiteralPath $Destination) {
+            Move-Item -LiteralPath $Destination -Destination $previous -ErrorAction Stop
+        }
+        # Move-Item into an existing folder would nest the tree inside it and still succeed.
+        if (Test-Path -LiteralPath $Destination) {
+            $keepPrevious = Test-Path -LiteralPath $previous
+            throw "Another NavisHelper installation created '$Destination' during this one; run the installer again. The previous bundle is kept in '$previous'."
+        }
+        try {
+            Move-Item -LiteralPath $staging -Destination $Destination -ErrorAction Stop
+        }
+        catch {
+            if ((Test-Path -LiteralPath $previous) -and -not (Test-Path -LiteralPath $Destination)) {
+                Move-Item -LiteralPath $previous -Destination $Destination -ErrorAction SilentlyContinue
+            }
+            if (Test-Path -LiteralPath $previous) {
+                # The working bundle could not be put back: keep it and say where it is.
+                $keepPrevious = $true
+                throw "Installing the new bundle failed and the previous bundle could not be restored; it is kept in '$previous'. $_"
+            }
+            throw
+        }
     }
-    New-Item -ItemType Directory -Force -Path $Destination | Out-Null
-    Get-ChildItem -LiteralPath $Source -Force | ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination $Destination -Recurse -Force
+    finally {
+        $leftovers = @($staging)
+        if (-not $keepPrevious) { $leftovers += $previous }
+        foreach ($leftover in $leftovers) {
+            if (Test-Path -LiteralPath $leftover) {
+                Remove-Item -LiteralPath $leftover -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
     }
 }
 
