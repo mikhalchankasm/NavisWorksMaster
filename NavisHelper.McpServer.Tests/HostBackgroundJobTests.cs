@@ -126,10 +126,14 @@ public sealed class HostBackgroundJobTests
             ids.Add(store.Start("clash_tests_export", _ => gate.Task).OperationId);
         }
 
-        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var inlineGate = new TaskCompletionSource<object>();
-        var last = store.Start("clash_tests_export", _ => { running.SetResult(); return inlineGate.Task; }).OperationId;
-        await running.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        var last = store.Start("clash_tests_export", _ => inlineGate.Task).OperationId;
+        // A signal from the delegate precedes RunAsync's await registration and races SetResult.
+        // Wait for that registration so completing the gate runs RunAsync inline under the lock.
+        var continuationField = typeof(Task).GetField("m_continuationObject", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        Assert.NotNull(continuationField);
+        Assert.True(SpinWait.SpinUntil(() => continuationField.GetValue(inlineGate.Task) != null, TimeSpan.FromSeconds(10)),
+            "RunAsync did not register its continuation on the gate.");
         var waiter = store.WaitAsync(last, TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
         var storeLock = typeof(HostBackgroundJobStore).GetField("_gate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(store)!;

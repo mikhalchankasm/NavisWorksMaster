@@ -26,7 +26,8 @@ namespace NavisHelper.Core.Localization
         TransparencyZeroLevel,
         TransparencyClashItemsMissing,
         TransparencyOwnersMissing,
-        TransparencyApplied
+        TransparencyApplied,
+        ClashItemsNotInLoadedModels
     }
 
     internal sealed class PreviewManagerUiOutcome
@@ -105,6 +106,8 @@ namespace NavisHelper.Core.Localization
             {
                 case PreviewManagerUiOutcomeKind.ClashPairRestoreFailed:
                     return new UiStatusResourceDescriptor("Panel_Clash_Preview_RestoreFailed");
+                case PreviewManagerUiOutcomeKind.ClashItemsNotInLoadedModels:
+                    return new UiStatusResourceDescriptor("Panel_Clash_Preview_ItemsNotInLoadedModels");
                 case PreviewManagerUiOutcomeKind.ClashResultNoItems:
                 case PreviewManagerUiOutcomeKind.ClashGroupNoItems:
                     return new UiStatusResourceDescriptor(

@@ -256,6 +256,7 @@ internal static class ResponseSummaryFormatter
             summary["full_box_transparency_item_count"] = clashGenerateReport.FullBoxTransparencyItemCount;
             summary["output_directory"] = clashGenerateReport.OutputDirectory;
             summary["report_path"] = clashGenerateReport.ReportPath;
+            summary["bcf_path"] = clashGenerateReport.BcfPath;
             summary["truncated"] = clashGenerateReport.Truncated;
             return summary;
         }
@@ -492,6 +493,9 @@ internal static class ResponseSummaryFormatter
         {
             summary["apply"] = savedViewpointsImport.Apply;
             summary["input_path"] = savedViewpointsImport.InputPath;
+            summary["format"] = savedViewpointsImport.Format;
+            summary["bcf_topic_count"] = savedViewpointsImport.BcfTopicCount;
+            summary["updated_clash_status_count"] = savedViewpointsImport.UpdatedClashStatusCount;
             summary["target_folder_path"] = savedViewpointsImport.TargetFolderPath;
             summary["parsed_folder_count"] = savedViewpointsImport.ParsedFolderCount;
             summary["parsed_viewpoint_count"] = savedViewpointsImport.ParsedViewpointCount;
