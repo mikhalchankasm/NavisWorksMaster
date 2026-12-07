@@ -1,0 +1,38 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+
+namespace NavisHelper.Agent.Contracts
+{
+    public static class ClashReportScopeKey
+    {
+        public static string Build(ClashGenerateReportRequest request)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            var key = new StringBuilder("v1|");
+            AppendSet(key, (request.TestNames ?? new List<string>()).Concat(new[] { request.TestName }));
+            // The effective filter, as the report applies it: no filter and ["New","Active"] are the same scope.
+            var statuses = ClashStatusFilterHelper.Normalize(request.StatusFilters, request.IncludeAllStatuses == true, true);
+            AppendSet(key, statuses.IncludeAllStatuses ? new[] { "*" } : (IEnumerable<string>)statuses.StatusFilters);
+            key.Append(request.Dedupe == true ? "1|" : "0|");
+            AppendSet(key, request.ExcludeItemNameContains);
+            // Aliases such as "off" and "none" are one grouping, as the report resolves them.
+            AppendSet(key, new[] { ClashClusterKeyHelper.NormalizeReportMode(request.GroupMode) ?? request.GroupMode ?? "none" });
+            return key.ToString();
+        }
+
+        private static void AppendSet(StringBuilder key, IEnumerable<string> values)
+        {
+            var normalized = (values ?? Enumerable.Empty<string>())
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(value => value.Trim().ToUpperInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(value => value, StringComparer.Ordinal);
+            foreach (var value in normalized)
+                key.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(value);
+            key.Append('|');
+        }
+    }
+}

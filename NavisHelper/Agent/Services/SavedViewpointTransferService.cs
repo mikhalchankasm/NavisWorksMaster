@@ -530,12 +530,13 @@ namespace NavisHelper.Agent.Services
 
             SavedViewpoint inserted;
             var sectioningApplied = false;
+            var redlinesApplied = 0;
             if ((hasSectioning || hasRedlines || hasResolvedOverrides) && canUseActiveView)
             {
                 inserted = CreateRichViewpoint(
                     document, targetFolder, parentFolderPath, node.Name, viewpoint,
                     scaledClipPlanes, redlinesJson, resolvedHidden, resolvedMaterials,
-                    fullTargetPath, response, ref viewTouched, out sectioningApplied);
+                    fullTargetPath, response, ref viewTouched, out sectioningApplied, out redlinesApplied);
             }
             else
             {
@@ -576,7 +577,7 @@ namespace NavisHelper.Agent.Services
                 response.CommentsAppliedCount += ApplyComments(document, inserted, node.Comments);
 
             if (sectioningApplied) response.SectioningAppliedCount++;
-            if (hasRedlines && canUseActiveView) response.RedlinesAppliedCount++;
+            if (redlinesApplied > 0) response.RedlinesAppliedCount++;
             if (hasResolvedOverrides && canUseActiveView) response.OverridesAppliedViewpointCount++;
 
             AddPreview(response, node, fullTargetPath, action, sectioningApplied, hasRedlines, hasResolvedOverrides, null, previewLimit);
@@ -595,9 +596,11 @@ namespace NavisHelper.Agent.Services
             string fullTargetPath,
             SavedViewpointsSnapshotImportResponse response,
             ref bool viewTouched,
-            out bool sectioningApplied)
+            out bool sectioningApplied,
+            out int redlinesApplied)
         {
             sectioningApplied = false;
+            redlinesApplied = 0;
             document.CurrentViewpoint.CopyFrom(viewpoint);
             viewTouched = true;
 
@@ -613,7 +616,7 @@ namespace NavisHelper.Agent.Services
             }
 
             if (!string.IsNullOrWhiteSpace(redlinesJson))
-                RedlineJsonSanitizer.SetSupportedRedlines(document.ActiveView, redlinesJson, response.Warnings);
+                redlinesApplied = RedlineJsonSanitizer.SetSupportedRedlines(document.ActiveView, redlinesJson, response.Warnings);
             else
                 TrySafe(() => document.ActiveView.SetRedlines(EmptyRedlinesJson));
 
@@ -651,13 +654,13 @@ namespace NavisHelper.Agent.Services
                     {
                         var item = entry.Item1;
                         CapturePriorTemporaryMaterial(item, priorMaterials);
+                        coloredItems.Add(item);
                         var single = new[] { item };
                         var spec = entry.Item2;
                         if (spec.HasColor)
                             document.Models.OverrideTemporaryColor(single, new Color(spec.ColorR, spec.ColorG, spec.ColorB));
                         if (spec.Transparency.HasValue)
-                            document.Models.OverrideTemporaryTransparency(single, spec.Transparency.Value);
-                        coloredItems.Add(item);
+                            document.Models.OverrideTemporaryTransparency(single, Math.Max(0, Math.Min(1, spec.Transparency.Value)));
                     }
                 }
 

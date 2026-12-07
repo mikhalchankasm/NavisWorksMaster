@@ -106,16 +106,27 @@ namespace NavisHelper.Agent.Services
             var byPair = snapshots
                 .GroupBy(snapshot => snapshot.PairKey ?? string.Empty, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
-            var matchedGroups = new Dictionary<string, List<ClashResult>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var result in ClashWorkflowService.EnumerateResults(test))
+            var matchedSnapshots = new Dictionary<ClashResult, ResultSnapshot>();
+            var maxDistance = Math.Max(1e-9, SectionBoxHelper.MmToDocUnits(MatchToleranceMm));
+            foreach (var pair in ClashWorkflowService.EnumerateResults(test).GroupBy(BuildPairKey, StringComparer.OrdinalIgnoreCase))
             {
                 List<ResultSnapshot> candidates;
-                if (!byPair.TryGetValue(BuildPairKey(result), out candidates) || candidates.Count == 0)
+                if (!byPair.TryGetValue(pair.Key, out candidates))
                     continue;
-                var snapshot = FindNearestSnapshot(candidates, result.Center);
-                if (snapshot == null)
-                    continue;
-                snapshot.Used = true;
+                var results = pair.ToList();
+                var olds = candidates.Select(snapshot => snapshot.X.HasValue && snapshot.Y.HasValue && snapshot.Z.HasValue
+                    ? (RerunPoint?)new RerunPoint(snapshot.X.Value, snapshot.Y.Value, snapshot.Z.Value) : null).ToList();
+                var news = results.Select(result => result.Center == null
+                    ? (RerunPoint?)null : new RerunPoint(result.Center.X, result.Center.Y, result.Center.Z)).ToList();
+                var matches = ClashRerunResultMatcher.Match(olds, news, maxDistance);
+                for (var i = 0; i < matches.Length; i++)
+                    if (matches[i] >= 0) matchedSnapshots.Add(results[i], candidates[matches[i]]);
+            }
+            var matchedGroups = new Dictionary<string, List<ClashResult>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var match in matchedSnapshots)
+            {
+                var result = match.Key;
+                var snapshot = match.Value;
                 if (result.Status != snapshot.Status)
                     ClashWorkflowService.EditStatus(testsData, result, snapshot.Status);
                 if (!string.IsNullOrWhiteSpace(snapshot.AssignedTo))
@@ -148,28 +159,6 @@ namespace NavisHelper.Agent.Services
             if (result == null)
                 return string.Empty;
             return BuildModelItemIdentity(result.Item1) + "||" + BuildModelItemIdentity(result.Item2);
-        }
-
-        private static ResultSnapshot FindNearestSnapshot(IEnumerable<ResultSnapshot> snapshots, Point3D point)
-        {
-            var available = (snapshots ?? Enumerable.Empty<ResultSnapshot>()).Where(snapshot => snapshot != null && !snapshot.Used).ToList();
-            if (point == null)
-                return available.FirstOrDefault(snapshot => !snapshot.X.HasValue);
-            var maxDistance = Math.Max(1e-9, SectionBoxHelper.MmToDocUnits(MatchToleranceMm));
-            return available
-                .Where(snapshot => snapshot.X.HasValue && snapshot.Y.HasValue && snapshot.Z.HasValue)
-                .Select(snapshot => new
-                {
-                    Snapshot = snapshot,
-                    Distance = Math.Sqrt(
-                        Math.Pow(point.X - snapshot.X.Value, 2) +
-                        Math.Pow(point.Y - snapshot.Y.Value, 2) +
-                        Math.Pow(point.Z - snapshot.Z.Value, 2)),
-                })
-                .Where(item => item.Distance <= maxDistance)
-                .OrderBy(item => item.Distance)
-                .Select(item => item.Snapshot)
-                .FirstOrDefault();
         }
 
         private static int _modelItemIdentityFailureLogged;
@@ -285,7 +274,6 @@ namespace NavisHelper.Agent.Services
             public double? X;
             public double? Y;
             public double? Z;
-            public bool Used;
             public ClashResultStatus Status;
             public string AssignedTo;
             public CommentCollection Comments;

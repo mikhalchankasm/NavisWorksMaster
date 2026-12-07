@@ -75,6 +75,7 @@ namespace NavisHelper.Agent.Services
             var artifactPaths = ClashReportOutputHelper.BuildArtifactPaths(outputDirectory);
             var response = new ClashGenerateReportResponse
             {
+                ScopeKey = ClashReportScopeKey.Build(request),
                 Applied = apply,
                 RunTestsRequested = runTestsRequested,
                 RequestedTestName = FormatRequestedTestNames(request.TestName, request.TestNames, null),
@@ -100,6 +101,16 @@ namespace NavisHelper.Agent.Services
                 try
                 {
                     previousReport = JsonConvert.DeserializeObject<ClashGenerateReportResponse>(File.ReadAllText(response.ManifestPath, Encoding.UTF8));
+                    // A manifest from before ScopeKey has no reliable record of its scope (its test label keeps request
+                    // order): it is accepted as before, with a warning that the scope was not checked.
+                    if (previousReport != null && previousReport.ScopeKey == null)
+                        response.Warnings.Add("The existing manifest predates report scope checks; make sure this batch uses the same tests and filters.");
+                    if (previousReport != null && previousReport.ScopeKey != null
+                        && !string.Equals(previousReport.ScopeKey, response.ScopeKey, StringComparison.Ordinal))
+                    {
+                        previousReport = null;
+                        previousReportError = "Existing manifest was written for a different report scope.";
+                    }
                     if (previousReport != null)
                     {
                         var previousScale = previousReport.MetresPerModelUnit;
