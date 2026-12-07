@@ -20,10 +20,14 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKAGER = ROOT / "tools" / "package_distribution.ps1"
 
 
-def install_functions() -> str:
+def install_script() -> str:
     text = PACKAGER.read_text(encoding="utf-8-sig")
     script = text[text.index("$installScript = @'") + len("$installScript = @'"):]
-    script = script[:script.index("\n'@")]
+    return script[:script.index("\n'@")]
+
+
+def install_functions() -> str:
+    script = install_script()
     names = ("Assert-CopyDestinationSafe", "Copy-DirectoryFresh")
     blocks = []
     for name in names:
@@ -84,6 +88,75 @@ class InstallBundleSwapTests(unittest.TestCase):
         self.assertEqual((self.dest / "PackageContents.xml").read_text(encoding="utf-8"), "old")
         self.assertEqual((self.dest / "Contents" / "plugin.dll").read_text(encoding="utf-8"), "old dll")
         self.assertEqual(self.leftovers(), [])
+
+
+@unittest.skipUnless(os.name == "nt" and shutil.which("pwsh"), "needs Windows PowerShell 7")
+class ZipInstallRecoveryTests(unittest.TestCase):
+    WORKER = Path("Contents/AiWorker/NavisHelper.AiWorker.exe")
+    CONFIGURATOR = "NavisHelper.McpConfigurator.exe"
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory(prefix="navishelper-zip-fixture-")
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.package = self.root / "package"
+        self.roaming = self.root / "Roaming"
+        self.local = self.root / "Local"
+        self.source_bundle = self.package / "NavisHelper.bundle"
+        self.old_bundle = self.roaming / "Autodesk/ApplicationPlugins/NavisHelper.bundle"
+        self.old_configurator = self.local / "NavisHelper/McpConfigurator"
+        for bundle, value in ((self.source_bundle, "new"), (self.old_bundle, "old")):
+            self.write(bundle / "PackageContents.xml", '<Package AppVersion="2.32.0.0"/>')
+            self.write(bundle / self.WORKER, value)
+            self.write(bundle / self.WORKER.with_suffix(".runtimeconfig.json"), "{}")
+            for version in ("2024", "2025", "2026", "2027"):
+                for relative in ("NavisHelper.dll", "NavisHelper.Contracts.dll", "ru/NavisHelper.resources.dll"):
+                    self.write(bundle / "Contents" / version / relative, value)
+        self.write(self.old_configurator / self.CONFIGURATOR, "old")
+        self.write(self.package / "McpServer/NavisHelper.McpServer.exe", "unused")
+
+    @staticmethod
+    def write(path: Path, contents: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(contents, encoding="utf-8")
+
+    def run_fixture(self, *args: str) -> subprocess.CompletedProcess:
+        # The generated entry point can only see temporary install roots. Its system-wide
+        # and Autodesk preflights are removed and its native configurator is a fixture.
+        script = install_script()
+        for name in ("Assert-DotNet10Runtime", "Assert-NoLegacyMachineWideInstall", "Assert-NavisworksClosed"):
+            script, count = re.subn(r"^function " + name + r"\b.*?^}", f"function {name} {{}}", script,
+                                    flags=re.S | re.M)
+            self.assertEqual(1, count, name)
+        path = self.package / "fixture.ps1"
+        self.write(path, script)
+        variables = {**os.environ, "APPDATA": str(self.roaming), "LOCALAPPDATA": str(self.local)}
+        return subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-File", str(path), *args],
+                              env=variables, capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+
+    def assert_previous_state(self, result: subprocess.CompletedProcess, error: str) -> None:
+        self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn(error.casefold(), (result.stdout + result.stderr).casefold())
+        for path in (self.old_bundle / self.WORKER, self.old_bundle / "Contents/2024/NavisHelper.dll",
+                     self.old_configurator / self.CONFIGURATOR):
+            with self.subTest(path=path.name):
+                self.assertTrue(path.is_file(), f"Previous file disappeared: {path.name}")
+                self.assertTrue(path.read_bytes() == b"old", f"Previous file was replaced: {path.name}")
+
+    def test_missing_worker_keeps_the_previous_bundle(self):
+        (self.source_bundle / self.WORKER).unlink()
+        self.assert_previous_state(self.run_fixture("-SkipMcp"), "worker")
+
+    def test_missing_configurator_keeps_both_previous_trees(self):
+        (self.package / "McpConfigurator").mkdir()
+        self.assert_previous_state(self.run_fixture(), "configurator")
+
+    def test_failed_server_activation_keeps_both_previous_trees(self):
+        # where.exe has no MCP behavior and rejects --install-server as an invalid switch.
+        fixture = self.package / "McpConfigurator" / self.CONFIGURATOR
+        fixture.parent.mkdir()
+        shutil.copyfile(Path(os.environ["SystemRoot"]) / "System32/where.exe", fixture)
+        self.assert_previous_state(self.run_fixture(), "failed")
 
 
 class InstallerMessageTests(unittest.TestCase):
