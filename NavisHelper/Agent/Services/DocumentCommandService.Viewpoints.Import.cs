@@ -142,6 +142,14 @@ namespace NavisHelper.Agent.Services
 
             var plans = BcfImportPlanner.Plan(read.Document, DocUnitsToMm(document, 1.0) / 1000.0);
             var apply = request.Apply == true;
+            var clashResults = new Lazy<ILookup<Guid, ClashResult>>(() =>
+            {
+                var clash = document.GetClash();
+                return (clash == null || clash.TestsData == null ? Enumerable.Empty<ClashResult>() :
+                    ClashApiCompat.GetClashTests(clash).SelectMany(test => ClashWorkflowService.EnumerateResults(test)))
+                    .ToLookup(result => result.Guid);
+            });
+            var revealedViewpointCount = 0;
             TryResolveSavedViewpointFolder(document.SavedViewpoints, targetFolderPath, false,
                 out var folder, out var folderExists, out _);
             var response = new SavedViewpointsImportResponse
@@ -206,22 +214,36 @@ namespace NavisHelper.Agent.Services
                                 else
                                     SectionBoxHelper.SetSectionBox(new BoundingBox3D(
                                         new Point3D(box.Min.X, box.Min.Y, box.Min.Z), new Point3D(box.Max.X, box.Max.Y, box.Max.Z)));
-                                var saved = ClashSavedViewpointCreationService.SaveCurrentViewpointWithAppearance(document, target, name);
-                                if (!saved.Created)
-                                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to save BCF viewpoint: " + name);
-                                name = saved.ViewpointName;
-                                if (plan.CommentLines.Count > 0)
+                                ModelItemCollection revealed = null;
+                                try
                                 {
-                                    TryResolveSavedViewpointFolder(document.SavedViewpoints, targetFolderPath, false, out folder, out _, out _);
-                                    var inserted = FindLastSavedViewpoint(folder, name);
-                                    if (inserted == null)
-                                        throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to locate saved BCF viewpoint: " + name);
-                                    foreach (var line in plan.CommentLines)
-                                        document.SavedViewpoints.AddComment(inserted,
-                                            SavedViewpointTransferService.CreateComment(line, CommentStatus.New, Environment.UserName));
+                                    var matches = clashResults.Value[plan.TopicGuid];
+                                    if (matches.Any())
+                                        revealed = ClashReportHiddenItemReveal.Reveal(document, matches);
+                                    if (revealed != null)
+                                        revealedViewpointCount++;
+                                    var saved = ClashSavedViewpointCreationService.SaveCurrentViewpointWithAppearance(document, target, name);
+                                    if (!saved.Created)
+                                        throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to save BCF viewpoint: " + name);
+                                    name = saved.ViewpointName;
+                                    if (plan.CommentLines.Count > 0)
+                                    {
+                                        TryResolveSavedViewpointFolder(document.SavedViewpoints, targetFolderPath, false, out folder, out _, out _);
+                                        var inserted = FindLastSavedViewpoint(folder, name);
+                                        if (inserted == null)
+                                            throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to locate saved BCF viewpoint: " + name);
+                                        foreach (var line in plan.CommentLines)
+                                            document.SavedViewpoints.AddComment(inserted,
+                                                SavedViewpointTransferService.CreateComment(line, CommentStatus.New, Environment.UserName));
+                                    }
+                                    response.ImportedViewpointCount++;
+                                    imported = true;
                                 }
-                                response.ImportedViewpointCount++;
-                                imported = true;
+                                finally
+                                {
+                                    if (!ClashReportHiddenItemReveal.Restore(document, revealed))
+                                        AddUniqueWarning(response.Warnings, "BCF topic " + plan.TopicGuid + ": its hidden clash items could not be hidden again.");
+                                }
                             }
                         }
                     }
@@ -230,8 +252,11 @@ namespace NavisHelper.Agent.Services
                     if (warning != null) preview.Warnings.Add(warning);
                     AddImportPreview(response, preview, CombineSavedItemPath(targetFolderPath, name), previewLimit, imported);
                 }
+                if (revealedViewpointCount > 0)
+                    AddUniqueWarning(response.Warnings, "Hidden clash items were shown for the viewpoints of " + revealedViewpointCount +
+                        " BCF topic(s); their visibility was restored afterwards.");
                 if (request.UpdateClashStatus == true)
-                    UpdateBcfClashStatuses(document, plans, apply, response);
+                    UpdateBcfClashStatuses(document, plans, apply, response, clashResults);
                 response.Changed = apply ? (bool?)(response.ImportedViewpointCount > 0 ||
                     response.CreatedFolderCount.GetValueOrDefault() > 0 || response.UpdatedClashStatusCount > 0) : null;
                 return response;
@@ -274,7 +299,8 @@ namespace NavisHelper.Agent.Services
         }
 
         private static void UpdateBcfClashStatuses(
-            Document document, BcfImportPlan plans, bool apply, SavedViewpointsImportResponse response)
+            Document document, BcfImportPlan plans, bool apply, SavedViewpointsImportResponse response,
+            Lazy<ILookup<Guid, ClashResult>> clashResults)
         {
             var statusPlans = plans.Viewpoints
                 .Where(item => Enum.TryParse(item.ClashStatus, true, out ClashResultStatus _)).ToList();
@@ -282,9 +308,7 @@ namespace NavisHelper.Agent.Services
                 return;
 
             var clash = document.GetClash();
-            var results = (clash == null || clash.TestsData == null ? Enumerable.Empty<ClashResult>() :
-                ClashApiCompat.GetClashTests(clash).SelectMany(test => ClashWorkflowService.EnumerateResults(test)))
-                .ToLookup(result => result.Guid);
+            var results = clashResults.Value;
             foreach (var plan in statusPlans)
             {
                 if (!Enum.TryParse(plan.ClashStatus, true, out ClashResultStatus status))
