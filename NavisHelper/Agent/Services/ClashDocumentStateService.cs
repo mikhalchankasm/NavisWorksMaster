@@ -28,12 +28,17 @@ namespace NavisHelper.Agent.Services
             }
             catch (Exception ex)
             {
+                snapshot.Selection = null;
                 warnings.Add("selection: " + ex.Message);
             }
 
             try
             {
-                if (document.ActiveView != null)
+                if (document.ActiveView == null)
+                {
+                    snapshot.ClippingCaptureFailed = true;
+                }
+                else
                 {
                     snapshot.ClippingPlanes = document.ActiveView.GetClippingPlanes();
                     snapshot.HasClippingPlanes = true;
@@ -135,8 +140,13 @@ namespace NavisHelper.Agent.Services
 
             try
             {
-                if (document == null || document.ActiveView == null)
+                if (document == null)
                     return string.Empty;
+
+                if (document.ActiveView == null)
+                    return snapshot != null && snapshot.HasClippingPlanes
+                        ? "Could not restore clipping planes: no active view."
+                        : string.Empty;
 
                 if (snapshot != null && snapshot.HasClippingPlanes && !string.IsNullOrWhiteSpace(snapshot.ClippingPlanes))
                 {
