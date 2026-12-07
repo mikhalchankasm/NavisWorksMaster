@@ -2144,7 +2144,7 @@ Additional outputs beyond `clash_save_viewpoints`:
 | `accumulatedResultCount` | int | Accumulated count across appended batches. |
 | `largeReportThreshold`, `largeReportConfirmationRequired` | scalar | Large scope guard. |
 | `outputDirectory`, `reportPath`, `manifestPath`, `clashBoxesPath` | string | Written artifact paths. |
-| `bcfPath` | string | `report.bcf` (BCF 2.1, one topic per clash, JPEG/PNG snapshots within a 200 MiB budget); empty when the BCF could not be written (see `warnings`). |
+| `bcfPath` | string | `report.bcf` (BCF 2.1, one topic per clash, PNG snapshots re-encoded from the report screenshots within a 200 MiB budget); empty when the BCF could not be written (see `warnings`). |
 | `screenshotCount`, `screenshotProfile`, `screenshotFormat`, `screenshotMaxWidth`, `screenshotMaxHeight`, `screenshotJpegQuality` | scalar | Screenshot output summary. |
 | `groupMode`, `artifactGranularity`, `clusterDistanceMm`, `clusterCount`, `returnedClusterCount` | scalar | Effective cluster/artifact settings and counts when report clustering is enabled. |
 | `verbosity`, `responseCompacted`, `compactOmittedFields[]` | scalar/array | Declares whether transport compaction was applied and lists fields omitted only from the MCP response. |
