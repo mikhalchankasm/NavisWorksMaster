@@ -176,6 +176,15 @@ class BuildLockTests(unittest.TestCase):
         self.assertEqual(TIMEOUT_EXIT, result)
         launch.assert_not_called()
 
+    def test_a_positive_timeout_can_expire_before_the_first_attempt(self):
+        with (mock.patch.object(build_lock.time, "monotonic", side_effect=(0, 2)),
+              mock.patch.object(build_lock, "try_lock") as attempt,
+              mock.patch.object(build_lock, "run_in_job") as run):
+            result = build_lock.main(["--lock-file", str(self.lock), "--timeout", "1", "--", "fake-build"])
+        self.assertEqual(75, result)
+        attempt.assert_not_called()
+        run.assert_not_called()
+
     def test_zero_timeout_can_still_take_an_available_lock_immediately(self):
         from scripts import build_lock
 
