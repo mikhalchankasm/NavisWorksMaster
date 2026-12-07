@@ -72,14 +72,18 @@ https://github.com/mikhalchankasm/NavisWorksMaster
 ШАГ 5. Настрой MCP-клиенты без удаления существующих серверов.
 Выполни:
 
-& "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --configure --clients all --create-missing
+& "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --configure --clients <id клиента, в котором ты работаешь>
+
+Id клиентов: claude-code, codex, cursor, opencode, kimi, zcode, antigravity, deepseek, qwen (claude-desktop — через .mcpb). Не используй `--clients all --create-missing` без просьбы пользователя: это создаёт конфиги и для программ, которых у него нет.
 
 Если configurator сообщает об отсутствии server, передай через `--mcp-server` путь junction `McpServer\NavisHelper.McpServer.exe` из строки `MCP client path:` в выводе install script.
 
 ШАГ 6. Проверь результат.
 Выполни:
 
-& "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --detect
+& "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --doctor --clients <тот же id>
+
+`--detect` показывает только найденные конфиги; `--doctor` проверяет, какой сервер клиент действительно запустит.
 
 Проверь, что:
 - нужный MCP-клиент найден;
@@ -94,7 +98,7 @@ https://github.com/mikhalchankasm/NavisWorksMaster
 - откуда установил: release installer, release ZIP или fallback из исходников;
 - какой config изменён;
 - какой server path прописан;
-- что показал --detect;
+- что показал --doctor;
 - нужно ли перезапустить клиент или Navisworks.
 
 === КОНЕЦ ИНСТРУКЦИИ ДЛЯ АГЕНТА ===

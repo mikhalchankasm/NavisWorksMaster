@@ -62,7 +62,6 @@ NavisHelper.McpServer/Tools/NavisworksSubtreeDumpTools.cs=4:338
 NavisHelper.McpServer/Tools/NavisworksTextureMappingTools.cs=1:223
 NavisHelper.McpServer/Tools/NavisworksTransferTools.cs=24:616
 NavisHelper.McpServer/Tools/NavisworksViewDisplaySettingsTools.cs=3:368
-NavisHelper.McpServer/Tools/NavisworksViewpointAnimationTools.cs=1:307
 NavisHelper.McpServer/Tools/NavisworksViewpointCameraTools.cs=4:428
 NavisHelper.McpServer/Tools/NavisworksViewpointTools.cs=7:347
 NavisHelper.McpServer/Tools/NavisworksVisibilityTools.cs=4:353

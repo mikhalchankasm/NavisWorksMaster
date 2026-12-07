@@ -314,10 +314,12 @@ or hide/override states. The csv, json and md formats remain for reviewing names
 indices; renaming them `.xml` does not make them importable. `clash_tests_export` still
 cannot feed its import sibling, which requires XML from Clash Detective.
 
-`saved_viewpoints_import` also reads `.bcf`/`.bcfzip` archives (BCF 2.0/2.1/3.0), up to
+`saved_viewpoints_import` also reads `.bcf`/`.bcfzip`/`.zip` archives (BCF 2.0/2.1/3.0), up to
 256 MiB. Each topic with a camera creates one uniquely named saved viewpoint in
 `targetFolderPath`, with its section box and comments; topics without cameras are skipped.
-The user's view, clipping and selection are restored after applying. The opt-in
+Only six axis-aligned clipping planes become a section box; any other clipping is reported as a
+per-topic warning. The user's view, clipping, selection and redlines are restored after applying
+(best effort: a component that cannot be restored is reported as a warning). The opt-in
 `updateClashStatus=true` matches topic GUIDs to clash result GUIDs, including grouped results,
 and writes mapped statuses. Dry-run reports the changes without editing. The response
 includes `Format` (`xml`/`bcf`), `BcfTopicCount`, `UpdatedClashStatusCount` (actual or planned
@@ -2141,6 +2143,7 @@ Additional outputs beyond `clash_save_viewpoints`:
 | `accumulatedResultCount` | int | Accumulated count across appended batches. |
 | `largeReportThreshold`, `largeReportConfirmationRequired` | scalar | Large scope guard. |
 | `outputDirectory`, `reportPath`, `manifestPath`, `clashBoxesPath` | string | Written artifact paths. |
+| `bcfPath` | string | `report.bcf` (BCF 2.1, one topic per clash, JPEG/PNG snapshots within a 200 MiB budget); empty when the BCF could not be written (see `warnings`). |
 | `screenshotCount`, `screenshotProfile`, `screenshotFormat`, `screenshotMaxWidth`, `screenshotMaxHeight`, `screenshotJpegQuality` | scalar | Screenshot output summary. |
 | `groupMode`, `artifactGranularity`, `clusterDistanceMm`, `clusterCount`, `returnedClusterCount` | scalar | Effective cluster/artifact settings and counts when report clustering is enabled. |
 | `verbosity`, `responseCompacted`, `compactOmittedFields[]` | scalar/array | Declares whether transport compaction was applied and lists fields omitted only from the MCP response. |

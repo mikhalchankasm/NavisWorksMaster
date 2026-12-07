@@ -64,12 +64,16 @@ Fallback для dev-установки без release:
 ШАГ 5. Повторно настрой MCP clients.
 Выполни:
 
-& "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --configure --clients all --create-missing
+& "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --configure --clients <id клиента, в котором ты работаешь>
+
+Id клиентов: claude-code, codex, cursor, opencode, kimi, zcode, antigravity, deepseek, qwen (claude-desktop — через .mcpb). Не используй `--clients all --create-missing` без просьбы пользователя: это создаёт конфиги и для программ, которых у него нет.
 
 ШАГ 6. Проверь обновление.
 Выполни:
 
-& "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --detect
+& "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --doctor --clients <тот же id>
+
+`--detect` показывает только найденные конфиги; `--doctor` проверяет, какой сервер клиент действительно запустит.
 
 Проверь наличие:
 - MCP server exe;
