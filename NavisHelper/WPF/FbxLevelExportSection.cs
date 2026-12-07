@@ -214,7 +214,7 @@ namespace NavisHelper.WPF
         private void OnModelsChanged(object sender, EventArgs args)
         {
             // Publishing the current export's NWD copy also raises CollectionChanged.
-            if (_running)
+            if (AgentRuntime.FbxLevelExportJobs?.IsPublishingCopy == true)
                 return;
             _modelsGeneration++;
             // Drop the old ModelItems at once: Remove and the row text must never read them after

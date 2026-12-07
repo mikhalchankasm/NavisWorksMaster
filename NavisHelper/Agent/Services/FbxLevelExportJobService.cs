@@ -22,6 +22,11 @@ namespace NavisHelper.Agent.Services
 
         public event EventHandler Changed;
 
+        internal bool IsPublishingCopy
+        {
+            get { lock (_sync) return _host != null && _host.IsPublishingCopy; }
+        }
+
         public FbxLevelExportJobService(Action<Action> postToUi)
         {
             _postToUi = postToUi ?? throw new ArgumentNullException(nameof(postToUi));

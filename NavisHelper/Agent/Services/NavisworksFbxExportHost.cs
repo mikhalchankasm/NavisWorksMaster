@@ -10,6 +10,7 @@ using Autodesk.Navisworks.Api.ComApi;
 using Autodesk.Navisworks.Api.Interop.ComApi;
 using NavisHelper.AI;
 using NavisHelper.Agent.Contracts;
+using NavisHelper.Core;
 using Newtonsoft.Json.Linq;
 
 namespace NavisHelper.Agent.Services
@@ -41,9 +42,10 @@ namespace NavisHelper.Agent.Services
         }
     }
 
-    internal sealed class NavisworksFbxExportHost : IFbxExportHost, IItemExportHost
+    internal sealed class NavisworksFbxExportHost : IFbxExportHost, IItemExportHost, IFbxExportDocumentGuard
     {
         private readonly Document _document;
+        private readonly string _modelFiles;
         private readonly object _runnerGate = new object();
         private KillOnCloseJob _runnerJob;
         private bool _runnerCanceled;
@@ -53,10 +55,29 @@ namespace NavisHelper.Agent.Services
         public NavisworksFbxExportHost(Document document, string operationId)
         {
             _document = document ?? throw new ArgumentNullException(nameof(document));
+            _modelFiles = ModelFiles(document);
             TempFolder = Path.Combine(Path.GetTempPath(), "NavisHelper", "item-export", operationId);
         }
 
         public string TempFolder { get; }
+        internal bool IsPublishingCopy { get; private set; }
+
+        // Append, remove, replace and reopen change the ordered list of model files or the document. Root wrappers
+        // are not compared: the export's own NWD publish raises CollectionChanged, and a false alarm would stop
+        // every Datasmith job.
+        public bool DocumentUnchanged()
+        {
+            return ReferenceEquals(Autodesk.Navisworks.Api.Application.ActiveDocument, _document)
+                && !_document.IsClear && string.Equals(ModelFiles(_document), _modelFiles, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string ModelFiles(Document document)
+        {
+            var names = new List<string>();
+            foreach (Model model in document.Models)
+                names.Add(model.SourceFileName + "|" + model.FileName);
+            return names.Count + ":" + string.Join("\n", names);
+        }
 
         public void SetHidden(IReadOnlyList<IFbxTreeNode> nodes, bool hidden)
         {
@@ -68,12 +89,39 @@ namespace NavisHelper.Agent.Services
 
         public string Export(string path)
         {
-            var state = ComApiBridge.State;
-            var options = state.GetIOPluginOptions("LcFbxExporterPlugin");
-            var status = state.DriveIOPlugin("LcFbxExporterPlugin", path, options);
-            if (status != nwEExportStatus.eExport_OK)
-                return status.ToString();
-            return File.Exists(path) ? null : "The FBX exporter wrote no file.";
+            var stagingPath = Path.Combine(Path.GetDirectoryName(path), "~nh-" + Guid.NewGuid().ToString("N").Substring(0, 12) + ".fbx");
+            try
+            {
+                var state = ComApiBridge.State;
+                var options = state.GetIOPluginOptions("LcFbxExporterPlugin");
+                var status = state.DriveIOPlugin("LcFbxExporterPlugin", stagingPath, options);
+                if (status != nwEExportStatus.eExport_OK)
+                    return status.ToString();
+                if (!File.Exists(stagingPath) || new FileInfo(stagingPath).Length == 0)
+                    return "The FBX exporter wrote no non-empty file.";
+                if (File.Exists(path))
+                    File.Replace(stagingPath, path, null);
+                else
+                    File.Move(stagingPath, path);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
+            }
+            finally
+            {
+                try
+                {
+                    if (File.Exists(stagingPath))
+                        File.Delete(stagingPath);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // The exporter's own result stays the answer; a locked staging file is only logged.
+                    Logger.Warn("Could not delete the FBX staging file " + stagingPath + ": " + ex.Message, "FbxExport");
+                }
+            }
         }
 
         public bool FileExists(string path) => File.Exists(path);
@@ -84,8 +132,16 @@ namespace NavisHelper.Agent.Services
             Directory.CreateDirectory(TempFolder);
             if (!Enum.TryParse("Navisworks2026", out DocumentFileVersion version))
                 return "This Navisworks version cannot publish a 2026 NWD copy.";
-            if (!DocumentCommandService.TryPublishWithEmbeddedTextures(_document, path, (int)version))
-                return "Navisworks did not publish the isolated NWD copy: " + path;
+            IsPublishingCopy = true;
+            try
+            {
+                if (!DocumentCommandService.TryPublishWithEmbeddedTextures(_document, path, (int)version))
+                    return "Navisworks did not publish the isolated NWD copy: " + path;
+            }
+            finally
+            {
+                IsPublishingCopy = false;
+            }
             return File.Exists(path) ? null : "Navisworks published no NWD copy: " + path;
         }
 

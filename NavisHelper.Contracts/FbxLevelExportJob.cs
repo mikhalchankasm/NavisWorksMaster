@@ -15,6 +15,12 @@ namespace NavisHelper.Agent.Contracts
         long FreeBytes(string folder);
     }
 
+    /// <summary>Checks that the model items retained by the export plan are still valid.</summary>
+    public interface IFbxExportDocumentGuard
+    {
+        bool DocumentUnchanged();
+    }
+
     /// <summary>Exports one planned item per step, restoring visibility before returning.</summary>
     public sealed class FbxLevelExportJob
     {
@@ -131,6 +137,14 @@ namespace NavisHelper.Agent.Contracts
                 {
                     if (_copies.Count == 0 && !_conversionInProgress)
                         Finish(FbxLevelExportJobStates.Canceled, nowUtc);
+                    return false;
+                }
+                // After cancellation: a cancel the user asked for is honoured even if the model changed too.
+                var documentGuard = host as IFbxExportDocumentGuard;
+                if (documentGuard != null && !documentGuard.DocumentUnchanged())
+                {
+                    _errorMessage = "The model changed during the export.";
+                    Finish(FbxLevelExportJobStates.Failed, nowUtc);
                     return false;
                 }
                 if (_nextItem == _plan.Items.Count)
