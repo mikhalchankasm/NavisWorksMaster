@@ -246,14 +246,19 @@ namespace NavisHelper.Agent.Host
                     Logger.Warn("Could not detach the report model collection: " + ex.Message, "AgentHost");
                 }
             }
-            _trackedReportModels = models;
+            _trackedReportModels = null;
             if (models != null)
+            {
                 models.CollectionChanged += OnReportModelsChanged;
+                _trackedReportModels = models;
+            }
         }
 
         private void OnReportModelsChanged(object sender, EventArgs e)
         {
-            _commandService.FailRunningClashReport("The loaded model collection changed.");
+            // Saving an FBX export's staging NWD also raises this event without changing the loaded model.
+            if (!_fbxLevelExportJobService.IsPublishingCopy)
+                _commandService.FailRunningClashReport("The loaded model collection changed.");
         }
 
         private void DetachTrackedDocument()
