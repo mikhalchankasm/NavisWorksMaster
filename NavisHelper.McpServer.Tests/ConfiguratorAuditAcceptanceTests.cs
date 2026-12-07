@@ -45,6 +45,40 @@ public sealed class ConfiguratorAuditAcceptanceTests : IDisposable
         Assert.False(again);
     }
 
+    // Pass-1 review: a block-scalar command is refused rather than half-rewritten.
+    [Fact]
+    public void DeepSeek_RefusesABlockScalarCommand()
+    {
+        var patch = "- id: mcp\n  config:\n    servers:\n      navishelper:\n        transport: stdio\n        command: >-\n          C:\\Old\\NavisHelper.McpServer.exe\n";
+
+        Assert.Throws<InvalidDataException>(() => DeepSeekPatchConfig.SetServer(patch, ServerPath, out _));
+    }
+
+    // Pass-1 review: an existing remote entry (non-stdio transport or url) is refused, and doctor does not call it configured.
+    [Theory]
+    [InlineData("        transport: sse\n        url: http://localhost:9000/sse\n")]
+    [InlineData("        url: http://localhost:9000/sse\n")]
+    public void DeepSeek_RefusesAndDoesNotReportARemoteEntry(string remote)
+    {
+        var patch = "- id: mcp\n  config:\n    servers:\n      navishelper:\n" + remote + "        command: '" + ServerPath + "'\n";
+        var path = Path.Combine(directory, "remote.yml");
+        File.WriteAllText(path, patch);
+
+        Assert.Throws<InvalidDataException>(() => DeepSeekPatchConfig.SetServer(patch, @"C:\New\NavisHelper.McpServer.exe", out _));
+        Assert.NotEqual("configured", ClientConfigurationReader.Read("deepseek", path).Status);
+    }
+
+    // Pass-1 review: a quoted 'false' is a string, not the Boolean flag.
+    [Fact]
+    public void DeepSeek_DoctorTreatsAQuotedFlagAsMalformed()
+    {
+        var path = Path.Combine(directory, "quoted.yml");
+        File.WriteAllText(path, "- id: mcp\n  config:\n    servers:\n      navishelper:\n        transport: stdio\n" +
+            "        command: '" + ServerPath + "'\n        enabled: 'false'\n");
+
+        Assert.Equal("malformed_config", ClientConfigurationReader.Read("deepseek", path).Status);
+    }
+
     [Fact]
     public void DeepSeek_DoctorDoesNotCallADisabledEntryConfigured()
     {
