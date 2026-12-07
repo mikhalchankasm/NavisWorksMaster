@@ -193,6 +193,20 @@ def restore_disposable_worktree(provider: str, worktree: Path, baseline: str) ->
     return result
 
 
+def _hidden_paths(index: str) -> list[str]:
+    """Index entries git does not compare with the worktree: assume-unchanged (lowercase tag) and skip-worktree (S).
+
+    Porcelain stays clean when such a file is overwritten, so its bytes have to be hashed directly.
+    Each `ls-files -s -v -z` record is "<tag> <mode> <object> <stage>\t<path>".
+    """
+    paths: list[str] = []
+    for record in index.split("\x00"):
+        meta, tab, path = record.partition("\t")
+        if tab and meta and (meta[0].islower() or meta[0] == "S"):
+            paths.append(path)
+    return paths
+
+
 def _dirty_paths(status: str) -> list[str]:
     """Paths from NUL-delimited porcelain, which emits them raw.
 
@@ -264,12 +278,18 @@ def fingerprint(checkout: Path) -> str:
     identical and the run looks clean while the owner's work is gone. Every path
     git lists is summarised as well, which is exactly the set porcelain cannot
     tell apart.
+
+    The index is hashed too (#829): a file both staged and edited (MM) keeps its
+    status and its worktree bytes when only its staged version changes, and a file
+    marked assume-unchanged or skip-worktree is hashed although porcelain hides it.
     """
     head = _git("-C", str(checkout), "rev-parse", "HEAD")
     status = _git("-C", str(checkout), "status", "--porcelain", "-z", "--untracked-files=all", strip=False)
+    index = _git("-C", str(checkout), "ls-files", "-s", "-v", "-z", strip=False)
     digest = hashlib.sha256()
     _frame(digest, b"H", head.encode("utf-8"), status.encode("utf-8", "replace"))
-    for path in _dirty_paths(status):
+    _frame(digest, b"I", b"index", index.encode("utf-8", "replace"))
+    for path in dict.fromkeys([*_dirty_paths(status), *_hidden_paths(index)]):
         kind, summary = _entry_digest(checkout / path)
         _frame(digest, kind, path.encode("utf-8", "replace"), summary)
     return digest.hexdigest()

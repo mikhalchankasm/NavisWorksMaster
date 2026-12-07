@@ -125,6 +125,38 @@ class BuildLockTests(unittest.TestCase):
         self.assertEqual(TIMEOUT_EXIT, result.returncode, result.stderr)
         self.assertNotIn("ran", result.stdout)
 
+
+    def test_a_failing_job_object_does_not_leave_the_suspended_child(self):
+        """#829 (Z09-04): creating the Job happens where a failure still kills the child."""
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import build_lock
+        import executor_primitives
+
+        started = []
+        real_popen = subprocess.Popen
+
+        def popen(*args, **kwargs):
+            process = real_popen(*args, **kwargs)
+            started.append(process)
+            return process
+
+        def failing_job():
+            raise OSError("CreateJobObjectW failed")
+
+        original_job, original_popen = executor_primitives._WindowsJob, build_lock.subprocess.Popen
+        executor_primitives._WindowsJob, build_lock.subprocess.Popen = failing_job, popen
+        try:
+            with self.assertRaises(OSError):
+                build_lock.run_in_job([sys.executable, "-c", "import time; time.sleep(60)"])
+        finally:
+            executor_primitives._WindowsJob, build_lock.subprocess.Popen = original_job, original_popen
+        self.assertEqual(len(started), 1)
+        left_running = started[0].poll() is None
+        if left_running:
+            started[0].kill()
+            started[0].wait()
+        self.assertFalse(left_running, "the suspended child outlived the failed Job")
+
     def test_a_missing_command_is_a_usage_error(self):
         result = subprocess.run([sys.executable, str(SCRIPT), "--lock-file", str(self.lock)],
                                 capture_output=True, encoding="utf-8", errors="replace", timeout=60)

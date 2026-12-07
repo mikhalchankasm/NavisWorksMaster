@@ -73,6 +73,9 @@ def parse_dacl(sddl: str) -> Dacl:
     if not sddl.startswith("D:"):
         raise ValueError("not a DACL: " + sddl[:40])
     body = sddl[2:]
+    # A conditional ACE carries a parenthesised expression the flat ACE pattern would split (#829).
+    if re.search(r"\([^()]*\(", body):
+        raise ValueError("conditional ACEs are not supported: " + sddl[:80])
     first = body.find("(")
     control = body if first < 0 else body[:first]
     return Dacl(control, tuple(_ACE.findall(body[len(control):])))
@@ -298,8 +301,17 @@ def restore_worktree_access(
             result["after" if role == "root" else "gitAfter"] = text
             exact = exact and text == before
         except (OSError, ValueError) as exc:
+            exact_before_failure = exact
             exact = False
             problems.append(f"{role}: {type(exc).__name__}: {exc}")
+            # Last resort: the snapshot text itself, even when the current DACL could not be parsed.
+            try:
+                backend.write_exact(path, before)
+                text = backend.read(path)
+                result["after" if role == "root" else "gitAfter"] = text
+                exact = exact_before_failure and text == before
+            except (OSError, ValueError) as again:
+                problems.append(f"{role}: the snapshot could not be written back: {again}")
     if not exact and not problems:
         problems.append("a DACL is not the one the run started with")
     result.update(reverted=reverted, missing=missing, unexpected=unexpected, daclRestored=exact,

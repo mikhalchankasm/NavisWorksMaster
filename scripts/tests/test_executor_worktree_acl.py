@@ -76,6 +76,41 @@ class FakeAcl:
 
 
 class GrantTests(unittest.TestCase):
+    CONDITIONAL = 'D:(A;OICIID;FA;;;SY)(XA;;FX;;;S-1-1-0;(@User.Project == "X"))'
+
+    def test_a_conditional_ace_is_refused_rather_than_mangled(self) -> None:
+        """#829 (Z09-06): the flat ACE parser cannot round-trip a conditional ACE, so it must not try."""
+        with self.assertRaises(ValueError):
+            subject.parse_dacl(self.CONDITIONAL)
+
+    def test_a_worktree_with_a_conditional_ace_is_never_granted(self) -> None:
+        class Conditional(FakeAcl):
+            def read(inner, path: Path) -> str:
+                return GrantTests.CONDITIONAL
+
+        backend = Conditional()
+        with self.assertRaises(ExecutorError) as raised:
+            self.grant(backend)
+        self.assertEqual(raised.exception.category, "SANDBOX_UNSAFE")
+        self.assertEqual(backend.writes, 0)
+
+    def test_restore_still_writes_the_snapshot_back_when_the_new_dacl_does_not_parse(self) -> None:
+        backend = FakeAcl()
+        state = self.grant(backend)
+        exact_writes: list[str] = []
+
+        class Unparsable(FakeAcl):
+            def read(inner, path: Path) -> str:
+                return GrantTests.CONDITIONAL if not exact_writes else str(state["before"])
+
+            def write_exact(inner, path: Path, sddl: str) -> None:
+                exact_writes.append(sddl)
+
+        result = subject.restore_worktree_access({**state, "gitPath": None}, set(), Unparsable())
+        self.assertFalse(result["restored"])
+        self.assertIn(str(state["before"]), exact_writes)
+        self.assertTrue(result["daclRestored"], result)
+
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
