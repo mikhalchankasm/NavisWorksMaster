@@ -24,7 +24,8 @@ namespace NavisHelper.WPF
             try
             {
                 if (string.IsNullOrEmpty(_clashCameraDiagDir))
-                    _clashCameraDiagDir = Path.Combine(Path.GetTempPath(), "NavisHelper-ClashCameraDiag-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+                    _clashCameraDiagDir = Path.Combine(Path.GetTempPath(),
+                        "NavisHelper-ClashCameraDiag-" + Guid.NewGuid().ToString("N") + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
 
                 Directory.CreateDirectory(_clashCameraDiagDir);
                 _clashCameraDiagIndex++;

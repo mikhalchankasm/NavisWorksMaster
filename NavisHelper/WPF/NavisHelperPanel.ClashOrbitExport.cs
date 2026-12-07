@@ -92,7 +92,8 @@ namespace NavisHelper.WPF
             var gifPath = saveDialog.FileName;
 
             var baseViewpoint = doc.CurrentViewpoint.CreateCopy();
-            var outputDir = Path.Combine(Path.GetTempPath(), "NavisHelper-ClashOrbitGif-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+            var outputDir = Path.Combine(Path.GetTempPath(),
+                "NavisHelper-ClashOrbitGif-" + Guid.NewGuid().ToString("N") + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
             var framesDir = Path.Combine(outputDir, "frames");
             var framePaths = new List<string>();
             Progress progress = null;
@@ -148,7 +149,7 @@ namespace NavisHelper.WPF
                     progress.Update((double)(i + 1) / frameCount);
                 }
 
-                if (framePaths.Count == 0)
+                if (progress.IsCanceled || framePaths.Count == 0)
                 {
                     SetGlobalStatusResource("Panel_Clash_Gif_Cancelled", Brushes.Orange);
                     return;
@@ -349,8 +350,35 @@ namespace NavisHelper.WPF
                 encoder.Frames.Add(frame);
             }
 
-            using (var stream = File.Create(outputPath))
-                encoder.Save(stream);
+            // Short sibling name: a long but valid GIF name plus a suffix could pass the 255-character limit.
+            var tempPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outputPath)) ?? string.Empty,
+                "~nh" + Guid.NewGuid().ToString("N").Substring(0, 12) + ".tmp");
+            var tempCreated = false;
+            try
+            {
+                using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write))
+                {
+                    tempCreated = true;
+                    encoder.Save(stream);
+                }
+
+                if (File.Exists(outputPath))
+                    File.Replace(tempPath, outputPath, null);
+                else
+                    File.Move(tempPath, outputPath);
+            }
+            finally
+            {
+                try
+                {
+                    if (tempCreated && File.Exists(tempPath))
+                        File.Delete(tempPath);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Warn("Failed to clean up Clash GIF temporary output: " + ex, "ClashUI");
+                }
+            }
             }
         }
     }
