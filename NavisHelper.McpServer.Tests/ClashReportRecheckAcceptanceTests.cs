@@ -51,6 +51,23 @@ public sealed class ClashReportRecheckAcceptanceTests
     }
 
     [Fact]
+    public void ScopeKey_DistinguishesObjectPairDistanceGranularityAndOriginalTestPositions()
+    {
+        var request = Request();
+        request.GroupMode = "object_pair";
+        var positions = new[] { 1, 3 };
+        var ids = new[] { TestA, TestB };
+        var baseline = ClashReportScopeKey.Build(request, "model-1", ids, positions);
+
+        Assert.NotEqual(baseline, ClashReportScopeKey.Build(request, "model-1", ids, new[] { 2, 4 }));
+        request.ClusterDistanceMm = 400;
+        Assert.NotEqual(baseline, ClashReportScopeKey.Build(request, "model-1", ids, positions));
+        request.ClusterDistanceMm = 100;
+        request.ArtifactGranularity = "cluster";
+        Assert.NotEqual(baseline, ClashReportScopeKey.Build(request, "model-1", ids, positions));
+    }
+
+    [Fact]
     public void Report_BindsAppendToResolvedTestsBeforeCreatingArtifacts()
     {
         var service = ReadService("ClashReportService.cs");

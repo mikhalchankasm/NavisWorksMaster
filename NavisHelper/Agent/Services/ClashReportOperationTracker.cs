@@ -163,6 +163,13 @@ namespace NavisHelper.Agent.Services
             }
         }
 
+        public void ClearArtifactPaths(ClashReportOperationState operation)
+        {
+            if (operation == null) return;
+            lock (_sync)
+                operation.ReportPath = operation.ManifestPath = string.Empty;
+        }
+
         public void UpdateBatchScope(ClashReportOperationState operation, int totalBatchCount)
         {
             if (operation == null)

@@ -75,7 +75,6 @@ namespace NavisHelper.Agent.Services
             var artifactPaths = ClashReportOutputHelper.BuildArtifactPaths(outputDirectory);
             var response = new ClashGenerateReportResponse
             {
-                ScopeKey = ClashReportScopeKey.Build(request),
                 Applied = apply,
                 RunTestsRequested = runTestsRequested,
                 RequestedTestName = FormatRequestedTestNames(request.TestName, request.TestNames, null),
@@ -94,6 +93,28 @@ namespace NavisHelper.Agent.Services
             if (statusFilterPlan.ShouldWarnIncludeAllOverrides)
                 response.Warnings.Add("includeAllStatuses=true overrides the provided statusFilters.");
 
+            if (Directory.Exists(outputDirectory) && apply && request.Overwrite != true && !append && Directory.EnumerateFileSystemEntries(outputDirectory).Any())
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Output directory already exists and is not empty. Pass overwrite=true or choose another outputDirectory.");
+
+            ClashReportOperationState operation = null;
+            if (apply)
+            {
+                operation = _owner.StartClashReportOperation(outputDirectory, response.ReportPath, response.ManifestPath, resultOffset, 0);
+                response.OperationId = operation.OperationId;
+            }
+
+            try
+            {
+            if (_owner.IsClashReportCancellationRequested(operation))
+                return CancelBeforeReportOutput(response, operation);
+            var clash = document.GetClash();
+            var tests = ClashApiCompat.GetClashTests(clash).ToList();
+            var matchedTests = ResolveClashTests(tests, request.TestName, request.TestNames).ToList();
+            var reportGroupMode = NormalizeClashReportClusterMode(request.GroupMode);
+            var clusterDistanceMm = NormalizePositiveDouble(request.ClusterDistanceMm, DefaultClashClusterDistanceMm, "clusterDistanceMm");
+            var orderedTests = matchedTests.OrderBy(test => GetClashTestIndex(tests, test)).ToList();
+            response.ScopeKey = ClashReportScopeKey.Build(request, GetReportDocumentIdentity(document),
+                orderedTests.Select(test => test.Guid).ToList(), orderedTests.Select(test => GetClashTestIndex(tests, test)).ToList());
             ClashGenerateReportResponse previousReport = null;
             var previousReportError = string.Empty;
             if (append && File.Exists(response.ManifestPath))
@@ -101,15 +122,19 @@ namespace NavisHelper.Agent.Services
                 try
                 {
                     previousReport = JsonConvert.DeserializeObject<ClashGenerateReportResponse>(File.ReadAllText(response.ManifestPath, Encoding.UTF8));
-                    // A manifest from before ScopeKey has no reliable record of its scope (its test label keeps request
-                    // order): it is accepted as before, with a warning that the scope was not checked.
-                    if (previousReport != null && previousReport.ScopeKey == null)
-                        response.Warnings.Add("The existing manifest predates report scope checks; make sure this batch uses the same tests and filters.");
+                    if (previousReport != null && (previousReport.ScopeKey == null
+                        || !previousReport.ScopeKey.StartsWith("v2|", StringComparison.Ordinal)))
+                    {
+                        previousReport = null;
+                        previousReportError = "Legacy manifest has unverifiable model/test provenance. Rebuild with append=false, "
+                            + "resultOffset=0 and overwrite=true, or choose an empty outputDirectory.";
+                    }
                     if (previousReport != null && previousReport.ScopeKey != null
                         && !string.Equals(previousReport.ScopeKey, response.ScopeKey, StringComparison.Ordinal))
                     {
                         previousReport = null;
-                        previousReportError = "Existing manifest was written for a different report scope.";
+                        previousReportError = "Existing manifest was written for a different report scope or loaded document session. "
+                            + "Rebuild from resultOffset=0 with append=false and overwrite=true, or choose an empty outputDirectory.";
                     }
                     if (previousReport != null)
                     {
@@ -138,30 +163,22 @@ namespace NavisHelper.Agent.Services
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "append=true requires a valid existing manifest.json in outputDirectory. " + reason);
             }
 
-            if (Directory.Exists(outputDirectory) && apply && request.Overwrite != true && !append && Directory.EnumerateFileSystemEntries(outputDirectory).Any())
-                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Output directory already exists and is not empty. Pass overwrite=true or choose another outputDirectory.");
-
-            ClashReportOperationState operation = null;
-            if (apply)
-            {
-                operation = _owner.StartClashReportOperation(outputDirectory, response.ReportPath, response.ManifestPath, resultOffset, 0);
-                response.OperationId = operation.OperationId;
-            }
-
-            try
-            {
-            var clash = document.GetClash();
-            var tests = ClashApiCompat.GetClashTests(clash).ToList();
-            var matchedTests = ResolveClashTests(tests, request.TestName, request.TestNames).ToList();
+            if (_owner.IsClashReportCancellationRequested(operation))
+                return CancelBeforeReportOutput(response, operation);
             if (runTestsRequested)
             {
+                Action testsCancelled = () =>
+                {
+                    _owner._clashReportOperations.Cancel(operation.OperationId);
+                    response.Warnings.Add("Clash report test run was cancelled before all requested tests were run.");
+                };
                 _owner.UpdateClashReportOperationState(operation, ClashReportOperationTracker.RunningTests, "Clash Detective tests are running before report generation.");
                 if (HasRequestedClashTestScope(request.TestName, request.TestNames))
                 {
                     RunClashTestsWithProgress(clash.TestsData, matchedTests, "NavisHelper: run Clash tests for report",
                         null,
                         (test, ex) => response.Warnings.Add(((test == null ? null : test.DisplayName) ?? "clash-test") + ": " + ex.Message),
-                        () => response.Warnings.Add("Clash report test run was cancelled before all matched tests were run."),
+                        testsCancelled,
                         () => _owner.IsClashReportCancellationRequested(operation),
                         response.Warnings);
                 }
@@ -170,7 +187,7 @@ namespace NavisHelper.Agent.Services
                     RunClashTestsWithProgress(clash.TestsData, tests, "NavisHelper: run all Clash tests for report",
                         null,
                         (test, ex) => response.Warnings.Add(((test == null ? null : test.DisplayName) ?? "clash-test") + ": " + ex.Message),
-                        () => response.Warnings.Add("Clash report test run was cancelled before all tests were run."),
+                        testsCancelled,
                         () => _owner.IsClashReportCancellationRequested(operation),
                         response.Warnings);
                 }
@@ -178,7 +195,12 @@ namespace NavisHelper.Agent.Services
                 response.TestsRun = true;
                 tests = ClashApiCompat.GetClashTests(clash).ToList();
                 matchedTests = ResolveClashTests(tests, request.TestName, request.TestNames).ToList();
+                orderedTests = matchedTests.OrderBy(test => GetClashTestIndex(tests, test)).ToList();
+                response.ScopeKey = ClashReportScopeKey.Build(request, GetReportDocumentIdentity(document),
+                    orderedTests.Select(test => test.Guid).ToList(), orderedTests.Select(test => GetClashTestIndex(tests, test)).ToList());
             }
+            if (_owner.IsClashReportCancellationRequested(operation))
+                return CancelBeforeReportOutput(response, operation);
             _owner.UpdateClashReportOperationState(operation, ClashReportOperationTracker.Running, "Clash report batch is preparing result scope.");
 
             var scopePage = ClashReportScopePageService.Build(
@@ -221,7 +243,6 @@ namespace NavisHelper.Agent.Services
             response.BoxMode = boxMode;
             var contextTransparency = NormalizeUnitDouble(request.ContextTransparency, DefaultClashReportContextTransparency, "contextTransparency");
             var useFullBoxTransparency = request.UseFullBoxTransparency == true;
-            var reportGroupMode = NormalizeClashReportClusterMode(request.GroupMode);
             var artifactGranularity = NormalizeClashReportArtifactGranularity(request.ArtifactGranularity);
             var clusterArtifacts = string.Equals(artifactGranularity, ClashReportOptionHelper.ArtifactGranularityCluster, StringComparison.OrdinalIgnoreCase);
             if (clusterArtifacts && string.Equals(reportGroupMode, ClashClusterModeNone, StringComparison.OrdinalIgnoreCase))
@@ -230,7 +251,6 @@ namespace NavisHelper.Agent.Services
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "artifactGranularity=cluster does not support append=true. Generate the complete filtered scope in one call.");
             if (clusterArtifacts && resultOffset != 0)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "artifactGranularity=cluster requires resultOffset=0.");
-            var clusterDistanceMm = NormalizePositiveDouble(request.ClusterDistanceMm, DefaultClashClusterDistanceMm, "clusterDistanceMm");
             var includeClusterMembers = request.IncludeClusterMembers.GetValueOrDefault(true);
             var maxMembersPerClusterInHtml = includeClusterMembers
                 ? ClampClashReportClusterMembersInHtml(request.MaxMembersPerClusterInHtml)
@@ -242,6 +262,8 @@ namespace NavisHelper.Agent.Services
                 response.Warnings.Add("useFullBoxTransparency=true with contextTransparency=0 leaves context objects unchanged.");
             if (useFullBoxTransparency && contextTransparency > 0)
                 response.Warnings.Add("useFullBoxTransparency now uses safe owner-level context transparency instead of scanning all objects inside the clash box.");
+            if (_owner.IsClashReportCancellationRequested(operation))
+                return CancelBeforeReportOutput(response, operation);
             ClashReportClusterContext clusterContext = null;
             if (!string.Equals(reportGroupMode, ClashClusterModeNone, StringComparison.OrdinalIgnoreCase))
             {
@@ -297,6 +319,8 @@ namespace NavisHelper.Agent.Services
             }
 
             _owner.UpdateClashReportOperationBatchScope(operation, rows.Count);
+            if (_owner.IsClashReportCancellationRequested(operation))
+                return CancelBeforeReportOutput(response, operation);
             if (Directory.Exists(outputDirectory) && request.Overwrite == true)
                 ClearClashReportOutputDirectory(outputDirectory);
             Directory.CreateDirectory(outputDirectory);
@@ -533,9 +557,13 @@ namespace NavisHelper.Agent.Services
                         + " clash(es) or cluster(s) could not be hidden again.");
             }
 
-            var cancelled = _owner.IsClashReportCancellationRequested(operation) && response.Items.Count < rows.Count;
-            response.Cancelled = cancelled;
             response.ReturnedResultCount = response.Items.Count;
+            response.ReturnedStatusCounts = ClashReportAccumulationHelper.BuildStatusCountsFromReportItems(response.Items);
+            var reportFileResponse = BuildClashReportFileResponse(response, append ? previousReport : null);
+            response.AccumulatedResultCount = reportFileResponse.Items.Count;
+            ClashReportArtifactWriter.WriteBcf(response, reportFileResponse, () => _owner.IsClashReportCancellationRequested(operation));
+            var cancelled = _owner.IsClashReportCancellationRequested(operation);
+            response.Cancelled = reportFileResponse.Cancelled = cancelled;
             if (clusterArtifacts && cancelled)
             {
                 response.NextResultOffset = 0;
@@ -549,8 +577,9 @@ namespace NavisHelper.Agent.Services
                 response.HasMoreResults = page.HasMore;
                 response.Truncated = response.HasMoreResults;
             }
-            var reportFileResponse = BuildClashReportFileResponse(response, append ? previousReport : null);
-            response.AccumulatedResultCount = reportFileResponse.Items.Count;
+            reportFileResponse.NextResultOffset = response.NextResultOffset;
+            reportFileResponse.HasMoreResults = response.HasMoreResults;
+            reportFileResponse.Truncated = response.Truncated;
             response.Message = clusterArtifacts && cancelled
                 ? "Cluster report generation was cancelled. Partial artifacts were written; rerun the complete filtered scope from resultOffset=0 with overwrite=true to rebuild all cluster artifacts."
                 : cancelled

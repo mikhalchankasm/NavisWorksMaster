@@ -11,6 +11,39 @@ namespace NavisHelper.Agent.Services
 {
     internal static class ClashReportArtifactWriter
     {
+        public static void WriteBcf(ClashGenerateReportResponse response, ClashGenerateReportResponse fileResponse, Func<bool> shouldStop)
+        {
+            if (string.IsNullOrEmpty(response.BcfPath))
+                return;
+
+            try
+            {
+                if (shouldStop())
+                    throw new OperationCanceledException();
+                if (!ClashReportBcfExport.TryWrite(fileResponse, response.BcfPath,
+                    Environment.UserName, DateTimeOffset.Now, path =>
+                    {
+                        if (shouldStop())
+                            throw new OperationCanceledException();
+                        return ConvertToPng(path);
+                    }, out var warnings))
+                {
+                    response.BcfPath = fileResponse.BcfPath = string.Empty;
+                }
+                response.Warnings.AddRange(warnings);
+                if (!ReferenceEquals(response.Warnings, fileResponse.Warnings))
+                    fileResponse.Warnings.AddRange(warnings);
+            }
+            catch (OperationCanceledException)
+            {
+                response.BcfPath = fileResponse.BcfPath = string.Empty;
+                const string warning = "BCF archive skipped because the report was cancelled; partial report files are preserved.";
+                response.Warnings.Add(warning);
+                if (!ReferenceEquals(response.Warnings, fileResponse.Warnings))
+                    fileResponse.Warnings.Add(warning);
+            }
+        }
+
         public static void WriteArtifacts(
             ClashGenerateReportResponse response,
             ClashGenerateReportResponse fileResponse,
@@ -20,18 +53,6 @@ namespace NavisHelper.Agent.Services
             if (response == null || fileResponse == null)
                 return;
 
-            if (!string.IsNullOrEmpty(response.BcfPath))
-            {
-                if (!ClashReportBcfExport.TryWrite(fileResponse, response.BcfPath,
-                    Environment.UserName, DateTimeOffset.Now, ConvertToPng, out var warnings))
-                {
-                    response.BcfPath = string.Empty;
-                    fileResponse.BcfPath = string.Empty;
-                }
-                response.Warnings.AddRange(warnings);
-                if (!ReferenceEquals(response.Warnings, fileResponse.Warnings))
-                    fileResponse.Warnings.AddRange(warnings);
-            }
             File.WriteAllText(response.ManifestPath, JsonConvert.SerializeObject(fileResponse, jsonSettings), Encoding.UTF8);
             File.WriteAllText(response.ClashBoxesPath, JsonConvert.SerializeObject(fileResponse.Items.Select(item => new
             {

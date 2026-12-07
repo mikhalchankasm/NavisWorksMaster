@@ -125,6 +125,26 @@ public sealed class ClashReportOperationTrackerTests
         Assert.Equal(ClashReportOperationTracker.Done, status.State);
     }
 
+    [Fact]
+    public void CancellationBeforeOutput_ClearsPathsAndRetainsCancellationStatusAndCounters()
+    {
+        var tracker = CreateTracker();
+        var operation = tracker.Start("out", "out/report.html", "out/manifest.json", 10, 20);
+        tracker.UpdateProgress(operation, 2, 3, 4);
+        tracker.Cancel(operation.OperationId);
+        tracker.ClearArtifactPaths(operation);
+        tracker.Complete(operation, true, "Cancelled");
+        var status = tracker.GetStatus(operation.OperationId);
+        Assert.Equal(ClashReportOperationTracker.Cancelled, status.State);
+        Assert.True(status.CancelRequested);
+        Assert.False(status.IsRunning);
+        Assert.Empty(status.ReportPath);
+        Assert.Empty(status.ManifestPath);
+        Assert.Equal(2, status.ProcessedResultCount);
+        Assert.Equal(3, status.CreatedViewpointCount);
+        Assert.Equal(4, status.ScreenshotCount);
+    }
+
     private static ClashReportOperationTracker CreateTracker()
     {
         var now = new DateTime(2026, 7, 7, 12, 0, 0, DateTimeKind.Utc);

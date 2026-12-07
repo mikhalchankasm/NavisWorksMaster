@@ -8,6 +8,41 @@ namespace NavisHelper.Agent.Contracts
 {
     public static class ClashReportScopeKey
     {
+        public static string Build(ClashGenerateReportRequest request, string documentIdentity, IReadOnlyList<Guid> matchedTestIds)
+        {
+            return Build(request, documentIdentity, matchedTestIds, null);
+        }
+
+        public static string Build(ClashGenerateReportRequest request, string documentIdentity, IReadOnlyList<Guid> matchedTestIds,
+            IReadOnlyList<int> testIndices)
+        {
+            if (string.IsNullOrWhiteSpace(documentIdentity)) throw new ArgumentException("Document identity is required.", nameof(documentIdentity));
+            if (matchedTestIds == null) throw new ArgumentNullException(nameof(matchedTestIds));
+            var key = new StringBuilder("v2|").Append(Build(request).Substring(3));
+            key.Append(documentIdentity.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(documentIdentity).Append('|');
+            if (testIndices != null && testIndices.Count != matchedTestIds.Count)
+                throw new ArgumentException("Each resolved test requires its original index.", nameof(testIndices));
+            for (var i = 0; i < matchedTestIds.Count; i++)
+            {
+                var id = matchedTestIds[i];
+                if (id == Guid.Empty) throw new ArgumentException("Resolved tests require non-empty GUIDs.", nameof(matchedTestIds));
+                key.Append(id.ToString("D")).Append(':');
+                if (testIndices != null)
+                    key.Append(testIndices[i].ToString(CultureInfo.InvariantCulture));
+                key.Append('|');
+            }
+            key.Append('|').Append(ClashReportOptionHelper.NormalizeArtifactGranularity(request.ArtifactGranularity)).Append('|');
+            var mode = ClashClusterKeyHelper.NormalizeReportMode(request.GroupMode);
+            if (mode != null && mode != ClashClusterKeyHelper.ModeNone)
+            {
+                var distance = request.ClusterDistanceMm.GetValueOrDefault(300);
+                if (double.IsNaN(distance) || double.IsInfinity(distance) || distance <= 0)
+                    throw new ArgumentException("Cluster distance must be finite and positive.", nameof(request));
+                key.Append(distance.ToString("R", CultureInfo.InvariantCulture));
+            }
+            return key.ToString();
+        }
+
         public static string Build(ClashGenerateReportRequest request)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));

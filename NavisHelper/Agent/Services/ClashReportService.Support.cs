@@ -17,6 +17,33 @@ namespace NavisHelper.Agent.Services
 {
     internal sealed partial class ClashReportService
     {
+        private ClashIsolationDocumentIdentity _reportDocument;
+        private string _reportDocumentKey;
+
+        private string GetReportDocumentIdentity(Document document)
+        {
+            // Session identity also checks loaded model GUIDs and paths, without reading source files.
+            if (_reportDocument == null || !_reportDocument.Matches(document))
+            {
+                _reportDocument = ClashIsolationDocumentIdentity.Capture(document);
+                _reportDocumentKey = Guid.NewGuid().ToString("N");
+            }
+            return _reportDocumentKey;
+        }
+
+        private ClashGenerateReportResponse CancelBeforeReportOutput(ClashGenerateReportResponse response, ClashReportOperationState operation)
+        {
+            response.Cancelled = true;
+            response.ReportPath = response.ManifestPath = response.ClashBoxesPath = response.BcfPath = string.Empty;
+            response.ReturnedResultCount = response.AccumulatedResultCount = 0;
+            response.ReturnedStatusCounts.Clear();
+            response.NextResultOffset = response.ResultOffset;
+            response.HasMoreResults = response.Truncated = true;
+            response.Message = "Clash report cancelled before output changes. Retry this batch in the same loaded document session.";
+            _owner._clashReportOperations.ClearArtifactPaths(operation);
+            _owner.CompleteClashReportOperation(operation, true, response.Message);
+            return response;
+        }
 
         internal static string NormalizeClashClusterMode(string groupMode)
         {
