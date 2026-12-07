@@ -123,4 +123,3 @@ public sealed class ClashReportRecheckAcceptanceTests
     private static string ReadService(string name) =>
         File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", name));
 }
-
