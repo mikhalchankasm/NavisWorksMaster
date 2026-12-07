@@ -169,7 +169,8 @@ public sealed class ItemExportAuditAcceptanceTests
         if (launch < 0)
             launch = source.IndexOf(".Start()", startInfo, StringComparison.Ordinal);
         Assert.True(launch > startInfo, "Runner launch not found");
-        Assert.Matches(@"startInfo\.Environment(?:Variables)?\.Remove\(\s*AiWorkerProtocol\.KeyEnvironmentVariable\s*\)",
+        Assert.Matches(@"startInfo\.Environment(?:Variables)?\.Remove\(\s*(?:" +
+            @"AiWorkerProtocol\.KeyEnvironmentVariable|DatasmithExportPlan\.AiWorkerKeyEnvironmentVariable|""OPEN_ROUTER_NW_KEY"")\s*\)",
             source.Substring(startInfo, launch - startInfo));
     }
 
