@@ -16,7 +16,8 @@ public sealed class ClashDocumentStateAcceptanceTests
         var restore = Method(source, "public static string RestoreAll(");
 
         Assert.Contains(".GetRedlines()", capture, StringComparison.Ordinal);
-        Assert.Contains(".SetRedlines(", source, StringComparison.Ordinal);
+        // Z10-03 (#823): the captured list itself is replayed, not an empty or rebuilt one.
+        Assert.Contains(".SetRedlines(snapshot.Redlines)", source, StringComparison.Ordinal);
         Assert.Contains("RestoreRedlines(", restore, StringComparison.Ordinal);
     }
 
