@@ -12,7 +12,18 @@ internal static partial class Program
         if (!File.Exists(path))
             return new JsonObject();
 
-        return ParseJsonObject(File.ReadAllText(path, Encoding.UTF8));
+        var text = File.ReadAllText(path, Encoding.UTF8);
+        if (string.IsNullOrWhiteSpace(text))
+            return new JsonObject();
+
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(text),
+            new JsonReaderOptions { CommentHandling = JsonCommentHandling.Allow, AllowTrailingCommas = true });
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.Comment)
+                throw new InvalidDataException("Client configuration contains comments; edit it by hand before retrying.");
+        }
+        return ParseJsonObject(text);
     }
 
     internal static JsonObject ParseJsonObject(string text)
@@ -20,7 +31,11 @@ internal static partial class Program
         if (string.IsNullOrWhiteSpace(text))
             return new JsonObject();
 
-        var node = JsonNode.Parse(text);
+        var node = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions
+        {
+            CommentHandling = JsonCommentHandling.Skip,
+            AllowTrailingCommas = true
+        });
         return node as JsonObject ?? throw new InvalidDataException("Client configuration root must be a JSON object.");
     }
 
@@ -52,7 +67,7 @@ internal static partial class Program
 
     internal static void EnsureLocalTransport(JsonObject server, string expectedType)
     {
-        if (server["url"] != null || (server["type"] != null && (server["type"] is not JsonValue value ||
+        if (server["url"] != null || server["httpUrl"] != null || (server["type"] != null && (server["type"] is not JsonValue value ||
             !value.TryGetValue<string>(out var type) || !string.Equals(type, expectedType, StringComparison.OrdinalIgnoreCase))))
             throw new InvalidDataException("Existing MCP server '" + ServerName + "' does not use '" + expectedType + "' transport.");
     }

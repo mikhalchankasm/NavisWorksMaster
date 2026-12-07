@@ -27,18 +27,24 @@ internal static class DeepSeekPatchConfig
         {
             Insert(lines, BlockEnd(lines, config, end, 2), new[] { "    servers:" }.Concat(block), newline);
         }
+        else if (server >= 0)
+        {
+            var serverEnd = BlockEnd(lines, server, end, 6);
+            if (Find(lines, server + 1, serverEnd, "        url:") >= 0 ||
+                Find(lines, server + 1, serverEnd, "        httpUrl:") >= 0 ||
+                ReadField(text, "transport") is { } transport && transport != "stdio")
+                throw new InvalidDataException("Remote MCP entry; edit cordis.patch.yml by hand before retrying.");
+            var commandLine = Find(lines, server + 1, serverEnd, "        command:");
+            if (commandLine < 0)
+                Insert(lines, serverEnd, new[] { block[2] }, newline);
+            else
+                lines[commandLine] = block[2] + lines[commandLine][Body(lines[commandLine]).Length..];
+            if (Find(lines, server + 1, serverEnd, "        transport:") < 0)
+                Insert(lines, server + 1, new[] { block[1] }, newline);
+        }
         else
         {
-            var position = server < 0 ? BlockEnd(lines, servers, end, 4) : server;
-            if (server >= 0 && lines.Skip(server).Take(BlockEnd(lines, server, end, 6) - server)
-                .Select(Body).SequenceEqual(block))
-            {
-                changed = false;
-                return text;
-            }
-            if (server >= 0)
-                lines.RemoveRange(server, BlockEnd(lines, server, end, 6) - server);
-            Insert(lines, position, block, newline);
+            Insert(lines, BlockEnd(lines, servers, end, 4), block, newline);
         }
         var updated = string.Concat(lines);
         changed = updated != text;
@@ -71,19 +77,33 @@ internal static class DeepSeekPatchConfig
     }
 
     internal static string? ReadCommand(string text)
+        => ReadField(text, "command");
+
+    internal static bool? ReadEnabled(string text)
+    {
+        var value = ReadRawField(text, "enabled");
+        if (value != null && (value.StartsWith('\'') || value.StartsWith('"')))
+            throw new InvalidDataException("Unsupported MCP enabled value.");
+        if (value != null) value = Unquote(value);
+        return value == null ? null : bool.TryParse(value, out var enabled) ? enabled :
+            throw new InvalidDataException("Unsupported MCP enabled value.");
+    }
+
+    internal static string? ReadField(string text, string key)
+        => ReadRawField(text, key) is { } value ? Unquote(value) : null;
+
+    private static string? ReadRawField(string text, string key)
     {
         var lines = Lines(text);
         var (_, end, _, _, server) = Locate(lines);
         if (server < 0) return null;
-        var command = Find(lines, server + 1, BlockEnd(lines, server, end, 6), "        command:");
-        return command < 0 ? null : Unquote(Value(lines[command]));
+        var field = Find(lines, server + 1, BlockEnd(lines, server, end, 6), "        " + key + ":");
+        return field < 0 ? null : Value(lines[field]);
     }
 
     private static (int Item, int End, int Config, int Servers, int Server) Locate(List<string> lines)
     {
-        if (lines.Any(line => !IsTrivia(line) && !line.StartsWith("- ", StringComparison.Ordinal) &&
-            !char.IsWhiteSpace(line[0])))
-            throw new InvalidDataException("Unsupported top-level YAML layout.");
+        CheckRootLayout(lines);
         for (var item = 0; item < lines.Count; item++)
         {
             if (!lines[item].StartsWith("- ", StringComparison.Ordinal)) continue;
@@ -109,6 +129,29 @@ internal static class DeepSeekPatchConfig
             return (item, end, config, servers, server);
         }
         return (-1, lines.Count, -1, -1, -1);
+    }
+
+    private static void CheckRootLayout(List<string> lines)
+    {
+        var seenItem = false;
+        foreach (var line in lines)
+        {
+            if (IsTrivia(line)) continue;
+            var body = Body(line);
+            if (body.StartsWith("- ", StringComparison.Ordinal))
+            {
+                seenItem = true;
+                if (body[2..].TrimStart().StartsWith('{') ||
+                    Regex.IsMatch(body, """^- +["']id["']\s*:"""))
+                    throw new InvalidDataException("Unsupported top-level YAML item.");
+            }
+            else if (!seenItem || !char.IsWhiteSpace(body[0]) ||
+                (body.TrimStart().StartsWith("- ", StringComparison.Ordinal) && body.TakeWhile(char.IsWhiteSpace).Count() <= 2) ||
+                Regex.IsMatch(body, """^  ["']id["']\s*:"""))
+            {
+                throw new InvalidDataException("Unsupported top-level YAML layout.");
+            }
+        }
     }
 
     private static List<string> Lines(string text) =>
