@@ -70,6 +70,14 @@ namespace NavisHelper.Agent.Contracts
             get { lock (_gate) return _state == FbxLevelExportJobStates.Running; }
         }
 
+        /// <summary>The file name shown for the running item: a Datasmith-only job names its .udatasmith output.</summary>
+        public static string CurrentItemName(string fbxFileName, ItemExportFormats formats)
+        {
+            if (string.IsNullOrEmpty(fbxFileName) || (formats & ItemExportFormats.Fbx) != 0)
+                return fbxFileName;
+            return Path.ChangeExtension(fbxFileName, ".udatasmith");
+        }
+
         public static FbxLevelExportJob Start(string operationId, FbxLevelExportPlan plan,
             string folder, bool overwrite, IFbxExportHost host, FbxLevelExportJob previous,
             DateTime nowUtc)
@@ -430,7 +438,7 @@ namespace NavisHelper.Agent.Contracts
                     ExportedItems = _nextItem,
                     SkippedItems = _plan.Skipped.Count,
                     CurrentItem = running && _nextItem < _plan.Items.Count
-                        ? _plan.Items[_nextItem].FileName : null,
+                        ? CurrentItemName(_plan.Items[_nextItem].FileName, _formats) : null,
                     Files = files,
                     ErrorMessage = _errorMessage,
                     StartedAtUtc = _startedAtUtc,
