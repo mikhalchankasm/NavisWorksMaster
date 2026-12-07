@@ -69,7 +69,7 @@ internal static class ClientConfigurationReader
                     server = value as JsonObject ?? throw new InvalidDataException();
                 }
                 field = key => Normalize(server[key]);
-                transportField = key => server[key];
+                transportField = Program.JsonField(server);
             }
             var enabled = Flag(field("enabled"), true);
             _ = Flag(field("disabled"), false);

@@ -52,7 +52,7 @@ internal static class RemovalOwnership
                     "zcode" => json["mcp"]?["servers"]?["navishelper"],
                     _ => json["mcpServers"]?["navishelper"]
                 };
-                if (Program.HasRemoteTransport(key => server?[key], client == "opencode" ? "local" : "stdio"))
+                if (Program.HasRemoteTransport(Program.JsonField(server as JsonObject), client == "opencode" ? "local" : "stdio"))
                     return false;
                 var parts = server?["command"] as JsonArray;
                 command = (parts == null ? server?["command"] : parts.FirstOrDefault())?.GetValue<string>();

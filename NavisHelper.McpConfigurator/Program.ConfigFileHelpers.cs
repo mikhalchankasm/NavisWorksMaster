@@ -67,9 +67,15 @@ internal static partial class Program
 
     internal static void EnsureLocalTransport(JsonObject server, string expectedType)
     {
-        if (HasRemoteTransport(key => server[key], expectedType))
+        if (HasRemoteTransport(JsonField(server), expectedType))
             throw new InvalidDataException("Existing MCP server '" + ServerName + "' does not use '" + expectedType + "' transport.");
     }
+
+    // An explicit JSON null is not an absent key: "serverUrl": null or "type": null still marks a non-local entry.
+    internal static readonly object ExplicitJsonNull = new();
+
+    internal static Func<string, object?> JsonField(JsonObject? server) =>
+        key => server != null && server.TryGetPropertyValue(key, out var node) ? node ?? ExplicitJsonNull : null;
 
     internal static bool HasRemoteTransport(Func<string, object?> field, string expectedType)
     {

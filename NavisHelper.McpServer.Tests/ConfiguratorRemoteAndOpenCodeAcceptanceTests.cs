@@ -77,6 +77,24 @@ public sealed class ConfiguratorRemoteAndOpenCodeAcceptanceTests : IDisposable
         Assert.Equal(expected, Configurator.ResolveOpenCodeConfigPath(_profile, _appData, null), StringComparer.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void OpenCode_ABlankOverrideIsIgnored()
+    {
+        var expected = Path.Combine(_profile, ".config", "opencode", "opencode.json");
+
+        Assert.Equal(expected, Configurator.ResolveOpenCodeConfigPath(_profile, _appData, " "), StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("serverUrl")]
+    [InlineData("type")]
+    public void ExplicitNullTransportFields_AreNotTreatedAsLocal(string field)
+    {
+        var server = (JsonObject)JsonNode.Parse("{\"command\":\"x.exe\",\"" + field + "\":null}")!;
+
+        Assert.Throws<InvalidDataException>(() => Configurator.EnsureLocalTransport(server, "stdio"));
+    }
+
     // Z07-04: Antigravity's remote fields are serverUrl (and sseUrl elsewhere); configure must refuse them.
     [Theory]
     [InlineData("serverUrl")]

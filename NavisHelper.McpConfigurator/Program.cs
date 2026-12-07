@@ -226,8 +226,17 @@ internal static partial class Program
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var openCodeConfigPath = Path.GetFullPath(ResolveOpenCodeConfigPath(
-            userProfile, appData, Environment.GetEnvironmentVariable("OPENCODE_CONFIG")));
+        string openCodeConfigPath;
+        try
+        {
+            openCodeConfigPath = Path.GetFullPath(ResolveOpenCodeConfigPath(
+                userProfile, appData, Environment.GetEnvironmentVariable("OPENCODE_CONFIG")));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            // A malformed OPENCODE_CONFIG must not stop the other clients; OpenCode falls back to its own files.
+            openCodeConfigPath = Path.GetFullPath(ResolveOpenCodeConfigPath(userProfile, appData, null));
+        }
 
         return new IMcpClientAdapter[]
         {
@@ -265,7 +274,7 @@ internal static partial class Program
 
     internal static string ResolveOpenCodeConfigPath(string userProfile, string appData, string? overridePath)
     {
-        if (!string.IsNullOrEmpty(overridePath))
+        if (!string.IsNullOrWhiteSpace(overridePath))
             return overridePath;
 
         var standard = Path.Combine(userProfile, ".config", "opencode", "opencode.json");
