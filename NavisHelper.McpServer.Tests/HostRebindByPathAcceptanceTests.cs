@@ -78,7 +78,7 @@ public sealed class HostRebindByPathAcceptanceTests
         var sources = Directory.GetFiles(Path.Combine(Root(), "NavisHelper", "Agent", "Host"), "AgentHostService*.cs")
             .Select(File.ReadAllText);
 
-        Assert.Contains(sources, source => source.Contains("DocumentPath =", StringComparison.Ordinal));
+        Assert.Contains(sources, source => System.Text.RegularExpressions.Regex.IsMatch(source, @"(?<![\w.])DocumentPath\s*=\s*\w"));
     }
 
     // host_status shows the rebind warning instead of dropping it.
