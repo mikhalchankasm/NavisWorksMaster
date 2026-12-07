@@ -127,7 +127,8 @@ public sealed class DocumentInstanceTrackerTests
                            && !line.Contains("private void AttachTrackedDocument(", StringComparison.Ordinal))
             .ToList();
 
-        Assert.Equal(4, lines.Count);
+        // Both Start overloads share StartCore since #822, so start attaches once.
+        Assert.Equal(3, lines.Count);
         Assert.All(lines, line => Assert.Contains("DocumentResetTrigger.", line, StringComparison.Ordinal));
     }
 
