@@ -380,7 +380,7 @@
     <value>Фильтр: {0}</value>
   </data>
   <data name="Panel_Section_FitSelection_Action" xml:space="preserve">
-    <value>В выделенные элементы</value>
+    <value>Обрезать по выделению</value>
   </data>
   <data name="Panel_FromObject" xml:space="preserve">
     <value>С объекта</value>
@@ -631,7 +631,7 @@
   <data name="Panel_Views_ObjectList" xml:space="preserve"><value>Объекты вида</value></data>
   <data name="Panel_Views_AddSelected" xml:space="preserve"><value>Добавить выделенные в модели объекты</value></data>
   <data name="Panel_Views_ApplyToTable" xml:space="preserve"><value>К выделенным в таблице</value></data>
-  <data name="Panel_Views_ApplyToTable_ToolTip" xml:space="preserve"><value>Подогнать секущий куб по строкам, выделенным в таблице «Объекты вида».</value></data>
+  <data name="Panel_Views_ApplyToTable_ToolTip" xml:space="preserve"><value>Установить секущий куб по выделенным строкам таблицы «Объекты вида», сохранив текущий ракурс.</value></data>
   <data name="Panel_Refresh" xml:space="preserve">
     <value>Обновить</value>
   </data>
@@ -773,13 +773,13 @@
     <value>Сначала выберите уровень дерева A или B</value>
   </data>
   <data name="Panel_Section_Show_ToolTip" xml:space="preserve">
-    <value>Установить Section Box по текущему выделению</value>
+    <value>Установить секущий куб по текущему выделению, сохранив текущий ракурс.</value>
   </data>
   <data name="Panel_HeightMarks_Graphics_ToolTip" xml:space="preserve">
     <value>Показать временные Graphics.Text2D-метки для текущего выделения, не меняя камеру.</value>
   </data>
   <data name="Panel_Model_BoundsInfo_ToolTip" xml:space="preserve">
-    <value>Показать габариты текущего выделения и скопировать значения в буфер обмена</value>
+    <value>Показать габариты выделения в строке состояния.</value>
   </data>
   <data name="Panel_Views_Sort_ToolTip" xml:space="preserve">
     <value>Сортировать все сохранённые точки обзора по имени (алфавитный порядок)</value>
@@ -1617,8 +1617,8 @@
   <data name="Panel_Selection_MemoryRestored_Format" xml:space="preserve">
     <value>Слот {0}: восстановлено {1} эл.</value>
   </data>
-  <data name="Panel_Selection_Bounds_Title" xml:space="preserve">
-    <value>Габариты выделения</value>
+  <data name="Panel_Selection_BoundsSummary_Format" xml:space="preserve">
+    <value>Габариты (X × Y × Z): {0:0.###} × {1:0.###} × {2:0.###} мм</value>
   </data>
   <data name="Panel_Selection_Bounds_SelectItems" xml:space="preserve">
     <value>Выберите хотя бы один элемент.</value>
@@ -1640,11 +1640,11 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Selection_BoundsCopied_Format" xml:space="preserve">
     <value>Габариты скопированы: {0:0.###} × {1:0.###} × {2:0.###} мм</value>
   </data>
-  <data name="Panel_Selection_BoundsCopiedToClipboard" xml:space="preserve">
-    <value>Значения скопированы в буфер обмена.</value>
+  <data name="Panel_Selection_BoundsCopyFailed_Format" xml:space="preserve">
+    <value>Не удалось скопировать габариты выделения: {0}</value>
   </data>
   <data name="Panel_Selection_BoundsFailed_Format" xml:space="preserve">
-    <value>Не удалось получить или скопировать габариты: {0}</value>
+    <value>Не удалось определить габариты выделения: {0}</value>
   </data>
   <data name="Panel_Selection_HistoryDocumentChanged" xml:space="preserve">
     <value>История Section Box относится к другому документу и очищена</value>
@@ -2021,10 +2021,10 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
     <value>Сбросить section box и прозрачность контекста</value>
   </data>
   <data name="Panel_CommandPalette_SelectionBounds_Title" xml:space="preserve">
-    <value>Габариты выделения</value>
+    <value>Скопировать габариты выделения</value>
   </data>
   <data name="Panel_CommandPalette_SelectionBounds_Description" xml:space="preserve">
-    <value>Показать габариты выделения и скопировать значения в буфер обмена</value>
+    <value>Скопировать размеры и координаты выделения в буфер обмена</value>
   </data>
   <data name="Panel_CommandPalette_CsvAttributes_Title" xml:space="preserve">
     <value>CSV → атрибуты</value>

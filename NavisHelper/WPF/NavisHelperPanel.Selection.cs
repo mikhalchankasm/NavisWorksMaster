@@ -230,93 +230,70 @@ namespace NavisHelper.WPF
             }
         }
 
+        private void ShowSelectionBounds()
+        {
+            ReportSelectionBounds(copyToClipboard: false);
+        }
+
         private void ShowAndCopySelectionBounds()
         {
-            string title = PanelUi("Panel_Selection_Bounds_Title");
+            ReportSelectionBounds(copyToClipboard: true);
+        }
+
+        private void ReportSelectionBounds(bool copyToClipboard)
+        {
             try
             {
                 var document = NwApplication.ActiveDocument;
                 var selection = document?.CurrentSelection?.SelectedItems;
                 if (selection == null || selection.Count == 0)
                 {
-                    SetGlobalStatusResource(
-                        "Panel_Selection_Bounds_SelectItems",
-                        Brushes.Orange);
-                    MessageBox.Show(
-                        PanelUi("Panel_Selection_Bounds_SelectItems"),
-                        title,
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
+                    SetGlobalStatusResource("Panel_Selection_Bounds_SelectItems", Brushes.Orange);
                     return;
                 }
 
                 var bounds = selection.BoundingBox();
                 if (bounds == null)
                 {
-                    SetGlobalStatusResource(
-                        "Panel_Selection_BoundsUnavailable",
-                        Brushes.Orange);
-                    MessageBox.Show(
-                        PanelUi("Panel_Selection_BoundsUnavailable"),
-                        title,
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
+                    SetGlobalStatusResource("Panel_Selection_BoundsUnavailable", Brushes.Orange);
                     return;
                 }
 
-                var documentUnits = document.Units;
-                var documentUnitsPerMillimeter = SectionBoxHelper.MmToDocUnits(1.0);
+                var documentUnitsPerMillimeter = SectionBoxHelper.MmToDocUnits(document, 1.0);
                 if (documentUnitsPerMillimeter <= 0 || double.IsNaN(documentUnitsPerMillimeter) || double.IsInfinity(documentUnitsPerMillimeter))
                     throw new InvalidOperationException(
                         PanelUi("Panel_Selection_ModelUnitScaleFailed"));
 
-                var sizeXmm = (bounds.Max.X - bounds.Min.X) / documentUnitsPerMillimeter;
-                var sizeYmm = (bounds.Max.Y - bounds.Min.Y) / documentUnitsPerMillimeter;
-                var sizeZmm = (bounds.Max.Z - bounds.Min.Z) / documentUnitsPerMillimeter;
-                var text = UiLocalizationService.Current.Format(
-                    "Panel_Selection_BoundsReport_Format",
-                    selection.Count,
-                    sizeXmm,
-                    sizeYmm,
-                    sizeZmm,
-                    documentUnits,
-                    bounds.Min.X,
-                    bounds.Min.Y,
-                    bounds.Min.Z,
-                    bounds.Max.X,
-                    bounds.Max.Y,
-                    bounds.Max.Z,
-                    bounds.Center.X,
-                    bounds.Center.Y,
-                    bounds.Center.Z);
+                var min = bounds.Min;
+                var max = bounds.Max;
+                var sizeXmm = (max.X - min.X) / documentUnitsPerMillimeter;
+                var sizeYmm = (max.Y - min.Y) / documentUnitsPerMillimeter;
+                var sizeZmm = (max.Z - min.Z) / documentUnitsPerMillimeter;
+                var statusResource = "Panel_Selection_BoundsSummary_Format";
+                if (copyToClipboard)
+                {
+                    var center = bounds.Center;
+                    var text = UiLocalizationService.Current.Format(
+                        "Panel_Selection_BoundsReport_Format",
+                        selection.Count,
+                        sizeXmm,
+                        sizeYmm,
+                        sizeZmm,
+                        document.Units,
+                        min.X, min.Y, min.Z,
+                        max.X, max.Y, max.Z,
+                        center.X, center.Y, center.Z);
+                    System.Windows.Clipboard.SetText(text);
+                    statusResource = "Panel_Selection_BoundsCopied_Format";
+                }
 
-                System.Windows.Clipboard.SetText(text);
-                SetGlobalStatusResource(
-                    "Panel_Selection_BoundsCopied_Format",
-                    Brushes.DarkGreen,
-                    sizeXmm,
-                    sizeYmm,
-                    sizeZmm);
-                MessageBox.Show(
-                    text + "\r\n\r\n" + PanelUi("Panel_Selection_BoundsCopiedToClipboard"),
-                    title,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                SetGlobalStatusResource(statusResource, Brushes.DarkGreen, sizeXmm, sizeYmm, sizeZmm);
             }
             catch (Exception ex)
             {
-                Logger.Warn("Failed to copy selection bounds: " + ex, "SelectionSectionBox");
-                SetGlobalStatusResource(
-                    "Panel_Selection_BoundsFailed_Format",
-                    Brushes.Red,
-                    ex.Message);
-                MessageBox.Show(
-                    UiLocalizationService.Current.Format(
-                        "Panel_Selection_BoundsFailed_Format",
-                        ex.Message),
-                    title,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                Logger.Warn("Selection bounds command failed: " + ex, "SelectionSectionBox");
+                var resource = copyToClipboard ? "Panel_Selection_BoundsCopyFailed_Format" : "Panel_Selection_BoundsFailed_Format";
+                SetGlobalStatusResource(resource, Brushes.Red, ex.Message);
             }
         }
 
