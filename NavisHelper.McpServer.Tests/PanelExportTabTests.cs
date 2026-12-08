@@ -53,12 +53,26 @@ public sealed class PanelExportTabTests
         Assert.Contains("Grid.SetRow(quickActions, 0);", panel, StringComparison.Ordinal);
         Assert.Contains("Grid.SetRow(_mainTabControl, 1);", panel, StringComparison.Ordinal);
         foreach (var action in new[] { "TreeNavigation.SelectParents", "TreeNavigation.SelectChildren", "SaveSelectionSetSlot(0)", "RecallSelectionSetSlot(0)",
-            "OnCreateSearchSelectionSet", "CopySelectedNames.CBC", "ShowAndCopySelectionBounds", "FilterModels.COMPANY", "ShowSelectionSectionBox",
+            "OnCreateSearchSelectionSet", "CopySelectedNames.CBC", "ShowSelectionBounds", "FilterModels.COMPANY", "ShowSelectionSectionBox",
             "CreateMarkSelectionButton(width)", "CreateCenterPointsButton(width)", "CreateSelectionNamesButton(width)" })
             Assert.Contains(action, strip, StringComparison.Ordinal);
         var views = Body(all, "private UIElement CreateViewpointsContent()");
         foreach (var command in new[] { "new ViewRotationSection(", "CreateMarkSelectionButton()", "CreateCenterPointsButton()", "CreateSelectionNamesButton()" })
             Assert.Contains(command, views, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheBoundsButtonShowsAStatusAndCopyingRequiresThePaletteAction()
+    {
+        var panel = Read("NavisHelperPanel.cs");
+        var selection = Read("NavisHelperPanel.Selection.cs");
+        Assert.Contains("ShowSelectionBounds", Body(AllPanelSources(), "private UIElement CreateQuickActions()"), StringComparison.Ordinal);
+        Assert.Contains("RegisterPaletteCommand(\"SelectionBounds\", ShowAndCopySelectionBounds);", panel, StringComparison.Ordinal);
+        Assert.Contains("ReportSelectionBounds(copyToClipboard: false);", Body(selection, "private void ShowSelectionBounds()"), StringComparison.Ordinal);
+        Assert.Contains("ReportSelectionBounds(copyToClipboard: true);", Body(selection, "private void ShowAndCopySelectionBounds()"), StringComparison.Ordinal);
+        var report = Body(selection, "private void ReportSelectionBounds(bool copyToClipboard)");
+        Assert.Contains("Panel_Selection_BoundsSummary_Format", report, StringComparison.Ordinal);
+        Assert.DoesNotContain("MessageBox.Show", report, StringComparison.Ordinal);
     }
 
     [Fact]

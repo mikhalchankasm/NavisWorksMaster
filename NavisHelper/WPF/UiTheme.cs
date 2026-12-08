@@ -136,6 +136,7 @@ namespace NavisHelper.WPF
 
         // ---- Кнопки: плоский стиль с 3 вариантами ----
 
+        private static Style _buttonToolTipStyle;
         private static Style _neutralButtonStyle;
         private static Style _primaryButtonStyle;
         private static Style _destructiveButtonStyle;
@@ -220,7 +221,7 @@ namespace NavisHelper.WPF
             disabled.Setters.Add(new Setter(Control.ForegroundProperty, BtnDisabledText));
             template.Triggers.Add(disabled);
 
-            var style = new Style(typeof(Button));
+            var style = new Style(typeof(Button), ButtonToolTipStyle());
             style.Setters.Add(new Setter(Control.ForegroundProperty, fg));
             style.Setters.Add(new Setter(Control.TemplateProperty, template));
             style.Setters.Add(new Setter(Control.SnapsToDevicePixelsProperty, true));
@@ -228,7 +229,17 @@ namespace NavisHelper.WPF
             return style;
         }
 
-        // ---- Небутонные контролы: лёгкие implicit-стили ----
+        private static Style ButtonToolTipStyle()
+        {
+            if (_buttonToolTipStyle != null) return _buttonToolTipStyle;
+
+            var style = new Style(typeof(Button));
+            style.Setters.Add(new Setter(ToolTipService.PlacementProperty, PlacementMode.Top));
+            style.Seal();
+            return _buttonToolTipStyle = style;
+        }
+
+        // ---- Лёгкие implicit-стили ----
 
         /// <summary>
         /// Installs panel-wide flat styles. Local and explicit styles keep precedence,
@@ -238,6 +249,7 @@ namespace NavisHelper.WPF
         {
             if (root == null) return;
 
+            root.Resources[typeof(Button)] = ButtonToolTipStyle();
             root.Resources[typeof(TextBox)] = _textBoxStyle ?? (_textBoxStyle = BuildTextBoxStyle());
             root.Resources[typeof(CheckBox)] = _checkBoxStyle ?? (_checkBoxStyle = BuildCheckBoxStyle());
             root.Resources[typeof(RadioButton)] = _radioButtonStyle ?? (_radioButtonStyle = BuildRadioButtonStyle());
@@ -982,7 +994,7 @@ namespace NavisHelper.WPF
             pressed.Setters.Add(new Setter(WpfBorder.BackgroundProperty, pressedBg, "Bd"));
             template.Triggers.Add(pressed);
 
-            var style = new Style(typeof(Button));
+            var style = new Style(typeof(Button), ButtonToolTipStyle());
             style.Setters.Add(new Setter(Control.ForegroundProperty, fg));
             style.Setters.Add(new Setter(Control.TemplateProperty, template));
             style.Seal();

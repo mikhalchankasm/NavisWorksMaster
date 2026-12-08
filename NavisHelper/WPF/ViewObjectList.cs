@@ -21,7 +21,6 @@ namespace NavisHelper.WPF
             _table = new FilteredObjectTable<Row>(bindings, _rows, row => row.ObjectName, RemoveRows);
             _table.AddColumn(nameof(Row.ObjectName), "Panel_Object", new DataGridLength(2, DataGridLengthUnitType.Star));
             _table.AddColumn(nameof(Row.ParentName), "Panel_Parent", new DataGridLength(1, DataGridLengthUnitType.Star));
-            _table.Grid.Height = 148;
             _table.AddFilterAction(addSelected);
         }
 

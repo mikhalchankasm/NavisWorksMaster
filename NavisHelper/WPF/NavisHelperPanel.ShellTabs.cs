@@ -84,8 +84,8 @@ namespace NavisHelper.WPF
 
             row.Children.Add(Icon("M6,4 H17 V16 H6 Z M3,13 V1 H14 M8,8 H15 M8,12 H15", "Panel_CopyNames",
                 "Panel_Model_CopyNames_ToolTip", () => ExecutePlugin("CopySelectedNames.CBC"), needsSelection: true));
-            row.Children.Add(Icon("M3,4 H17 V14 H3 Z M3,14 L17,4 M3,10 V14 H7 M13,4 H17 V8",
-                "Panel_Bounds", "Panel_Model_BoundsInfo_ToolTip", ShowAndCopySelectionBounds, needsSelection: true));
+            row.Children.Add(Icon("M3,9 A7,7 0 1 1 17,9 A7,7 0 1 1 3,9 M10,8 V13 M10,5 V5.3",
+                "Panel_Bounds", "Panel_Model_BoundsInfo_ToolTip", ShowSelectionBounds, needsSelection: true));
             row.Children.Add(Icon("M2,3 H18 L12,9 V15 L8,17 V9 Z", "Panel_Model_FilterList_Action",
                 "Panel_Model_FilterList_ToolTip", () => ExecutePlugin("FilterModels.COMPANY")));
 

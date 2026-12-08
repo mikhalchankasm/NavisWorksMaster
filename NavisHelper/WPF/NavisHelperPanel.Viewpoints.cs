@@ -237,8 +237,24 @@ namespace NavisHelper.WPF
             objects.Grid.SelectionChanged += (sender, args) => applyToRows.IsEnabled = objects.Grid.SelectedItems.Count > 0;
             var objectGroup = new GroupBox { Content = objects.Element, Padding = new Thickness(5), BorderBrush = UiTheme.GridLine };
             _panelLocalizationBindings.BindHeader(objectGroup, "Panel_Views_ObjectList");
-            stack.Children.Add(objectGroup);
-            return WrapInScroll(stack);
+            objectGroup.Margin = new Thickness(8, 0, 8, 8);
+
+            var controls = WrapInScroll(stack);
+            var layout = new Grid();
+            layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            layout.Children.Add(controls);
+            Grid.SetRow(objectGroup, 1);
+            layout.Children.Add(objectGroup);
+
+            // Reserve room for the table while allowing expanded controls to scroll.
+            const double preferredTableHeight = 148;
+            layout.SizeChanged += (sender, args) =>
+            {
+                var height = args.NewSize.Height;
+                controls.MaxHeight = height - Math.Min(preferredTableHeight, height / 2);
+            };
+            return layout;
         }
 
         private TabItem CreateRecentObjectsTab()

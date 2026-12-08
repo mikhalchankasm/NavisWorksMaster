@@ -380,7 +380,7 @@ while navigating</value>
     <value>Filter: {0}</value>
   </data>
   <data name="Panel_Section_FitSelection_Action" xml:space="preserve">
-    <value>Fit to selected items</value>
+    <value>Clip to selection</value>
   </data>
   <data name="Panel_FromObject" xml:space="preserve">
     <value>From object</value>
@@ -630,8 +630,8 @@ You can paste a path with Ctrl+V</value>
   <data name="Panel_Objects_RemoveFromList" xml:space="preserve"><value>Remove from list</value></data>
   <data name="Panel_Views_ObjectList" xml:space="preserve"><value>View objects</value></data>
   <data name="Panel_Views_AddSelected" xml:space="preserve"><value>Add selected model objects</value></data>
-  <data name="Panel_Views_ApplyToTable" xml:space="preserve"><value>Fit to selected rows</value></data>
-  <data name="Panel_Views_ApplyToTable_ToolTip" xml:space="preserve"><value>Fit the section box to the selected rows in View objects.</value></data>
+  <data name="Panel_Views_ApplyToTable" xml:space="preserve"><value>Clip to selected rows</value></data>
+  <data name="Panel_Views_ApplyToTable_ToolTip" xml:space="preserve"><value>Set the section box to the selected rows in View objects and keep the current camera.</value></data>
   <data name="Panel_Refresh" xml:space="preserve">
     <value>Refresh</value>
   </data>
@@ -773,13 +773,13 @@ Keeps only geometric objects on the lowest level.</value>
     <value>Select tree level A or B first</value>
   </data>
   <data name="Panel_Section_Show_ToolTip" xml:space="preserve">
-    <value>Set Section Box to the current selection</value>
+    <value>Set the section box to the current selection and keep the current camera.</value>
   </data>
   <data name="Panel_HeightMarks_Graphics_ToolTip" xml:space="preserve">
     <value>Show temporary Graphics.Text2D labels for the current selection without changing the camera.</value>
   </data>
   <data name="Panel_Model_BoundsInfo_ToolTip" xml:space="preserve">
-    <value>Show the current selection bounds and copy the values to the clipboard</value>
+    <value>Show the selection dimensions in the status bar.</value>
   </data>
   <data name="Panel_Views_Sort_ToolTip" xml:space="preserve">
     <value>Sort all saved viewpoints by name</value>
@@ -1617,8 +1617,8 @@ File: {1}</value>
   <data name="Panel_Selection_MemoryRestored_Format" xml:space="preserve">
     <value>Slot {0}: restored {1} items</value>
   </data>
-  <data name="Panel_Selection_Bounds_Title" xml:space="preserve">
-    <value>Selection bounds</value>
+  <data name="Panel_Selection_BoundsSummary_Format" xml:space="preserve">
+    <value>Bounds (X × Y × Z): {0:0.###} × {1:0.###} × {2:0.###} mm</value>
   </data>
   <data name="Panel_Selection_Bounds_SelectItems" xml:space="preserve">
     <value>Select at least one item.</value>
@@ -1640,11 +1640,11 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Selection_BoundsCopied_Format" xml:space="preserve">
     <value>Bounds copied: {0:0.###} × {1:0.###} × {2:0.###} mm</value>
   </data>
-  <data name="Panel_Selection_BoundsCopiedToClipboard" xml:space="preserve">
-    <value>Values copied to the clipboard.</value>
+  <data name="Panel_Selection_BoundsCopyFailed_Format" xml:space="preserve">
+    <value>Could not copy the selection bounds: {0}</value>
   </data>
   <data name="Panel_Selection_BoundsFailed_Format" xml:space="preserve">
-    <value>Could not get or copy the bounds: {0}</value>
+    <value>Could not determine the selection bounds: {0}</value>
   </data>
   <data name="Panel_Selection_HistoryDocumentChanged" xml:space="preserve">
     <value>The Section Box history belongs to another document and was cleared</value>
@@ -2021,10 +2021,10 @@ Waiting for a response…
     <value>Reset the Section Box and context transparency</value>
   </data>
   <data name="Panel_CommandPalette_SelectionBounds_Title" xml:space="preserve">
-    <value>Selection bounds</value>
+    <value>Copy selection bounds</value>
   </data>
   <data name="Panel_CommandPalette_SelectionBounds_Description" xml:space="preserve">
-    <value>Show selection bounds and copy the values to the clipboard</value>
+    <value>Copy the dimensions and coordinates of the selection to the clipboard</value>
   </data>
   <data name="Panel_CommandPalette_CsvAttributes_Title" xml:space="preserve">
     <value>CSV → attributes</value>

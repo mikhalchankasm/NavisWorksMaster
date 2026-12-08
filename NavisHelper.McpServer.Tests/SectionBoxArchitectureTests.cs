@@ -9,7 +9,7 @@ namespace NavisHelper.McpServer.Tests;
 public sealed class SectionBoxArchitectureTests
 {
     [Fact]
-    public void SelectionSectionBoxFitsTheViewOnlyOnAnExplicitApply()
+    public void SelectionSectionBoxKeepsTheCameraOnApplyAndSliderRefresh()
     {
         var root = RepositoryPaths.Root;
         var panel = File.ReadAllText(Path.Combine(root, "NavisHelper", "WPF", "NavisHelperPanel.Selection.cs"));
@@ -18,9 +18,16 @@ public sealed class SectionBoxArchitectureTests
         Assert.Contains("ApplySelectionSectionBox(true, true);", panel, StringComparison.Ordinal);
         Assert.Contains("ApplySelectionSectionBox(false);", panel, StringComparison.Ordinal);
         Assert.Contains("bool useCurrentSelectionAsAnchor = false", panel, StringComparison.Ordinal);
-        Assert.Matches(@"if \(useCurrentSelectionAsAnchor\)\s*\{\s*using \(var vp = doc\.CurrentViewpoint\.CreateCopy\(\)\)\s*\{" +
-            @"\s*vp\.ZoomBox\(expandedBox\);\s*doc\.CurrentViewpoint\.CopyFrom\(vp\);\s*\}\s*\}\s*LastExpandedBox = expandedBox;", preview);
-        Assert.Contains("SectionBoxHelper.SetSectionBox(expandedBox);", preview, StringComparison.Ordinal);
+        Assert.Contains("ApplySelectionSectionBox(true, true, items);", panel, StringComparison.Ordinal);
+        Assert.Contains("ShowSelectionCore(true, items);", preview, StringComparison.Ordinal);
+
+        int start = preview.IndexOf("private void ShowSelectionCore(", StringComparison.Ordinal);
+        int end = preview.IndexOf("public bool ResetOverrides()", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var apply = preview[start..end];
+        Assert.DoesNotContain("CurrentViewpoint", apply, StringComparison.Ordinal);
+        Assert.DoesNotContain("ZoomBox", apply, StringComparison.Ordinal);
+        Assert.Contains("SectionBoxHelper.SetSectionBox(expandedBox);", apply, StringComparison.Ordinal);
     }
 
     [Fact]
