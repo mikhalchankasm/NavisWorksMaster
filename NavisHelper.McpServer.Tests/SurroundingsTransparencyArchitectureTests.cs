@@ -9,7 +9,7 @@ public sealed class SurroundingsTransparencyArchitectureTests
     {
         var source = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Core", "SurroundingsTransparencyPreview.cs"));
         var apply = Body(source, "internal bool Apply(");
-        Assert.Matches(@"if \(CanReuseSelection\(document, selection\)\)\s*return SetTransparency\(document, transparency\);" +
+        Assert.Matches(@"\Ainternal bool Apply\([^)]*\)\s*\{\s*if \(CanReuseSelection\(document, selection\)\)\s*return SetTransparency\(document, transparency\);" +
             @"\s*var originalSelection = new ModelItemCollection", apply);
         var reuse = Body(source, "private bool CanReuseSelection(");
         Assert.Contains("_appliedSelection.Count != selection.Count", reuse, StringComparison.Ordinal);
