@@ -699,6 +699,7 @@
     <Compile Include="WPF\NavisHelperPanel.Selection.cs" />
     <Compile Include="WPF\SelectionGatingController.cs" />
     <Compile Include="WPF\NavisHelperPanel.Viewpoints.cs" />
+    <Compile Include="WPF\ViewIconButton.cs" />
     <Compile Include="WPF\NavisHelperPanel.HeightMarks.cs" />
     <Compile Include="WPF\HeightMarkSessionGroup.cs" />
     <Compile Include="WPF\NavisHelperPanel.Clash.cs" />
