@@ -34,6 +34,8 @@ namespace NavisHelper.WPF
 {
     public partial class NavisHelperPanel : UserControl
     {
+        private FilteredObjectTable<SectionBoxHistoryRow> _recentObjectsTable;
+
         private UIElement CreateImportExportContent()
         {
             var stack = new StackPanel { Margin = new Thickness(8) };
@@ -203,43 +205,6 @@ namespace NavisHelper.WPF
             checkRow.Children.Add(_selContextTrans);
             sectionPanel.Children.Add(checkRow);
 
-            _selectionSectionHistoryGrid = new DataGrid
-            {
-                AutoGenerateColumns = false,
-                CanUserAddRows = false,
-                CanUserDeleteRows = false,
-                CanUserReorderColumns = false,
-                IsReadOnly = true,
-                HeadersVisibility = DataGridHeadersVisibility.Column,
-                GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
-                SelectionMode = DataGridSelectionMode.Extended,
-                SelectionUnit = DataGridSelectionUnit.FullRow,
-                MaxHeight = 190,
-                MinHeight = 82,
-                ItemsSource = _selectionSectionHistory
-            };
-            UiTheme.ApplyTableSelectionStyle(_selectionSectionHistoryGrid, verticalGridLines: false);
-            _panelLocalizationBindings.BindToolTip(
-                _selectionSectionHistoryGrid,
-                "Panel_Section_History_Description");
-            var objectColumn = new DataGridTextColumn
-            {
-                Binding = new System.Windows.Data.Binding("ObjectName"),
-                Width = new DataGridLength(1, DataGridLengthUnitType.Star),
-                MinWidth = 150
-            };
-            _panelLocalizationBindings.BindColumnHeader(objectColumn, "Panel_Object");
-            _selectionSectionHistoryGrid.Columns.Add(objectColumn);
-            var timeColumn = new DataGridTextColumn
-            {
-                Binding = new System.Windows.Data.Binding("AppliedAt"),
-                Width = new DataGridLength(72)
-            };
-            _panelLocalizationBindings.BindColumnHeader(timeColumn, "Panel_Time");
-            _selectionSectionHistoryGrid.Columns.Add(timeColumn);
-            _selectionSectionHistoryGrid.SelectionChanged += OnSelectionSectionHistorySelectionChanged;
-            _selectionSectionHistoryGrid.MouseDoubleClick += OnSelectionSectionHistoryDoubleClick;
-
             stack.Children.Add(new Border
             {
                 BorderBrush = new SolidColorBrush(WpfColor.FromRgb(0xD7, 0xDE, 0xE8)),
@@ -250,6 +215,20 @@ namespace NavisHelper.WPF
                 Background = new SolidColorBrush(WpfColor.FromRgb(0xFA, 0xFB, 0xFD)),
                 Child = sectionPanel
             });
+            return WrapInScroll(stack);
+        }
+
+        private TabItem CreateRecentObjectsTab()
+        {
+            var table = new FilteredObjectTable<SectionBoxHistoryRow>(_panelLocalizationBindings, _selectionSectionHistory,
+                row => row.ObjectName, RemoveRecentObjectRows);
+            _recentObjectsTable = table;
+            _selectionSectionHistoryGrid = table.Grid;
+            table.AddColumn(nameof(SectionBoxHistoryRow.ObjectName), "Panel_Object", new DataGridLength(1, DataGridLengthUnitType.Star));
+            table.AddColumn(nameof(SectionBoxHistoryRow.AppliedAt), "Panel_Time", new DataGridLength(72));
+            _panelLocalizationBindings.BindToolTip(table.Grid, "Panel_Section_History_Description");
+            table.Grid.SelectionChanged += OnSelectionSectionHistorySelectionChanged;
+            table.Grid.MouseDoubleClick += OnSelectionSectionHistoryDoubleClick;
 
             TextBlock historyCountFooter;
             var historyFooterBar = UiTheme.CreateTableFooterBar(out historyCountFooter);
@@ -270,50 +249,21 @@ namespace NavisHelper.WPF
                 updateHistoryFooter);
             updateHistoryFooter();
 
-            var historyPanel = new DockPanel { LastChildFill = true };
-            var historyTitle = new TextBlock
-            {
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 0, 0, 4)
-            };
-            _panelLocalizationBindings.BindText(historyTitle, "Panel_RecentObjects");
-            _panelLocalizationBindings.BindToolTip(
-                historyTitle,
-                "Panel_Clash_Grid_SelectionHint");
-            DockPanel.SetDock(historyTitle, Dock.Top);
-            historyPanel.Children.Add(historyTitle);
+            var historyPanel = new DockPanel { LastChildFill = true, Margin = new Thickness(8) };
             DockPanel.SetDock(historyFooterBar, Dock.Bottom);
             historyPanel.Children.Add(historyFooterBar);
-            historyPanel.Children.Add(_selectionSectionHistoryGrid);
+            historyPanel.Children.Add(table.Element);
+            var tab = new TabItem { Content = historyPanel };
+            _panelLocalizationBindings.BindHeader(tab, "Panel_Tab_RecentObjects");
+            return tab;
+        }
 
-            var historyBorder = new Border
-            {
-                BorderBrush = new SolidColorBrush(WpfColor.FromRgb(0xD7, 0xDE, 0xE8)),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(3),
-                Padding = new Thickness(8, 6, 8, 6),
-                Margin = new Thickness(8, 2, 8, 8),
-                Background = new SolidColorBrush(WpfColor.FromRgb(0xFA, 0xFB, 0xFD)),
-                Child = historyPanel
-            };
-
-            var tabLayout = new Grid();
-            tabLayout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            tabLayout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-            var scroll = new ScrollViewer
-            {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Content = stack
-            };
-            Grid.SetRow(scroll, 0);
-            tabLayout.Children.Add(scroll);
-            Grid.SetRow(historyBorder, 1);
-            tabLayout.Children.Add(historyBorder);
-
-            return tabLayout;
+        private void RemoveRecentObjectRows(IReadOnlyList<SectionBoxHistoryRow> rows)
+        {
+            var removed = new HashSet<SectionBoxHistoryRow>(rows);
+            _selectionSectionHistory.RemoveAll(removed.Contains);
+            if (_selectionSectionHistory.Count == 0) _selectionSectionHistoryIdentity = null;
+            _recentObjectsTable?.RefreshRows();
         }
 
         private FrameworkElement CreateSectionAxisSliderRow(

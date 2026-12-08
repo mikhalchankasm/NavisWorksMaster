@@ -168,7 +168,7 @@ namespace NavisHelper.WPF
                 {
                     if (_selectionSectionHistory.RemoveAll(row =>
                         PanelDocumentIdentity.TryIsItemInRootSet(row.Item, rootSet, out var inRoot, _selectionSectionHistoryIdentity) && !inRoot) > 0)
-                        _selectionSectionHistoryGrid?.Items.Refresh();
+                        _recentObjectsTable?.RefreshRows();
                     _selectionSectionHistoryIdentity = _selectionSectionHistory.Count == 0 ? null : (_selectionSectionHistoryIdentity?
                         .RetainForRootSet(_selectionSectionHistory.Select(row => row.Item), rootSet) ?? PanelDocumentIdentity.Capture(doc,
                         _selectionSectionHistory.Select(row => row.Item)));
@@ -218,7 +218,7 @@ namespace NavisHelper.WPF
             {
                 _selectionSectionHistory.Clear();
                 _selectionSectionHistoryIdentity = documentForNewState == null ? null : PanelDocumentIdentity.Capture(documentForNewState);
-                _selectionSectionHistoryGrid?.Items.Refresh();
+                _recentObjectsTable?.RefreshRows();
             }
             finally
             {
@@ -445,7 +445,7 @@ namespace NavisHelper.WPF
                 _selectionSectionHistory.Clear();
                 if (prevRows != null) _selectionSectionHistory.AddRange(prevRows);
                 _selectionSectionHistoryIdentity = prevRows != null ? prevId : null;
-                if (prevRows == null) _selectionSectionHistoryGrid?.Items.Refresh();
+                if (prevRows == null) _recentObjectsTable?.RefreshRows();
                 return;
             }
             _selectionSectionHistoryIdentity = nextId;
@@ -453,7 +453,7 @@ namespace NavisHelper.WPF
             _suppressSelectionSectionHistorySync = true;
             try
             {
-                _selectionSectionHistoryGrid?.Items.Refresh();
+                _recentObjectsTable?.RefreshRows();
             }
             finally
             {
@@ -528,7 +528,7 @@ namespace NavisHelper.WPF
 
         private void OnSelectionSectionHistorySelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_suppressSelectionSectionHistorySync)
+            if (_suppressSelectionSectionHistorySync || _recentObjectsTable?.IsUpdating == true)
                 return;
 
             try

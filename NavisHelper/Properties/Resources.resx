@@ -618,6 +618,9 @@ You can paste a path with Ctrl+V</value>
   <data name="Panel_RecentObjects" xml:space="preserve">
     <value>Recent objects</value>
   </data>
+  <data name="Panel_Tab_RecentObjects" xml:space="preserve"><value>Recent</value></data>
+  <data name="Panel_Objects_NameFilter" xml:space="preserve"><value>Filter by name</value></data>
+  <data name="Panel_Objects_RemoveFromList" xml:space="preserve"><value>Remove from list</value></data>
   <data name="Panel_Refresh" xml:space="preserve">
     <value>Refresh</value>
   </data>
