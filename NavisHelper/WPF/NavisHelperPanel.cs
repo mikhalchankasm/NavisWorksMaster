@@ -627,6 +627,7 @@ namespace NavisHelper.WPF
             try
             {
                 DetachClashUiDocumentEvents();
+                _surroundingsTransparency?.Reset();
                 try
                 {
                     ClearClashPairIsolationForLifecycle();

@@ -275,6 +275,13 @@ Moves one level up the model tree.</value>
   <data name="Panel_Context" xml:space="preserve">
     <value>Context</value>
   </data>
+  <data name="Panel_Surroundings_Title" xml:space="preserve"><value>Surroundings transparency</value></data>
+  <data name="Panel_Surroundings_Level" xml:space="preserve"><value>Level</value></data>
+  <data name="Panel_Surroundings_Percent_Format" xml:space="preserve"><value>{0:0}%</value></data>
+  <data name="Panel_Surroundings_Apply" xml:space="preserve"><value>Make surroundings transparent</value></data>
+  <data name="Panel_Surroundings_Applied_Format" xml:space="preserve"><value>Surroundings set to {0:0}% transparency.</value></data>
+  <data name="Panel_Surroundings_Empty" xml:space="preserve"><value>The selection already covers the model.</value></data>
+  <data name="Panel_Surroundings_Reset" xml:space="preserve"><value>Surroundings appearance restored.</value></data>
   <data name="Panel_Section_ContextTransparency_ToolTip" xml:space="preserve">
     <value>Context item transparency outside the selection. Applied automatically when the preview is already displayed.</value>
   </data>

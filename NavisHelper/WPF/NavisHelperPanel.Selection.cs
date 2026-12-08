@@ -143,6 +143,7 @@ namespace NavisHelper.WPF
 
         private void ForgetSelectionDocumentStateForDocumentChange()
         {
+            _surroundingsTransparency?.Reset();
             for (var i = 0; i < _selectionSlots.Length; i++)
             {
                 _selectionSlots[i] = null;
@@ -181,6 +182,7 @@ namespace NavisHelper.WPF
                 }
             }
             UpdateSelectionMemoryIndicator(rootSet);
+            _surroundingsTransparency?.ResetIfDocumentChanged(doc, rootSet);
         }
 
         private bool EnsureLiveSelectionSectionHistoryDocument(Document doc)
