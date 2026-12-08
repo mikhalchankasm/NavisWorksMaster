@@ -13,6 +13,7 @@ namespace NavisHelper.WPF
     {
         private readonly PanelLocalizationBindings _bindings;
         private readonly ListCollectionView _view;
+        private readonly DockPanel _filterBar;
         private string _query = string.Empty;
 
         internal FilteredObjectTable(PanelLocalizationBindings bindings, IList rows,
@@ -43,13 +44,13 @@ namespace NavisHelper.WPF
                 _query = filter.Text.Trim();
                 Update(_view.Refresh);
             };
-            var filterBar = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+            _filterBar = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
             DockPanel.SetDock(label, Dock.Left);
-            filterBar.Children.Add(label);
-            filterBar.Children.Add(filter);
+            _filterBar.Children.Add(label);
+            _filterBar.Children.Add(filter);
             Element = new DockPanel { LastChildFill = true };
-            DockPanel.SetDock(filterBar, Dock.Top);
-            Element.Children.Add(filterBar);
+            DockPanel.SetDock(_filterBar, Dock.Top);
+            Element.Children.Add(_filterBar);
             Element.Children.Add(Grid);
 
             var removeItem = new MenuItem();
@@ -73,6 +74,12 @@ namespace NavisHelper.WPF
         internal IReadOnlyList<TRow> SelectedRows => Grid.SelectedItems.OfType<TRow>().ToList();
 
         internal void RefreshRows() => Update(_view.Refresh);
+
+        internal void AddFilterAction(Button button)
+        {
+            DockPanel.SetDock(button, Dock.Right);
+            _filterBar.Children.Insert(0, button);
+        }
 
         internal void AddColumn(string property, string titleKey, DataGridLength width)
         {

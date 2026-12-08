@@ -146,7 +146,9 @@ using System.Text.RegularExpressions; using Xunit; namespace NavisHelper.McpServ
         Assert.Contains("ownerDoc != null && !ReferenceEquals(ownerDoc, doc)", selRestore, StringComparison.Ordinal);
         Assert.Contains("onlyIfIdentityChanged", selRestore, StringComparison.Ordinal);
         Assert.DoesNotContain("ResetOverrides()", selRestore, StringComparison.Ordinal);
-        foreach (var m in new[] { "public void ShowSelection(", "public int ApplyFullBoxTransparency(",
+        Assert.Contains("ShowSelectionCore(useCurrentSelectionAsAnchor, null)", Body(sel, "public void ShowSelection("), StringComparison.Ordinal);
+        Assert.Contains("ShowSelectionCore(true, items)", Body(sel, "internal void ShowTableSelection("), StringComparison.Ordinal);
+        foreach (var m in new[] { "private void ShowSelectionCore(", "public int ApplyFullBoxTransparency(",
             "public int ApplyTransparencyByFirstLevel(" }) Assert.Contains("if (!ResetOverridesCore(doc, null)) return", Body(sel, m),
             StringComparison.Ordinal);
         }
