@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Navisworks.Api;
+using Autodesk.Navisworks.Api.DocumentParts;
 
 namespace NavisHelper.Core
 {
@@ -9,18 +10,26 @@ namespace NavisHelper.Core
     {
         private PanelDocumentIdentity _identity;
         private ModelItemCollection _affected;
+        private ModelItemCollection _appliedSelection;
         private List<MaterialOverride> _priorTransparency;
+        private List<MaterialOverride> _cachedColors;
+        private DocumentModels _materialSource;
+        private bool _expectPreviewMaterialChange;
         private HashSet<MaterialOverride> _colorsToRestore;
 
         internal bool IsActive => _affected != null;
 
         internal bool Apply(Document document, ModelItemCollection selection, double transparency)
         {
-            var inverse = new ModelItemCollection();
+            if (CanReuseSelection(document, selection))
+                return SetTransparency(document, transparency);
+
+            var originalSelection = new ModelItemCollection(selection);
+            ModelItemCollection inverse = null;
             try
             {
                 // Use Navisworks' own complement on a copy to keep the user's selection in place.
-                inverse.CopyFrom(selection);
+                inverse = new ModelItemCollection(originalSelection);
                 inverse.Invert(document);
                 Reset();
                 if (inverse.IsEmpty) return false;
@@ -28,28 +37,83 @@ namespace NavisHelper.Core
                 var roots = PanelDocumentIdentity.CaptureRootSet(document);
                 if (roots == null || roots.Count == 0)
                     throw new InvalidOperationException("The active model roots could not be captured.");
-                var priorTransparency = CaptureMaterials(document, inverse, material => material.Transparency.HasValue);
-                _identity = PanelDocumentIdentity.FromRootSet(document, roots);
+
+                var identity = PanelDocumentIdentity.FromRootSet(document, roots);
+                var priorMaterials = CaptureMaterials(document, inverse, material => material.Transparency.HasValue || material.Color != null);
+                var priorTransparency = priorMaterials.Where(material => material.Transparency.HasValue).ToList();
+                var priorColors = priorMaterials.Where(material => material.Color != null).ToList();
+                var materialSource = document.Models;
+                materialSource.ModelGeometryMaterialChanged += OnMaterialChanged;
+
+                _identity = identity;
                 _priorTransparency = priorTransparency;
+                _cachedColors = priorColors;
+                _materialSource = materialSource;
+                _appliedSelection = originalSelection;
                 _affected = inverse;
+                originalSelection = null;
                 inverse = null;
-                try
-                {
-                    document.Models.OverrideTemporaryTransparency(_affected, transparency);
-                    RequestRedraw(document);
-                    return true;
-                }
-                catch
-                {
-                    try { Reset(); }
-                    catch (Exception ex) { Logger.Warn("Could not roll back surroundings transparency: " + ex.Message, "SurroundingsTransparency"); }
-                    throw;
-                }
+                return SetTransparency(document, transparency);
             }
             finally
             {
+                originalSelection?.Dispose();
                 inverse?.Dispose();
             }
+        }
+
+        private bool CanReuseSelection(Document document, ModelItemCollection selection)
+        {
+            if (_appliedSelection == null || _appliedSelection.Count != selection.Count) return false;
+
+            var roots = PanelDocumentIdentity.CaptureRootSet(document);
+            return roots != null && Matches(document, roots) && _appliedSelection.IsSelected(selection);
+        }
+
+        private bool SetTransparency(Document document, double transparency)
+        {
+            try
+            {
+                try
+                {
+                    _expectPreviewMaterialChange = true;
+                    document.Models.OverrideTemporaryTransparency(_affected, transparency);
+                }
+                finally { _expectPreviewMaterialChange = false; }
+
+                RequestRedraw(document);
+                return true;
+            }
+            catch
+            {
+                try { Reset(); }
+                catch (Exception ex) { Logger.Warn("Could not roll back surroundings transparency: " + ex.Message, "SurroundingsTransparency"); }
+                throw;
+            }
+        }
+
+        private void OnMaterialChanged(object sender, EventArgs args)
+        {
+            // Consume only the preview's own notification. Additional or delayed notifications require a fresh color capture.
+            if (!_expectPreviewMaterialChange) _cachedColors = null;
+            _expectPreviewMaterialChange = false;
+        }
+
+        private List<MaterialOverride> StopTrackingColors()
+        {
+            var colors = _cachedColors;
+            _cachedColors = null;
+            var source = _materialSource;
+            _materialSource = null;
+            if (source == null) return colors;
+
+            try { source.ModelGeometryMaterialChanged -= OnMaterialChanged; }
+            catch (Exception ex)
+            {
+                Logger.Warn("Could not stop tracking material changes: " + ex.Message, "SurroundingsTransparency");
+                return null;
+            }
+            return colors;
         }
 
         internal bool Matches(Document document, HashSet<ModelItem> roots) =>
@@ -58,6 +122,11 @@ namespace NavisHelper.Core
         internal void Reset()
         {
             if (!IsActive) return;
+            var selection = _appliedSelection;
+            _appliedSelection = null;
+            selection?.Dispose();
+            var cachedColors = StopTrackingColors();
+
             var document = _identity.Document;
             if (!PanelDocumentIdentity.TryResolveInactiveRoots(document, _identity, out var roots, out var stale))
             {
@@ -75,7 +144,9 @@ namespace NavisHelper.Core
                 {
                     // The SDK resets both channels. Preserve colors as they are at reset time,
                     // including colors added or changed since the preview began.
-                    var colors = CaptureMaterials(document, targets, material => material.Color != null);
+                    var colors = liveItems == null && cachedColors != null
+                        ? cachedColors
+                        : CaptureMaterials(document, targets, material => material.Color != null);
                     if (_colorsToRestore != null)
                     {
                         var present = new HashSet<ModelItem>(colors.Select(material => material.Item));
@@ -145,7 +216,11 @@ namespace NavisHelper.Core
             {
                 if (snapshot?.ContainsAppearanceOverrides != true) return new List<MaterialOverride>();
                 return snapshot.GetAppearanceOverrides().MaterialOverrides.Where(material =>
-                    material?.Item != null && hasChannel(material) && (affected.IsSelected(material.Item) || affected.IsContained(material.Item))).ToList();
+                {
+                    if (material == null || !hasChannel(material)) return false;
+                    var item = material.Item;
+                    return item != null && (affected.IsSelected(item) || affected.IsContained(item));
+                }).ToList();
             }
         }
 
