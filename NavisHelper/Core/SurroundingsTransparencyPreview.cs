@@ -75,12 +75,27 @@ namespace NavisHelper.Core
                 {
                     // The SDK resets both channels. Preserve colors as they are at reset time,
                     // including colors added or changed since the preview began.
-                    if (_colorsToRestore == null)
-                        _colorsToRestore = CaptureMaterials(document, targets, material => material.Color != null);
-                    var colors = liveItems == null ? _colorsToRestore : ForLoadedRoots(_colorsToRestore, roots);
+                    var colors = CaptureMaterials(document, targets, material => material.Color != null);
+                    if (_colorsToRestore != null)
+                    {
+                        var present = new HashSet<ModelItem>(colors.Select(material => material.Item));
+                        var pending = liveItems == null ? _colorsToRestore : ForLoadedRoots(_colorsToRestore, roots);
+                        colors.AddRange(pending.Where(material => !present.Contains(material.Item)));
+                    }
                     var transparency = liveItems == null ? _priorTransparency : ForLoadedRoots(_priorTransparency, roots);
-                    document.Models.ResetTemporaryMaterials(targets);
-                    RestoreMaterials(document, colors, transparency);
+                    _colorsToRestore = colors;
+                    try
+                    {
+                        document.Models.ResetTemporaryMaterials(targets);
+                        foreach (var batch in transparency.GroupBy(material => material.Transparency.Value))
+                            document.Models.OverrideTemporaryTransparency(batch.Select(material => material.Item), batch.Key);
+                    }
+                    finally
+                    {
+                        foreach (var batch in colors.GroupBy(material => (material.Color.R, material.Color.G, material.Color.B)))
+                            document.Models.OverrideTemporaryColor(batch.Select(material => material.Item), batch.First().Color);
+                        _colorsToRestore = null;
+                    }
                     RequestRedraw(document);
                 }
             }
@@ -106,16 +121,6 @@ namespace NavisHelper.Core
                 return snapshot.GetAppearanceOverrides().MaterialOverrides.Where(material =>
                     material?.Item != null && hasChannel(material) && (affected.IsSelected(material.Item) || affected.IsContained(material.Item))).ToList();
             }
-        }
-
-        private static void RestoreMaterials(Document document, IEnumerable<MaterialOverride> colors, IEnumerable<MaterialOverride> transparency)
-        {
-            // ResetTemporaryMaterials clears both channels. Restore the captured color and transparency batches.
-            foreach (var batch in colors.GroupBy(material => (material.Color.R, material.Color.G, material.Color.B)))
-                document.Models.OverrideTemporaryColor(batch.Select(material => material.Item), batch.First().Color);
-
-            foreach (var batch in transparency.GroupBy(material => material.Transparency.Value))
-                document.Models.OverrideTemporaryTransparency(batch.Select(material => material.Item), batch.Key);
         }
 
         private void ClearState()
