@@ -498,6 +498,13 @@ namespace NavisHelper.WPF
                 if (selectedRows.Count == 0)
                     return;
 
+                // Filtering may drop grid rows without changing the native model selection.
+                using (var selection = new ModelItemCollection())
+                {
+                    foreach (var row in selectedRows) selection.Add(row.Item);
+                    doc.CurrentSelection.CopyFrom(selection);
+                }
+
                 ApplySelectionSectionBox(false, true);
                 if (_selMgr.LastSuccess)
                 {
