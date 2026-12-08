@@ -53,6 +53,8 @@ namespace NavisHelper.WPF
         //  ВКЛАДКА: Виды и разметка
         // ============================================================
 
+        private SurroundingsTransparencySection _surroundingsTransparency;
+
         private UIElement CreateViewpointsContent()
         {
             var stack = new StackPanel { Margin = new Thickness(8) };
@@ -80,6 +82,9 @@ namespace NavisHelper.WPF
             vpRow.Children.Add(Btn("sort_viewpoints", "\U0001F501", "Panel_Views_Sort_Action", "Panel_Views_Sort_ToolTip", "SortViewpoints.COMPANY"));
             vpRow.Children.Add(Btn("save_viewpoints", "\U0001F4BE", "Panel_Views_SaveList_Action", "Panel_Views_SaveList_ToolTip", "SaveViewpiontList.COMPANY"));
             stack.Children.Add(vpRow);
+
+            _surroundingsTransparency = new SurroundingsTransparencySection(_panelLocalizationBindings, SetGlobalStatusResource);
+            stack.Children.Add(_surroundingsTransparency.Element);
 
             stack.Children.Add(CreateGroupHeader("Panel_Views_Group_SelectionSectionBox"));
 

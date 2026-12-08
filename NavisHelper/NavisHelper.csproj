@@ -699,6 +699,7 @@
     <Compile Include="WPF\NavisHelperPanel.Selection.cs" />
     <Compile Include="WPF\SelectionGatingController.cs" />
     <Compile Include="WPF\NavisHelperPanel.Viewpoints.cs" />
+    <Compile Include="WPF\SurroundingsTransparencySection.cs" />
     <Compile Include="WPF\ViewIconButton.cs" />
     <Compile Include="WPF\NavisHelperPanel.HeightMarks.cs" />
     <Compile Include="WPF\HeightMarkSessionGroup.cs" />
@@ -748,6 +749,7 @@
     <Compile Include="Core\SelectionBoxSettings.cs" />
     <Compile Include="Core\ViewpointCameraHelper.cs" />
     <Compile Include="SelectionPreviewManager.cs" />
+    <Compile Include="Core\SurroundingsTransparencyPreview.cs" />
     <Compile Include="WorldMarkerOverlayRenderer.cs" />
     <Compile Include="WorldMarkerOverlayStore.cs" />
   </ItemGroup>

@@ -275,6 +275,13 @@
   <data name="Panel_Context" xml:space="preserve">
     <value>Контекст</value>
   </data>
+  <data name="Panel_Surroundings_Title" xml:space="preserve"><value>Прозрачность окружения</value></data>
+  <data name="Panel_Surroundings_Level" xml:space="preserve"><value>Уровень</value></data>
+  <data name="Panel_Surroundings_Percent_Format" xml:space="preserve"><value>{0:0}%</value></data>
+  <data name="Panel_Surroundings_Apply" xml:space="preserve"><value>Сделать окружение прозрачным</value></data>
+  <data name="Panel_Surroundings_Applied_Format" xml:space="preserve"><value>Прозрачность окружения установлена на {0:0}%.</value></data>
+  <data name="Panel_Surroundings_Empty" xml:space="preserve"><value>Выделение уже охватывает всю модель.</value></data>
+  <data name="Panel_Surroundings_Reset" xml:space="preserve"><value>Исходный вид окружения восстановлен.</value></data>
   <data name="Panel_Section_ContextTransparency_ToolTip" xml:space="preserve">
     <value>Прозрачность контекстных элементов вне выделения. Применяется автоматически, когда предпросмотр уже показан.</value>
   </data>
