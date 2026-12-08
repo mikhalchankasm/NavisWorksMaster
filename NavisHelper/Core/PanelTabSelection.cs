@@ -7,12 +7,13 @@ namespace NavisHelper.Core
     {
         private static readonly string[] LegacyOrder =
         {
-            "Panel_Tab_Model", "Panel_Tab_Colors", "Panel_Tab_Views",
+            "Panel_Tab_Views", "Panel_Tab_Colors", "Panel_Tab_Views",
             "Panel_Tab_Clashes", "Panel_Tab_Settings"
         };
 
         internal static string Resolve(string savedKey, int? legacyIndex, IReadOnlyList<string> currentKeys)
         {
+            if (string.Equals(savedKey, "Panel_Tab_Model", StringComparison.Ordinal)) savedKey = "Panel_Tab_Views";
             foreach (var key in currentKeys)
                 if (string.Equals(key, savedKey, StringComparison.Ordinal)) return key;
 

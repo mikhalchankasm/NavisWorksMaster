@@ -101,7 +101,6 @@ NavisHelper/WPF/NavisHelperPanel.Clash.Shell.cs=10:239
 NavisHelper/WPF/NavisHelperPanel.Clash.cs=1:211
 NavisHelper/WPF/NavisHelperPanel.ClashDiagnostics.cs=1:219
 NavisHelper/WPF/NavisHelperPanel.Resources.cs=3:222
-NavisHelper/WPF/NavisHelperPanel.ShellTabs.cs=1:212
 NavisHelper/WPF/NavisHelperPanel.Viewpoints.cs=1:209
 NavisHelper/WPF/NavisHelperPanel.cs=1:234
 NavisHelper/WPF/UiTheme.cs=1:206

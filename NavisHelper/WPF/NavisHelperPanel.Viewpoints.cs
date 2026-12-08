@@ -40,21 +40,6 @@ namespace NavisHelper.WPF
         private FilteredObjectTable<SectionBoxHistoryRow> _recentObjectsTable;
         private ViewObjectList _viewObjects;
 
-        private UIElement CreateImportExportContent()
-        {
-            var stack = new StackPanel { Margin = new Thickness(8) };
-            var clearMarkings = CreateClearLiveMarkingsButton();
-            clearMarkings.HorizontalAlignment = HorizontalAlignment.Left;
-            stack.Children.Add(clearMarkings);
-
-            var importRow = new WrapPanel();
-            importRow.Children.Add(Btn("csv_import", "\U0001F4CA", "Panel_Model_ImportCsv_Action", "Panel_Model_ImportCsv_ToolTip", "CsvAttributeLoader.CSVL"));
-            importRow.Children.Add(Btn("import_ps", "\U0001F4C4", "Panel_Model_ImportPsLists_Action", "Panel_Model_ImportPsLists_ToolTip", "ImportPslists.CBC"));
-            stack.Children.Add(CreateGroupCard("Panel_Model_Group_Import", "\U0001F4E5", UiTheme.GroupImport, importRow));
-
-            return stack;
-        }
-
         // ============================================================
         //  ВКЛАДКА: Виды и разметка
         // ============================================================
@@ -64,10 +49,10 @@ namespace NavisHelper.WPF
         private UIElement CreateViewpointsContent()
         {
             var stack = new StackPanel { Margin = new Thickness(8) };
+            stack.Children.Add(new ViewRotationSection(_panelLocalizationBindings, SetGlobalStatusResource).Element);
 
             stack.Children.Add(CreateViewIconGroup("Panel_Views_Group_Markup",
-                ViewPluginIcon("M3,5 A2,2 0 1 1 7,5 A2,2 0 1 1 3,5 M12,4 A2,2 0 1 1 16,4 A2,2 0 1 1 12,4 M8,13 A2,2 0 1 1 12,13 A2,2 0 1 1 8,13",
-                    "Panel_MarkSelection", "Panel_Views_MarkSelection_ToolTip", "MarkupViewpoint.CBC"),
+                CreateMarkSelectionButton(),
                 ViewPluginIcon("M2,11 L8,8 L18,11 L12,15 Z M10,2 V7 M7,5 L10,8 L13,5",
                     "Panel_Views_TopSection_Action", "Panel_Views_TopSection_ToolTip", "TopViewSection.CBC"),
                 ViewPluginIcon("M2,3 H18 V15 H2 Z M6,7 H14 V11 H6 Z",
@@ -76,10 +61,8 @@ namespace NavisHelper.WPF
                     "Panel_HatchBounds", "Panel_Views_BoundsHatch_ToolTip", "TopViewBoundingHatch.CBC")));
 
             stack.Children.Add(CreateViewIconGroup("Panel_Views_Group_SelectionMarkers",
-                CreateSelectionWorldMarkerButton("M7,8 A3,3 0 1 1 13,8 A3,3 0 1 1 7,8 M2,5 V2 H5 M15,2 H18 V5 M18,11 V14 H15 M5,14 H2 V11",
-                    "Panel_CenterPoints", "Panel_Views_CenterPoints_ToolTip", true, false),
-                CreateSelectionWorldMarkerButton("M2,8 L7,3 H18 V13 H7 Z M9,6 H15 M9,10 H15",
-                    "Panel_Views_SelectionNames", "Panel_Views_SelectionNames_ToolTip", false, true),
+                CreateCenterPointsButton(),
+                CreateSelectionNamesButton(),
                 CreateSelectionWorldMarkerButton("M2,8 A2,2 0 1 1 6,8 A2,2 0 1 1 2,8 M8,6 L11,3 H19 V13 H11 L8,10 M12,6 H16 M12,10 H16",
                     "Panel_Views_CenterPointsAndNames", "Panel_Views_CenterPointsAndNames_ToolTip", true, true),
                 ViewPluginIcon("M4,12 L11,5 M7,15 L14,8 M4,8 L8,4 M11,15 L15,11 M2,9 H3 M16,9 H18",
@@ -312,10 +295,27 @@ namespace NavisHelper.WPF
                 () => ExecutePlugin(pluginId), width);
         }
 
-        private Button CreateSelectionWorldMarkerButton(string drawing, string titleKey, string tooltipKey, bool showCenters, bool showNames)
+        private Button CreateMarkSelectionButton(double width = 34)
+        {
+            var button = ViewPluginIcon("M3,5 A2,2 0 1 1 7,5 A2,2 0 1 1 3,5 M12,4 A2,2 0 1 1 16,4 A2,2 0 1 1 12,4 M8,13 A2,2 0 1 1 12,13 A2,2 0 1 1 8,13",
+                "Panel_MarkSelection", "Panel_Views_MarkSelection_ToolTip", "MarkupViewpoint.CBC", width);
+            _selectionGating.Register(button);
+            return button;
+        }
+
+        private Button CreateCenterPointsButton(double width = 38) => CreateSelectionWorldMarkerButton(
+            "M7,8 A3,3 0 1 1 13,8 A3,3 0 1 1 7,8 M2,5 V2 H5 M15,2 H18 V5 M18,11 V14 H15 M5,14 H2 V11",
+            "Panel_CenterPoints", "Panel_Views_CenterPoints_ToolTip", true, false, width);
+
+        private Button CreateSelectionNamesButton(double width = 38) => CreateSelectionWorldMarkerButton(
+            "M2,8 L7,3 H18 V13 H7 Z M9,6 H15 M9,10 H15",
+            "Panel_Views_SelectionNames", "Panel_Views_SelectionNames_ToolTip", false, true, width);
+
+        private Button CreateSelectionWorldMarkerButton(string drawing, string titleKey, string tooltipKey, bool showCenters,
+            bool showNames, double width = 38)
         {
             var button = ViewIconButton.Create(_panelLocalizationBindings, drawing, titleKey, tooltipKey,
-                () => ShowSelectionWorldMarkers(showCenters, showNames), 38);
+                () => ShowSelectionWorldMarkers(showCenters, showNames), width);
             _selectionGating.Register(button);
             return button;
         }

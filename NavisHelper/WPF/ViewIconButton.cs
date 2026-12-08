@@ -37,7 +37,7 @@ namespace NavisHelper.WPF
             };
             icon.SetBinding(Shape.StrokeProperty, new Binding(nameof(Button.Foreground)) { Source = button });
             button.Content = icon;
-            bindings.BindToolTip(button, tooltipKey);
+            if (tooltipKey != null) bindings.BindToolTip(button, tooltipKey);
             bindings.BindAction(button, "ViewIconButton.AutomationName",
                 () => AutomationProperties.SetName(button, bindings.Text(titleKey)));
             ToolTipService.SetShowOnDisabled(button, true);

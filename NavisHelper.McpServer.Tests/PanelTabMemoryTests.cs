@@ -12,17 +12,25 @@ public sealed class PanelTabMemoryTests
 {
     private static readonly string[] Tabs =
     {
-        "Panel_Tab_Model", "Panel_Tab_Export", "Panel_Tab_Colors", "Panel_Tab_Views", "Panel_Tab_Clashes", "Panel_Tab_Settings",
+        "Panel_Tab_Views", "Panel_Tab_Export", "Panel_Tab_Import", "Panel_Tab_Colors",
+        "Panel_Tab_Clashes", "Panel_Tab_Settings", "Panel_Tab_RecentObjects",
     };
 
     [Fact]
     public void ASavedKeyWins()
     {
         Assert.Equal("Panel_Tab_Views", PanelTabSelection.Resolve("Panel_Tab_Views", 0, Tabs));
+        Assert.Equal("Panel_Tab_Import", PanelTabSelection.Resolve("Panel_Tab_Import", 0, Tabs));
+    }
+
+    [Fact]
+    public void TheRemovedModelKeyOpensViews()
+    {
+        Assert.Equal("Panel_Tab_Views", PanelTabSelection.Resolve("Panel_Tab_Model", 3, Tabs));
     }
 
     [Theory]
-    [InlineData(0, "Panel_Tab_Model")]
+    [InlineData(0, "Panel_Tab_Views")]
     [InlineData(1, "Panel_Tab_Colors")]
     [InlineData(2, "Panel_Tab_Views")]
     [InlineData(3, "Panel_Tab_Clashes")]
@@ -34,10 +42,10 @@ public sealed class PanelTabMemoryTests
 
     [Theory]
     [InlineData("Panel_Tab_Gone", 2, "Panel_Tab_Views")]
-    [InlineData("Panel_Tab_Gone", null, "Panel_Tab_Model")]
-    [InlineData(null, 9, "Panel_Tab_Model")]
-    [InlineData(null, -1, "Panel_Tab_Model")]
-    [InlineData("", null, "Panel_Tab_Model")]
+    [InlineData("Panel_Tab_Gone", null, "Panel_Tab_Views")]
+    [InlineData(null, 9, "Panel_Tab_Views")]
+    [InlineData(null, -1, "Panel_Tab_Views")]
+    [InlineData("", null, "Panel_Tab_Views")]
     public void UnknownValuesFallBack(string? savedKey, int? legacyIndex, string expected)
     {
         Assert.Equal(expected, PanelTabSelection.Resolve(savedKey, legacyIndex, Tabs));
