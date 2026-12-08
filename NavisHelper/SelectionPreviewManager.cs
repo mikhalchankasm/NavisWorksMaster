@@ -44,6 +44,18 @@ namespace NavisHelper
         /// </summary>
         public void ShowSelection(bool useCurrentSelectionAsAnchor = true)
         {
+            ShowSelectionCore(useCurrentSelectionAsAnchor, null);
+        }
+
+        internal void ShowTableSelection(ModelItemCollection items)
+        {
+            if (items == null || items.Count == 0)
+                throw new ArgumentException("Table selection must contain at least one object.", nameof(items));
+            ShowSelectionCore(true, items);
+        }
+
+        private void ShowSelectionCore(bool useCurrentSelectionAsAnchor, ModelItemCollection tableItems)
+        {
             LastSuccess = false;
             var doc = Application.ActiveDocument;
             if (doc == null)
@@ -55,7 +67,7 @@ namespace NavisHelper
                 return;
             }
 
-            var currentSelection = doc.CurrentSelection?.SelectedItems;
+            var currentSelection = tableItems ?? doc.CurrentSelection?.SelectedItems;
             var hasCurrentSelection = currentSelection != null && currentSelection.Count > 0;
             ModelItemCollection selection;
             BoundingBox3D bbox;

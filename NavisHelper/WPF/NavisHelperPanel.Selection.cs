@@ -149,11 +149,13 @@ namespace NavisHelper.WPF
                 _selectionSlotDocuments[i] = null;
             }
             ClearSelectionSectionHistory();
+            _viewObjects?.Clear();
             UpdateSelectionMemoryIndicator();
         }
 
         private void PruneSelectionDocumentState(Document doc, HashSet<ModelItem> rootSet)
         {
+            _viewObjects?.Prune(doc, rootSet);
             for (var i = 0; i < _selectionSlots.Length; i++) if (_selectionSlots[i] != null && (_selectionSlotDocuments[i] == null ||
                 (_selectionSlotDocuments[i].TryMatches(doc, rootSet, out var slotOk) && !slotOk)))
             {
@@ -323,6 +325,38 @@ namespace NavisHelper.WPF
             ApplySelectionSectionBox(true, true);
         }
 
+        private void AddViewObjectsFromSelection()
+        {
+            try
+            {
+                _viewObjects?.AddSelection(NwApplication.ActiveDocument);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("Failed to add selected view objects: " + ex.Message, "SelectionSectionBox");
+                SetGlobalStatusResource("Panel_Common_Error_Format", Brushes.Red, ex.Message);
+            }
+        }
+
+        private void ShowTableSelectionSectionBox()
+        {
+            try
+            {
+                using (var items = _viewObjects?.CollectSelected(NwApplication.ActiveDocument))
+                {
+                    if (items == null || items.Count == 0) return;
+                    _selectionSectionDebounceTimer?.Stop();
+                    ResetSelectionSectionAxisControls();
+                    ApplySelectionSectionBox(true, true, items);
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("Failed to read selected view rows: " + ex.Message, "SelectionSectionBox");
+                SetGlobalStatusResource("Panel_Common_Error_Format", Brushes.Red, ex.Message);
+            }
+        }
+
         private void ResetSelectionSectionAxisControls()
         {
             _suppressSelectionSectionControlRefresh = true;
@@ -341,7 +375,7 @@ namespace NavisHelper.WPF
             }
         }
 
-        private void ApplySelectionSectionBox(bool rememberHistory, bool useCurrentSelectionAsAnchor = false)
+        private void ApplySelectionSectionBox(bool rememberHistory, bool useCurrentSelectionAsAnchor = false, ModelItemCollection tableItems = null)
         {
             try
             {
@@ -356,9 +390,10 @@ namespace NavisHelper.WPF
                 _selMgr.UseSectionBox = _selUseSectionBox?.IsChecked ?? true;
                 _selMgr.UseContextTransparency = _selContextTrans?.IsChecked ?? false;
 
-                _selMgr.ShowSelection(useCurrentSelectionAsAnchor);
+                if (tableItems == null) _selMgr.ShowSelection(useCurrentSelectionAsAnchor);
+                else _selMgr.ShowTableSelection(tableItems);
                 if (rememberHistory && _selMgr.LastSuccess)
-                    RememberSelectionSectionObjects();
+                    RememberSelectionSectionObjects(tableItems);
                 SetGlobalStatusResource(
                     PreviewManagerUiStatusMapper.ForSelection(_selMgr.LastUiOutcome),
                     _selMgr.LastSuccess ? Brushes.DarkGreen : Brushes.Orange);
@@ -401,10 +436,10 @@ namespace NavisHelper.WPF
             _selectionSectionDebounceTimer.Start();
         }
 
-        private void RememberSelectionSectionObjects()
+        private void RememberSelectionSectionObjects(ModelItemCollection tableItems = null)
         {
             var doc = NwApplication.ActiveDocument;
-            var selection = doc?.CurrentSelection?.SelectedItems;
+            var selection = tableItems ?? doc?.CurrentSelection?.SelectedItems;
             if (doc == null || selection == null || selection.Count == 0)
                 return;
 

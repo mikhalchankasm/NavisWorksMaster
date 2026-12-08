@@ -38,6 +38,7 @@ namespace NavisHelper.WPF
     public partial class NavisHelperPanel : UserControl
     {
         private FilteredObjectTable<SectionBoxHistoryRow> _recentObjectsTable;
+        private ViewObjectList _viewObjects;
 
         private UIElement CreateImportExportContent()
         {
@@ -96,6 +97,10 @@ namespace NavisHelper.WPF
             var sectionPanel = new StackPanel();
             var controlsRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
             controlsRow.Children.Add(ActionBtn("selection_section_show", "\U0001F4CD", "Panel_Section_FitSelection_Action", "Panel_Section_Show_ToolTip", ShowSelectionSectionBox, 0, ButtonKind.Primary, true));
+            var applyToRows = ActionBtn("selection_section_show", "\U000026F6", "Panel_Views_ApplyToTable",
+                "Panel_Views_ApplyToTable_ToolTip", ShowTableSelectionSectionBox);
+            applyToRows.IsEnabled = false;
+            controlsRow.Children.Add(applyToRows);
             controlsRow.Children.Add(ActionBtn("selection_section_reset", "\U0001F504", "Panel_Reset", "Panel_Section_Reset_ToolTip", ResetSelectionSectionBox, 0, ButtonKind.Destructive));
             sectionPanel.Children.Add(controlsRow);
 
@@ -235,6 +240,16 @@ namespace NavisHelper.WPF
                 Background = new SolidColorBrush(WpfColor.FromRgb(0xFA, 0xFB, 0xFD)),
                 Child = sectionPanel
             });
+
+            var addSelected = ViewIconButton.Create(_panelLocalizationBindings, "M10,2 V16 M3,9 H17",
+                "Panel_Views_AddSelected", "Panel_Views_AddSelected", AddViewObjectsFromSelection);
+            _selectionGating.Register(addSelected);
+            var objects = new ViewObjectList(_panelLocalizationBindings, addSelected, GetSectionBoxHistoryObjectName);
+            _viewObjects = objects;
+            objects.Grid.SelectionChanged += (sender, args) => applyToRows.IsEnabled = objects.Grid.SelectedItems.Count > 0;
+            var objectGroup = new GroupBox { Content = objects.Element, Padding = new Thickness(5), BorderBrush = UiTheme.GridLine };
+            _panelLocalizationBindings.BindHeader(objectGroup, "Panel_Views_ObjectList");
+            stack.Children.Add(objectGroup);
             return WrapInScroll(stack);
         }
 

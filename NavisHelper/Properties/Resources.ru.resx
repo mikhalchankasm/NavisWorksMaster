@@ -627,6 +627,10 @@
   <data name="Panel_Tab_RecentObjects" xml:space="preserve"><value>Недавние</value></data>
   <data name="Panel_Objects_NameFilter" xml:space="preserve"><value>Фильтр по имени</value></data>
   <data name="Panel_Objects_RemoveFromList" xml:space="preserve"><value>Убрать из списка</value></data>
+  <data name="Panel_Views_ObjectList" xml:space="preserve"><value>Объекты вида</value></data>
+  <data name="Panel_Views_AddSelected" xml:space="preserve"><value>Добавить выделенные в модели объекты</value></data>
+  <data name="Panel_Views_ApplyToTable" xml:space="preserve"><value>К выделенным в таблице</value></data>
+  <data name="Panel_Views_ApplyToTable_ToolTip" xml:space="preserve"><value>Подогнать секущий куб по строкам, выделенным в таблице «Объекты вида».</value></data>
   <data name="Panel_Refresh" xml:space="preserve">
     <value>Обновить</value>
   </data>
