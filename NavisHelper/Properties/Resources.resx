@@ -213,7 +213,7 @@ The key is stored only in the environment variable and is never written to files
   </data>
   <data name="Panel_Model_Parent_ToolTip" xml:space="preserve">
     <value>Choose the parent item for every selected object.
-Moves one level up the model tree.</value>
+Moves one level up the model tree (Ctrl+Q).</value>
   </data>
   <data name="Panel_Clash_Column_Name" xml:space="preserve">
     <value>Clash</value>
@@ -449,12 +449,6 @@ while navigating</value>
   </data>
   <data name="Panel_ImportColors" xml:space="preserve">
     <value>Import colors</value>
-  </data>
-  <data name="Panel_Model_ImportPsLists_Action" xml:space="preserve">
-    <value>Import PS lists</value>
-  </data>
-  <data name="Panel_Model_ImportPsLists_ToolTip" xml:space="preserve">
-    <value>Import PS lists (PipeSpec) into the current document</value>
   </data>
   <data name="Panel_Section_AxisExpansion_Description" xml:space="preserve">
     <value>Independent expansion or contraction of the Section Box along each axis.</value>
@@ -749,7 +743,7 @@ Restart Navisworks after running setx.</value>
   </data>
   <data name="Panel_Model_Child_ToolTip" xml:space="preserve">
     <value>Select all child items one level down.
-Expands the next model-tree level.</value>
+Expands the next model-tree level (Ctrl+W).</value>
   </data>
   <data name="Panel_Model_AllDescendants_ToolTip" xml:space="preserve">
     <value>Select ALL descendants at every level.
@@ -757,7 +751,7 @@ Fully expands the model-tree branch.</value>
   </data>
   <data name="Panel_Model_Siblings_ToolTip" xml:space="preserve">
     <value>Select all siblings — items with the same parent.
-Useful for selecting all objects on one level.</value>
+Useful for selecting all objects on one level (Ctrl+E).</value>
   </data>
   <data name="Panel_Clash_GroupTree_Instruction" xml:space="preserve">
     <value>Select a tree level to group clashes by that object</value>
@@ -811,17 +805,17 @@ Keeps only geometric objects on the lowest level.</value>
   <data name="Panel_Tab_Colors" xml:space="preserve">
     <value>🎨 Colors</value>
   </data>
-  <data name="Panel_Tab_Model" xml:space="preserve">
-    <value>🌳 Model</value>
+  <data name="Panel_Tab_Import" xml:space="preserve">
+    <value>Import</value>
   </data>
   <data name="Panel_Tab_Export" xml:space="preserve">
-    <value>📤 Export</value>
+    <value>Export</value>
   </data>
   <data name="Panel_Tab_Settings" xml:space="preserve">
     <value>⚙ Settings</value>
   </data>
   <data name="Panel_Tab_Views" xml:space="preserve">
-    <value>📷 Views</value>
+    <value>Views</value>
   </data>
   <data name="Panel_HeightMarks_TargetZ_Label" xml:space="preserve">
     <value>Target Z level, mm:</value>
@@ -2037,12 +2031,6 @@ Waiting for a response…
   </data>
   <data name="Panel_CommandPalette_CsvAttributes_Description" xml:space="preserve">
     <value>Load attributes from CSV</value>
-  </data>
-  <data name="Panel_CommandPalette_ImportPsLists_Title" xml:space="preserve">
-    <value>Import PS lists</value>
-  </data>
-  <data name="Panel_CommandPalette_ImportPsLists_Description" xml:space="preserve">
-    <value>Import PS lists</value>
   </data>
   <data name="Panel_CommandPalette_SaveHierarchy_Title" xml:space="preserve">
     <value>Save hierarchy</value>

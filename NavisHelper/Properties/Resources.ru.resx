@@ -213,7 +213,7 @@
   </data>
   <data name="Panel_Model_Parent_ToolTip" xml:space="preserve">
     <value>Выбрать родительский элемент для каждого выделенного объекта.
-Поднимается на 1 уровень вверх по дереву модели.</value>
+Поднимается на 1 уровень вверх по дереву модели (Ctrl+Q).</value>
   </data>
   <data name="Panel_Clash_Column_Name" xml:space="preserve">
     <value>Коллизия</value>
@@ -449,12 +449,6 @@
   </data>
   <data name="Panel_ImportColors" xml:space="preserve">
     <value>Загрузить</value>
-  </data>
-  <data name="Panel_Model_ImportPsLists_Action" xml:space="preserve">
-    <value>Импорт PS-листов</value>
-  </data>
-  <data name="Panel_Model_ImportPsLists_ToolTip" xml:space="preserve">
-    <value>Импортировать PS-листы (PipeSpec) в текущий документ</value>
   </data>
   <data name="Panel_Section_AxisExpansion_Description" xml:space="preserve">
     <value>Независимо расширяет или сужает Section Box по каждой оси.</value>
@@ -749,7 +743,7 @@
   </data>
   <data name="Panel_Model_Child_ToolTip" xml:space="preserve">
     <value>Выбрать все дочерние элементы (1 уровень вниз).
-Раскрывает следующий уровень дерева.</value>
+Раскрывает следующий уровень дерева (Ctrl+W).</value>
   </data>
   <data name="Panel_Model_AllDescendants_ToolTip" xml:space="preserve">
     <value>Выбрать ВСЕ потомки на всех уровнях вниз.
@@ -757,7 +751,7 @@
   </data>
   <data name="Panel_Model_Siblings_ToolTip" xml:space="preserve">
     <value>Выбрать всех соседей — элементы с тем же родителем.
-Полезно для выделения всех объектов на одном уровне.</value>
+Полезно для выделения всех объектов на одном уровне (Ctrl+E).</value>
   </data>
   <data name="Panel_Clash_GroupTree_Instruction" xml:space="preserve">
     <value>Выберите уровень дерева, чтобы сгруппировать коллизии по этому объекту</value>
@@ -811,17 +805,17 @@
   <data name="Panel_Tab_Colors" xml:space="preserve">
     <value>🎨 Цвета</value>
   </data>
-  <data name="Panel_Tab_Model" xml:space="preserve">
-    <value>🌳 Модель</value>
+  <data name="Panel_Tab_Import" xml:space="preserve">
+    <value>Импорт</value>
   </data>
   <data name="Panel_Tab_Export" xml:space="preserve">
-    <value>📤 Экспорт</value>
+    <value>Экспорт</value>
   </data>
   <data name="Panel_Tab_Settings" xml:space="preserve">
     <value>⚙ Настройки</value>
   </data>
   <data name="Panel_Tab_Views" xml:space="preserve">
-    <value>📷 Виды</value>
+    <value>Виды</value>
   </data>
   <data name="Panel_HeightMarks_TargetZ_Label" xml:space="preserve">
     <value>Целевой уровень Z, мм:</value>
@@ -2037,12 +2031,6 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   </data>
   <data name="Panel_CommandPalette_CsvAttributes_Description" xml:space="preserve">
     <value>Загрузить атрибуты из CSV</value>
-  </data>
-  <data name="Panel_CommandPalette_ImportPsLists_Title" xml:space="preserve">
-    <value>Import PS-листы</value>
-  </data>
-  <data name="Panel_CommandPalette_ImportPsLists_Description" xml:space="preserve">
-    <value>Импортировать PS-листы</value>
   </data>
   <data name="Panel_CommandPalette_SaveHierarchy_Title" xml:space="preserve">
     <value>Save hierarchy</value>

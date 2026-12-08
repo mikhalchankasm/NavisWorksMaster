@@ -39,60 +39,66 @@ namespace NavisHelper.WPF
             return stack;
         }
 
-        // ============================================================
-        //  ВКЛАДКА: Навигация
-        // ============================================================
-
-        private UIElement CreateNavigationContent()
+        private UIElement CreateQuickActions()
         {
-            var stack = new StackPanel { Margin = new Thickness(8) };
-            stack.Children.Add(new ViewRotationSection(_panelLocalizationBindings, SetGlobalStatusResource).Element);
+            const double width = 30;
+            var row = new WrapPanel { Margin = new Thickness(4, 1, 0, 2) };
 
-            var navRow1 = new WrapPanel();
-            navRow1.Children.Add(NavBtn("parent", "\U00002B06", "Panel_Parent", "Ctrl+Q", "Panel_Model_Parent_ToolTip", TreeNavigation.SelectParents, requiresSelection: true));
-            navRow1.Children.Add(NavBtn("child", "\U00002B07", "Panel_Child", "Ctrl+W", "Panel_Model_Child_ToolTip", TreeNavigation.SelectChildren, requiresSelection: true));
-            navRow1.Children.Add(NavBtn("sibling", "\U00002194", "Panel_Sibling", "Ctrl+E", "Panel_Model_Siblings_ToolTip", TreeNavigation.SelectSiblings, requiresSelection: true));
-
-            var navRow2 = new WrapPanel();
-            navRow2.Children.Add(NavBtn("leaf", "\U0001F343", "Panel_Leaf", null, "Panel_Model_Leaves_ToolTip", TreeNavigation.SelectLeafNodes, requiresSelection: true));
-            navRow2.Children.Add(NavBtn("all_under", "\U0001F4C2", "Panel_AllUnder", null, "Panel_Model_AllDescendants_ToolTip", TreeNavigation.SelectAllUnder, requiresSelection: true));
-
-            var hotkeys = new TextBlock
+            Button Icon(string drawing, string title, string tooltip, Action action,
+                bool needsSelection = false, ButtonKind kind = ButtonKind.Neutral)
             {
-                FontSize = 11,
-                Foreground = Brushes.Gray,
-                Margin = new Thickness(0, 4, 0, 0)
-            };
-            _panelLocalizationBindings.BindText(
-                hotkeys,
-                "Panel_Model_TreeHotkeys_Help");
-            stack.Children.Add(CreateGroupCard("Panel_Model_Group_TreeNavigation", "\U0001F333", UiTheme.GroupNavigation,
-                navRow1, navRow2, hotkeys));
+                var button = ViewIconButton.Create(_panelLocalizationBindings, drawing, title, tooltip, action, width, kind);
+                if (needsSelection) _selectionGating.Register(button);
+                return button;
+            }
 
-            var memoryRow = new WrapPanel();
-            memoryRow.Children.Add(ActionBtn("selection_save", "\U0001F4BE", "Panel_Remember", "Panel_Model_MemorySave_ToolTip", () => SaveSelectionSetSlot(0), kind: ButtonKind.Primary, requiresSelection: true));
-            memoryRow.Children.Add(ActionBtn("selection_recall", "\U000021A9", "Panel_Restore", "Panel_Model_MemoryRestore_ToolTip", () => RecallSelectionSetSlot(0)));
-            memoryRow.Children.Add(ActionBtn("selection_search_set", "\U0001F4C1", "Panel_SaveSearch", "Panel_Colors_SearchSet_Action_ToolTip", OnCreateSearchSelectionSet));
-            _selectionMemoryText = new TextBlock
+            void AddNavigation(string drawing, string title, string tooltip, Action navigate)
             {
-                FontSize = 11,
-                Foreground = Brushes.Gray,
-                Margin = new Thickness(2, 2, 0, 8)
+                row.Children.Add(Icon(drawing, title, tooltip, () => TreeNavigation.SafeExecute(navigate), needsSelection: true));
+            }
+
+            AddNavigation("M10,16 V3 M4,9 L10,3 L16,9", "Panel_Parent", "Panel_Model_Parent_ToolTip", TreeNavigation.SelectParents);
+            AddNavigation("M10,2 V15 M4,9 L10,15 L16,9", "Panel_Child", "Panel_Model_Child_ToolTip", TreeNavigation.SelectChildren);
+            AddNavigation("M2,9 H18 M6,5 L2,9 L6,13 M14,5 L18,9 L14,13",
+                "Panel_Sibling", "Panel_Model_Siblings_ToolTip", TreeNavigation.SelectSiblings);
+            AddNavigation("M3,2 V11 H8 M8,11 L12,5 H18 V11 L14,16 H8 Z",
+                "Panel_Leaf", "Panel_Model_Leaves_ToolTip", TreeNavigation.SelectLeafNodes);
+            AddNavigation("M8,2 H12 V6 H8 Z M10,6 V9 M4,12 V9 H16 V12 M10,9 V12 M2,12 H6 V16 H2 Z M8,12 H12 V16 H8 Z M14,12 H18 V16 H14 Z",
+                "Panel_AllUnder", "Panel_Model_AllDescendants_ToolTip", TreeNavigation.SelectAllUnder);
+
+            row.Children.Add(Icon("M4,2 H16 V16 L10,12 L4,16 Z M7,7 H13 M10,4 V10",
+                "Panel_Remember", "Panel_Model_MemorySave_ToolTip", () => SaveSelectionSetSlot(0), needsSelection: true));
+            var recall = Icon("M5,2 H16 V16 L10,12 L5,16 M2,9 H10 M5,6 L2,9 L5,12",
+                "Panel_Restore", null, () => RecallSelectionSetSlot(0));
+            var recallDescription = new TextBlock();
+            _panelLocalizationBindings.BindText(recallDescription, "Panel_Model_MemoryRestore_ToolTip");
+            _selectionMemoryText = new TextBlock { FontSize = 11, Margin = new Thickness(0, 3, 0, 0) };
+            _panelLocalizationBindings.BindAction(_selectionMemoryText, "SelectionMemory.Status", UpdateSelectionMemoryIndicator);
+            var recallTooltip = new StackPanel();
+            recallTooltip.Children.Add(recallDescription);
+            recallTooltip.Children.Add(_selectionMemoryText);
+            recall.ToolTip = recallTooltip;
+            row.Children.Add(recall);
+            row.Children.Add(Icon("M3,7 A5,5 0 1 1 13,7 A5,5 0 1 1 3,7 M12,11 L18,17 M5,7 H11 M8,4 V10",
+                "Panel_SaveSearch", "Panel_Colors_SearchSet_Action_ToolTip", OnCreateSearchSelectionSet));
+
+            row.Children.Add(Icon("M6,4 H17 V16 H6 Z M3,13 V1 H14 M8,8 H15 M8,12 H15", "Panel_CopyNames",
+                "Panel_Model_CopyNames_ToolTip", () => ExecutePlugin("CopySelectedNames.CBC"), needsSelection: true));
+            row.Children.Add(Icon("M3,4 H17 V14 H3 Z M3,14 L17,4 M3,10 V14 H7 M13,4 H17 V8",
+                "Panel_Bounds", "Panel_Model_BoundsInfo_ToolTip", ShowAndCopySelectionBounds, needsSelection: true));
+            row.Children.Add(Icon("M2,3 H18 L12,9 V15 L8,17 V9 Z", "Panel_Model_FilterList_Action",
+                "Panel_Model_FilterList_ToolTip", () => ExecutePlugin("FilterModels.COMPANY")));
+
+            row.Children.Add(Icon("M2,6 L10,2 L18,6 V13 L10,17 L2,13 Z M2,6 L10,10 L18,6 M10,10 V17",
+                "Panel_Section_FitSelection_Action", "Panel_Section_Show_ToolTip", ShowSelectionSectionBox, true, ButtonKind.Primary));
+            row.Children.Add(CreateMarkSelectionButton(width));
+            row.Children.Add(CreateCenterPointsButton(width));
+            row.Children.Add(CreateSelectionNamesButton(width));
+            return new Border
+            {
+                Background = UiTheme.CardBg, BorderBrush = UiTheme.GridLine, BorderThickness = new Thickness(0, 0, 0, 1),
+                Child = row,
             };
-            _panelLocalizationBindings.BindAction(
-                _selectionMemoryText,
-                "SelectionMemory.Status",
-                UpdateSelectionMemoryIndicator);
-            stack.Children.Add(CreateGroupCard("Panel_Model_Group_Selection", "\U0001F4C1", UiTheme.GroupSelection,
-                memoryRow, _selectionMemoryText));
-
-            var copyFilterRow = new WrapPanel();
-            copyFilterRow.Children.Add(Btn("copy_names", "\U0001F4CB", "Panel_CopyNames", "Panel_Model_CopyNames_ToolTip", "CopySelectedNames.CBC", requiresSelection: true));
-            copyFilterRow.Children.Add(ActionBtn("selection_bounds_info", "\U0001F4D0", "Panel_Bounds", "Panel_Model_BoundsInfo_ToolTip", ShowAndCopySelectionBounds, requiresSelection: true));
-            copyFilterRow.Children.Add(Btn("filter", "\U0001F50D", "Panel_Model_FilterList_Action", "Panel_Model_FilterList_ToolTip", "FilterModels.COMPANY"));
-            stack.Children.Add(CreateGroupCard("Panel_Model_Group_SelectionInfo", "\U00002139", UiTheme.GroupInfo, copyFilterRow));
-
-            return stack;
         }
 
         // ============================================================

@@ -1,24 +1,20 @@
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
 
-// Curator-owned acceptance for #476 (owner, 2026-11-15, mockup approved): the exports move to their
-// own tab right after Model, and the Model tab becomes four coloured cards. The plugin cannot compile
-// in L0, so the panel is pinned by source; L3 looks at it.
+// Pin the export/import separation and the command strip layout without loading Navisworks.
 public sealed class PanelExportTabTests
 {
     private static readonly string[] ExportButtons = { "\"save_hierarchy\"", "\"save_nwd2018\"", "\"export_selected_props\"" };
 
     [Fact]
-    public void TheExportTabFollowsTheModelTab()
+    public void ViewsComesFirstAndTheExportAndImportTabsAreAdjacent()
     {
         var panel = Read("NavisHelperPanel.cs");
-        int model = panel.IndexOf("Items.Add(CreateModelTab())", StringComparison.Ordinal);
-        int export = panel.IndexOf("Items.Add(CreateExportTab())", StringComparison.Ordinal);
-        int colors = panel.IndexOf("Items.Add(CreateColorsTab())", StringComparison.Ordinal);
-        Assert.True(model >= 0 && export > model && colors > export, "Model, Export, Colors in this order");
+        Assert.Matches(@"_mainTabControl\.Items\.Add\(CreateViewsTab\(\)\);\s*" +
+            @"_mainTabControl\.Items\.Add\(CreateExportTab\(\)\);\s*_mainTabControl\.Items\.Add\(CreateImportTab\(\)\);", panel);
+        Assert.DoesNotContain("CreateModelTab()", panel, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -34,34 +30,44 @@ public sealed class PanelExportTabTests
     }
 
     [Fact]
-    public void EachExportButtonExistsOnceSoTheModelTabNoLongerHasIt()
+    public void EachExportButtonExistsOnceAndImportHasItsOwnCommand()
     {
         var all = AllPanelSources();
         // Count the button calls: the icon map in NavisHelperPanel.Resources.cs also names each icon.
         foreach (var button in ExportButtons)
             Assert.Equal(1, Count(all, "Btn(" + button));
         Assert.Equal(1, Count(all, "_fbxLevelExportSection.Build()"));
-        Assert.DoesNotContain("_fbxLevelExportSection.Build()", Body(all, "private TabItem CreateModelTab()"), StringComparison.Ordinal);
+        var import = Body(all, "private TabItem CreateImportTab()");
+        Assert.DoesNotContain("_fbxLevelExportSection.Build()", import, StringComparison.Ordinal);
+        Assert.Contains("CsvAttributeLoader.CSVL", import, StringComparison.Ordinal);
+        Assert.DoesNotContain("ImportPslists.CBC", all, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void TheModelTabIsFourColouredCards()
+    public void CommonCommandsAreAboveAllTabsAndViewRotationIsInViews()
     {
+        var panel = Read("NavisHelperPanel.cs");
         var all = AllPanelSources();
-        foreach (var accent in new[] { "UiTheme.GroupNavigation", "UiTheme.GroupSelection", "UiTheme.GroupInfo", "UiTheme.GroupImport" })
-            Assert.Matches(new Regex(@"CreateGroupCard\([^;]*" + Regex.Escape(accent)), all);
-
-        var theme = File.ReadAllText(Path.Combine(Root(), "NavisHelper", "WPF", "UiTheme.cs"));
-        foreach (var (name, rgb) in new[] { ("GroupNavigation", "0x53, 0x4A, 0xB7"), ("GroupSelection", "0x0F, 0x6E, 0x56"),
-                     ("GroupInfo", "0x5F, 0x5E, 0x5A"), ("GroupImport", "0x99, 0x3C, 0x1D"), ("GroupExport", "0x18, 0x5F, 0xA5") })
-            Assert.Contains("public static readonly Brush " + name + " = Rgb(" + rgb + ")", theme, StringComparison.Ordinal);
+        var strip = Body(all, "private UIElement CreateQuickActions()");
+        Assert.Contains("root.Children.Add(quickActions);", panel, StringComparison.Ordinal);
+        Assert.Contains("Grid.SetRow(quickActions, 0);", panel, StringComparison.Ordinal);
+        Assert.Contains("Grid.SetRow(_mainTabControl, 1);", panel, StringComparison.Ordinal);
+        foreach (var action in new[] { "TreeNavigation.SelectParents", "TreeNavigation.SelectChildren", "SaveSelectionSetSlot(0)", "RecallSelectionSetSlot(0)",
+            "OnCreateSearchSelectionSet", "CopySelectedNames.CBC", "ShowAndCopySelectionBounds", "FilterModels.COMPANY", "ShowSelectionSectionBox",
+            "CreateMarkSelectionButton(width)", "CreateCenterPointsButton(width)", "CreateSelectionNamesButton(width)" })
+            Assert.Contains(action, strip, StringComparison.Ordinal);
+        var views = Body(all, "private UIElement CreateViewpointsContent()");
+        foreach (var command in new[] { "new ViewRotationSection(", "CreateMarkSelectionButton()", "CreateCenterPointsButton()", "CreateSelectionNamesButton()" })
+            Assert.Contains(command, views, StringComparison.Ordinal);
     }
 
     [Fact]
     public void TheExportTabIsLocalized()
     {
-        Assert.Equal("Export", Value("Resources.resx", "Panel_Tab_Export").Trim().Split(' ').Last());
-        Assert.Equal("Экспорт", Value("Resources.ru.resx", "Panel_Tab_Export").Trim().Split(' ').Last());
+        Assert.Equal("Export", Value("Resources.resx", "Panel_Tab_Export"));
+        Assert.Equal("Экспорт", Value("Resources.ru.resx", "Panel_Tab_Export"));
+        Assert.Equal("Import", Value("Resources.resx", "Panel_Tab_Import"));
+        Assert.Equal("Импорт", Value("Resources.ru.resx", "Panel_Tab_Import"));
     }
 
     // L3 of #444: the panel's shared status line kept "FBX export completed" after Add selected.

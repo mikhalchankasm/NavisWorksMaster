@@ -87,7 +87,6 @@ namespace NavisHelper.WPF
 
         private TabControl _mainTabControl;
 
-        private TabItem _modelTab;
         private TabItem _colorsTab;
         private TabItem _viewsTab;
         private TabItem _settingsTab;
@@ -347,15 +346,14 @@ namespace NavisHelper.WPF
             };
         }
 
-        private TabItem CreateModelTab()
+        private TabItem CreateImportTab()
         {
-            var stack = new StackPanel();
-            stack.Children.Add(CreateNavigationContent());
-            stack.Children.Add(CreateImportExportContent());
-
-            _modelTab = new TabItem { Content = WrapInScroll(stack) };
-            _panelLocalizationBindings.BindHeader(_modelTab, "Panel_Tab_Model");
-            return _modelTab;
+            var actions = new WrapPanel { Margin = new Thickness(8) };
+            actions.Children.Add(Btn("csv_import", "\U0001F4CA", "Panel_Model_ImportCsv_Action",
+                "Panel_Model_ImportCsv_ToolTip", "CsvAttributeLoader.CSVL"));
+            var tab = new TabItem { Content = WrapInScroll(actions) };
+            _panelLocalizationBindings.BindHeader(tab, "Panel_Tab_Import");
+            return tab;
         }
 
         private TabItem CreateExportTab()
@@ -477,6 +475,7 @@ namespace NavisHelper.WPF
             Unloaded += OnPanelUnloaded;
 
             var root = new Grid();
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
@@ -517,22 +516,22 @@ namespace NavisHelper.WPF
                 Child = statusContent
             };
             root.Children.Add(_globalStatusBorder);
-            Grid.SetRow(_globalStatusBorder, 1);
+            Grid.SetRow(_globalStatusBorder, 2);
 
             _panelUiSettings = Core.PanelUiSettings.Load();
 
             _mainTabControl = new TabControl { Margin = new Thickness(2), FontSize = 11.5 };
-            _mainTabControl.Items.Add(CreateModelTab());
-            _mainTabControl.Items.Add(CreateExportTab());
-            _mainTabControl.Items.Add(CreateColorsTab());
             _mainTabControl.Items.Add(CreateViewsTab());
+            _mainTabControl.Items.Add(CreateExportTab());
+            _mainTabControl.Items.Add(CreateImportTab());
+            _mainTabControl.Items.Add(CreateColorsTab());
             _mainTabControl.Items.Add(CreateClashTab());
             _mainTabControl.Items.Add(CreateSettingsTab());
             _mainTabControl.Items.Add(CreateRecentObjectsTab());
             var tabKeys = new[]
             {
-                "Panel_Tab_Model", "Panel_Tab_Export", "Panel_Tab_Colors",
-                "Panel_Tab_Views", "Panel_Tab_Clashes", "Panel_Tab_Settings", "Panel_Tab_RecentObjects"
+                "Panel_Tab_Views", "Panel_Tab_Export", "Panel_Tab_Import", "Panel_Tab_Colors",
+                "Panel_Tab_Clashes", "Panel_Tab_Settings", "Panel_Tab_RecentObjects"
             };
             for (var i = 0; i < tabKeys.Length; i++)
                 ((TabItem)_mainTabControl.Items[i]).Tag = tabKeys[i];
@@ -546,8 +545,11 @@ namespace NavisHelper.WPF
                 _panelUiSettings.MainTab = (string)selectedTab.Tag;
                 _panelUiSettings.Save();
             };
+            var quickActions = CreateQuickActions();
+            root.Children.Add(quickActions);
+            Grid.SetRow(quickActions, 0);
             root.Children.Add(_mainTabControl);
-            Grid.SetRow(_mainTabControl, 0);
+            Grid.SetRow(_mainTabControl, 1);
 
             _panelLocalizationBindings.BindAction(
                 this,
@@ -882,7 +884,6 @@ namespace NavisHelper.WPF
             RegisterPaletteCommand("SelectionBounds", ShowAndCopySelectionBounds);
 
             RegisterPaletteCommand("CsvAttributes", () => ExecutePlugin("CsvAttributeLoader.CSVL"));
-            RegisterPaletteCommand("ImportPsLists", () => ExecutePlugin("ImportPslists.CBC"));
             RegisterPaletteCommand("SaveHierarchy", () => ExecutePlugin("SaveHierarhy.COMPANY"));
             RegisterPaletteCommand("SaveNwd2018", () => ExecutePlugin("SaveAsNavis2018.MS"));
             RegisterPaletteCommand("ExportProperties", ExportSelectedPropertiesToExcelLikeFile);
