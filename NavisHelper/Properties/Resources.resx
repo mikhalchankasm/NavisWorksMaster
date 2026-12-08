@@ -417,6 +417,12 @@ while navigating</value>
   <data name="Panel_Highlight" xml:space="preserve">
     <value>Highlight</value>
   </data>
+  <data name="Panel_Model_ViewRotation" xml:space="preserve"><value>View rotation</value></data>
+  <data name="Panel_Model_ViewRotation_Angle" xml:space="preserve"><value>Step, °</value></data>
+  <data name="Panel_Model_ViewRotation_Clockwise" xml:space="preserve"><value>Rotate the view clockwise</value></data>
+  <data name="Panel_Model_ViewRotation_Counterclockwise" xml:space="preserve"><value>Rotate the view counterclockwise</value></data>
+  <data name="Panel_Model_ViewRotation_InvalidAngle" xml:space="preserve"><value>Enter a step above 0° and up to 360°.</value></data>
+  <data name="Panel_Model_ViewRotation_Applied" xml:space="preserve"><value>View rotated by {0}°.</value></data>
   <data name="Panel_Model_TreeHotkeys_Help" xml:space="preserve">
     <value>Hotkeys:
   Ctrl+Q  Parent (up the tree)

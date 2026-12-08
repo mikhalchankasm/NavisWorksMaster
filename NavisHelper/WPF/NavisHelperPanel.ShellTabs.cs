@@ -46,6 +46,7 @@ namespace NavisHelper.WPF
         private UIElement CreateNavigationContent()
         {
             var stack = new StackPanel { Margin = new Thickness(8) };
+            stack.Children.Add(new ViewRotationSection(_panelLocalizationBindings, SetGlobalStatusResource).Element);
 
             var navRow1 = new WrapPanel();
             navRow1.Children.Add(NavBtn("parent", "\U00002B06", "Panel_Parent", "Ctrl+Q", "Panel_Model_Parent_ToolTip", TreeNavigation.SelectParents, requiresSelection: true));

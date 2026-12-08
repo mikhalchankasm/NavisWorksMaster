@@ -718,6 +718,7 @@
     <Compile Include="WPF\NavisHelperPanel.Resources.cs" />
     <Compile Include="WPF\PanelLocalizationBindings.cs" />
     <Compile Include="WPF\UiTheme.cs" />
+    <Compile Include="WPF\ViewRotationSection.cs" />
     <Compile Include="WPF\NavisHelperSettingsTabBuilder.cs" />
     <Compile Include="WPF\ProtectedModeSection.cs" />
     <Compile Include="WPF\FbxLevelExportSection.cs" />

@@ -6,6 +6,21 @@ namespace NavisHelper.Core
 {
     public static class ViewpointCameraHelper
     {
+        internal static void RollCurrentView(Document document, double clockwiseDegrees)
+        {
+            var current = document.CurrentViewpoint;
+            using (var viewpoint = current.CreateCopy())
+            using (var rotation = viewpoint.Rotation)
+            {
+                var rolled = ViewpointCameraRules.RollInView(rotation.A, rotation.B, rotation.C, rotation.D, clockwiseDegrees);
+                using (var orientation = new Rotation3D(rolled.A, rolled.B, rolled.C, rolled.D))
+                {
+                    viewpoint.Rotation = orientation;
+                    current.CopyFrom(viewpoint);
+                }
+            }
+        }
+
         public static void ApplyPresetViewToBox(Document document, BoundingBox3D box, string camera)
         {
             if (document == null || document.CurrentViewpoint == null || box == null)

@@ -417,6 +417,12 @@
   <data name="Panel_Highlight" xml:space="preserve">
     <value>Подсветка</value>
   </data>
+  <data name="Panel_Model_ViewRotation" xml:space="preserve"><value>Поворот вида</value></data>
+  <data name="Panel_Model_ViewRotation_Angle" xml:space="preserve"><value>Шаг, °</value></data>
+  <data name="Panel_Model_ViewRotation_Clockwise" xml:space="preserve"><value>Повернуть вид по часовой стрелке</value></data>
+  <data name="Panel_Model_ViewRotation_Counterclockwise" xml:space="preserve"><value>Повернуть вид против часовой стрелки</value></data>
+  <data name="Panel_Model_ViewRotation_InvalidAngle" xml:space="preserve"><value>Укажите шаг больше 0° и не больше 360°.</value></data>
+  <data name="Panel_Model_ViewRotation_Applied" xml:space="preserve"><value>Вид повёрнут на {0}°.</value></data>
   <data name="Panel_Model_TreeHotkeys_Help" xml:space="preserve">
     <value>Горячие клавиши:
   Ctrl+Q  Parent (вверх по дереву)

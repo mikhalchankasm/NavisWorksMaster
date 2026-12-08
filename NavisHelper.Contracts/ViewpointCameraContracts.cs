@@ -284,6 +284,16 @@ namespace NavisHelper.Agent.Contracts
 
     public static class ViewpointCameraRules
     {
+        /// <summary>Rolls the camera around its local +Z axis, turning the scene clockwise for positive degrees.</summary>
+        public static (double A, double B, double C, double D) RollInView(double a, double b, double c, double d, double clockwiseDegrees)
+        {
+            var halfAngle = clockwiseDegrees * (Math.PI / 360.0);
+            var sine = Math.Sin(halfAngle);
+            var cosine = Math.Cos(halfAngle);
+            // Post-multiply by the local Z rotation (0, 0, sin, cos).
+            return (a * cosine + b * sine, b * cosine - a * sine, c * cosine + d * sine, d * cosine - c * sine);
+        }
+
         public static string Normalize(string camera)
         {
             return string.IsNullOrWhiteSpace(camera) ? "iso" : camera.Trim().ToLowerInvariant();

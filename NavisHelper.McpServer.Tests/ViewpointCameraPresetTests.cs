@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Numerics;
 using System.Text.Json.Nodes;
 using ModelContextProtocol.Server;
 using NavisHelper.Agent.Contracts;
@@ -47,6 +48,31 @@ public sealed class ViewpointCameraPresetTests
         Assert.False(ViewpointCameraRules.IsTopDown("north"));
         Assert.Equal("iso", ViewpointCameraRules.Normalize(null));
         Assert.Equal("east", ViewpointCameraRules.Normalize(" East "));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0, 1)]
+    [InlineData(0.7071067811865476, 0, 0, 0.7071067811865476)]
+    [InlineData(0.5, 0.5, 0.5, 0.5)]
+    public void RollingAViewTurnsTheSceneByTheStepAndPreservesLookDirection(double a, double b, double c, double d)
+    {
+        var original = new Quaternion((float)a, (float)b, (float)c, (float)d);
+        var right = Vector3.Transform(Vector3.UnitX, original);
+        var direction = Vector3.Transform(-Vector3.UnitZ, original);
+
+        var once = ViewpointCameraRules.RollInView(a, b, c, d, 5);
+        var twice = ViewpointCameraRules.RollInView(once.A, once.B, once.C, once.D, 5);
+        var camera = new Quaternion((float)twice.A, (float)twice.B, (float)twice.C, (float)twice.D);
+        Assert.True(Vector3.Distance(direction, Vector3.Transform(-Vector3.UnitZ, camera)) < 1e-6f);
+        var relative = Vector3.Transform(right, Quaternion.Inverse(camera));
+        Assert.Equal(Math.Cos(Math.PI / 18), relative.X, 5);
+        Assert.Equal(-Math.Sin(Math.PI / 18), relative.Y, 5);
+
+        var reversed = ViewpointCameraRules.RollInView(twice.A, twice.B, twice.C, twice.D, -10);
+        Assert.Equal(a, reversed.A, 12);
+        Assert.Equal(b, reversed.B, 12);
+        Assert.Equal(c, reversed.C, 12);
+        Assert.Equal(d, reversed.D, 12);
     }
 
     [Fact]
