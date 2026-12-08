@@ -10,7 +10,7 @@ namespace NavisHelper.Core
         private PanelDocumentIdentity _identity;
         private ModelItemCollection _affected;
         private List<MaterialOverride> _priorTransparency;
-        private List<MaterialOverride> _colorsToRestore;
+        private HashSet<MaterialOverride> _colorsToRestore;
 
         internal bool IsActive => _affected != null;
 
@@ -79,11 +79,13 @@ namespace NavisHelper.Core
                     if (_colorsToRestore != null)
                     {
                         var present = new HashSet<ModelItem>(colors.Select(material => material.Item));
-                        var pending = liveItems == null ? _colorsToRestore : ForLoadedRoots(_colorsToRestore, roots);
+                        var pending = liveItems == null
+                            ? (IEnumerable<MaterialOverride>)_colorsToRestore
+                            : ForLoadedRoots(_colorsToRestore, roots);
                         colors.AddRange(pending.Where(material => !present.Contains(material.Item)));
                     }
                     var transparency = liveItems == null ? _priorTransparency : ForLoadedRoots(_priorTransparency, roots);
-                    _colorsToRestore = colors;
+                    _colorsToRestore = new HashSet<MaterialOverride>(colors);
                     try
                     {
                         document.Models.ResetTemporaryMaterials(targets);
@@ -92,8 +94,7 @@ namespace NavisHelper.Core
                     }
                     finally
                     {
-                        foreach (var batch in colors.GroupBy(material => (material.Color.R, material.Color.G, material.Color.B)))
-                            document.Models.OverrideTemporaryColor(batch.Select(material => material.Item), batch.First().Color);
+                        RestoreColors(document, targets, colors);
                         _colorsToRestore = null;
                     }
                     RequestRedraw(document);
@@ -109,8 +110,33 @@ namespace NavisHelper.Core
             return loaded;
         }
 
-        private static List<MaterialOverride> ForLoadedRoots(List<MaterialOverride> materials, HashSet<ModelItem> roots) =>
+        private static List<MaterialOverride> ForLoadedRoots(IEnumerable<MaterialOverride> materials, HashSet<ModelItem> roots) =>
             materials.Where(material => IsLoadedItem(material.Item, roots)).ToList();
+
+        private void RestoreColors(Document document, ModelItemCollection targets, List<MaterialOverride> colors)
+        {
+            try
+            {
+                foreach (var batch in colors.GroupBy(material => (material.Color.R, material.Color.G, material.Color.B)))
+                {
+                    document.Models.OverrideTemporaryColor(batch.Select(material => material.Item), batch.First().Color);
+                    foreach (var restored in batch) _colorsToRestore.Remove(restored);
+                }
+            }
+            catch
+            {
+                // A native batch can throw after applying some colors. Remember only the
+                // ones it actually left absent so a later deliberate clear stays cleared.
+                try
+                {
+                    var present = new HashSet<ModelItem>(CaptureMaterials(document, targets, material => material.Color != null)
+                        .Select(material => material.Item));
+                    _colorsToRestore.RemoveWhere(material => present.Contains(material.Item));
+                }
+                catch (Exception ex) { Logger.Warn("Could not verify restored temporary colors: " + ex.Message, "SurroundingsTransparency"); }
+                throw;
+            }
+        }
 
         private static List<MaterialOverride> CaptureMaterials(Document document, ModelItemCollection affected, Func<MaterialOverride, bool> hasChannel)
         {
