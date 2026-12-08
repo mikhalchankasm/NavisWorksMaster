@@ -105,31 +105,26 @@ namespace NavisHelper
 
         public static void Hide()
         {
-            var wasActive = IsActive;
+            var previous = _previousTool;
+            _previousTool = null;
             lock (Sync)
             {
                 _markerPoint = null;
                 _markers.Clear();
             }
             IsActive = false;
-            if (!wasActive)
-            {
-                RequestRedraw();
-                return;
-            }
             try
             {
-                if (_previousTool.HasValue)
-                    Application.MainDocument.Tool.Value = _previousTool.Value;
-                else
-                    Application.MainDocument.Tool.Value = Tool.Select;
-                _previousTool = null;
-                RequestRedraw();
+                var tool = Application.MainDocument?.Tool;
+                if (tool != null && tool.Value == Tool.CustomToolPlugin &&
+                    string.Equals(tool.CustomToolPluginId, "NavisHelper.ClashMarker.CBC", StringComparison.OrdinalIgnoreCase))
+                    tool.Value = previous ?? Tool.Select;
             }
             catch (Exception ex)
             {
                 Logger.Warn("Could not restore the previous tool after hiding clash markers: " + ex.Message, "ClashMarker");
             }
+            RequestRedraw();
         }
 
         public override bool MouseDown(View view, KeyModifiers modifiers, ushort button, int x, int y, double timeOffset)

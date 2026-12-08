@@ -143,8 +143,17 @@ namespace NavisHelper
 
         private static void DrawHeadGlyph(Graphics graphics, WorldMarkerOverlayMarkerGlyph marker, Point2D center)
         {
+            if (marker.Style == WorldMarkerOverlayPlanner.SelectionLabelStyle)
+                return;
+
             var radius = marker.SizePx;
             graphics.Color(marker.Color, marker.Alpha);
+            if (marker.Style == WorldMarkerOverlayPlanner.SelectionDotStyle)
+            {
+                graphics.Circle(center, radius * 0.55, true);
+                return;
+            }
+
             if (string.Equals(marker.Style, WorldMarkerStyles.Target, StringComparison.Ordinal))
             {
                 graphics.LineWidth(GlyphLineWidth);

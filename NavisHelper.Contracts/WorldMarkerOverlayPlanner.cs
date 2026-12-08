@@ -13,9 +13,29 @@ namespace NavisHelper.Agent.Contracts
         public const int MinSizePx = 5;
         public const int MaxSizePx = 200;
         public const int DefaultSizePx = 12;
+        public const string SelectionDotStyle = "selection_dot";
+        public const string SelectionLabelStyle = "selection_label";
 
         public static (WorldMarkerOverlaySnapshot Snapshot, WorldMarkerOverlaySetResult Result) Set(
-            WorldMarkerOverlaySnapshot current, WorldMarkerOverlaySetRequest request)
+            WorldMarkerOverlaySnapshot current, WorldMarkerOverlaySetRequest request) => SetCore(current, request, null);
+
+        public static (WorldMarkerOverlaySnapshot Snapshot, bool Accepted) ReplaceSelectionMarkers(
+            WorldMarkerOverlaySnapshot current, List<WorldMarkerOverlaySpec> markers, bool showCenters)
+        {
+            var snapshot = current ?? WorldMarkerOverlaySnapshot.Empty;
+            var retained = new WorldMarkerOverlaySnapshot(snapshot.Markers.Where(marker => !IsSelectionStyle(marker.Style)));
+            var planned = SetCore(retained, new WorldMarkerOverlaySetRequest { Markers = markers },
+                showCenters ? SelectionDotStyle : SelectionLabelStyle);
+            return (planned.Result.Accepted ? planned.Snapshot : snapshot, planned.Result.Accepted);
+        }
+
+        // Selection styles affect only the pixel head. Geometry and MCP accept the usual styles.
+        public static string GeometryStyle(string style) => IsSelectionStyle(style) ? WorldMarkerStyles.Box : style;
+
+        private static bool IsSelectionStyle(string style) => style == SelectionDotStyle || style == SelectionLabelStyle;
+
+        private static (WorldMarkerOverlaySnapshot Snapshot, WorldMarkerOverlaySetResult Result) SetCore(
+            WorldMarkerOverlaySnapshot current, WorldMarkerOverlaySetRequest request, string selectionStyle)
         {
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
@@ -30,7 +50,7 @@ namespace NavisHelper.Agent.Contracts
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (var index = 0; index < request.Markers.Count; index++)
             {
-                var marker = NormalizeSpec(request.Markers[index], index);
+                var marker = NormalizeSpec(request.Markers[index], index, selectionStyle);
                 if (!seenIds.Add(marker.MarkerId))
                     throw new ArgumentException(
                         "markers contains duplicate names after normalization: " + marker.Name + ".", nameof(request));
@@ -205,7 +225,7 @@ namespace NavisHelper.Agent.Contracts
                     "pass names, ids, or group, or use clear to remove everything; the snapshot is unchanged.",
             };
 
-        private static WorldMarkerOverlayMarker NormalizeSpec(WorldMarkerOverlaySpec spec, int index)
+        private static WorldMarkerOverlayMarker NormalizeSpec(WorldMarkerOverlaySpec spec, int index, string selectionStyle)
         {
             if (spec == null)
                 throw new ArgumentException("markers[" + index.ToString(CultureInfo.InvariantCulture) + "] is required.");
@@ -223,7 +243,7 @@ namespace NavisHelper.Agent.Contracts
             if (spec.Alpha.HasValue && (spec.Alpha.Value < 0 || spec.Alpha.Value > 255))
                 throw new ArgumentException("alpha must be between 0 and 255.");
 
-            return new WorldMarkerOverlayMarker(plan.MarkerId, plan.Name, plan.X, plan.Y, plan.Z, plan.Style,
+            return new WorldMarkerOverlayMarker(plan.MarkerId, plan.Name, plan.X, plan.Y, plan.Z, selectionStyle ?? plan.Style,
                 sizePx, spec.Size, plan.Color, spec.Alpha, plan.Label, plan.PoleEnabled, plan.PoleBaseZ,
                 plan.PoleTopZ, NormalizeGroup(spec.Group), true);
         }

@@ -40,6 +40,9 @@ namespace NavisHelper.WPF
         private UIElement CreateImportExportContent()
         {
             var stack = new StackPanel { Margin = new Thickness(8) };
+            var clearMarkings = CreateClearLiveMarkingsButton();
+            clearMarkings.HorizontalAlignment = HorizontalAlignment.Left;
+            stack.Children.Add(clearMarkings);
 
             var importRow = new WrapPanel();
             importRow.Children.Add(Btn("csv_import", "\U0001F4CA", "Panel_Model_ImportCsv_Action", "Panel_Model_ImportCsv_ToolTip", "CsvAttributeLoader.CSVL"));
@@ -68,12 +71,17 @@ namespace NavisHelper.WPF
                     "Panel_HatchBounds", "Panel_Views_BoundsHatch_ToolTip", "TopViewBoundingHatch.CBC")));
 
             stack.Children.Add(CreateViewIconGroup("Panel_Views_Group_SelectionMarkers",
-                ViewPluginIcon("M7,8 A3,3 0 1 1 13,8 A3,3 0 1 1 7,8 M2,5 V2 H5 M15,2 H18 V5 M18,11 V14 H15 M5,14 H2 V11",
-                    "Panel_CenterPoints", "Panel_Views_CenterPoints_ToolTip", "SelectionCenterDotMarker.CBC", 38),
+                CreateSelectionWorldMarkerButton("M7,8 A3,3 0 1 1 13,8 A3,3 0 1 1 7,8 M2,5 V2 H5 M15,2 H18 V5 M18,11 V14 H15 M5,14 H2 V11",
+                    "Panel_CenterPoints", "Panel_Views_CenterPoints_ToolTip", true, false),
+                CreateSelectionWorldMarkerButton("M2,8 L7,3 H18 V13 H7 Z M9,6 H15 M9,10 H15",
+                    "Panel_Views_SelectionNames", "Panel_Views_SelectionNames_ToolTip", false, true),
+                CreateSelectionWorldMarkerButton("M2,8 A2,2 0 1 1 6,8 A2,2 0 1 1 2,8 M8,6 L11,3 H19 V13 H11 L8,10 M12,6 H16 M12,10 H16",
+                    "Panel_Views_CenterPointsAndNames", "Panel_Views_CenterPointsAndNames_ToolTip", true, true),
                 ViewPluginIcon("M4,12 L11,5 M7,15 L14,8 M4,8 L8,4 M11,15 L15,11 M2,9 H3 M16,9 H18",
                     "Panel_CenterMarker", "Panel_Views_CenterMarker_ToolTip", "SelectionHatchMarker.CBC", 38),
                 ViewPluginIcon("M2,3 H18 V15 H2 Z M2,12 L11,3 M6,15 L18,3 M12,15 L18,9",
-                    "Panel_BoundsMarker", "Panel_Views_BoundsMarker_ToolTip", "SelectionHatchBoundsMarker.CBC", 38)));
+                    "Panel_BoundsMarker", "Panel_Views_BoundsMarker_ToolTip", "SelectionHatchBoundsMarker.CBC", 38),
+                CreateClearLiveMarkingsButton()));
 
             stack.Children.Add(CreateGroupHeader("Panel_Views_Group_Viewpoints"));
             var vpRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -332,6 +340,46 @@ namespace NavisHelper.WPF
         {
             return ViewIconButton.Create(_panelLocalizationBindings, drawing, titleKey, tooltipKey,
                 () => ExecutePlugin(pluginId), width);
+        }
+
+        private Button CreateSelectionWorldMarkerButton(string drawing, string titleKey, string tooltipKey, bool showCenters, bool showNames)
+        {
+            var button = ViewIconButton.Create(_panelLocalizationBindings, drawing, titleKey, tooltipKey,
+                () => ShowSelectionWorldMarkers(showCenters, showNames), 38);
+            _selectionGating.Register(button);
+            return button;
+        }
+
+        private void ShowSelectionWorldMarkers(bool showCenters, bool showNames)
+        {
+            try
+            {
+                var warning = SelectionCenterDotMarker.MarkSelection(NwApplication.ActiveDocument, showCenters, showNames, out var count);
+                SetGlobalStatusResource(warning ?? "Panel_Views_MarkersApplied_Format", warning == null ? Brushes.DarkGreen : Brushes.Orange, count);
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("Could not show selected world markers: " + ex.Message, "SelectionCenterDotMarker");
+                SetGlobalStatusResource("Panel_Common_Error_Format", Brushes.Red, ex.Message);
+            }
+        }
+
+        private Button CreateClearLiveMarkingsButton() => ViewIconButton.Create(_panelLocalizationBindings,
+            "M2,10 L11,2 L17,8 L10,15 H6 Z M5,7 L12,13 M10,15 H18",
+            "Panel_Views_ClearLiveMarkings", "Panel_Views_ClearLiveMarkings_ToolTip", ClearLiveMarkings, kind: ButtonKind.Destructive);
+
+        private void ClearLiveMarkings()
+        {
+            var document = NwApplication.ActiveDocument;
+            if (document == null || document.IsClear)
+            {
+                SetGlobalStatusResource("Panel_Common_NoActiveDocument", Brushes.Orange);
+                return;
+            }
+
+            WorldMarkerOverlayService.ClearActiveMarkers(document);
+            if (ClashMarkerTool.MarkerCount > 0) ClashMarkerTool.Hide();
+            SetGlobalStatusResource("Panel_Views_LiveMarkingsCleared", Brushes.DarkGreen);
         }
 
         private GroupBox CreateViewIconGroup(string titleKey, params Button[] buttons)

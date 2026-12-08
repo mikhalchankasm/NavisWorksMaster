@@ -1,3 +1,4 @@
+using NavisHelper.Agent.Contracts;
 using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
@@ -31,7 +32,7 @@ public sealed class WorldMarkerOverlayServiceArchitectureTests
     public void Service_CapturesTheIdentityOnlyForANonEmptyAppliedSnapshot()
     {
         var source = ReadService();
-        var body = MethodBody(source, "private void ApplySnapshot(");
+        var body = MethodBody(source, "private static void ApplySnapshot(");
 
         Assert.Contains("WorldMarkerOverlayStore.Update(document, next)", body);
         Assert.Contains("next.Count == 0", body);
@@ -45,6 +46,34 @@ public sealed class WorldMarkerOverlayServiceArchitectureTests
         var source = ReadService();
 
         Assert.Contains("DocumentFileName = frame.Snapshot.Count > 0 ? DescribeDocument(frame.Document) : null", source);
+    }
+
+    [Fact]
+    public void ReplacingPanelMarkersPreservesAgentMarkersAndKeepsTheCombinedCapAtomic()
+    {
+        var (agentSnapshot, _) = WorldMarkerOverlayPlanner.Set(null, new WorldMarkerOverlaySetRequest
+        {
+            Markers = [new() { Name = "agent", X = 1, Y = 2, Z = 3 }],
+        });
+        var (dots, dotsAccepted) = WorldMarkerOverlayPlanner.ReplaceSelectionMarkers(agentSnapshot,
+            [new() { Name = "panel dots", X = 1, Y = 2, Z = 3, Label = "Pump" }], true);
+        Assert.True(dotsAccepted);
+        Assert.Equal(WorldMarkerOverlayPlanner.SelectionDotStyle, dots.Markers[1].Style);
+        Assert.Equal("Pump", dots.Markers[1].Label);
+
+        var (labels, labelsAccepted) = WorldMarkerOverlayPlanner.ReplaceSelectionMarkers(dots,
+            [new() { Name = "panel labels", X = 1, Y = 2, Z = 3, Label = "Valve" }], false);
+        Assert.True(labelsAccepted);
+        Assert.Equal(2, labels.Count);
+        Assert.Same(agentSnapshot.Markers[0], labels.Markers[0]);
+        Assert.Equal(WorldMarkerOverlayPlanner.SelectionLabelStyle, labels.Markers[1].Style);
+        Assert.Equal("Valve", labels.Markers[1].Label);
+
+        var tooMany = Enumerable.Range(0, WorldMarkerOverlayPlanner.MaxStoredMarkers)
+            .Select(i => new WorldMarkerOverlaySpec { Name = $"panel {i}", X = 1, Y = 2, Z = 3 }).ToList();
+        var (unchanged, accepted) = WorldMarkerOverlayPlanner.ReplaceSelectionMarkers(labels, tooMany, true);
+        Assert.False(accepted);
+        Assert.Same(labels, unchanged);
     }
 
     private static string ReadService() =>
