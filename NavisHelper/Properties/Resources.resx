@@ -336,7 +336,7 @@ Moves one level up the model tree.</value>
     <value>Drag to resize the tables</value>
   </data>
   <data name="Panel_Views_BoundsHatch_ToolTip" xml:space="preserve">
-    <value>Draw an outline and diagonal hatch around the selection bounds</value>
+    <value>Save a top viewpoint with Redline hatching around the selection bounds</value>
   </data>
   <data name="Panel_Views_BoundsRectangle_ToolTip" xml:space="preserve">
     <value>Draw a rectangle around the selection bounds</value>
@@ -813,10 +813,19 @@ Keeps only geometric objects on the lowest level.</value>
     <value>Target Z level, mm:</value>
   </data>
   <data name="Panel_Views_CenterPoints_ToolTip" xml:space="preserve">
-    <value>Temporary circles at the centers of selected items</value>
+    <value>Place a dot at the center of each selected object in model coordinates.</value>
   </data>
+  <data name="Panel_Views_SelectionNames" xml:space="preserve"><value>Object names</value></data>
+  <data name="Panel_Views_SelectionNames_ToolTip" xml:space="preserve"><value>Label selected objects with their names from the selection tree in model coordinates.</value></data>
+  <data name="Panel_Views_CenterPointsAndNames" xml:space="preserve"><value>Center dots and names</value></data>
+  <data name="Panel_Views_CenterPointsAndNames_ToolTip" xml:space="preserve"><value>Show a dot and name at the center of each selected object.</value></data>
+  <data name="Panel_Views_ClearLiveMarkings" xml:space="preserve"><value>Clear markings</value></data>
+  <data name="Panel_Views_ClearLiveMarkings_ToolTip" xml:space="preserve"><value>Clear model-coordinate markers, labels and temporary Graphics overlays in the current document.</value></data>
+  <data name="Panel_Views_LiveMarkingsCleared" xml:space="preserve"><value>Markers and temporary Graphics cleared.</value></data>
+  <data name="Panel_Views_MarkersApplied_Format" xml:space="preserve"><value>Marked objects: {0}.</value></data>
+  <data name="Panel_Views_MarkerLimit" xml:space="preserve"><value>The limit of 500 model-coordinate markers would be exceeded. Select fewer objects or clear existing markers.</value></data>
   <data name="Panel_Views_BoundsMarker_ToolTip" xml:space="preserve">
-    <value>Temporary polygon marker at the bounding-box corners of selected objects</value>
+    <value>Hatch the selected object bounds as temporary Graphics in the viewport</value>
   </data>
   <data name="Panel_Views_CenterMarker_ToolTip" xml:space="preserve">
     <value>Temporary polygon marker through the centers of selected objects</value>

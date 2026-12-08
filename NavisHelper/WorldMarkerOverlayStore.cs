@@ -200,7 +200,7 @@ namespace NavisHelper
                 X = marker.X,
                 Y = marker.Y,
                 Z = marker.Z,
-                Style = marker.Style,
+                Style = WorldMarkerOverlayPlanner.GeometryStyle(marker.Style),
                 Size = marker.WorldSize ?? 0.0,
                 Color = color,
                 Label = marker.Label,

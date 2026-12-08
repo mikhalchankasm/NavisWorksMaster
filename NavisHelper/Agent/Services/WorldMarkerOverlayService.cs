@@ -20,7 +20,21 @@ namespace NavisHelper.Agent.Services
     /// </summary>
     internal sealed class WorldMarkerOverlayService
     {
-        private ModelColorSchemeDocumentIdentity _documentIdentity;
+        private static ModelColorSchemeDocumentIdentity _documentIdentity;
+
+        internal static bool SetSelectionMarkers(Document document, List<WorldMarkerOverlaySpec> markers, bool showCenters)
+        {
+            var planned = WorldMarkerOverlayPlanner.ReplaceSelectionMarkers(EffectiveSnapshot(document), markers, showCenters);
+            if (!planned.Accepted) return false;
+            ApplySnapshot(document, planned.Snapshot);
+            return true;
+        }
+
+        internal static void ClearActiveMarkers(Document document)
+        {
+            if (EffectiveSnapshot(document).Count > 0)
+                ApplySnapshot(document, WorldMarkerOverlaySnapshot.Empty);
+        }
 
         public WorldMarkerOverlaySetResponse Set(Document document, WorldMarkerOverlaySetRequest request)
         {
@@ -150,7 +164,7 @@ namespace NavisHelper.Agent.Services
             WorldMarkerOverlayStore.Clear();
         }
 
-        private void ApplySnapshot(Document document, WorldMarkerOverlaySnapshot next)
+        private static void ApplySnapshot(Document document, WorldMarkerOverlaySnapshot next)
         {
             if (next.Count == 0)
             {
@@ -197,7 +211,7 @@ namespace NavisHelper.Agent.Services
                 X = marker.X,
                 Y = marker.Y,
                 Z = marker.Z,
-                Style = marker.Style,
+                Style = WorldMarkerOverlayPlanner.GeometryStyle(marker.Style),
                 SizePx = marker.SizePx,
                 WorldSize = marker.WorldSize,
                 Color = marker.Color,

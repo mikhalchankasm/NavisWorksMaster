@@ -336,7 +336,7 @@
     <value>Перетащите, чтобы изменить высоту таблиц</value>
   </data>
   <data name="Panel_Views_BoundsHatch_ToolTip" xml:space="preserve">
-    <value>Построить контур и диагональную штриховку габарита выделения</value>
+    <value>Сохранить вид сверху со штриховкой габарита выделения в Redline</value>
   </data>
   <data name="Panel_Views_BoundsRectangle_ToolTip" xml:space="preserve">
     <value>Построить прямоугольник габарита выделения</value>
@@ -813,10 +813,19 @@
     <value>Целевой уровень Z, мм:</value>
   </data>
   <data name="Panel_Views_CenterPoints_ToolTip" xml:space="preserve">
-    <value>Временные кружки в центре каждого выделенного объекта</value>
+    <value>Поставить точку в центре каждого выделенного объекта в координатах модели.</value>
   </data>
+  <data name="Panel_Views_SelectionNames" xml:space="preserve"><value>Имена объектов</value></data>
+  <data name="Panel_Views_SelectionNames_ToolTip" xml:space="preserve"><value>Подписать выделенные объекты именами из дерева в координатах модели.</value></data>
+  <data name="Panel_Views_CenterPointsAndNames" xml:space="preserve"><value>Точки центров и имена</value></data>
+  <data name="Panel_Views_CenterPointsAndNames_ToolTip" xml:space="preserve"><value>Показать точку и имя в центре каждого выделенного объекта.</value></data>
+  <data name="Panel_Views_ClearLiveMarkings" xml:space="preserve"><value>Очистить маркировку</value></data>
+  <data name="Panel_Views_ClearLiveMarkings_ToolTip" xml:space="preserve"><value>Убрать метки и подписи в координатах модели, а также временную графику в текущем документе.</value></data>
+  <data name="Panel_Views_LiveMarkingsCleared" xml:space="preserve"><value>Метки и временная графика очищены.</value></data>
+  <data name="Panel_Views_MarkersApplied_Format" xml:space="preserve"><value>Помечено объектов: {0}.</value></data>
+  <data name="Panel_Views_MarkerLimit" xml:space="preserve"><value>Лимит в 500 меток будет превышен. Выберите меньше объектов или очистите существующие метки.</value></data>
   <data name="Panel_Views_BoundsMarker_ToolTip" xml:space="preserve">
-    <value>Временный многоугольный маркер по углам bbox выделенных объектов</value>
+    <value>Нанести штриховку габарита выделения временной графикой (Graphics) в окне модели</value>
   </data>
   <data name="Panel_Views_CenterMarker_ToolTip" xml:space="preserve">
     <value>Временный многоугольный маркер через центры выделенных объектов</value>
