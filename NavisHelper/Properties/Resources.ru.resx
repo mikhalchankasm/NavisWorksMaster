@@ -624,6 +624,9 @@
   <data name="Panel_RecentObjects" xml:space="preserve">
     <value>Последние объекты</value>
   </data>
+  <data name="Panel_Tab_RecentObjects" xml:space="preserve"><value>Недавние</value></data>
+  <data name="Panel_Objects_NameFilter" xml:space="preserve"><value>Фильтр по имени</value></data>
+  <data name="Panel_Objects_RemoveFromList" xml:space="preserve"><value>Убрать из списка</value></data>
   <data name="Panel_Refresh" xml:space="preserve">
     <value>Обновить</value>
   </data>

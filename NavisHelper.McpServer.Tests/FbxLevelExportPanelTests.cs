@@ -57,7 +57,7 @@ public sealed class FbxLevelExportPanelTests
                  {
                      "AgentRuntime.FbxLevelExportJobs", ".Start(", ".Status(", ".Cancel(",
                      // epsilon3: "Add selected" fills a list; Export sends the list.
-                     "FbxExportList<ModelItem>", "new ListBox", ".BindTo(OwnerKey(document))",
+                     "FbxExportList<ModelItem>", "new FilteredObjectTable<ExportObjectRow>", ".BindTo(OwnerKey(document))",
                      // Reviews of epsilon3: one Document instance survives opening another file, and
                      // reopening the same file keeps its name, so every change of the document's
                      // models bumps a generation in the owner key.

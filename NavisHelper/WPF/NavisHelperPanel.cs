@@ -528,10 +528,11 @@ namespace NavisHelper.WPF
             _mainTabControl.Items.Add(CreateViewsTab());
             _mainTabControl.Items.Add(CreateClashTab());
             _mainTabControl.Items.Add(CreateSettingsTab());
+            _mainTabControl.Items.Add(CreateRecentObjectsTab());
             var tabKeys = new[]
             {
                 "Panel_Tab_Model", "Panel_Tab_Export", "Panel_Tab_Colors",
-                "Panel_Tab_Views", "Panel_Tab_Clashes", "Panel_Tab_Settings"
+                "Panel_Tab_Views", "Panel_Tab_Clashes", "Panel_Tab_Settings", "Panel_Tab_RecentObjects"
             };
             for (var i = 0; i < tabKeys.Length; i++)
                 ((TabItem)_mainTabControl.Items[i]).Tag = tabKeys[i];

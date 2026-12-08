@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Linq;
@@ -25,7 +27,8 @@ namespace NavisHelper.WPF
         private readonly FbxExportList<ModelItem> _list = new FbxExportList<ModelItem>();
         private Autodesk.Navisworks.Api.DocumentParts.DocumentModels _watchedModels;
         private int _modelsGeneration;
-        private readonly ListBox _listBox = new ListBox { Height = 140, SelectionMode = SelectionMode.Extended };
+        private readonly ObservableCollection<ExportObjectRow> _rows = new ObservableCollection<ExportObjectRow>();
+        private readonly FilteredObjectTable<ExportObjectRow> _objectTable;
         private readonly TextBlock _count = new TextBlock();
         private readonly Button _addSelected;
         private readonly Button _remove;
@@ -85,7 +88,11 @@ namespace NavisHelper.WPF
             };
             _bindings.BindHeader(formatsGroup, "Panel_Export_Formats_Header");
             _root.Children.Add(formatsGroup);
-            _root.Children.Add(_listBox);
+            _objectTable = new FilteredObjectTable<ExportObjectRow>(_bindings, _rows, row => row.Name, RemoveRows);
+            _objectTable.AddColumn(nameof(ExportObjectRow.Name), "Panel_Object", new DataGridLength(2, DataGridLengthUnitType.Star));
+            _objectTable.AddColumn(nameof(ExportObjectRow.ParentName), "Panel_Parent", new DataGridLength(1, DataGridLengthUnitType.Star));
+            _objectTable.Grid.Height = 140;
+            _root.Children.Add(_objectTable.Element);
             _bindings.BindFormattedText(_count, "Panel_Model_FbxListCount_Label", () => new object[] { _list.Count });
             _root.Children.Add(_count);
             _addSelected = Button("Panel_Model_FbxAddSelected_Action", OnAddSelected);
@@ -181,13 +188,16 @@ namespace NavisHelper.WPF
             });
         }
 
-        private void OnRemove(object sender, RoutedEventArgs args)
+        private void OnRemove(object sender, RoutedEventArgs args) => RemoveRows(_objectTable.SelectedRows);
+
+        private void RemoveRows(IReadOnlyList<ExportObjectRow> rows)
         {
             Execute(() =>
             {
-                _list.Remove(_listBox.SelectedItems.Cast<ListBoxItem>().Select(row => (ModelItem)row.Tag));
+                if (_list.Remove(rows.Select(row => row.Item)) == 0) return;
+                foreach (var row in rows) _rows.Remove(row);
                 ClearStaleStatus();
-                RefreshList();
+                _bindings.Refresh();
             });
         }
 
@@ -236,14 +246,20 @@ namespace NavisHelper.WPF
 
         private void RefreshList()
         {
-            _listBox.Items.Clear();
+            _rows.Clear();
             foreach (var item in _list.Items)
             {
                 var text = string.IsNullOrEmpty(item.DisplayName) ? item.ClassDisplayName : item.DisplayName;
-                if (item.Parent != null) text += " — " + item.Parent.DisplayName;
-                _listBox.Items.Add(new ListBoxItem { Content = text, ToolTip = text, Tag = item });
+                _rows.Add(new ExportObjectRow { Item = item, Name = text, ParentName = item.Parent?.DisplayName });
             }
             _bindings.Refresh();
+        }
+
+        private sealed class ExportObjectRow
+        {
+            public ModelItem Item { get; set; }
+            public string Name { get; set; }
+            public string ParentName { get; set; }
         }
 
         private void OnStart(object sender, RoutedEventArgs args)
