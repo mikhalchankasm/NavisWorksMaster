@@ -10,7 +10,10 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -54,20 +57,23 @@ namespace NavisHelper.WPF
         {
             var stack = new StackPanel { Margin = new Thickness(8) };
 
-            stack.Children.Add(CreateGroupHeader("Panel_Views_Group_Markup"));
-            var viewRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-            viewRow.Children.Add(Btn("markup_viewpoint", "\U0001F5BC", "Panel_MarkSelection", "Panel_Views_MarkSelection_ToolTip", "MarkupViewpoint.CBC"));
-            viewRow.Children.Add(Btn("top_view", "\U0001F4C6", "Panel_Views_TopSection_Action", "Panel_Views_TopSection_ToolTip", "TopViewSection.CBC"));
-            viewRow.Children.Add(Btn("top_view_bbox", "\U000025FC", "Panel_BoundingRectangle", "Panel_Views_BoundsRectangle_ToolTip", "TopViewBoundingRect.CBC"));
-            viewRow.Children.Add(Btn("top_view_hatch", "\U000025A7", "Panel_HatchBounds", "Panel_Views_BoundsHatch_ToolTip", "TopViewBoundingHatch.CBC"));
-            stack.Children.Add(viewRow);
+            stack.Children.Add(CreateViewIconGroup("Panel_Views_Group_Markup",
+                ViewPluginIcon("M3,5 A2,2 0 1 1 7,5 A2,2 0 1 1 3,5 M12,4 A2,2 0 1 1 16,4 A2,2 0 1 1 12,4 M8,13 A2,2 0 1 1 12,13 A2,2 0 1 1 8,13",
+                    "Panel_MarkSelection", "Panel_Views_MarkSelection_ToolTip", "MarkupViewpoint.CBC"),
+                ViewPluginIcon("M2,11 L8,8 L18,11 L12,15 Z M10,2 V7 M7,5 L10,8 L13,5",
+                    "Panel_Views_TopSection_Action", "Panel_Views_TopSection_ToolTip", "TopViewSection.CBC"),
+                ViewPluginIcon("M2,3 H18 V15 H2 Z M6,7 H14 V11 H6 Z",
+                    "Panel_BoundingRectangle", "Panel_Views_BoundsRectangle_ToolTip", "TopViewBoundingRect.CBC"),
+                ViewPluginIcon("M2,9 L13,2 L18,9 L7,16 Z M6,7 L11,13 M10,4 L15,11",
+                    "Panel_HatchBounds", "Panel_Views_BoundsHatch_ToolTip", "TopViewBoundingHatch.CBC")));
 
-            stack.Children.Add(CreateGroupHeader("Panel_Views_Group_SelectionMarkers"));
-            var markerRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-            markerRow.Children.Add(Btn("selection_center_dot_marker", "\U000025CF", "Panel_CenterPoints", "Panel_Views_CenterPoints_ToolTip", "SelectionCenterDotMarker.CBC"));
-            markerRow.Children.Add(Btn("selection_hatch_marker", "\U0001F4CD", "Panel_CenterMarker", "Panel_Views_CenterMarker_ToolTip", "SelectionHatchMarker.CBC"));
-            markerRow.Children.Add(Btn("selection_bounds_hatch_marker", "\U0001F5D0", "Panel_BoundsMarker", "Panel_Views_BoundsMarker_ToolTip", "SelectionHatchBoundsMarker.CBC"));
-            stack.Children.Add(markerRow);
+            stack.Children.Add(CreateViewIconGroup("Panel_Views_Group_SelectionMarkers",
+                ViewPluginIcon("M7,8 A3,3 0 1 1 13,8 A3,3 0 1 1 7,8 M2,5 V2 H5 M15,2 H18 V5 M18,11 V14 H15 M5,14 H2 V11",
+                    "Panel_CenterPoints", "Panel_Views_CenterPoints_ToolTip", "SelectionCenterDotMarker.CBC", 38),
+                ViewPluginIcon("M4,12 L11,5 M7,15 L14,8 M4,8 L8,4 M11,15 L15,11 M2,9 H3 M16,9 H18",
+                    "Panel_CenterMarker", "Panel_Views_CenterMarker_ToolTip", "SelectionHatchMarker.CBC", 38),
+                ViewPluginIcon("M2,3 H18 V15 H2 Z M2,12 L11,3 M6,15 L18,3 M12,15 L18,9",
+                    "Panel_BoundsMarker", "Panel_Views_BoundsMarker_ToolTip", "SelectionHatchBoundsMarker.CBC", 38)));
 
             stack.Children.Add(CreateGroupHeader("Panel_Views_Group_Viewpoints"));
             var vpRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -83,27 +89,27 @@ namespace NavisHelper.WPF
             controlsRow.Children.Add(ActionBtn("selection_section_reset", "\U0001F504", "Panel_Reset", "Panel_Section_Reset_ToolTip", ResetSelectionSectionBox, 0, ButtonKind.Destructive));
             sectionPanel.Children.Add(controlsRow);
 
-            var expansionPanel = new StackPanel { Margin = new Thickness(0, 4, 0, 2) };
-            expansionPanel.Children.Add(CreateSectionAxisSliderRow(
+            sectionPanel.Children.Add(CreateSectionAxisSliderRow(
                 "Panel_Section_All", 0, 10000, 1000,
                 "Panel_Section_ExpansionAll_ToolTip",
                 out _selOffsetAllSlider,
                 true));
+            var expansionPanel = new UniformGrid { Columns = 3, Margin = new Thickness(0, 4, 0, 2) };
             expansionPanel.Children.Add(CreateSectionAxisSliderRow(
                 "X+", 0, 10000, 0,
                 "Panel_Section_ExpansionX_ToolTip",
-                out _selOffsetXSlider));
+                out _selOffsetXSlider, vertical: true));
             expansionPanel.Children.Add(CreateSectionAxisSliderRow(
                 "Y+", 0, 10000, 0,
                 "Panel_Section_ExpansionY_ToolTip",
-                out _selOffsetYSlider));
+                out _selOffsetYSlider, vertical: true));
             expansionPanel.Children.Add(CreateSectionAxisSliderRow(
                 "Z+", 0, 10000, 0,
                 "Panel_Section_ExpansionZ_ToolTip",
-                out _selOffsetZSlider));
+                out _selOffsetZSlider, vertical: true));
             var expansionExpander = new Expander
             {
-                IsExpanded = true,
+                IsExpanded = false,
                 FontSize = 11,
                 Content = expansionPanel
             };
@@ -115,22 +121,22 @@ namespace NavisHelper.WPF
                 "Panel_Section_AxisExpansion_Description");
             sectionPanel.Children.Add(expansionExpander);
 
-            var shiftPanel = new StackPanel { Margin = new Thickness(0, 4, 0, 2) };
+            var shiftPanel = new UniformGrid { Columns = 3, Margin = new Thickness(0, 4, 0, 2) };
             shiftPanel.Children.Add(CreateSectionAxisSliderRow(
                 "X", -10000, 10000, 0,
                 "Panel_Section_ShiftX_ToolTip",
-                out _selShiftXSlider));
+                out _selShiftXSlider, vertical: true));
             shiftPanel.Children.Add(CreateSectionAxisSliderRow(
                 "Y", -10000, 10000, 0,
                 "Panel_Section_ShiftY_ToolTip",
-                out _selShiftYSlider));
+                out _selShiftYSlider, vertical: true));
             shiftPanel.Children.Add(CreateSectionAxisSliderRow(
                 "Z", -10000, 10000, 0,
                 "Panel_Section_ShiftZ_ToolTip",
-                out _selShiftZSlider));
+                out _selShiftZSlider, vertical: true));
             var shiftExpander = new Expander
             {
-                IsExpanded = true,
+                IsExpanded = false,
                 FontSize = 11,
                 Content = shiftPanel
             };
@@ -160,7 +166,7 @@ namespace NavisHelper.WPF
                 _selTransSlider,
                 "SelectionSection.ContextTransparencyToolTip",
                 RefreshContextTransparencyToolTip);
-            sectionPanel.Children.Add(CreateViewSliderRow(
+            var contextSliderRow = CreateViewSliderRow(
                 "Panel_Context",
                 _selTransSlider,
                 transLabel,
@@ -170,7 +176,7 @@ namespace NavisHelper.WPF
                 PanelUi("Panel_Section_ContextTransparency_ToolTip"),
                 86,
                 48,
-                true));
+                true);
 
             var checkRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
             _selUseSectionBox = new CheckBox
@@ -202,6 +208,12 @@ namespace NavisHelper.WPF
             checkRow.Children.Add(_selUseSectionBox);
             checkRow.Children.Add(_selContextTrans);
             sectionPanel.Children.Add(checkRow);
+            contextSliderRow.SetBinding(VisibilityProperty, new Binding(nameof(CheckBox.IsChecked))
+            {
+                Source = _selContextTrans,
+                Converter = new BooleanToVisibilityConverter(),
+            });
+            sectionPanel.Children.Add(contextSliderRow);
 
             _selectionSectionHistoryGrid = new DataGrid
             {
@@ -316,6 +328,25 @@ namespace NavisHelper.WPF
             return tabLayout;
         }
 
+        private Button ViewPluginIcon(string drawing, string titleKey, string tooltipKey, string pluginId, double width = 34)
+        {
+            return ViewIconButton.Create(_panelLocalizationBindings, drawing, titleKey, tooltipKey,
+                () => ExecutePlugin(pluginId), width);
+        }
+
+        private GroupBox CreateViewIconGroup(string titleKey, params Button[] buttons)
+        {
+            var row = new WrapPanel();
+            foreach (var button in buttons) row.Children.Add(button);
+            var group = new GroupBox
+            {
+                Content = row, BorderBrush = UiTheme.GridLine, FontSize = 11,
+                Padding = new Thickness(5, 3, 3, 3), Margin = new Thickness(0, 3, 0, 5),
+            };
+            _panelLocalizationBindings.BindHeader(group, titleKey);
+            return group;
+        }
+
         private FrameworkElement CreateSectionAxisSliderRow(
             string axis,
             double minimum,
@@ -323,7 +354,8 @@ namespace NavisHelper.WPF
             double value,
             string tooltipResourceKey,
             out Slider slider,
-            bool localizeAxis = false)
+            bool localizeAxis = false,
+            bool vertical = false)
         {
             var valueLabel = new TextBlock();
             var axisSlider = CreateViewSlider(
@@ -346,7 +378,6 @@ namespace NavisHelper.WPF
             };
             axisSlider.ValueChanged += (s, e) =>
             {
-                var currentValue = (int)axisSlider.Value;
                 refreshToolTip();
                 if (!_suppressSelectionSectionControlRefresh)
                     ScheduleSelectionSectionRefresh();
@@ -356,6 +387,23 @@ namespace NavisHelper.WPF
                 "SelectionSection.AxisToolTip:" + tooltipResourceKey,
                 refreshToolTip);
             slider = axisSlider;
+
+            if (vertical)
+            {
+                axisSlider.Orientation = Orientation.Vertical;
+                axisSlider.MinWidth = 0;
+                axisSlider.Width = 28;
+                axisSlider.Height = 84;
+                axisSlider.HorizontalAlignment = HorizontalAlignment.Center;
+                var label = new TextBlock { Text = axis, HorizontalAlignment = HorizontalAlignment.Center };
+                AutomationProperties.SetLabeledBy(axisSlider, label);
+                valueLabel.HorizontalAlignment = HorizontalAlignment.Center;
+                var column = new StackPanel();
+                column.Children.Add(label);
+                column.Children.Add(axisSlider);
+                column.Children.Add(valueLabel);
+                return column;
+            }
 
             return CreateViewSliderRow(
                 axis,
