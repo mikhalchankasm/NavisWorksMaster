@@ -86,11 +86,7 @@ namespace NavisHelper
                     return;
                 }
 
-                _selectionAnchorDocument = doc;
-                _selectionAnchorItems = new ModelItemCollection();
-                _selectionAnchorItems.CopyFrom(selection);
-                _selectionAnchorBounds = bbox;
-                _selectionAnchorRoots = GetDistinctModelRoots(selection);
+                CaptureSelectionAnchor(doc, selection, bbox);
             }
             else if (IsSelectionAnchorValid(doc) &&
                      _selectionAnchorItems != null &&
@@ -113,11 +109,7 @@ namespace NavisHelper
                     return;
                 }
 
-                _selectionAnchorDocument = doc;
-                _selectionAnchorItems = new ModelItemCollection();
-                _selectionAnchorItems.CopyFrom(selection);
-                _selectionAnchorBounds = bbox;
-                _selectionAnchorRoots = GetDistinctModelRoots(selection);
+                CaptureSelectionAnchor(doc, selection, bbox);
             }
             else
             {
@@ -185,6 +177,19 @@ namespace NavisHelper
         }
 
         /// <summary>Сброс прозрачности.</summary>
+        private void CaptureSelectionAnchor(Document document, ModelItemCollection selection, BoundingBox3D bounds)
+        {
+            var items = new ModelItemCollection(selection);
+            // BoundingBox() can return a handle owned by the temporary table collection.
+            var savedBounds = new BoundingBox3D(bounds.Min, bounds.Max);
+            var roots = GetDistinctModelRoots(items);
+
+            _selectionAnchorDocument = document;
+            _selectionAnchorItems = items;
+            _selectionAnchorBounds = savedBounds;
+            _selectionAnchorRoots = roots;
+        }
+
         public bool ResetOverrides() { var ok = ResetOverridesCore(Application.ActiveDocument, null); if (!ok) LastSuccess = false; return ok; }
 
         private bool ResetOverridesCore(Document doc, HashSet<ModelItem> preCapturedRoots)

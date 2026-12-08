@@ -31,6 +31,15 @@ public sealed class SectionBoxArchitectureTests
     }
 
     [Fact]
+    public void SelectionAnchorCopiesBoundsBeforeTemporaryTableSelectionIsDisposed()
+    {
+        var preview = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "SelectionPreviewManager.cs"));
+        Assert.Contains("CaptureSelectionAnchor(doc, selection, bbox);", preview, StringComparison.Ordinal);
+        Assert.Matches(@"var savedBounds = new BoundingBox3D\(bounds\.Min, bounds\.Max\);[^}]*_selectionAnchorBounds = savedBounds;", preview);
+        Assert.DoesNotContain("_selectionAnchorBounds = bbox;", preview, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void McpTools_ExposeCaptureAndReplayAsSeparateTypedOperations()
     {
         var capture = typeof(NavisworksSectionBoxTools).GetMethod(nameof(NavisworksSectionBoxTools.GetCurrentSectionBox));
