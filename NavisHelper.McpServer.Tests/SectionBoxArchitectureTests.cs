@@ -9,6 +9,21 @@ namespace NavisHelper.McpServer.Tests;
 public sealed class SectionBoxArchitectureTests
 {
     [Fact]
+    public void SelectionSectionBoxFitsTheViewOnlyOnAnExplicitApply()
+    {
+        var root = RepositoryPaths.Root;
+        var panel = File.ReadAllText(Path.Combine(root, "NavisHelper", "WPF", "NavisHelperPanel.Selection.cs"));
+        var preview = File.ReadAllText(Path.Combine(root, "NavisHelper", "SelectionPreviewManager.cs"));
+
+        Assert.Contains("ApplySelectionSectionBox(true, true);", panel, StringComparison.Ordinal);
+        Assert.Contains("ApplySelectionSectionBox(false);", panel, StringComparison.Ordinal);
+        Assert.Contains("bool useCurrentSelectionAsAnchor = false", panel, StringComparison.Ordinal);
+        Assert.Matches(@"if \(useCurrentSelectionAsAnchor\)\s*\{\s*using \(var vp = doc\.CurrentViewpoint\.CreateCopy\(\)\)\s*\{" +
+            @"\s*vp\.ZoomBox\(expandedBox\);\s*doc\.CurrentViewpoint\.CopyFrom\(vp\);\s*\}\s*\}\s*LastExpandedBox = expandedBox;", preview);
+        Assert.Contains("SectionBoxHelper.SetSectionBox(expandedBox);", preview, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void McpTools_ExposeCaptureAndReplayAsSeparateTypedOperations()
     {
         var capture = typeof(NavisworksSectionBoxTools).GetMethod(nameof(NavisworksSectionBoxTools.GetCurrentSectionBox));

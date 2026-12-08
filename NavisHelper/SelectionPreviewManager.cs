@@ -136,10 +136,15 @@ namespace NavisHelper
                 new Point3D(center.X + shiftXUnits - padX, center.Y + shiftYUnits - padY, center.Z + shiftZUnits - padZ),
                 new Point3D(center.X + shiftXUnits + padX, center.Y + shiftYUnits + padY, center.Z + shiftZUnits + padZ));
 
-            // Zoom
-            var vp = doc.CurrentViewpoint.CreateCopy();
-            vp.ZoomBox(expandedBox);
-            doc.CurrentViewpoint.CopyFrom(vp);
+            // An explicit fit selects a new anchor. Slider refreshes keep the current camera.
+            if (useCurrentSelectionAsAnchor)
+            {
+                using (var vp = doc.CurrentViewpoint.CreateCopy())
+                {
+                    vp.ZoomBox(expandedBox);
+                    doc.CurrentViewpoint.CopyFrom(vp);
+                }
+            }
 
             LastExpandedBox = expandedBox;
 
