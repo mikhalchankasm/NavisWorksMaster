@@ -6,6 +6,24 @@ namespace NavisHelper.McpServer.Tests;
 public sealed class ClashBatchRunRulesTests
 {
     [Fact]
+    public void BatchScopeRequiresAnExplicitChoice()
+    {
+        const string missing = "Choose a scope with testNames, testHandles, namePrefix or runAll=true.";
+        const string conflicting = "Use runAll=true without testNames, testHandles, namePrefix or firstN.";
+        Assert.Equal(missing, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { Apply = true, AutoContinue = true }));
+        Assert.Equal(missing, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { FirstN = 4, NamePrefix = " " }));
+        Assert.Null(ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { RunAll = true }));
+        Assert.Null(ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { TestNames = new() { "A" }, FirstN = 1 }));
+        Assert.Null(ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { TestHandles = new() { "clash-test:1" } }));
+        Assert.Null(ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { NamePrefix = "Area" }));
+        Assert.Equal(conflicting, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { RunAll = true, FirstN = 1 }));
+        Assert.Equal(conflicting, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { RunAll = true, FirstN = 0 }));
+        Assert.Equal(conflicting, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { RunAll = true, TestNames = new() { "A" } }));
+        Assert.Equal(conflicting, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { RunAll = true, TestHandles = new() { "clash-test:1" } }));
+        Assert.Equal(conflicting, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { RunAll = true, NamePrefix = "Area" }));
+    }
+
+    [Fact]
     public void ClampBatchSize_AllowsLargeBatchesUpToFiftyThousand()
     {
         Assert.Equal(10, ClashBatchRunRules.ClampBatchSize(null));

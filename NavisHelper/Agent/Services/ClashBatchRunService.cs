@@ -28,8 +28,13 @@ namespace NavisHelper.Agent.Services
             if (document == null)
                 throw new ArgumentNullException(nameof(document));
             request = request ?? new ClashRunBatchRequest();
+            var scopeError = ClashBatchRunRules.GetScopeError(request);
+            if (scopeError != null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, scopeError);
+
             var tests = ClashApiCompat.GetClashTests(document.GetClash()).ToList();
-            var selected = ResolveTests(tests, request);
+            bool all = request.RunAll == true;
+            var selected = all ? tests : ResolveTests(tests, request);
             if (request.FirstN.HasValue)
                 selected = selected.Take(Math.Max(0, request.FirstN.Value)).ToList();
             if (selected.Count == 0)
@@ -54,15 +59,15 @@ namespace NavisHelper.Agent.Services
                     {
                         Index = index + 1,
                         TestName = test.DisplayName,
-                        TestHandle = ClashHandleHelper.BuildTestHandle(tests.IndexOf(test) + 1),
+                        TestHandle = ClashHandleHelper.BuildTestHandle((all ? index : tests.IndexOf(test)) + 1),
                         Status = "pending",
                     }).ToList(),
                 };
             }
-            var targets = selected.Select(test => new RunTarget
+            var targets = selected.Select((test, index) => new RunTarget
             {
                 Name = test.DisplayName,
-                Position = tests.IndexOf(test),
+                Position = all ? index : tests.IndexOf(test),
                 TestGuid = SafeGuid(test),
             }).ToList();
             return StartTargets(targets, batchSize, timeout, document, autoContinue);
