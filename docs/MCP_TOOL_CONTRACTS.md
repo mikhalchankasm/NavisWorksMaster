@@ -1722,7 +1722,7 @@ selection-scoped calls after one.
 - `clash_group_by_proximity` writes the same spatial/hybrid/object-pair clusters that `clash_list_clusters` previews. More than 1000 analyzed results requires `confirmLargeGrouping=true`.
 - `clash_group_by_rules` groups clashes in a single Navisworks transaction using tiered distance (`alwaysMergeDistanceMm`, default `300`, and `sharedElementMergeDistanceMm`, default `400`), same-pair / compact-element rules (with `stripElementNameSuffixes` defaulting to `[" ИЗОЛ"]`), template naming (`{index:0000}_{testName}`), configurable sorting (`depth_desc` default), and ordered name-mask `statusRules` (`Approved` + comment/assignee). Defaults to dry-run.
 - `clash_ignore_rules` supports `action=list|add|remove|reset`, persists its JSON payload inside the Navisworks document under `__NavisHelper_Data/Clash Ignore Rules`, approves matches with a reason comment, and re-applies after test runs. Use `action=reset` (`apply=true`, dry-run by default) to clear or recover a corrupt ignore-rule store without reverting previously Approved results.
-- `clash_export_points` writes `.csv` or `.xlsx`. The last CSV column is `ResultName` (the exact Clash Detective name within the test).
+- `clash_export_points` writes `.csv` or `.xlsx`. The last CSV column, `ResultName`, contains the Clash Detective name within the test with the same spreadsheet formula protection as other text fields.
   XLSX includes collision rows, a level summary, and a grid-by-level matrix.
 
 ## `clash_zones_export`
