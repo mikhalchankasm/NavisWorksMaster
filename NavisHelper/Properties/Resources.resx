@@ -823,6 +823,10 @@ Keeps only geometric objects on the lowest level.</value>
   <data name="Panel_Views_CenterPoints_ToolTip" xml:space="preserve">
     <value>Place a dot at the center of each selected object in model coordinates.</value>
   </data>
+  <data name="Panel_CommandBar_Mini" xml:space="preserve"><value>Mini mode</value></data>
+  <data name="Panel_CommandBar_Full" xml:space="preserve"><value>Full panel</value></data>
+  <data name="Panel_CommandBar_Size" xml:space="preserve"><value>Button size</value></data>
+  <data name="Panel_CommandBar_More" xml:space="preserve"><value>More commands</value></data>
   <data name="Panel_Views_SelectionNames" xml:space="preserve"><value>Object names</value></data>
   <data name="Panel_Views_SelectionNames_ToolTip" xml:space="preserve"><value>Label selected objects with their names from the selection tree in model coordinates.</value></data>
   <data name="Panel_Views_CenterPointsAndNames" xml:space="preserve"><value>Center dots and names</value></data>

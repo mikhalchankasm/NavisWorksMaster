@@ -141,6 +141,7 @@ namespace NavisHelper.WPF
         private readonly PanelDocumentIdentity[] _selectionSlotDocuments = new PanelDocumentIdentity[5];
 
         private TextBlock _selectionMemoryText;
+        private PanelCommandBar _commandBar;
 
         // Section Box по выделению
 
@@ -560,6 +561,14 @@ namespace NavisHelper.WPF
             RegisterPaletteCommands();
         }
 
+        internal void SetCompactMode(bool compact)
+        {
+            var visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            _mainTabControl.Visibility = visibility;
+            _globalStatusBorder.Visibility = visibility;
+            _commandBar.SetCompact(compact);
+        }
+
         private void OnPanelLoaded(object sender, RoutedEventArgs e)
         {
             if (_isDisposed)
@@ -610,6 +619,7 @@ namespace NavisHelper.WPF
                 return;
 
             _isTornDown = true;
+            _commandBar?.CloseStatus();
             _clashDocumentGeneration++;
             try { AIColorOperationCoordinator.Current.CancelCurrent(); }
             catch (Exception ex) { Logger.Warn("Failed to cancel AI color operation during teardown: " + ex.Message, "AI"); }
@@ -952,6 +962,7 @@ namespace NavisHelper.WPF
             ApplyGlobalStatusResource();
             if (_globalStatusBar != null)
                 _globalStatusBar.Foreground = color ?? Brushes.Gray;
+            _commandBar?.ShowStatus(_globalStatusBar?.Text);
         }
 
         private void SetGlobalStatusResource(

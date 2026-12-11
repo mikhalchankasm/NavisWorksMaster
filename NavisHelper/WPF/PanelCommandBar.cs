@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+
+namespace NavisHelper.WPF
+{
+    internal sealed class PanelCommandBar
+    {
+        private const double Gap = 2;
+        private readonly WrapPanel _row;
+        private readonly PanelLocalizationBindings _bindings;
+        private readonly Button[] _commands;
+        private readonly int _fullCommandCount;
+        private readonly Button _mode;
+        private readonly Button _sizes;
+        private readonly Button _more;
+        private readonly ToolTip _status;
+        private readonly DispatcherTimer _statusTimer;
+        private int _size = 32;
+        private bool _compact;
+
+        internal PanelCommandBar(PanelLocalizationBindings bindings, WrapPanel row, IEnumerable<Button> extras, Action<bool> changeMode)
+        {
+            _bindings = bindings;
+            _row = row;
+            _fullCommandCount = row.Children.Count;
+            foreach (var command in extras)
+                row.Children.Add(command);
+            _commands = row.Children.Cast<Button>().ToArray();
+
+            _mode = ViewIconButton.Create(bindings, "M2,3 H18 V15 H2 Z M2,8 H18 M6,5.5 H6.5 M9,5.5 H9.5 M12,5.5 H12.5",
+                "Panel_CommandBar_Mini", null, () => changeMode(!_compact), 28);
+            bindings.BindAction(_mode, "CommandBar.Mode", UpdateModeLabel);
+
+            _sizes = new Button { Width = 36, Padding = new Thickness(0), Style = UiTheme.ButtonStyle(ButtonKind.Neutral) };
+            bindings.BindToolTip(_sizes, "Panel_CommandBar_Size");
+            _sizes.ContextMenu = new ContextMenu { PlacementTarget = _sizes, Placement = PlacementMode.Bottom };
+            foreach (int size in new[] { 16, 32, 48 })
+            {
+                var item = new MenuItem { Header = $"{size} × {size}", IsCheckable = true, Tag = size };
+                item.Click += (sender, args) => { _size = size; UpdateLayout(); };
+                _sizes.ContextMenu.Items.Add(item);
+            }
+
+            _more = ViewIconButton.Create(bindings, "M3,6 L10,12 L17,6", "Panel_CommandBar_More", "Panel_CommandBar_More",
+                () => OpenMenu(_more), 24);
+            _more.ContextMenu = new ContextMenu { PlacementTarget = _more, Placement = PlacementMode.Bottom };
+            foreach (var command in _commands)
+            {
+                var item = new MenuItem();
+                item.SetBinding(HeaderedItemsControl.HeaderProperty, new Binding { Source = command, Path = new PropertyPath("(0)", AutomationProperties.NameProperty) });
+                item.SetBinding(UIElement.IsEnabledProperty, new Binding(nameof(Button.IsEnabled)) { Source = command });
+                item.Click += (sender, args) => command.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (command.IsEnabled) command.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, command));
+                }));
+                _more.ContextMenu.Items.Add(item);
+            }
+
+            var layout = new DockPanel();
+            foreach (var button in new[] { _mode, _sizes, _more })
+            {
+                button.Margin = new Thickness(0);
+                DockPanel.SetDock(button, Dock.Right);
+                layout.Children.Add(button);
+            }
+            _sizes.Click += (sender, args) => OpenMenu(_sizes);
+            layout.Children.Add(row);
+            Element = new Border
+            {
+                Background = UiTheme.TableFooterBg, BorderBrush = UiTheme.GridLine, BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(4, 2, 4, 2), Child = layout, VerticalAlignment = VerticalAlignment.Top,
+            };
+            Element.SizeChanged += (sender, args) => UpdateOverflow();
+
+            _status = new ToolTip { PlacementTarget = Element, Placement = PlacementMode.Bottom };
+            _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+            _statusTimer.Tick += (sender, args) => CloseStatus();
+            UpdateLayout();
+        }
+
+        internal Border Element { get; }
+
+        internal void SetCompact(bool compact)
+        {
+            if (_compact == compact) return;
+            _compact = compact;
+            CloseStatus();
+            UpdateModeLabel();
+            UpdateLayout();
+        }
+
+        internal void ShowStatus(string text)
+        {
+            if (!_compact || !Element.IsVisible || string.IsNullOrWhiteSpace(text))
+                return;
+            _status.Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
+            _status.IsOpen = true;
+            _statusTimer.Stop();
+            _statusTimer.Start();
+        }
+
+        internal void CloseStatus()
+        {
+            _statusTimer.Stop();
+            _status.IsOpen = false;
+        }
+
+        private void UpdateModeLabel()
+        {
+            var label = _bindings.Text(_compact ? "Panel_CommandBar_Full" : "Panel_CommandBar_Mini");
+            AutomationProperties.SetName(_mode, label);
+            _mode.ToolTip = label;
+        }
+
+        private void UpdateLayout()
+        {
+            _mode.Height = _sizes.Height = _more.Height = _compact ? Math.Max(22, _size) : 27;
+            _sizes.Visibility = _compact ? Visibility.Visible : Visibility.Collapsed;
+            _sizes.Content = _size.ToString();
+            AutomationProperties.SetName(_sizes, $"{_bindings.Text("Panel_CommandBar_Size")} ({_size} × {_size})");
+            foreach (MenuItem item in _sizes.ContextMenu.Items)
+                item.IsChecked = (int)item.Tag == _size;
+
+            foreach (var command in _commands)
+            {
+                command.Width = _compact ? _size : 30;
+                command.Height = _compact ? _size : 27;
+                command.Margin = _compact ? new Thickness(0, 0, Gap, 0) : new Thickness(0, 2, 4, 2);
+                var icon = (Shape)command.Content;
+                icon.Width = _compact ? _size * 0.66 : 19;
+                icon.Height = _compact ? _size * 0.66 : 17;
+            }
+            UpdateOverflow();
+        }
+
+        private void UpdateOverflow()
+        {
+            double free = Element.ActualWidth - Element.Padding.Left - Element.Padding.Right - _mode.Width - _sizes.Width;
+            bool overflow = _compact && free < _commands.Length * (_size + Gap);
+            int visible = _compact
+                ? Math.Max(0, (int)((free - (overflow ? _more.Width : 0)) / (_size + Gap)))
+                : _fullCommandCount;
+
+            _more.Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
+            for (int i = 0; i < _commands.Length; i++)
+            {
+                _commands[i].Visibility = i < visible ? Visibility.Visible : Visibility.Collapsed;
+                ((MenuItem)_more.ContextMenu.Items[i]).Visibility = i < visible ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+
+        private static void OpenMenu(Button button) => button.ContextMenu.IsOpen = true;
+    }
+}
