@@ -947,6 +947,7 @@ namespace NavisHelper.WPF
         {
             _globalStatusResourceKey = null;
             _globalStatusArguments = new object[0];
+            _commandBar?.CloseStatus();
             if (_globalStatusBar != null)
                 _globalStatusBar.Text = string.Empty;
         }

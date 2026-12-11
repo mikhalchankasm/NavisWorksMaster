@@ -22,7 +22,7 @@ namespace NavisHelper
         public override Control CreateControlPane()
         {
             _container = new Panel { Dock = DockStyle.Fill };
-            if (_activePane == null)
+            if (_activePane == null || Visible)
                 Present();
             return _container;
         }
@@ -43,9 +43,19 @@ namespace NavisHelper
 
             if (_host == null)
             {
-                _host = new ElementHost { Dock = DockStyle.Fill, Child = new NavisHelperPanel() };
-                _host.CreateControl();
-                AgentRuntime.Initialize(_host);
+                var host = new ElementHost { Dock = DockStyle.Fill };
+                try
+                {
+                    host.Child = new NavisHelperPanel();
+                    host.CreateControl();
+                    AgentRuntime.Initialize(host);
+                    _host = host;
+                }
+                catch
+                {
+                    DisposeHost(host);
+                    throw;
+                }
             }
 
             // Move the WinForms host as a unit so both panes keep the same WPF panel and tab state.
@@ -71,16 +81,21 @@ namespace NavisHelper
             _activePane = null;
             var host = _host;
             _host = null;
-            try
-            {
-                IDisposable child = host?.Child as IDisposable;
-                try { if (host != null) host.Child = null; }
-                finally { child?.Dispose(); }
-            }
+            try { DisposeHost(host); }
             finally
             {
                 try { pane.Dispose(); }
                 finally { AgentRuntime.RestoreBackgroundControl(); }
+            }
+        }
+
+        private static void DisposeHost(ElementHost host)
+        {
+            using (host)
+            {
+                IDisposable child = host.Child as IDisposable;
+                try { host.Child = null; }
+                finally { child?.Dispose(); }
             }
         }
     }

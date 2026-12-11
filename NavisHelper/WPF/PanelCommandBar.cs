@@ -14,7 +14,6 @@ namespace NavisHelper.WPF
     internal sealed class PanelCommandBar
     {
         private const double Gap = 2;
-        private readonly WrapPanel _row;
         private readonly PanelLocalizationBindings _bindings;
         private readonly Button[] _commands;
         private readonly int _fullCommandCount;
@@ -29,7 +28,6 @@ namespace NavisHelper.WPF
         internal PanelCommandBar(PanelLocalizationBindings bindings, WrapPanel row, IEnumerable<Button> extras, Action<bool> changeMode)
         {
             _bindings = bindings;
-            _row = row;
             _fullCommandCount = row.Children.Count;
             foreach (var command in extras)
                 row.Children.Add(command);
@@ -41,6 +39,7 @@ namespace NavisHelper.WPF
 
             _sizes = new Button { Width = 36, Padding = new Thickness(0), Style = UiTheme.ButtonStyle(ButtonKind.Neutral) };
             bindings.BindToolTip(_sizes, "Panel_CommandBar_Size");
+            bindings.BindAction(_sizes, "CommandBar.SizeName", UpdateSizeName);
             _sizes.ContextMenu = new ContextMenu { PlacementTarget = _sizes, Placement = PlacementMode.Bottom };
             foreach (int size in new[] { 16, 32, 48 })
             {
@@ -48,9 +47,8 @@ namespace NavisHelper.WPF
                 item.Click += (sender, args) => { _size = size; UpdateLayout(); };
                 _sizes.ContextMenu.Items.Add(item);
             }
-
             _more = ViewIconButton.Create(bindings, "M3,6 L10,12 L17,6", "Panel_CommandBar_More", "Panel_CommandBar_More",
-                () => OpenMenu(_more), 24);
+                () => _more.ContextMenu.IsOpen = true, 24);
             _more.ContextMenu = new ContextMenu { PlacementTarget = _more, Placement = PlacementMode.Bottom };
             foreach (var command in _commands)
             {
@@ -63,7 +61,6 @@ namespace NavisHelper.WPF
                 }));
                 _more.ContextMenu.Items.Add(item);
             }
-
             var layout = new DockPanel();
             foreach (var button in new[] { _mode, _sizes, _more })
             {
@@ -71,7 +68,7 @@ namespace NavisHelper.WPF
                 DockPanel.SetDock(button, Dock.Right);
                 layout.Children.Add(button);
             }
-            _sizes.Click += (sender, args) => OpenMenu(_sizes);
+            _sizes.Click += (sender, args) => _sizes.ContextMenu.IsOpen = true;
             layout.Children.Add(row);
             Element = new Border
             {
@@ -79,7 +76,6 @@ namespace NavisHelper.WPF
                 Padding = new Thickness(4, 2, 4, 2), Child = layout, VerticalAlignment = VerticalAlignment.Top,
             };
             Element.SizeChanged += (sender, args) => UpdateOverflow();
-
             _status = new ToolTip { PlacementTarget = Element, Placement = PlacementMode.Bottom };
             _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
             _statusTimer.Tick += (sender, args) => CloseStatus();
@@ -125,10 +121,9 @@ namespace NavisHelper.WPF
             _mode.Height = _sizes.Height = _more.Height = _compact ? Math.Max(22, _size) : 27;
             _sizes.Visibility = _compact ? Visibility.Visible : Visibility.Collapsed;
             _sizes.Content = _size.ToString();
-            AutomationProperties.SetName(_sizes, $"{_bindings.Text("Panel_CommandBar_Size")} ({_size} × {_size})");
+            UpdateSizeName();
             foreach (MenuItem item in _sizes.ContextMenu.Items)
                 item.IsChecked = (int)item.Tag == _size;
-
             foreach (var command in _commands)
             {
                 command.Width = _compact ? _size : 30;
@@ -141,6 +136,9 @@ namespace NavisHelper.WPF
             UpdateOverflow();
         }
 
+        private void UpdateSizeName() =>
+            AutomationProperties.SetName(_sizes, $"{_bindings.Text("Panel_CommandBar_Size")} ({_size} × {_size})");
+
         private void UpdateOverflow()
         {
             double free = Element.ActualWidth - Element.Padding.Left - Element.Padding.Right - _mode.Width - _sizes.Width;
@@ -148,7 +146,6 @@ namespace NavisHelper.WPF
             int visible = _compact
                 ? Math.Max(0, (int)((free - (overflow ? _more.Width : 0)) / (_size + Gap)))
                 : _fullCommandCount;
-
             _more.Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
             for (int i = 0; i < _commands.Length; i++)
             {
@@ -156,7 +153,5 @@ namespace NavisHelper.WPF
                 ((MenuItem)_more.ContextMenu.Items[i]).Visibility = i < visible ? Visibility.Collapsed : Visibility.Visible;
             }
         }
-
-        private static void OpenMenu(Button button) => button.ContextMenu.IsOpen = true;
     }
 }
