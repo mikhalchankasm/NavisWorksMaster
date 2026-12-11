@@ -13,6 +13,7 @@ namespace NavisHelper.Agent.Contracts
         public string Status { get; set; }
         public string DisciplinePair { get; set; }
         public string ResultHandle { get; set; }
+        public string ResultName { get; set; }
         public double DistanceMm { get; set; }
         public double GlobalX { get; set; }
         public double GlobalY { get; set; }
@@ -83,14 +84,14 @@ namespace NavisHelper.Agent.Contracts
         {
             if (writer == null)
                 throw new ArgumentNullException(nameof(writer));
-            WriteCsvLine(writer, GetHeaders(includeItemPaths), isDataRow: false);
+            WriteCsvLine(writer, GetHeaders(includeItemPaths), "ResultName", isDataRow: false);
         }
 
         public static void WriteCsvRow(TextWriter writer, ClashPointExportRow row, bool includeItemPaths)
         {
             if (writer == null)
                 throw new ArgumentNullException(nameof(writer));
-            WriteCsvLine(writer, ToValues(row, includeItemPaths), isDataRow: true);
+            WriteCsvLine(writer, ToValues(row, includeItemPaths), row.ResultName, isDataRow: true);
         }
 
         public static int StreamCsv(string path, IEnumerable<ClashPointExportRow> rows, bool includeItemPaths)
@@ -119,7 +120,7 @@ namespace NavisHelper.Agent.Contracts
             return CsvFormatHelper.Escape(value, ';');
         }
 
-        private static void WriteCsvLine(TextWriter writer, string[] fields, bool isDataRow)
+        private static void WriteCsvLine(TextWriter writer, string[] fields, string lastField, bool isDataRow)
         {
             for (var i = 0; i < fields.Length; i++)
             {
@@ -128,7 +129,8 @@ namespace NavisHelper.Agent.Contracts
                 var guardFormula = isDataRow && (i < FirstNumericColumnIndex || i > LastNumericColumnIndex);
                 writer.Write(CsvFormatHelper.Escape(fields[i], ';', alwaysQuote: false, guardFormula: guardFormula));
             }
-            writer.WriteLine();
+            writer.Write(';');
+            writer.WriteLine(CsvFormatHelper.Escape(lastField, ';', guardFormula: isDataRow));
         }
 
         private static string F(double value)
