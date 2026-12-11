@@ -120,6 +120,14 @@ namespace NavisHelper
                     LargeImage = LoadEmbeddedImage("NavisHelper.Resources.ColorsByName_32.png")
                 });
 
+            GetOrCreateButton(panel.Source, "NavisHelper.Button.MiniPanel", () => new RibbonButton
+            {
+                ShowText = true,
+                Text = NavisHelperMiniDockPanePlugin.ProductName,
+                KeyTip = "MN",
+                CommandHandler = new ShowPanelCommandHandler(miniButton: true),
+            });
+
             tab.Title = "NavisHelper";
             panel.Source.Title = "NavisHelper";
             showPanelButton.Text = "NavisHelper";
@@ -231,6 +239,10 @@ namespace NavisHelper
     /// </summary>
     internal class ShowPanelCommandHandler : ICommand
     {
+        private readonly bool _miniButton;
+
+        internal ShowPanelCommandHandler(bool miniButton = false) { _miniButton = miniButton; }
+
         public event EventHandler CanExecuteChanged
         {
             add { }
@@ -242,16 +254,22 @@ namespace NavisHelper
             return true;
         }
 
-        public void Execute(object parameter)
+        public void Execute(object parameter) =>
+            ShowPane(_miniButton && !NavisHelperDockPanePlugin.IsMiniVisible, toggle: !_miniButton);
+
+        internal static void ShowMode(bool compact) => ShowPane(compact, toggle: false);
+
+        private static void ShowPane(bool compact, bool toggle)
         {
             try
             {
                 RibbonLoader.EnsureAgentRuntimeInitialized();
 
-                var pluginRecord = Autodesk.Navisworks.Api.Application.Plugins.FindPlugin("NavisHelperDockPane.CBC");
+                var id = compact ? "NavisHelperMiniDockPane.CBC" : "NavisHelperDockPane.CBC";
+                var pluginRecord = Autodesk.Navisworks.Api.Application.Plugins.FindPlugin(id);
                 if (pluginRecord == null)
                 {
-                    RibbonCommandMessages.ShowPluginMissing("NavisHelperDockPane.CBC");
+                    RibbonCommandMessages.ShowPluginMissing(id);
                     return;
                 }
 
@@ -269,7 +287,10 @@ namespace NavisHelper
                     return;
                 }
 
-                dockPane.Visible = !dockPane.Visible;
+                if (toggle && dockPane.Visible)
+                    dockPane.Visible = false;
+                else
+                    dockPane.ActivatePane();
             }
             catch (Exception ex)
             {

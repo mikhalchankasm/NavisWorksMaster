@@ -823,6 +823,10 @@
   <data name="Panel_Views_CenterPoints_ToolTip" xml:space="preserve">
     <value>Поставить точку в центре каждого выделенного объекта в координатах модели.</value>
   </data>
+  <data name="Panel_CommandBar_Mini" xml:space="preserve"><value>Мини-режим</value></data>
+  <data name="Panel_CommandBar_Full" xml:space="preserve"><value>Обычная панель</value></data>
+  <data name="Panel_CommandBar_Size" xml:space="preserve"><value>Размер кнопок</value></data>
+  <data name="Panel_CommandBar_More" xml:space="preserve"><value>Другие команды</value></data>
   <data name="Panel_Views_SelectionNames" xml:space="preserve"><value>Имена объектов</value></data>
   <data name="Panel_Views_SelectionNames_ToolTip" xml:space="preserve"><value>Подписать выделенные объекты именами из дерева в координатах модели.</value></data>
   <data name="Panel_Views_CenterPointsAndNames" xml:space="preserve"><value>Точки центров и имена</value></data>

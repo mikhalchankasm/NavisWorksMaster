@@ -21,7 +21,9 @@ namespace NavisHelper.WPF
         /// <summary>Главное позитивное действие группы — заливка акцентом.</summary>
         Primary,
         /// <summary>Необратимое (удалить/сбросить/изолировать) — красный текст и рамка.</summary>
-        Destructive
+        Destructive,
+        Section,
+        Markup
     }
 
     /// <summary>
@@ -138,6 +140,8 @@ namespace NavisHelper.WPF
 
         private static Style _buttonToolTipStyle;
         private static Style _neutralButtonStyle;
+        private static Style _sectionButtonStyle;
+        private static Style _markupButtonStyle;
         private static Style _primaryButtonStyle;
         private static Style _destructiveButtonStyle;
         private static Style _textBoxStyle;
@@ -159,6 +163,14 @@ namespace NavisHelper.WPF
                 case ButtonKind.Primary:
                     return _primaryButtonStyle ?? (_primaryButtonStyle = BuildFlatButtonStyle(
                         Accent, AccentHover, AccentPressed, AccentText, Accent, AccentText));
+                case ButtonKind.Section:
+                    return _sectionButtonStyle ?? (_sectionButtonStyle = BuildFlatButtonStyle(
+                        ClashStatusActiveBg, Rgb(255, 225, 196), Rgb(253, 208, 166),
+                        GroupImport, ClashStatusActiveBorder, GroupImport));
+                case ButtonKind.Markup:
+                    return _markupButtonStyle ?? (_markupButtonStyle = BuildFlatButtonStyle(
+                        BusyBg, Rgb(255, 237, 177), Rgb(249, 222, 129),
+                        Rgb(100, 71, 8), TableSelectionBorder, Rgb(100, 71, 8)));
                 case ButtonKind.Destructive:
                     return _destructiveButtonStyle ?? (_destructiveButtonStyle = BuildFlatButtonStyle(
                         NeutralBtnBg, DestructiveHoverBg, DestructivePressedBg, DestructiveText, DestructiveBorder, DestructiveText));

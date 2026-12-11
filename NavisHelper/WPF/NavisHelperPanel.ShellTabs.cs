@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -42,7 +43,7 @@ namespace NavisHelper.WPF
         private UIElement CreateQuickActions()
         {
             const double width = 30;
-            var row = new WrapPanel { Margin = new Thickness(4, 1, 0, 2) };
+            var row = new WrapPanel();
 
             Button Icon(string drawing, string title, string tooltip, Action action,
                 bool needsSelection = false, ButtonKind kind = ButtonKind.Neutral)
@@ -90,15 +91,22 @@ namespace NavisHelper.WPF
                 "Panel_Model_FilterList_ToolTip", () => ExecutePlugin("FilterModels.COMPANY")));
 
             row.Children.Add(Icon("M2,6 L10,2 L18,6 V13 L10,17 L2,13 Z M2,6 L10,10 L18,6 M10,10 V17",
-                "Panel_Section_FitSelection_Action", "Panel_Section_Show_ToolTip", ShowSelectionSectionBox, true, ButtonKind.Primary));
-            row.Children.Add(CreateMarkSelectionButton(width));
-            row.Children.Add(CreateCenterPointsButton(width));
-            row.Children.Add(CreateSelectionNamesButton(width));
-            return new Border
+                "Panel_Section_FitSelection_Action", "Panel_Section_Show_ToolTip", ShowSelectionSectionBox, true, ButtonKind.Section));
+            foreach (var button in new[] { CreateMarkSelectionButton(width), CreateCenterPointsButton(width), CreateSelectionNamesButton(width) })
             {
-                Background = UiTheme.CardBg, BorderBrush = UiTheme.GridLine, BorderThickness = new Thickness(0, 0, 0, 1),
-                Child = row,
-            };
+                button.Style = UiTheme.ButtonStyle(ButtonKind.Markup);
+                row.Children.Add(button);
+            }
+
+            var resetSection = Icon("M3,8 A7,7 0 1 1 5,14 M3,3 V8 H8", "Panel_Reset",
+                "Panel_Section_Reset_ToolTip", ResetSelectionSectionBox, kind: ButtonKind.Section);
+            var extraCommands = CreateViewMarkupButtons().Concat(CreateExtraMarkerButtons()).ToArray();
+            foreach (var button in extraCommands)
+                button.Style = UiTheme.ButtonStyle(ButtonKind.Markup);
+            _commandBar = new PanelCommandBar(_panelLocalizationBindings, row,
+                new[] { resetSection }.Concat(extraCommands).Concat(new[] { CreateClearLiveMarkingsButton() }),
+                ShowPanelCommandHandler.ShowMode);
+            return _commandBar.Element;
         }
 
         // ============================================================

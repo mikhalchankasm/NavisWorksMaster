@@ -52,24 +52,11 @@ namespace NavisHelper.WPF
             stack.Children.Add(new ViewRotationSection(_panelLocalizationBindings, SetGlobalStatusResource).Element);
 
             stack.Children.Add(CreateViewIconGroup("Panel_Views_Group_Markup",
-                CreateMarkSelectionButton(),
-                ViewPluginIcon("M2,11 L8,8 L18,11 L12,15 Z M10,2 V7 M7,5 L10,8 L13,5",
-                    "Panel_Views_TopSection_Action", "Panel_Views_TopSection_ToolTip", "TopViewSection.CBC"),
-                ViewPluginIcon("M2,3 H18 V15 H2 Z M6,7 H14 V11 H6 Z",
-                    "Panel_BoundingRectangle", "Panel_Views_BoundsRectangle_ToolTip", "TopViewBoundingRect.CBC"),
-                ViewPluginIcon("M2,9 L13,2 L18,9 L7,16 Z M6,7 L11,13 M10,4 L15,11",
-                    "Panel_HatchBounds", "Panel_Views_BoundsHatch_ToolTip", "TopViewBoundingHatch.CBC")));
+                new[] { CreateMarkSelectionButton() }.Concat(CreateViewMarkupButtons()).ToArray()));
 
             stack.Children.Add(CreateViewIconGroup("Panel_Views_Group_SelectionMarkers",
-                CreateCenterPointsButton(),
-                CreateSelectionNamesButton(),
-                CreateSelectionWorldMarkerButton("M2,8 A2,2 0 1 1 6,8 A2,2 0 1 1 2,8 M8,6 L11,3 H19 V13 H11 L8,10 M12,6 H16 M12,10 H16",
-                    "Panel_Views_CenterPointsAndNames", "Panel_Views_CenterPointsAndNames_ToolTip", true, true),
-                ViewPluginIcon("M4,12 L11,5 M7,15 L14,8 M4,8 L8,4 M11,15 L15,11 M2,9 H3 M16,9 H18",
-                    "Panel_CenterMarker", "Panel_Views_CenterMarker_ToolTip", "SelectionHatchMarker.CBC", 38),
-                ViewPluginIcon("M2,3 H18 V15 H2 Z M2,12 L11,3 M6,15 L18,3 M12,15 L18,9",
-                    "Panel_BoundsMarker", "Panel_Views_BoundsMarker_ToolTip", "SelectionHatchBoundsMarker.CBC", 38),
-                CreateClearLiveMarkingsButton()));
+                new[] { CreateCenterPointsButton(), CreateSelectionNamesButton() }
+                    .Concat(CreateExtraMarkerButtons()).Concat(new[] { CreateClearLiveMarkingsButton() }).ToArray()));
 
             stack.Children.Add(CreateGroupHeader("Panel_Views_Group_Viewpoints"));
             var vpRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -310,6 +297,26 @@ namespace NavisHelper.WPF
             return ViewIconButton.Create(_panelLocalizationBindings, drawing, titleKey, tooltipKey,
                 () => ExecutePlugin(pluginId), width);
         }
+
+        private Button[] CreateViewMarkupButtons() => new[]
+        {
+            ViewPluginIcon("M2,11 L8,8 L18,11 L12,15 Z M10,2 V7 M7,5 L10,8 L13,5",
+                "Panel_Views_TopSection_Action", "Panel_Views_TopSection_ToolTip", "TopViewSection.CBC"),
+            ViewPluginIcon("M2,3 H18 V15 H2 Z M6,7 H14 V11 H6 Z",
+                "Panel_BoundingRectangle", "Panel_Views_BoundsRectangle_ToolTip", "TopViewBoundingRect.CBC"),
+            ViewPluginIcon("M2,9 L13,2 L18,9 L7,16 Z M6,7 L11,13 M10,4 L15,11",
+                "Panel_HatchBounds", "Panel_Views_BoundsHatch_ToolTip", "TopViewBoundingHatch.CBC"),
+        };
+
+        private Button[] CreateExtraMarkerButtons() => new[]
+        {
+            CreateSelectionWorldMarkerButton("M2,8 A2,2 0 1 1 6,8 A2,2 0 1 1 2,8 M8,6 L11,3 H19 V13 H11 L8,10 M12,6 H16 M12,10 H16",
+                "Panel_Views_CenterPointsAndNames", "Panel_Views_CenterPointsAndNames_ToolTip", true, true),
+            ViewPluginIcon("M4,12 L11,5 M7,15 L14,8 M4,8 L8,4 M11,15 L15,11 M2,9 H3 M16,9 H18",
+                "Panel_CenterMarker", "Panel_Views_CenterMarker_ToolTip", "SelectionHatchMarker.CBC", 38),
+            ViewPluginIcon("M2,3 H18 V15 H2 Z M2,12 L11,3 M6,15 L18,3 M12,15 L18,9",
+                "Panel_BoundsMarker", "Panel_Views_BoundsMarker_ToolTip", "SelectionHatchBoundsMarker.CBC", 38),
+        };
 
         private Button CreateMarkSelectionButton(double width = 34)
         {
