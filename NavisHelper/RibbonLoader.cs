@@ -116,16 +116,21 @@ namespace NavisHelper
                     Orientation = System.Windows.Controls.Orientation.Vertical,
                     KeyTip = "NH",
                     CommandHandler = new ShowPanelCommandHandler(),
-                    Image = LoadEmbeddedImage("NavisHelper.Resources.ColorsByName_16.png"),
-                    LargeImage = LoadEmbeddedImage("NavisHelper.Resources.ColorsByName_32.png")
+                    Image = LoadEmbeddedImage("NavisHelper.Resources.NavisHelper_16.png"),
+                    LargeImage = LoadEmbeddedImage("NavisHelper.Resources.NavisHelper_32.png")
                 });
 
             GetOrCreateButton(panel.Source, "NavisHelper.Button.MiniPanel", () => new RibbonButton
             {
                 ShowText = true,
+                ShowImage = true,
+                Size = RibbonItemSize.Large,
+                Orientation = System.Windows.Controls.Orientation.Vertical,
                 Text = NavisHelperMiniDockPanePlugin.ProductName,
                 KeyTip = "MN",
                 CommandHandler = new ShowPanelCommandHandler(miniButton: true),
+                Image = LoadEmbeddedImage("NavisHelper.Resources.NavisHelperMini_16.png"),
+                LargeImage = LoadEmbeddedImage("NavisHelper.Resources.NavisHelperMini_32.png")
             });
 
             tab.Title = "NavisHelper";
