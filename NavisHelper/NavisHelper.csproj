@@ -786,6 +786,10 @@
     <EmbeddedResource Include="Resources\ColorsByName.ico" />
     <EmbeddedResource Include="Resources\ColorsByName_16.png" />
     <EmbeddedResource Include="Resources\ColorsByName_32.png" />
+    <EmbeddedResource Include="Resources\NavisHelper_16.png" />
+    <EmbeddedResource Include="Resources\NavisHelper_32.png" />
+    <EmbeddedResource Include="Resources\NavisHelperMini_16.png" />
+    <EmbeddedResource Include="Resources\NavisHelperMini_32.png" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\NavisHelper.Contracts\NavisHelper.Contracts.csproj">
