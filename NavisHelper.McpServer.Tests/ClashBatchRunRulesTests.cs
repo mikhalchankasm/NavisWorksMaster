@@ -17,6 +17,7 @@ public sealed class ClashBatchRunRulesTests
         Assert.Null(ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { TestHandles = new() { "clash-test:1" } }));
         Assert.Null(ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { NamePrefix = "Area" }));
         Assert.Equal(conflicting, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { RunAll = true, FirstN = 1 }));
+        Assert.Equal(conflicting, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { RunAll = true, FirstN = 0 }));
         Assert.Equal(conflicting, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { RunAll = true, TestNames = new() { "A" } }));
         Assert.Equal(conflicting, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { RunAll = true, TestHandles = new() { "clash-test:1" } }));
         Assert.Equal(conflicting, ClashBatchRunRules.GetScopeError(new ClashRunBatchRequest { RunAll = true, NamePrefix = "Area" }));

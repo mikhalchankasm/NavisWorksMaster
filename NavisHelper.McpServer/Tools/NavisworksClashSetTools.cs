@@ -61,7 +61,7 @@ internal sealed class NavisworksClashSetTools : NavisworksToolBase
         [Description("Exact test names.")] List<string> testNames = null,
         [Description("clash_list_tests handles; stale after mutations.")] List<string> testHandles = null,
         [Description("Test-name prefix.")] string namePrefix = "",
-        [Description("Matched-test cap.")] int firstN = 0,
+        [Description("Matched-test cap. Omit with runAll=true.")] int? firstN = null,
         [Description("Tests before pause (max 50000). Default 10.")] int batchSize = 10,
         [Description("Run all matched tests without pauses. Default false.")] bool autoContinue = false,
         [Description("Advisory seconds; cannot force-abort.")] int perTestTimeoutSeconds = 300,
@@ -74,7 +74,7 @@ internal sealed class NavisworksClashSetTools : NavisworksToolBase
         var response = await _hostBridgeClient.ClashRunBatchAsync(new ClashRunBatchRequest
         {
             Apply = apply, TestNames = testNames ?? new List<string>(), TestHandles = testHandles ?? new List<string>(),
-            NamePrefix = namePrefix, FirstN = firstN > 0 ? firstN : null, BatchSize = batchSize,
+            NamePrefix = namePrefix, FirstN = runAll || firstN > 0 ? firstN : null, BatchSize = batchSize,
             AutoContinue = autoContinue, PerTestTimeoutSeconds = perTestTimeoutSeconds, RunAll = runAll,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion)).ConfigureAwait(false);
         ClashTestRowLimit.Apply(response, maxTestRows);
