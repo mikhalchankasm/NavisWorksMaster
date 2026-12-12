@@ -52,14 +52,15 @@ namespace NavisHelper.Agent.Services
                     Directory.CreateDirectory(directory);
 
                 if (string.Equals(format, SavedViewpointsExportFormatJson, StringComparison.OrdinalIgnoreCase))
-                    File.WriteAllText(outputPath, JsonConvert.SerializeObject(nodes.Select(node => node.Info).ToList(), Formatting.Indented), Encoding.UTF8);
+                    AtomicExport.WriteText(outputPath, overwrite, JsonConvert.SerializeObject(nodes.Select(node => node.Info).ToList(), Formatting.Indented));
                 else if (string.Equals(format, SavedViewpointsExportFormatMarkdown, StringComparison.OrdinalIgnoreCase))
-                    File.WriteAllText(outputPath, BuildSavedViewpointsMarkdown(nodes), Encoding.UTF8);
+                    AtomicExport.WriteText(outputPath, overwrite, BuildSavedViewpointsMarkdown(nodes));
                 else if (string.Equals(format, SavedViewpointsExportFormatXml, StringComparison.OrdinalIgnoreCase))
-                    SavedViewpointsXmlWriter.Write(BuildSavedViewpointsXmlNodes(document.SavedViewpoints.RootItem, string.Empty, xmlWarnings),
-                        SavedViewpointsXmlUnits(document)).Save(outputPath);
+                    AtomicExport.Write(outputPath, overwrite, file =>
+                        SavedViewpointsXmlWriter.Write(BuildSavedViewpointsXmlNodes(document.SavedViewpoints.RootItem, string.Empty, xmlWarnings),
+                            SavedViewpointsXmlUnits(document)).Save(file));
                 else
-                    File.WriteAllText(outputPath, BuildSavedViewpointsCsv(nodes), Encoding.UTF8);
+                    AtomicExport.WriteText(outputPath, overwrite, BuildSavedViewpointsCsv(nodes));
             }
             catch (AgentCommandException)
             {
