@@ -4,6 +4,8 @@
 
 ## Какой файл скачать
 
+[Подпись выпусков (Code signing policy)](https://github.com/mikhalchankasm/NavisWorksMaster/blob/main/docs/SECURITY_AND_COMPATIBILITY.md#code-signing-policy) · [Конфиденциальность](https://github.com/mikhalchankasm/NavisWorksMaster/blob/main/docs/SECURITY_AND_COMPATIBILITY.md#privacy-policy)
+
 | Файл | Кому нужен |
 | --- | --- |
 | **`NavisHelperSetup-<версия>.exe`** | **Всем, начните с него.** Ставит плагин для Navisworks и подключает к нему AI-программы. Права администратора не нужны. |
