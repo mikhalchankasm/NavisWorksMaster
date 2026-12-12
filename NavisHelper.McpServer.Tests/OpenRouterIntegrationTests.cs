@@ -935,6 +935,68 @@ public sealed class OpenRouterIntegrationTests
     }
 
     [Fact]
+    public void ProtectedKey_RoundTripsWithoutPublishingToEnvironment()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var directory = new TemporaryKeyDirectory();
+        var path = Path.Combine(directory.FullName, "settings", "key");
+        var legacy = new FakeEnvironment();
+        OpenRouterKeyStore Open() => new(new ProtectedKeyStorage(path, legacy));
+        var store = Open();
+        Assert.False(store.HasKey);
+        var secret = Guid.NewGuid().ToString("N");
+        Assert.True(store.SaveValidatedKey(secret).IsFullyConnected);
+        Assert.Equal(secret, Open().GetKey());
+        Assert.Equal(-1, File.ReadAllBytes(path).AsSpan().IndexOf(Encoding.UTF8.GetBytes(secret)));
+        Assert.True(store.SaveValidatedKey(secret + "-next").IsSuccess);
+        Assert.False(store.TrySaveValidatedKey("stale", 0, TestContext.Current.CancellationToken).IsSuccess);
+        Assert.False(store.TrySaveValidatedKey("cancelled", store.Generation, new CancellationToken(true)).IsSuccess);
+        Assert.Equal(secret + "-next", Open().GetKey());
+        Assert.Empty(legacy.Writes);
+        Assert.True(store.Disconnect().IsSuccess);
+        Assert.False(File.Exists(path));
+        Assert.False(Open().HasKey);
+    }
+
+    [Fact]
+    public void ProtectedKey_PrefersSavedKeyAndFailsClosedOnCorruption()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var directory = new TemporaryKeyDirectory();
+        var path = Path.Combine(directory.FullName, "key");
+        var legacy = new FakeEnvironment();
+        var name = OpenRouterKeyStore.EnvironmentVariableName;
+        legacy.Set(name, "user", EnvironmentVariableTarget.User);
+        legacy.Set(name, "process", EnvironmentVariableTarget.Process);
+        legacy.Writes.Clear();
+        OpenRouterKeyStore Open() => new(new ProtectedKeyStorage(path, legacy));
+        var store = Open();
+        Assert.Equal("process", store.GetKey());
+        Assert.True(store.TryActivateExistingKey("process", 0, TestContext.Current.CancellationToken).IsSuccess);
+        Assert.False(File.Exists(path));
+        Assert.True(store.SaveValidatedKey("saved").IsSuccess);
+        Assert.Equal("saved", Open().GetKey());
+        File.WriteAllText(path, "damaged");
+        var restarted = Open();
+        Assert.Null(restarted.GetKey());
+        Assert.False(restarted.TrySaveValidatedKey("replacement", 0, new CancellationToken(true)).IsSuccess);
+        Assert.Equal("damaged", File.ReadAllText(path));
+        Assert.True(restarted.SaveValidatedKey("replacement").IsSuccess);
+        Assert.Equal("replacement", Open().GetKey());
+        Assert.Empty(legacy.Writes);
+        Assert.True(restarted.Disconnect().IsSuccess);
+        Assert.Null(Open().GetKey());
+        Assert.False(File.Exists(path));
+        Assert.All(legacy.Writes, write => Assert.Null(write.Value));
+    }
+
+    private sealed class TemporaryKeyDirectory : IDisposable
+    {
+        internal string FullName { get; } = Directory.CreateTempSubdirectory().FullName;
+        public void Dispose() => Directory.Delete(FullName, true);
+    }
+
+    [Fact]
     public void KeyStore_SavesAndDisconnectsOnlyUserAndProcessTargets()
     {
         var environment = new FakeEnvironment();

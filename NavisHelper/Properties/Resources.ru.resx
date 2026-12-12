@@ -136,11 +136,9 @@
 Текущее значение: {1} мм. Шаг: 100 мм.</value>
   </data>
   <data name="Settings_Ai_KeyHelp" xml:space="preserve">
-    <value>1. Получите API-ключ на openrouter.ai (раздел Keys).
-2. Выполните в командной строке Windows:
-    setx OPEN_ROUTER_NW_KEY sk-or-...
-3. Перезапустите Navisworks — ключ подхватится автоматически.
-Ключ хранится только в переменной окружения и не записывается в файлы.</value>
+    <value>Получите ключ на openrouter.ai, вставьте его сюда и нажмите «Подключить».
+Windows шифрует ключ для вашей учётной записи. Если файл повреждён, подключитесь заново.
+При отключении также удаляется переменная OPEN_ROUTER_NW_KEY у пользователя и в текущем процессе.</value>
   </data>
   <data name="Panel_Clash_DualViewpoints_Label" xml:space="preserve">
     <value>2 ракурса</value>
@@ -571,10 +569,10 @@
     <value>Открыть лог</value>
   </data>
   <data name="Settings_Ai_KeyFound" xml:space="preserve">
-    <value>✅ Ключ OPEN_ROUTER_NW_KEY найден</value>
+    <value>✅ Ключ OpenRouter найден</value>
   </data>
   <data name="Settings_Ai_KeyMissing" xml:space="preserve">
-    <value>❌ Ключ OPEN_ROUTER_NW_KEY не найден</value>
+    <value>❌ Ключ OpenRouter не найден</value>
   </data>
   <data name="Panel_Clash_GroupTree_ToolTip" xml:space="preserve">
     <value>Открыть дерево группировки A/B поверх таблицы коллизий</value>
@@ -636,8 +634,7 @@
     <value>Обновить</value>
   </data>
   <data name="Settings_Ai_RefreshKey_ToolTip" xml:space="preserve">
-    <value>Перечитать переменную окружения OPEN_ROUTER_NW_KEY.
-После setx нужен перезапуск Navisworks.</value>
+    <value>Повторно проверить ключ OpenRouter.</value>
   </data>
   <data name="Panel_Remember" xml:space="preserve">
     <value>Запомнить</value>
@@ -1713,7 +1710,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
 </value>
   </data>
   <data name="Panel_Colors_Ai_NoColors" xml:space="preserve">
-    <value>Цвета не получены. Проверьте ключ OPEN_ROUTER_NW_KEY и подключение.</value>
+    <value>Цвета не получены. Проверьте ключ OpenRouter и подключение.</value>
   </data>
   <data name="Panel_Colors_Ai_ResultSummary_Format" xml:space="preserve">
     <value>Результат: {0} объектов, {1} групп</value>
@@ -2487,9 +2484,9 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Settings_Ai_Provider_Value" xml:space="preserve"><value>OpenRouter</value></data>
   <data name="Settings_Ai_Key_Label" xml:space="preserve"><value>API-ключ OpenRouter:</value></data>
   <data name="Settings_Ai_Connect_Action" xml:space="preserve"><value>Подключить</value></data>
-  <data name="Settings_Ai_Connect_ToolTip" xml:space="preserve"><value>Проверить ключ через OpenRouter и сохранить его для текущего пользователя Windows</value></data>
+  <data name="Settings_Ai_Connect_ToolTip" xml:space="preserve"><value>Проверить ключ через OpenRouter и зашифровать его для текущего пользователя Windows</value></data>
   <data name="Settings_Ai_Disconnect_Action" xml:space="preserve"><value>Отключить</value></data>
-  <data name="Settings_Ai_Disconnect_ToolTip" xml:space="preserve"><value>Удалить ключ OpenRouter у текущего пользователя Windows и из текущего процесса</value></data>
+  <data name="Settings_Ai_Disconnect_ToolTip" xml:space="preserve"><value>Удалить сохранённый ключ и очистить OPEN_ROUTER_NW_KEY у пользователя и в текущем процессе</value></data>
   <data name="Settings_Ai_GetKey_Link" xml:space="preserve"><value>Получить ключ OpenRouter</value></data>
   <data name="Settings_Ai_Status_Disconnected" xml:space="preserve"><value>Не подключено</value></data>
   <data name="Settings_Ai_Status_Checking" xml:space="preserve"><value>Проверка ключа через OpenRouter…</value></data>
@@ -2597,7 +2594,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Colors_Ai_WorkerInternalFailure" xml:space="preserve"><value>Внутренняя ошибка worker OpenRouter. Цвета не применялись.</value></data>
   <data name="Settings_Ai_Status_Connected_Compact" xml:space="preserve"><value>Подключено</value></data>
   <data name="Settings_Ai_Connected_Summary" xml:space="preserve"><value>OpenRouter подключён</value></data>
-  <data name="Settings_Ai_Key_Storage_Help" xml:space="preserve"><value>Ключ проверяется до сохранения и хранится только для текущего пользователя Windows. В файлы конфигурации NavisHelper он не записывается.</value></data>
+  <data name="Settings_Ai_Key_Storage_Help" xml:space="preserve"><value>Windows шифрует проверенный ключ для вашей учётной записи. При подключении старые переменные окружения сохраняются.</value></data>
   <data name="Settings_Service_Developers_Expander" xml:space="preserve"><value>Для разработчиков</value></data>
   <data name="Settings_Ai_Status_Error_Compact" xml:space="preserve"><value>Ошибка</value></data>
   <data name="Settings_Ai_Status_Connecting_Compact" xml:space="preserve"><value>Подключение…</value></data>
