@@ -109,15 +109,17 @@ namespace NavisHelper.AI
             AtomicExport.Write(_path, true, stream => stream.Write(encrypted, 0, encrypted.Length));
         }
 
+        private bool IsAbsolute => Path.IsPathRooted(_path) && Path.GetPathRoot(_path).Length >= 3;
+
         private void RequireAbsolutePath()
         {
-            if (!Path.IsPathRooted(_path))
+            if (!IsAbsolute)
                 throw new InvalidOperationException();
         }
 
         // Keep the snapshot, write and possible rollback exclusive across
         // Navisworks sessions. A competing mutation fails without waiting.
-        internal FileStream AcquireWriteLock()
+        internal FileStream AcquireProfileLock()
         {
             RequireAbsolutePath();
             Directory.CreateDirectory(Path.GetDirectoryName(_path));
@@ -125,32 +127,36 @@ namespace NavisHelper.AI
                 FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         }
 
+        internal bool HasStoredKey => IsAbsolute && File.Exists(_path);
+
         internal string ReadActiveKey(string name)
         {
             // Do not revive a stale environment key after a decryption failure.
-            var stored = Get(name, EnvironmentVariableTarget.User);
-            if (stored != null)
-                return stored;
-            var process = _legacy.Get(name, EnvironmentVariableTarget.Process);
-            return string.IsNullOrWhiteSpace(process)
-                ? _legacy.Get(name, EnvironmentVariableTarget.User)
-                : process;
+            using (AcquireProfileLock())
+            {
+                var stored = Get(name, EnvironmentVariableTarget.User);
+                if (stored != null)
+                    return stored;
+                var process = _legacy.Get(name, EnvironmentVariableTarget.Process);
+                return string.IsNullOrWhiteSpace(process)
+                    ? _legacy.Get(name, EnvironmentVariableTarget.User)
+                    : process;
+            }
         }
 
         internal bool ClearLegacy(string name)
         {
-            var success = true;
             foreach (var target in new[] { EnvironmentVariableTarget.User, EnvironmentVariableTarget.Process })
             {
                 try
                 {
                     if (_legacy.Get(name, target) != null)
                         _legacy.Set(name, null, target);
-                    success &= _legacy.Get(name, target) == null;
+                    if (_legacy.Get(name, target) != null) return false;
                 }
-                catch { success = false; }
+                catch { return false; }
             }
-            return success;
+            return true;
         }
     }
 
@@ -355,7 +361,7 @@ namespace NavisHelper.AI
                     // explicit validated connection can replace a damaged key.
                     if (storage != null)
                     {
-                        writeLock = storage.AcquireWriteLock();
+                        writeLock = storage.AcquireProfileLock();
                         previousBytes = storage.Capture();
                     }
                     else
@@ -404,7 +410,7 @@ namespace NavisHelper.AI
                 var storage = _environment as ProtectedKeyStorage;
                 FileStream writeLock;
                 _generation++;
-                try { writeLock = storage?.AcquireWriteLock(); }
+                try { writeLock = storage?.AcquireProfileLock(); }
                 catch { return CurrentStateUnsafe(false); }
                 using (writeLock)
                 {
@@ -443,7 +449,9 @@ namespace NavisHelper.AI
         {
             return new KeyStoreMutationResult(
                 success,
-                !string.IsNullOrWhiteSpace(Read(EnvironmentVariableTarget.User)),
+                _environment is ProtectedKeyStorage storage
+                    ? storage.HasStoredKey
+                    : !string.IsNullOrWhiteSpace(Read(EnvironmentVariableTarget.User)),
                 !string.IsNullOrWhiteSpace(Read(EnvironmentVariableTarget.Process)),
                 !string.IsNullOrWhiteSpace(_runtimeKey),
                 generationMatched,

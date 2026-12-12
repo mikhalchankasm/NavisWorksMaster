@@ -1001,8 +1001,9 @@ public sealed class OpenRouterIntegrationTests
         var writer = new ProtectedKeyStorage(path, legacy);
         OpenRouterKeyStore Open() => new(new ProtectedKeyStorage(path, legacy));
         Assert.True(Open().SaveValidatedKey("current").IsSuccess);
-        using (writer.AcquireWriteLock())
+        using (writer.AcquireProfileLock())
         {
+            Assert.Null(Open().GetKey());
             Assert.False(Open().Disconnect().IsFullyDisconnected);
             Assert.False(Open().SaveValidatedKey("other").IsSuccess);
         }
@@ -1011,9 +1012,17 @@ public sealed class OpenRouterIntegrationTests
         Assert.Equal("current", Open().GetKey());
         Assert.True(Open().Disconnect().IsFullyDisconnected);
         Assert.Null(Open().GetKey());
-        var relative = new OpenRouterKeyStore(new ProtectedKeyStorage("key", legacy));
-        Assert.False(relative.SaveValidatedKey("invalid").IsSuccess);
-        Assert.False(relative.Disconnect().IsSuccess);
+        legacy.Set(OpenRouterKeyStore.EnvironmentVariableName, "user", EnvironmentVariableTarget.User);
+        legacy.Set(OpenRouterKeyStore.EnvironmentVariableName, "process", EnvironmentVariableTarget.Process);
+        legacy.FailNextSetForTarget = EnvironmentVariableTarget.User;
+        Assert.False(Open().Disconnect().IsFullyDisconnected);
+        Assert.Equal("process", Open().GetKey());
+        foreach (var invalid in new[] { "key", @"C:settings\key", @"\settings\key" })
+        {
+            var relative = new OpenRouterKeyStore(new ProtectedKeyStorage(invalid, legacy));
+            Assert.False(relative.SaveValidatedKey("invalid").IsSuccess);
+            Assert.False(relative.Disconnect().IsSuccess);
+        }
     }
 
     private sealed class TemporaryKeyDirectory : IDisposable
