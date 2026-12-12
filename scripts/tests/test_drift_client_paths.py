@@ -11,6 +11,7 @@ import os
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -29,6 +30,38 @@ class DriftClientPathTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self._temp.cleanup()
+
+    def test_release_zip_compares_both_trees_and_uses_published_client_hash(self) -> None:
+        bundle, server = self.dir / "NavisHelper.bundle", self.dir / "McpServer"
+        archive = self.dir / "release.zip"
+        names = [bundle / "PackageContents.xml", server / EXE, server / drift.SERVER_DLL]
+        names.extend(bundle / "Contents" / year / drift.PLUGIN_DLL for year in drift.VERSIONS)
+        with zipfile.ZipFile(archive, "w") as out:
+            for path in names:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"released")
+                out.write(path, path.relative_to(self.dir).as_posix())
+        digest = drift.sha(archive)
+        with mock.patch.object(drift, "check_client_configs", return_value=False) as clients:
+            self.assertEqual(1, drift.check_release(archive, "0" * 64, bundle, server))
+            clients.assert_not_called()
+            self.assertEqual(0, drift.check_release(archive, digest.upper(), bundle, server))
+            trusted = drift.tree_sha(server)
+            clients.assert_called_once_with(None, trusted)
+            clients.return_value = True
+            self.assertEqual(1, drift.check_release(archive, digest, bundle, server))
+            clients.return_value = False
+            for changed in [server / EXE, names[-1], bundle / "unexpected"]:
+                changed.write_bytes(b"changed")
+                self.assertEqual(1, drift.check_release(archive, digest, bundle, server))
+                clients.assert_called_with(None, trusted)
+                changed.unlink()
+                if changed in names:
+                    self.assertEqual(1, drift.check_release(archive, digest, bundle, server))
+                    changed.write_bytes(b"released")
+            with zipfile.ZipFile(archive, "a") as out:
+                out.writestr("mcpserver/" + EXE, b"duplicate")
+            self.assertEqual(1, drift.check_release(archive, drift.sha(archive), bundle, server))
 
     def _folders(self, name: str, text: str) -> list[str]:
         path = self.dir / name
