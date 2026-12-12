@@ -14,6 +14,7 @@ namespace NavisHelper.Core
         public int? MainTabIndex { get; set; }
         public int ColorsSegment { get; set; } = 0;
         public int ViewsSegment { get; set; } = 0;
+        public int MiniButtonSize { get; set; } = 32;
 
         public void Save()
         {
@@ -26,7 +27,8 @@ namespace NavisHelper.Core
                 {
                     $"MainTab={MainTab}",
                     $"ColorsSegment={ColorsSegment}",
-                    $"ViewsSegment={ViewsSegment}"
+                    $"ViewsSegment={ViewsSegment}",
+                    $"MiniButtonSize={MiniButtonSize}"
                 };
                 File.WriteAllLines(SettingsPath, lines);
             }
@@ -55,6 +57,10 @@ namespace NavisHelper.Core
                         case "MainTabIndex": if (int.TryParse(val, out var t)) s.MainTabIndex = t; break;
                         case "ColorsSegment": int.TryParse(val, out var c); s.ColorsSegment = c; break;
                         case "ViewsSegment": int.TryParse(val, out var v); s.ViewsSegment = v; break;
+                        case "MiniButtonSize":
+                            if (int.TryParse(val, out var size) && (size == 16 || size == 32 || size == 48))
+                                s.MiniButtonSize = size;
+                            break;
                     }
                 }
             }

@@ -22,11 +22,13 @@ namespace NavisHelper.WPF
         private readonly Button _more;
         private readonly ToolTip _status;
         private readonly DispatcherTimer _statusTimer;
-        private int _size = 32;
+        private int _size;
         private bool _compact;
 
-        internal PanelCommandBar(PanelLocalizationBindings bindings, WrapPanel row, IEnumerable<Button> extras, Action<bool> changeMode)
+        internal PanelCommandBar(PanelLocalizationBindings bindings, WrapPanel row, IEnumerable<Button> extras, Action<bool> changeMode,
+            int initialSize, Action<int> saveSize)
         {
+            _size = initialSize == 16 || initialSize == 48 ? initialSize : 32;
             _bindings = bindings;
             _fullCommandCount = row.Children.Count;
             foreach (var command in extras)
@@ -44,7 +46,13 @@ namespace NavisHelper.WPF
             foreach (int size in new[] { 16, 32, 48 })
             {
                 var item = new MenuItem { Header = $"{size} × {size}", IsCheckable = true, Tag = size };
-                item.Click += (sender, args) => { _size = size; UpdateLayout(); };
+                item.Click += (sender, args) =>
+                {
+                    bool changed = _size != size;
+                    _size = size;
+                    UpdateLayout();
+                    if (changed) saveSize(size);
+                };
                 _sizes.ContextMenu.Items.Add(item);
             }
             _more = ViewIconButton.Create(bindings, "M3,6 L10,12 L17,6", "Panel_CommandBar_More", "Panel_CommandBar_More",

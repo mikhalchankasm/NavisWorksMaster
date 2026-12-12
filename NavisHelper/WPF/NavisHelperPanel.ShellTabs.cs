@@ -105,7 +105,8 @@ namespace NavisHelper.WPF
                 button.Style = UiTheme.ButtonStyle(ButtonKind.Markup);
             _commandBar = new PanelCommandBar(_panelLocalizationBindings, row,
                 new[] { resetSection }.Concat(extraCommands).Concat(new[] { CreateClearLiveMarkingsButton() }),
-                ShowPanelCommandHandler.ShowMode);
+                ShowPanelCommandHandler.ShowMode, _panelUiSettings.MiniButtonSize,
+                size => { _panelUiSettings.MiniButtonSize = size; _panelUiSettings.Save(); });
             return _commandBar.Element;
         }
 
