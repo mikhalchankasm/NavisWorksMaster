@@ -90,6 +90,7 @@ namespace NavisHelper.AI
 
         internal byte[] Capture()
         {
+            RequireAbsolutePath();
             try { return File.ReadAllBytes(_path); }
             catch (FileNotFoundException) { return null; }
             catch (DirectoryNotFoundException) { return null; }
@@ -97,14 +98,31 @@ namespace NavisHelper.AI
 
         internal void Restore(byte[] encrypted)
         {
+            RequireAbsolutePath();
             if (encrypted == null)
             {
                 try { File.Delete(_path); }
-                catch (DirectoryNotFoundException) { }
+                catch (DirectoryNotFoundException) { return; }
                 return;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(_path));
             AtomicExport.Write(_path, true, stream => stream.Write(encrypted, 0, encrypted.Length));
+        }
+
+        private void RequireAbsolutePath()
+        {
+            if (!Path.IsPathRooted(_path))
+                throw new InvalidOperationException();
+        }
+
+        // Keep the snapshot, write and possible rollback exclusive across
+        // Navisworks sessions. A competing mutation fails without waiting.
+        internal FileStream AcquireWriteLock()
+        {
+            RequireAbsolutePath();
+            Directory.CreateDirectory(Path.GetDirectoryName(_path));
+            return new FileStream(_path + ".lock", FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         }
 
         internal string ReadActiveKey(string name)
@@ -326,6 +344,7 @@ namespace NavisHelper.AI
                 string previousUser = null;
                 var storage = _environment as ProtectedKeyStorage;
                 byte[] previousBytes = null;
+                FileStream writeLock = null;
                 var userWritten = false;
                 var previousProcess = Read(EnvironmentVariableTarget.Process);
                 var previousRuntime = _runtimeKey;
@@ -335,7 +354,10 @@ namespace NavisHelper.AI
                     // Preserve even an unreadable DPAPI blob on cancellation. An
                     // explicit validated connection can replace a damaged key.
                     if (storage != null)
+                    {
+                        writeLock = storage.AcquireWriteLock();
                         previousBytes = storage.Capture();
+                    }
                     else
                         previousUser = _environment.Get(EnvironmentVariableName, EnvironmentVariableTarget.User);
                     cancellationToken.ThrowIfCancellationRequested();
@@ -359,7 +381,11 @@ namespace NavisHelper.AI
                     if (userWritten && storage != null)
                     {
                         try { storage.Restore(previousBytes); }
-                        catch { /* The mutation below reports failure. */ }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                        {
+                            // Invalidate pending checks if the file may have changed.
+                            _generation++;
+                        }
                     }
                     else if (userWritten)
                         TrySet(previousUser, EnvironmentVariableTarget.User);
@@ -367,6 +393,7 @@ namespace NavisHelper.AI
                     _runtimeKey = previousRuntime;
                     return CurrentStateUnsafe(false);
                 }
+                finally { writeLock?.Dispose(); }
             }
         }
 
@@ -374,26 +401,34 @@ namespace NavisHelper.AI
         {
             lock (_sync)
             {
-                var legacyDeleted = !(_environment is ProtectedKeyStorage storage) ||
-                                    storage.ClearLegacy(EnvironmentVariableName);
-                var userDeleted = TrySet(
-                    null,
-                    EnvironmentVariableTarget.User);
-                var processDeleted = TrySet(
-                    null,
-                    EnvironmentVariableTarget.Process);
-                _runtimeKey = null;
+                var storage = _environment as ProtectedKeyStorage;
+                FileStream writeLock;
                 _generation++;
-                var state = CurrentStateUnsafe(
-                    legacyDeleted && userDeleted && processDeleted);
-                return new KeyStoreMutationResult(
-                    state.IsSuccess && state.IsFullyDisconnected,
-                    state.HasUserValue,
-                    state.HasProcessValue,
-                    state.HasRuntimeValue,
-                    true,
-                    _generation);
+                try { writeLock = storage?.AcquireWriteLock(); }
+                catch { return CurrentStateUnsafe(false); }
+                using (writeLock)
+                {
+                    // Preserve the selected account if legacy cleanup fails.
+                    if (storage != null && !storage.ClearLegacy(EnvironmentVariableName))
+                        return CurrentStateUnsafe(false);
+                    return ClearSlotsUnsafe();
+                }
             }
+        }
+
+        private KeyStoreMutationResult ClearSlotsUnsafe()
+        {
+            var userDeleted = TrySet(null, EnvironmentVariableTarget.User);
+            var processDeleted = TrySet(null, EnvironmentVariableTarget.Process);
+            _runtimeKey = null;
+            var state = CurrentStateUnsafe(userDeleted && processDeleted);
+            return new KeyStoreMutationResult(
+                state.IsFullyDisconnected,
+                state.HasUserValue,
+                state.HasProcessValue,
+                state.HasRuntimeValue,
+                true,
+                _generation);
         }
 
         private KeyStoreMutationResult CurrentState(bool success)

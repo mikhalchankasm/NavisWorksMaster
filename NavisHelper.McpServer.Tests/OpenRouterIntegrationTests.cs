@@ -990,6 +990,32 @@ public sealed class OpenRouterIntegrationTests
         Assert.All(legacy.Writes, write => Assert.Null(write.Value));
     }
 
+    [Fact]
+    public void ProtectedKey_LockAndFailedCleanupPreserveChosenAccount()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var directory = new TemporaryKeyDirectory();
+        var path = Path.Combine(directory.FullName, "key");
+        var legacy = new FakeEnvironment();
+        legacy.Set(OpenRouterKeyStore.EnvironmentVariableName, "old", EnvironmentVariableTarget.User);
+        var writer = new ProtectedKeyStorage(path, legacy);
+        OpenRouterKeyStore Open() => new(new ProtectedKeyStorage(path, legacy));
+        Assert.True(Open().SaveValidatedKey("current").IsSuccess);
+        using (writer.AcquireWriteLock())
+        {
+            Assert.False(Open().Disconnect().IsFullyDisconnected);
+            Assert.False(Open().SaveValidatedKey("other").IsSuccess);
+        }
+        legacy.FailNextSetForTarget = EnvironmentVariableTarget.User;
+        Assert.False(Open().Disconnect().IsFullyDisconnected);
+        Assert.Equal("current", Open().GetKey());
+        Assert.True(Open().Disconnect().IsFullyDisconnected);
+        Assert.Null(Open().GetKey());
+        var relative = new OpenRouterKeyStore(new ProtectedKeyStorage("key", legacy));
+        Assert.False(relative.SaveValidatedKey("invalid").IsSuccess);
+        Assert.False(relative.Disconnect().IsSuccess);
+    }
+
     private sealed class TemporaryKeyDirectory : IDisposable
     {
         internal string FullName { get; } = Directory.CreateTempSubdirectory().FullName;
