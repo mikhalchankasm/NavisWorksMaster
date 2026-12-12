@@ -5,8 +5,7 @@ namespace NavisHelper.McpServer.Services;
 /// <summary>
 /// Selects which registered MCP tools are advertised in <c>tools/list</c>.
 ///
-/// The full surface is 118 tools and roughly 200 KB of JSON, which every client
-/// carries in context on every request. A session that only queries the model
+/// The full tool list can dominate a client's context. A session that only queries the model
 /// does not need the Clash Detective surface, and vice versa. Selecting a subset
 /// removes that fixed cost without changing any tool contract: a tool is either
 /// advertised exactly as before, or not advertised at all.
