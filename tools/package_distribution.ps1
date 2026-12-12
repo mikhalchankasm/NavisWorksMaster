@@ -264,6 +264,8 @@ $configuratorProject = Join-Path $repoRoot "NavisHelper.McpConfigurator\NavisHel
 $configuratorPublishArgs = @(
     "publish",
     $configuratorProject,
+    # Update together with licenses/dotnet-runtime-* and THIRD-PARTY-NOTICES.md.
+    "-p:RuntimeFrameworkVersion=10.0.15",
     "-c", "Release",
     "-r", $Runtime,
     "-o", $configuratorDest,
