@@ -242,11 +242,12 @@ namespace NavisHelper.Agent.Services
             if (format == "csv")
             {
                 var csv = BuildSelectionPropertiesCsv(report, request.IncludeInternalNames == true);
-                File.WriteAllText(outputPath, csv, new UTF8Encoding(true));
+                AtomicExport.WriteText(outputPath, request.Overwrite == true, csv);
             }
             else
             {
-                WriteSelectionPropertiesXlsx(outputPath, report, request.IncludeInternalNames == true);
+                AtomicExport.Write(outputPath, request.Overwrite == true, file =>
+                    XlsxWorkbookWriter.Write(file, new[] { SelectionPropertyValueFormatter.BuildXlsxSheet(report, request.IncludeInternalNames == true) }));
             }
 
             response.FileSizeBytes = new FileInfo(outputPath).Length;
@@ -570,12 +571,5 @@ namespace NavisHelper.Agent.Services
             return CsvFormatHelper.Escape(value, ';', alwaysQuote: true);
         }
 
-        private static void WriteSelectionPropertiesXlsx(string outputPath, SelectionPropertyReportResponse report, bool includeInternalNames)
-        {
-            using (var file = new FileStream(outputPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-            {
-                XlsxWorkbookWriter.Write(file, new[] { SelectionPropertyValueFormatter.BuildXlsxSheet(report, includeInternalNames) });
-            }
-        }
     }
 }
