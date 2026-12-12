@@ -168,7 +168,7 @@ namespace NavisHelper.Agent.Services
 
             TransferItemIndex<ModelItem> itemIndex = null;
             if (needsItemIndex)
-                itemIndex = BuildTargetItemIndex(document, apply, response.Warnings);
+                itemIndex = BuildTargetItemIndex(document, apply, response.Warnings, OverrideReferences(nodes));
 
             var canUseActiveView = document.ActiveView != null && document.CurrentViewpoint != null;
             Viewpoint originalViewpoint = null;
@@ -827,16 +827,37 @@ namespace NavisHelper.Agent.Services
                 AddWarning(warnings, "Viewpoint '" + relPath + "' overrides exceeded maxOverrideItemsPerViewpoint (" + maxOverrides + ") and were truncated.");
         }
 
+        private static IEnumerable<TransferModelItemRef> OverrideReferences(IEnumerable<SavedViewpointTransferNode> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                if (node?.HiddenItems != null)
+                    foreach (var item in node.HiddenItems) yield return item;
+                if (node?.MaterialOverrides != null)
+                    foreach (var material in node.MaterialOverrides) yield return material?.Item;
+            }
+        }
+
+        private static TransferItemIndex<ModelItem> ExactIndex(Document document, IEnumerable<TransferModelItemRef> references)
+        {
+            if (references == null || document?.Models == null) return null;
+            return TransferPathIndex.TryBuild(references,
+                document.Models.Cast<Model>().Where(m => m?.RootItem != null).Select(m => m.RootItem),
+                item => item.Children.Cast<ModelItem>(), item => item.DisplayName, DescribeTarget,
+                () => ThrowIfCancelled("matching exact target item paths"));
+        }
+
         /// <summary>
-        /// Apply builds the full index under the host budget. A dry-run caps the walk at
+        /// Apply uses the host budget. A dry-run caps the exact search and fallback together at
         /// <see cref="TransferItemIndexBudget.DryRunBudgetMs"/> (#656): when that runs out it returns
         /// an index that answers not_evaluated, warns, and skips the walk on the same document for
         /// a while so the next parts of one transfer do not spend the budget again.
         /// </summary>
-        internal static TransferItemIndex<ModelItem> BuildTargetItemIndex(Document document, bool apply, List<string> warnings)
+        internal static TransferItemIndex<ModelItem> BuildTargetItemIndex(Document document, bool apply, List<string> warnings,
+            IEnumerable<TransferModelItemRef> references = null)
         {
             if (apply)
-                return BuildTargetItemIndex(document);
+                return ExactIndex(document, references) ?? BuildTargetItemIndex(document);
 
             // Same Document object, file name and model GUIDs/files: a replaced or other target is not skipped.
             if (DryRunIndexSkipMemo.ShouldSkip(id => id.Matches(document), DryRunIndexMemoClock.ElapsedMilliseconds))
@@ -850,7 +871,11 @@ namespace NavisHelper.Agent.Services
             try
             {
                 using (HostRequestDeadline.BeginWithCap(TransferItemIndexBudget.DryRunBudgetMs))
+                {
+                    var exact = ExactIndex(document, references);
+                    if (exact != null) return exact;
                     FillTargetItemIndex(document, index);
+                }
                 return index;
             }
             catch (AgentCommandException ex) when (
@@ -894,15 +919,7 @@ namespace NavisHelper.Agent.Services
                 var current = stack.Pop();
                 var item = current.Item1;
                 var path = current.Item2;
-                index.Add(new TransferItemCandidate<ModelItem>
-                {
-                    InstanceGuid = FormatInstanceGuid(item),
-                    ElementId = TryExtractElementId(item),
-                    Path = path,
-                    Name = item.DisplayName ?? string.Empty,
-                    ClassName = item.ClassName ?? string.Empty,
-                    Item = item,
-                });
+                index.Add(DescribeTarget(item, path));
 
                 foreach (ModelItem child in item.Children)
                 {
@@ -913,6 +930,19 @@ namespace NavisHelper.Agent.Services
                     stack.Push(Tuple.Create(child, childPath));
                 }
             }
+        }
+
+        private static TransferItemCandidate<ModelItem> DescribeTarget(ModelItem item, string path)
+        {
+            return new TransferItemCandidate<ModelItem>
+            {
+                InstanceGuid = FormatInstanceGuid(item),
+                ElementId = TryExtractElementId(item),
+                Path = path,
+                Name = item.DisplayName ?? string.Empty,
+                ClassName = item.ClassName ?? string.Empty,
+                Item = item,
+            };
         }
 
         internal static TransferModelItemRef BuildModelItemRef(ModelItem item, Dictionary<ModelItem, string> pathCache)
