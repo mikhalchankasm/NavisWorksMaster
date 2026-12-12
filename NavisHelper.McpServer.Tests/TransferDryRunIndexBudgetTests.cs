@@ -113,15 +113,16 @@ public sealed class TransferDryRunIndexBudgetTests
         var sets = File.ReadAllText(Path.Combine(servicesRoot, "SelectionSetTransferService.cs"));
         var clash = File.ReadAllText(Path.Combine(servicesRoot, "ClashTestTransferSnapshotService.cs"));
 
-        const string budgeted = "BuildTargetItemIndex(document, apply, response.Warnings)";
-        Assert.Contains(budgeted, viewpoints);
-        Assert.Contains(budgeted, sets);
-        Assert.Contains(budgeted, clash);
+        const string budgeted = "BuildTargetItemIndex(document, apply, response.Warnings";
+        Assert.Contains(budgeted + ", OverrideReferences(nodes))", viewpoints);
+        Assert.Contains(budgeted + ")", sets);
+        Assert.Contains(budgeted + ",", clash);
         Assert.DoesNotContain("BuildTargetItemIndex(document)", sets);
         Assert.DoesNotContain("BuildTargetItemIndex(document)", clash);
         // Inside the viewpoint service the unbudgeted overload serves only the apply branch.
-        Assert.Single(Regex.Matches(viewpoints, @"return BuildTargetItemIndex\(document\);"));
-        Assert.Matches(@"if \(apply\)\s*return BuildTargetItemIndex\(document\);", viewpoints);
+        Assert.Single(Regex.Matches(viewpoints, @"BuildTargetItemIndex\(document\);"));
+        Assert.Matches(@"if \(apply\)\s*return ExactIndex\(document, references\) \?\? BuildTargetItemIndex\(document\);", viewpoints);
+        Assert.Matches(@"BeginWithCap\(TransferItemIndexBudget.DryRunBudgetMs\)\)\s*\{\s*var exact = ExactIndex\(document, references\);", viewpoints);
 
         Assert.Contains("HostRequestDeadline.BeginWithCap(TransferItemIndexBudget.DryRunBudgetMs)", viewpoints);
         Assert.Matches(
