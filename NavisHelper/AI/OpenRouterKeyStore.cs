@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -55,9 +56,7 @@ namespace NavisHelper.AI
             var encrypted = Capture();
             if (encrypted == null)
                 return null;
-#if NET
-            if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-#endif
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) throw new PlatformNotSupportedException();
             var bytes = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
             try { return Encoding.UTF8.GetString(bytes); }
             finally { Array.Clear(bytes, 0, bytes.Length); }
@@ -78,9 +77,7 @@ namespace NavisHelper.AI
                 return;
             }
 
-#if NET
-            if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-#endif
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) throw new PlatformNotSupportedException();
             var bytes = Encoding.UTF8.GetBytes(value);
             byte[] encrypted;
             try { encrypted = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser); }
