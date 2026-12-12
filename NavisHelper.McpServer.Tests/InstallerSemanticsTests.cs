@@ -191,7 +191,7 @@ public sealed class InstallerSemanticsTests
         var files = GetSection(installer, "Files");
         Assert.DoesNotContain("DestDir: \"{app}\\McpServer\"", files, StringComparison.Ordinal);
         Assert.Contains(
-            "Source: \"{#SourceDir}\\McpServer\\*\"; DestDir: \"{app}\\McpServerPayload\"",
+            "Source: \"{#SourceDir}\\McpServer\\*\"; DestDir: \"{tmp}\\McpServerPayload\"",
             files,
             StringComparison.Ordinal);
 
@@ -199,10 +199,13 @@ public sealed class InstallerSemanticsTests
         var postInstall = code.IndexOf("ssPostInstall", StringComparison.Ordinal);
         Assert.True(postInstall >= 0, "No ssPostInstall step installs the staged server.");
         var step = code.Substring(postInstall);
-        Assert.Contains("--install-server", step, StringComparison.Ordinal);
-        Assert.Contains("McpServerPayload", step, StringComparison.Ordinal);
-        Assert.Contains("ResultCode", step, StringComparison.Ordinal);
-        Assert.Contains("DelTree(ExpandConstant('{app}\\McpServerPayload')", step, StringComparison.Ordinal);
+        Assert.Contains("if not SwitchBundleAndServer() then", step, StringComparison.Ordinal);
+        Assert.DoesNotContain("{#BundleInstallDir}", GetSection(installer, "InstallDelete"), StringComparison.Ordinal);
+        Assert.Contains("RenameFile(Bundle, Previous)", code, StringComparison.Ordinal);
+        Assert.Contains("--install-server", code, StringComparison.Ordinal);
+        Assert.Contains("{tmp}\\McpServerPayload", code, StringComparison.Ordinal);
+        Assert.Contains("Result := Code = 0", code, StringComparison.Ordinal);
+        Assert.Contains("RenameFile(Previous, Bundle)", code, StringComparison.Ordinal);
 
         // Clients keep the stable path behind the junction.
         Assert.Contains("--mcp-server \"\"{app}\\McpServer\\NavisHelper.McpServer.exe\"\"", GetSection(installer, "Run"), StringComparison.Ordinal);
