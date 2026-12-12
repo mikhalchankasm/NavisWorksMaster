@@ -103,13 +103,17 @@ on having verified nothing.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
+import io
 import json
 import os
 import re
 import stat
 import sys
 import tomllib
+import zipfile
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from xml.etree import ElementTree
@@ -173,11 +177,8 @@ def sha(path: Path) -> str:
     return digest.hexdigest()
 
 
-def tree_sha(folder: Path) -> str:
-    """Hash sorted UTF-8 path/NUL/file-SHA-256/newline records for all files.
-
-    The root may be the active McpServer junction; entries below it must be plain.
-    """
+def tree_files(folder: Path) -> dict[str, str]:
+    """The root may be the active McpServer junction. Entries below it must be plain."""
     files: list[str] = []
 
     def collect(directory: Path) -> None:
@@ -192,11 +193,19 @@ def tree_sha(folder: Path) -> str:
                 files.append(entry.relative_to(folder).as_posix())
 
     collect(folder)
+    return {name: sha(folder / name) for name in files}
+
+
+def tree_sha(folder: Path) -> str:
+    return files_digest(tree_files(folder))
+
+
+def files_digest(files: dict[str, str]) -> str:
     digest = hashlib.sha256()
     # Ordinal by UTF-16 code unit, as C# StringComparer.Ordinal sorts; plain sorted()
     # orders by code point and puts U+E000..U+FFFF before non-BMP characters.
     for relative in sorted(files, key=lambda path: path.encode("utf-16-be", "surrogatepass")):
-        digest.update((relative + "\0" + sha(folder / relative) + "\n").encode("utf-8"))
+        digest.update((relative + "\0" + files[relative] + "\n").encode("utf-8"))
     return digest.hexdigest()
 
 
@@ -554,14 +563,14 @@ def claude_desktop_extensions() -> list[Path]:
         key=lambda path: path.name.lower())
 
 
-def check_client_configs(matching_install: Path | None) -> bool:
+def check_client_configs(matching_install: Path | None, release_hash: str | None = None) -> bool:
     """Report the server each MCP client is configured to run, and whether it is this build.
 
     `matching_install` is the inventory's answer -- the installed folder whose whole tree hashes
     to the checkout build -- so the fix can name a server that is actually there.
     """
     checkout_dll = checkout_server_dll()
-    checkout_hash = tree_sha(checkout_dll.parent) if checkout_dll.is_file() else None
+    checkout_hash = release_hash or (tree_sha(checkout_dll.parent) if checkout_dll.is_file() else None)
     extensions = claude_desktop_extensions()
 
     print()
@@ -612,6 +621,9 @@ def check_client_configs(matching_install: Path | None) -> bool:
 
     print()
     print("MCP CLIENT DRIFT: " + ", ".join(dict.fromkeys(drifted)))
+    if release_hash:
+        print("These clients do not match the supplied release. Check their server paths and installed extensions.")
+        return True
     print("would not run this checkout's server. Nothing else reports this: the build,")
     print("the server installer and the client each succeed on their own, and a client")
     print("that is already running keeps the server process it started.")
@@ -744,7 +756,69 @@ def check_version(version: str, bundle_root: Path, report: Report) -> None:
         report.verified.append(version)
 
 
+def check_release(archive: Path, digest: str, bundle: Path, server: Path) -> int:
+    """Compare installed bytes to a pinned archive without executing or unpacking it."""
+    expected = {"NavisHelper.bundle": {}, "McpServer": {}}
+    try:
+        # Read one immutable snapshot, so an in-place change cannot race verification.
+        with io.BytesIO(archive.read_bytes()) as handle:
+            if hashlib.sha256(handle.getbuffer()).hexdigest() != digest.lower():
+                raise ValueError("Release ZIP SHA-256 mismatch")
+            with zipfile.ZipFile(handle) as package:
+                seen = set()
+                roots = {root.casefold() for root in expected}
+                for entry in package.infolist():
+                    if entry.is_dir():
+                        continue
+                    root, _, name = entry.filename.replace("\\", "/").partition("/")
+                    if root.casefold() not in roots:
+                        continue
+                    if root not in expected:
+                        raise ValueError(f"Noncanonical release root {root!r}")
+                    key = (root, name.casefold())
+                    if key in seen or ":" in name or any(not part or part.endswith((" ", ".")) for part in name.split("/")):
+                        raise ValueError(f"Ambiguous release entry {entry.filename!r}")
+                    seen.add(key)
+                    with package.open(entry) as stream:
+                        expected[root][name] = hashlib.file_digest(stream, "sha256").hexdigest()
+        plugins = expected["NavisHelper.bundle"]
+        if ("PackageContents.xml" not in plugins or
+                any(f"Contents/{year}/{PLUGIN_DLL}" not in plugins for year in VERSIONS) or
+                not {SERVER_DLL, SERVER_EXE}.issubset(expected["McpServer"])):
+            raise ValueError("Expected the complete NavisHelper distribution ZIP")
+        failed = False
+        for root, folder in (("NavisHelper.bundle", bundle), ("McpServer", server)):
+            if folder == Path() or not folder.is_dir():
+                print(f"{root} is missing")
+                failed = True
+                continue
+            actual = tree_files(folder)
+            wanted = expected[root]
+            for name in sorted(actual.keys() | wanted.keys()):
+                if actual.get(name) == wanted.get(name):
+                    continue
+                reason = "missing" if name not in actual else "extra" if name not in wanted else "changed"
+                print(f"{root}/{name}: {reason}")
+                failed = True
+            if actual == wanted:
+                print(f"{root}: {len(wanted)} files match the release ZIP")
+        client_drift = check_client_configs(None, files_digest(expected["McpServer"]))
+        return int(failed or client_drift)
+    except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, zlib.error, EOFError) as error:
+        print(f"Release check failed: {error}")
+        return 1
+
+
 def main(argv: list[str]) -> int:
+    if any(arg.startswith("--release-zip") or arg.startswith("--sha256") for arg in argv):
+        parser = argparse.ArgumentParser(description="Check the published distribution, independent of checkout builds")
+        parser.add_argument("--release-zip", required=True, type=Path)
+        parser.add_argument("--sha256", required=True)
+        args = parser.parse_args(argv)
+        if SERVER_ROOT == Path():
+            print("LOCALAPPDATA is not set")
+            return 1
+        return check_release(args.release_zip, args.sha256, default_bundle_root(), SERVER_ROOT / "McpServer")
     bundle_root = Path(argv[0]) if argv else default_bundle_root()
     if not bundle_root or str(bundle_root) == ".":
         print("APPDATA is not set, so the per-user bundle root cannot be located.")
