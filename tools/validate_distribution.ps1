@@ -166,6 +166,19 @@ if ($serverVersion -ne $bundleVersion -or $configuratorVersion -ne $bundleVersio
     throw "Distribution version mismatch. Bundle=$bundleVersion McpServer=$serverVersion McpConfigurator=$configuratorVersion AiWorker=$workerVersion"
 }
 
+. (Join-Path $PSScriptRoot 'product_metadata.ps1')
+$fixtureMatrix = $manifest.plugin_matrix.fixture -eq $true -and $env:GITHUB_ACTIONS -eq 'true' -and $manifest.package_name -eq 'ci-package-smoke'
+foreach ($binary in Get-ChildItem -LiteralPath $packageRoot -Recurse -Force -File -Filter 'NavisHelper*') {
+    if ($binary.Extension -notin '.dll', '.exe') { continue }
+    $relative = Get-NormalizedRelativePath $packageRoot $binary.FullName
+    # CI lacks the Autodesk SDK. Only the twelve matrix placeholders are empty.
+    if ($fixtureMatrix -and $binary.Length -eq 0 -and
+        $relative -match '^NavisHelper\.bundle/Contents/202[4-7]/(NavisHelper(\.Contracts)?|ru/NavisHelper\.resources)\.dll$') {
+        continue
+    }
+    Assert-NavisHelperProductMetadata ([Diagnostics.FileVersionInfo]::GetVersionInfo($binary.FullName)) $bundleVersion
+}
+
 $checksumEntries = Get-ChecksumEntries (Join-Path $packageRoot "checksums.sha256")
 $packageFiles = @{}
 Get-ChildItem -LiteralPath $packageRoot -Recurse -File | Where-Object { $_.Name -ne "checksums.sha256" } | ForEach-Object {

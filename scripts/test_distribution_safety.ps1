@@ -1,5 +1,31 @@
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
+. (Join-Path $repoRoot 'tools/product_metadata.ps1')
+$expected = '3.4.5.6'
+$info = [pscustomobject]@{
+    FileName = 'NavisHelper.AutomationRunner.exe'
+    ProductName = 'NavisHelper  '
+    ProductVersion = $expected
+    FileVersion = $expected
+    ProductMajorPart = 3
+    ProductMinorPart = 4
+    ProductBuildPart = 5
+    ProductPrivatePart = 6
+    FileMajorPart = 3
+    FileMinorPart = 4
+    FileBuildPart = 5
+    FilePrivatePart = 6
+}
+Assert-NavisHelperProductMetadata $info $expected
+foreach ($field in 'ProductName', 'ProductVersion', 'FileVersion', 'FilePrivatePart', 'ProductBuildPart') {
+    $original = $info.$field
+    $info.$field = if ($field.EndsWith('Part')) { 0 } else { '1.0.0.0' }
+    $rejected = $false
+    try { Assert-NavisHelperProductMetadata $info $expected }
+    catch { $rejected = $_.Exception.Message -like 'Product metadata mismatch*' }
+    if (-not $rejected) { throw "Unexpected $field accepted." }
+    $info.$field = $original
+}
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repoRoot 'tools/package_distribution.ps1'), [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors) { throw $parseErrors[0] }

@@ -17,6 +17,8 @@
 AppId={{C2BD54D7-2F4E-4A8E-8ED5-9FDF784638AD}
 AppName={#AppName}
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}
+VersionInfoTextVersion={#AppVersion}
 AppPublisher=NavisHelper
 DefaultDirName={localappdata}\NavisHelper
 DefaultGroupName=NavisHelper

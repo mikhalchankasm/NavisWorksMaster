@@ -107,6 +107,10 @@ if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup compiler failed with exit code $LASTEXITCODE."
 }
 
+. (Join-Path $PSScriptRoot 'product_metadata.ps1')
+$setupPath = (Get-Item -LiteralPath (Join-Path $OutputRoot "NavisHelperSetup-$AppVersion.exe")).FullName
+Assert-NavisHelperProductMetadata ([Diagnostics.FileVersionInfo]::GetVersionInfo($setupPath)) $AppVersion
+
 $installerUpgradeSmoke = Join-Path $repoRoot "scripts\test_installer_upgrade.ps1"
 if (-not (Test-Path -LiteralPath $installerUpgradeSmoke -PathType Leaf)) {
     throw "Installer upgrade smoke test was not found: $installerUpgradeSmoke"
