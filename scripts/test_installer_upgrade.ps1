@@ -341,6 +341,10 @@ try {
     $legacyVersionName = Get-ServerVersionName $legacyDirectory
 
     # 2a. A running MCP client holds the legacy directory: activation fails and nothing is lost.
+    New-Item -ItemType Directory -Force -Path $bundleRoot | Out-Null
+    $previousBundle = Join-Path $bundleRoot "PackageContents.xml"
+    [System.IO.File]::WriteAllText($previousBundle, "previous plugin")
+    $previousHash = (Get-FileHash -LiteralPath $previousBundle).Hash
     $legacyServer = Start-Server (Join-Path $legacyDirectory "$serverName.exe")
     Start-Sleep -Seconds 2
     if ($legacyServer.HasExited) { throw "Legacy MCP server exited before the locked upgrade (exit $($legacyServer.ExitCode))." }
@@ -350,7 +354,10 @@ try {
     }
     if ($null -ne (Get-JunctionTarget $legacyDirectory)) { throw "Locked legacy McpServer must stay a real directory." }
     Assert-File (Join-Path $legacyDirectory "legacy.marker") "Legacy marker after the locked upgrade"
-    Assert-File (Join-Path $legacyRoot "McpServerPayload\$serverName.exe") "Kept MCP server payload after the locked upgrade"
+    if ((Get-FileHash -LiteralPath $previousBundle).Hash -ne $previousHash) { throw "Failed activation replaced the previous bundle." }
+    Assert-PathMissing (Join-Path $bundleRoot "Contents") "New plugin after activation failure"
+    Assert-PathMissing "$bundleRoot.setup" "Bundle stage after rollback"
+    Assert-PathMissing (Join-Path $legacyRoot "McpServerPayload") "Server payload after the locked upgrade"
     Assert-PathMissing (Join-Path $legacyRoot "versions\$newVersionName") "New server version after the failed activation"
     Stop-Server $legacyServer
     $legacyServer = $null
@@ -359,6 +366,8 @@ try {
     $exitCode = Invoke-Installer $legacyRoot "legacy-install"
     if ($exitCode -ne 0) { throw "Legacy upgrade failed with exit code $exitCode. Log: $testRoot\legacy-install.log" }
     Assert-BundleInstalled $legacyRoot
+    Assert-PathMissing "$bundleRoot.setup" "Bundle stage after retry"
+    if ((Get-FileHash -LiteralPath $previousBundle).Hash -eq $previousHash) { throw "Retry left stale plugin files." }
     Assert-ActiveServer $legacyRoot $newVersionName
     Assert-File (Join-Path $legacyRoot "versions\$legacyVersionName\legacy.marker") "Migrated legacy server version"
     $state = Get-Content -LiteralPath (Join-Path $legacyRoot "versions\state.json") -Raw | ConvertFrom-Json

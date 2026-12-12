@@ -231,14 +231,14 @@ class ZipInstallRecoveryTests(unittest.TestCase):
 
 
 class InstallerMessageTests(unittest.TestCase):
-    def test_the_activation_failure_message_says_the_plugin_was_updated(self) -> None:
+    def test_the_activation_failure_message_describes_plugin_rollback(self) -> None:
         text = (ROOT / "installer" / "NavisHelper.iss").read_text(encoding="utf-8-sig")
         english = re.search(r"^english\.McpServerActivationFailed=(.*)$", text, re.M).group(1)
         russian = re.search(r"^russian\.McpServerActivationFailed=(.*)$", text, re.M).group(1)
         self.assertNotIn("previous version keeps working", english)
-        self.assertIn("plugin is already updated", english)
+        self.assertIn("previous plugin state was restored", english)
         self.assertNotIn("Прежняя версия продолжает работать", russian)
-        self.assertIn("Плагин Navisworks уже обновлён", russian)
+        self.assertIn("Прежнее состояние плагина восстановлено", russian)
 
 
 if __name__ == "__main__":

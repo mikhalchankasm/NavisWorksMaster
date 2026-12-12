@@ -45,9 +45,8 @@ CloseApplications=yes
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
-[InstallDelete]
-Type: filesandordirs; Name: "{#BundleInstallDir}"
 #ifndef InstallerSmokeTest
+[InstallDelete]
 Type: files; Name: "{group}\Configure MCP clients.lnk"
 Type: files; Name: "{group}\Configure detected MCP clients.lnk"
 Type: files; Name: "{group}\Настроить обнаруженные MCP-клиенты.lnk"
@@ -56,8 +55,9 @@ Type: files; Name: "{group}\Обнаружить MCP-клиенты.lnk"
 #endif
 
 [Files]
+Source: "{#SourceDir}\checksums.sha256"; DestDir: "{tmp}"; Flags: ignoreversion
 Source: "{#SourceDir}\ClaudeDesktop\NavisHelper.mcpb"; DestDir: "{app}\ClaudeDesktop"; Flags: ignoreversion
-Source: "{#SourceDir}\McpServer\*"; DestDir: "{app}\McpServerPayload"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\McpServer\*"; DestDir: "{tmp}\McpServerPayload"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\McpConfigurator\*"; DestDir: "{app}\McpConfigurator"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\docs\*"; DestDir: "{app}\docs"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -69,7 +69,7 @@ Source: "{#SourceDir}\SETUP_PROMPT.md"; DestDir: "{app}"; Flags: ignoreversion s
 Source: "{#SourceDir}\UPDATE_PROMPT.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#SourceDir}\manifest.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\mcp-client-config.example.json"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\NavisHelper.bundle\*"; DestDir: "{#BundleInstallDir}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\NavisHelper.bundle\*"; DestDir: "{#BundleInstallDir}.setup\candidate"; Flags: ignoreversion recursesubdirs createallsubdirs uninsneveruninstall
 
 [Icons]
 #ifndef InstallerSmokeTest
@@ -83,7 +83,7 @@ Name: "{group}\{cm:ClaudeDesktopShortcut}"; Filename: "{app}\ClaudeDesktop"
 #ifndef InstallerSmokeTest
 Filename: "{app}\McpConfigurator\NavisHelper.McpConfigurator.exe"; \
   Parameters: "--configure --clients {#AutoConfigureClients} --mcp-server ""{app}\McpServer\NavisHelper.McpServer.exe"""; \
-  Description: "{cm:ConfigureMcpClients}"; Flags: postinstall skipifsilent
+  Description: "{cm:ConfigureMcpClients}"; Flags: postinstall skipifsilent; Check: InstallationSucceeded
 #endif
 
 [UninstallRun]
@@ -102,26 +102,125 @@ Type: filesandordirs; Name: "{app}\ClaudeDesktop"
 [Code]
 var
   McpServerActivationFailed: Boolean;
+  OwnStage: Boolean;
+  Bundle, Stage, Candidate, Previous: String;
+
+function InstallationSucceeded(): Boolean;
+begin
+  Result := not McpServerActivationFailed;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if OwnStage then exit;
+  Bundle := ExpandConstant('{#BundleInstallDir}');
+  Stage := Bundle + '.setup';
+  Candidate := Stage + '\candidate';
+  Previous := Stage + '\previous';
+  { Reserve a sibling directory exclusively. Never overwrite an interrupted swap. }
+  if ForceDirectories(ExtractFileDir(Bundle)) then
+    OwnStage := CreateDir(Stage);
+  if not OwnStage then
+    Result := FmtMessage(ExpandConstant('{cm:BundleRecovery}'), [Stage]);
+end;
+
+procedure DeinitializeSetup();
+begin
+  if OwnStage and not DirExists(Previous) then
+    DelTree(Stage, True, True, True);
+end;
+
+function PayloadComplete(): Boolean;
+var
+  Lines: TArrayOfString;
+  I: Integer;
+  Rel, Path: String;
+  FoundBundle, FoundServer: Boolean;
+begin
+  Result := False;
+  FoundBundle := False;
+  FoundServer := False;
+  if not LoadStringsFromFile(ExpandConstant('{tmp}\checksums.sha256'), Lines) then exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+  begin
+    if Copy(Lines[I], 65, 2) <> ' *' then exit;
+    Rel := Copy(Lines[I], 67, Length(Lines[I]));
+    StringChangeEx(Rel, '/', '\', True);
+    Path := '';
+    if Pos('NavisHelper.bundle\', Rel) = 1 then
+    begin
+      Path := Candidate + Copy(Rel, Length('NavisHelper.bundle') + 1, Length(Rel));
+      if Rel = 'NavisHelper.bundle\PackageContents.xml' then FoundBundle := True;
+    end
+    else if Pos('McpServer\', Rel) = 1 then
+    begin
+      Path := ExpandConstant('{tmp}\McpServerPayload') + Copy(Rel, Length('McpServer') + 1, Length(Rel));
+      if Rel = 'McpServer\NavisHelper.McpServer.exe' then FoundServer := True;
+    end
+    else if Pos('McpConfigurator\', Rel) = 1 then Path := ExpandConstant('{app}\') + Rel;
+    if Path <> '' then
+    begin
+      if not FileExists(Path) then exit;
+      if CompareText(GetSHA256OfFile(Path), Copy(Lines[I], 1, 64)) <> 0 then exit;
+    end;
+  end;
+  Result := FoundBundle and FoundServer;
+end;
+
+function SwitchBundleAndServer(): Boolean;
+var
+  Code: Integer;
+  HadBundle, CandidateMoved: Boolean;
+begin
+  Result := False;
+  CandidateMoved := False;
+  try
+    if not PayloadComplete() then exit;
+  except
+    Log(GetExceptionMessage());
+    exit;
+  end;
+  HadBundle := DirExists(Bundle);
+  if HadBundle and not RenameFile(Bundle, Previous) then exit;
+  try
+    CandidateMoved := RenameFile(Candidate, Bundle);
+    if not CandidateMoved then exit;
+    if Exec(ExpandConstant('{app}\McpConfigurator\NavisHelper.McpConfigurator.exe'),
+      '--install-server "' + ExpandConstant('{tmp}\McpServerPayload') + '" --install-root "' + ExpandConstant('{app}') + '"',
+      '', SW_HIDE, ewWaitUntilTerminated, Code) then
+      Result := Code = 0;
+  finally
+    if not Result then
+    begin
+      if CandidateMoved and not RenameFile(Bundle, Candidate) then
+        OwnStage := False;
+      if HadBundle and not RenameFile(Previous, Bundle) then
+        OwnStage := False;
+    end;
+  end;
+  if Result and HadBundle then
+    if not DelTree(Previous, True, True, True) then
+    begin
+      OwnStage := False;
+      if RenameFile(Stage, Stage + '.retired') then
+        Log('Old plugin files retained in ' + Stage + '.retired')
+      else
+        Log('Old plugin files retained at ' + Previous);
+    end;
+end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
-var
-  ResultCode: Integer;
-  Installed: Boolean;
 begin
   if CurStep = ssPostInstall then
   begin
-    Installed := Exec(ExpandConstant('{app}\McpConfigurator\NavisHelper.McpConfigurator.exe'),
-      '--install-server "' + ExpandConstant('{app}\McpServerPayload') + '" --install-root "' + ExpandConstant('{app}') + '"',
-      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    if Installed then
-      Installed := ResultCode = 0;
-    if Installed then
-      DelTree(ExpandConstant('{app}\McpServerPayload'), True, True, True)
-    else
+    if not SwitchBundleAndServer() then
     begin
       McpServerActivationFailed := True;
-      { A plain MsgBox ignores /SUPPRESSMSGBOXES and blocks a silent install forever. }
-      SuppressibleMsgBox(ExpandConstant('{cm:McpServerActivationFailed}'), mbError, MB_OK, IDOK);
+      if OwnStage then
+        SuppressibleMsgBox(ExpandConstant('{cm:McpServerActivationFailed}'), mbError, MB_OK, IDOK)
+      else
+        SuppressibleMsgBox(FmtMessage(ExpandConstant('{cm:BundleRecovery}'), [Stage]), mbError, MB_OK, IDOK);
     end;
   end;
 end;
@@ -315,7 +414,8 @@ english.ConfigureMcpClients=Connect NavisHelper to the AI apps on this computer 
 english.ConfigureMcpShortcut=Connect NavisHelper to AI apps
 english.DetectMcpShortcut=Show which AI apps were found
 english.ClaudeDesktopShortcut=NavisHelper extension for Claude Desktop
-english.McpServerActivationFailed=Could not switch your AI apps to the new NavisHelper version. Close your AI apps (Claude, Codex, Cursor and others) and run the setup again. The Navisworks plugin is already updated, but your AI apps still use the previous NavisHelper server until the setup runs again; the new server files are kept in {app}\McpServerPayload.
+english.McpServerActivationFailed=The plugin and MCP update failed. The previous plugin state was restored. Close Navisworks and AI apps and run setup again.
+english.BundleRecovery=Close Navisworks and other setup processes. Check %1 for an interrupted update. If present, move this folder to a safe location before retrying. Keep any previous plugin backup until recovery is complete.
 english.CloseNavisworksBeforeInstall=Close Autodesk Navisworks and run the setup again.
 english.CloseNavisworksBeforeUninstall=Close Autodesk Navisworks and remove NavisHelper again.
 english.DotNet10RuntimeRequired=NavisHelper needs the free Microsoft .NET 10 Runtime to work with AI apps. Open the Microsoft download page? Install it, then run the NavisHelper setup again. Choose No to cancel.
@@ -324,7 +424,8 @@ russian.ConfigureMcpClients=Подключить NavisHelper к AI-програ�
 russian.ConfigureMcpShortcut=Подключить NavisHelper к AI-программам
 russian.DetectMcpShortcut=Показать найденные AI-программы
 russian.ClaudeDesktopShortcut=Расширение NavisHelper для Claude Desktop
-russian.McpServerActivationFailed=Не удалось переключить AI-программы на новую версию NavisHelper. Закройте AI-программы (Claude, Codex, Cursor и другие) и запустите установку ещё раз. Плагин Navisworks уже обновлён, но AI-программы работают с прежним сервером NavisHelper, пока установка не будет запущена ещё раз; новые файлы сервера сохранены в {app}\McpServerPayload.
+russian.McpServerActivationFailed=Не удалось обновить плагин и MCP. Прежнее состояние плагина восстановлено. Закройте Navisworks и программы с ИИ, затем повторите установку.
+russian.BundleRecovery=Закройте Navisworks и другие установщики. Если после сбоя осталась папка %1, перенесите её в безопасное место перед повторной установкой. Сохраните резервную копию плагина до завершения восстановления.
 russian.CloseNavisworksBeforeInstall=Закройте Autodesk Navisworks и запустите установку ещё раз.
 russian.CloseNavisworksBeforeUninstall=Закройте Autodesk Navisworks и удалите NavisHelper ещё раз.
 russian.DotNet10RuntimeRequired=Для работы NavisHelper с AI-программами нужен бесплатный компонент Microsoft .NET 10 Runtime. Открыть страницу загрузки Microsoft? Установите его и запустите установку NavisHelper ещё раз. «Нет» — отменить установку.
