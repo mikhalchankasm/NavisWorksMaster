@@ -1,5 +1,5 @@
 # Windows PowerShell -STA. Exercise the real command bar without opening Navisworks or a user model.
-param([string]$AssemblyPath = (Join-Path $PSScriptRoot '..\NavisHelper.bundle\Contents\2027\NavisHelper.dll'))
+param([string]$AssemblyPath = (Join-Path $PSScriptRoot '..\..\NavisHelper.bundle\Contents\2027\NavisHelper.dll'))
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName WindowsBase,PresentationFramework,PresentationCore
