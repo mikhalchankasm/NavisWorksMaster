@@ -121,6 +121,8 @@ Start-Process $installer -Wait
 
 Подробнее — в [безопасности и совместимости](docs/SECURITY_AND_COMPATIBILITY.md).
 
+[Подпись выпусков (Code signing policy)](docs/SECURITY_AND_COMPATIBILITY.md#code-signing-policy) · [Конфиденциальность](docs/SECURITY_AND_COMPATIBILITY.md#privacy-policy)
+
 ## Документация
 
 <details>

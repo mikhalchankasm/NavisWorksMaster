@@ -4,6 +4,30 @@ This page describes the implementation in this repository. It is not a security
 certification or a claim that every supported host has passed live acceptance.
 Tool-specific behavior remains defined by the [MCP contracts](MCP_TOOL_CONTRACTS.md).
 
+## Code signing policy
+
+**NavisHelper 2.35.0.0 is unsigned.** Download the installer from
+[GitHub Releases](https://github.com/mikhalchankasm/NavisWorksMaster/releases).
+Compare its SHA-256 hash with the published checksums to detect a damaged or
+changed download. A matching hash alone cannot authenticate the publisher.
+
+NavisHelper is seeking free code signing through [SignPath.io](https://signpath.io/)
+with a certificate issued to [SignPath Foundation](https://signpath.org/).
+Signing is not yet active. Check each release for its signing status. For a signed
+release, verify the signature and signer in the file's **Digital Signatures**
+properties before running the installer.
+
+- **Committers and reviewers** — [mikhalchankasm](https://github.com/mikhalchankasm)
+  maintains the source and reviews contributions through protected pull requests.
+  Contributors and reviews are recorded in each pull request.
+- **Signing approver** — [mikhalchankasm](https://github.com/mikhalchankasm)
+  must manually approve each signing request after checking the source tag,
+  build origin and tests. Only project-owned binaries from a verifiable build
+  qualify. The current GitHub Actions installer uses test fixtures. Production
+  plugin builds require the Autodesk SDK and currently run locally.
+
+See the [privacy policy](#privacy-policy) for data handling.
+
 ## Local transport and trust
 
 The MCP client launches the server over stdio. The server connects to the plugin
@@ -70,7 +94,22 @@ Implementation: [target resolution](../NavisHelper.McpServer/Services/HostTarget
 [match store](../NavisHelper/Agent/Session/MatchSessionStore.cs),
 [document lifecycle](../NavisHelper/Agent/Host/AgentHostService.Document.cs).
 
-## Model data, AI providers and diagnostics
+## Privacy policy
+
+NavisHelper stores settings and diagnostics locally. Using the plugin alone
+does not upload your Navisworks model to the project maintainers. The optional
+AI features below involve services selected by the operator. Review the
+[OpenRouter privacy policy](https://openrouter.ai/privacy) and the terms of
+your MCP client and model provider before connecting them. To avoid those
+transfers, leave OpenRouter disconnected and do not connect an AI client.
+
+[Autodesk](https://www.autodesk.com/company/legal-notices-trademarks/privacy-statement)
+governs data handling by Navisworks itself. The project website and downloads
+use [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+If you follow the setup prompt to download the .NET runtime, you visit
+[Microsoft](https://www.microsoft.com/en-us/privacy/privacystatement).
+
+### Model data, AI providers and diagnostics
 
 Local MCP transport does not make the overall AI workflow offline. Tool results
 can contain names, properties, document paths, screenshots and exported model
