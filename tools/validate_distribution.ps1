@@ -168,9 +168,9 @@ if ($serverVersion -ne $bundleVersion -or $configuratorVersion -ne $bundleVersio
 
 . (Join-Path $PSScriptRoot 'product_metadata.ps1')
 $fixtureMatrix = $manifest.plugin_matrix.fixture -eq $true -and $env:GITHUB_ACTIONS -eq 'true' -and $manifest.package_name -eq 'ci-package-smoke'
-foreach ($binary in Get-ChildItem -LiteralPath $packageRoot -Recurse -File -Filter 'NavisHelper*') {
+foreach ($binary in Get-ChildItem -LiteralPath $packageRoot -Recurse -Force -File -Filter 'NavisHelper*') {
     if ($binary.Extension -notin '.dll', '.exe') { continue }
-    $relative = (Get-NormalizedRelativePath $packageRoot $binary.FullName).Replace('\', '/')
+    $relative = Get-NormalizedRelativePath $packageRoot $binary.FullName
     # CI lacks the Autodesk SDK. Only the twelve matrix placeholders are empty.
     if ($fixtureMatrix -and $binary.Length -eq 0 -and
         $relative -match '^NavisHelper\.bundle/Contents/202[4-7]/(NavisHelper(\.Contracts)?|ru/NavisHelper\.resources)\.dll$') {
