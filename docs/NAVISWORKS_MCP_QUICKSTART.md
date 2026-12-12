@@ -688,4 +688,4 @@ Use navishelper MCP tools. Run clash_manage_tests with apply=true, operation="ru
 
 - [NAVISWORKS_MCP_PLAN.md](NAVISWORKS_MCP_PLAN.md)
 - [NAVISWORKS_MCP_COMMAND_CATALOG.md](NAVISWORKS_MCP_COMMAND_CATALOG.md)
-- [BUILD_BUNDLE_RULES.md](BUILD_BUNDLE_RULES.md)
+- [BUILD_BUNDLE_RULES.md](../BUILD_BUNDLE_RULES.md)

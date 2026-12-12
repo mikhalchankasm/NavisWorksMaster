@@ -708,7 +708,7 @@ Or run the configurator:
 & "$env:LOCALAPPDATA\NavisHelper\McpConfigurator\NavisHelper.McpConfigurator.exe" --configure --clients all
 ```
 
-Supported client ids: `claude-desktop`, `claude-code`, `codex`, `cursor`, `opencode`, `kimi`, `zcode`, `antigravity`, `deepseek`, `qwen`.
+The configurator supports __CLIENT_IDS__.
 
 ## Optional smoke test
 
@@ -734,7 +734,13 @@ For exact Clash Detective MCP input/output fields, read:
 docs\MCP_TOOL_CONTRACTS.md
 ```
 '@
+$clientIds = @(& (Join-Path $configuratorDest "NavisHelper.McpConfigurator.exe") --list-client-ids)
+if ($LASTEXITCODE -ne 0 -or $clientIds.Count -eq 0 -or ($clientIds | Where-Object { $_ -notmatch '^[a-z0-9-]+$' })) {
+    throw "Unable to read supported client IDs from the packaged configurator."
+}
+$readme = $readme.Replace("__CLIENT_IDS__", (($clientIds | ForEach-Object { '`' + $_ + '`' }) -join ", "))
 Set-Content -LiteralPath (Join-Path $packageDir "README.md") -Value $readme -Encoding UTF8
+Invoke-NativeCommand "python" @((Join-Path $repoRoot "scripts\package_doc_links.py"), $packageDir, $sourceCommit)
 
 $manifest = [ordered]@{
     package_name = $PackageName
@@ -802,7 +808,7 @@ $manifest = [ordered]@{
     mcp_configurator = [ordered]@{
         path = "McpConfigurator\NavisHelper.McpConfigurator.exe"
         self_contained = $true
-        supported_clients = @("claude-desktop", "claude-code", "codex", "cursor", "opencode", "kimi", "zcode")
+        supported_clients = $clientIds
     }
 }
 

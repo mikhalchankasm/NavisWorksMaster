@@ -110,7 +110,7 @@ def build(server_dir: Path, output: Path, version: str) -> None:
     check_server_version(server_dir, project_version_text)
 
     entries = {
-        "icon.png": ROOT / "NavisHelper/Icons/ColorsByName_32.png",
+        "icon.png": ROOT / "NavisHelper/Resources/NavisHelper_32.png",
         **{
             "server/" + path.relative_to(server_dir).as_posix(): path
             for path in server_dir.rglob("*") if path.is_file()

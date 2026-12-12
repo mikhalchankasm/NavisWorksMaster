@@ -17,6 +17,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from scripts.package_doc_links import rewrite
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "build_mcpb.py"
 EXE = "NavisHelper.McpServer.exe"
@@ -59,12 +61,31 @@ class BuildMcpbTests(unittest.TestCase):
         bundle = self.build()
         with zipfile.ZipFile(bundle) as archive:
             names = set(archive.namelist())
+            self.assertEqual(archive.read("icon.png"), (ROOT / "NavisHelper/Resources/NavisHelper_32.png").read_bytes())
         self.assertIn("manifest.json", names)
         self.assertIn("icon.png", names)
         for relative in (EXE, "NavisHelper.McpServer.dll", "NavisHelper.McpServer.deps.json",
                          "runtimes/win/lib/native.dll"):
             self.assertIn("server/" + relative, names)
         self.assertTrue(all("\\" not in name for name in names), names)
+
+    def test_staged_readme_links_use_local_docs_or_the_exact_source_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            tree = Path(temp)
+            docs = tree / "docs"
+            docs.mkdir()
+            readme = docs / "PROJECT_README.md"
+            readme.write_text("[guide](docs/MCP_CLIENT_GUIDE.md#scope) [![badge](https://example.org)](LICENSE) [external](https://example.org)", encoding="utf-8")
+            guide = docs / "MCP_CLIENT_GUIDE.md"
+            example = "~~~\n[x](example.md)\n~~~\n\x60[x](example.md)\x60"
+            guide.write_text('[project](../README.md#overview "Project") [docs](../docs/)\n' + example, encoding="utf-8")
+            rewrite(tree, "a" * 40)
+            result = readme.read_text(encoding="utf-8")
+            self.assertIn("[guide](MCP_CLIENT_GUIDE.md#scope)", result)
+            self.assertIn("/blob/" + "a" * 40 + "/LICENSE)", result)
+            self.assertIn("[external](https://example.org)", result)
+            self.assertIn('[project](PROJECT_README.md#overview "Project") [docs](.)', guide.read_text(encoding="utf-8"))
+            self.assertIn(example, guide.read_text(encoding="utf-8"))
 
     def test_manifest_contract(self) -> None:
         manifest = self.manifest(self.build())

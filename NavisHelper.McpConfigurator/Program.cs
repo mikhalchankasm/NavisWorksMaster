@@ -22,6 +22,11 @@ internal static partial class Program
 
         try
         {
+            if (args.Length == 1 && args[0] == "--list-client-ids")
+            {
+                foreach (var adapter in BuildAdapters()) Console.WriteLine(adapter.Id);
+                return 0;
+            }
             if (args.Any(arg => arg.Equals("--install-server", StringComparison.OrdinalIgnoreCase) ||
                 arg.Equals("--rollback-server", StringComparison.OrdinalIgnoreCase) ||
                 arg.Equals("--prune-servers", StringComparison.OrdinalIgnoreCase) ||
