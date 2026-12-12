@@ -297,6 +297,7 @@ Moves one level up the model tree (Ctrl+Q).</value>
   <data name="Panel_CopyNames" xml:space="preserve">
     <value>Copy names</value>
   </data>
+  <data name="Panel_Model_CopyNames_Failed" xml:space="preserve"><value>Could not copy the names. Try copying again.</value></data>
   <data name="Panel_Model_CopyNames_ToolTip" xml:space="preserve">
     <value>Copy selected object DisplayNames to the clipboard (Ctrl+M)</value>
   </data>

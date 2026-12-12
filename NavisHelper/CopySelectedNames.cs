@@ -15,7 +15,19 @@ namespace NavisHelper
     [AddInPlugin(AddInLocation.None)]
     public class CopySelectedNames : AddInPlugin
     {
-        private static int _selectedNamesClipboardClearFailureLogged;
+        private static void CopyNames(string text)
+        {
+            try
+            {
+                // A deferred retry could overwrite a subsequent copy in another application.
+                Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, text), true, 0, 0);
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("Clipboard write failed: " + ex.Message, "CopySelectedNames");
+                WPF.NavisHelperPanel.Current?.ShowClipboardFailure();
+            }
+        }
 
         public override int Execute(params string[] parameters)
         {
@@ -204,59 +216,7 @@ namespace NavisHelper
                     return 0;
                 }
 
-                // Безопасная установка в буфер обмена
-                bool clipboardSet = false;
-                int maxRetries = 5;
-                
-                for (int i = 0; i < maxRetries && !clipboardSet; i++)
-                {
-                    try
-                    {
-                        // Очистка буфера обмена перед установкой
-                        if (i == 0)
-                        {
-                            try
-                            {
-                                Clipboard.Clear();
-                            }
-                            catch (Exception ex)
-                            {
-                                // Later failures are not logged to avoid flooding the log.
-                                if (Interlocked.Exchange(ref _selectedNamesClipboardClearFailureLogged, 1) == 0)
-                                    Logger.Warn("Could not clear the clipboard before copying selected names: " + ex.Message, "CopySelectedNames");
-                            }
-                        }
-
-                        Clipboard.SetText(clipboardText);
-                        clipboardSet = true;
-                    }
-                    catch (ExternalException)
-                    {
-                        // Буфер обмена занят, ждем и пробуем снова
-                        if (i < maxRetries - 1)
-                        {
-                            Thread.Sleep(200);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Error($"Ошибка при установке в буфер обмена (попытка {i + 1}): {ex.Message}", "CopySelectedNames");
-                        if (i < maxRetries - 1)
-                        {
-                            Thread.Sleep(200);
-                        }
-                    }
-                }
-
-                if (clipboardSet)
-                {
-                    Logger.Info($"Скопировано имён: {uniqueNames.Count}", "CopySelectedNames");
-                }
-                else
-                {
-                    Logger.Error("Не удалось скопировать в буфер обмена после нескольких попыток", "CopySelectedNames");
-                    return 0;
-                }
+                CopyNames(clipboardText);
             }
             catch (COMException comEx)
             {
@@ -282,4 +242,4 @@ namespace NavisHelper
             return 0;
         }
     }
-} 
+}

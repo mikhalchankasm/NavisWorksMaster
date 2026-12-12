@@ -482,8 +482,8 @@ namespace NavisHelper.WPF
 
             _globalStatusBar = new TextBlock
             {
-                FontSize = 10,
-                Foreground = Brushes.Gray,
+                FontSize = 11,
+                Foreground = Brushes.DarkSlateGray,
                 Padding = new Thickness(6, 0, 6, 0),
                 Height = 22,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -952,6 +952,12 @@ namespace NavisHelper.WPF
                 _globalStatusBar.Text = string.Empty;
         }
 
+        internal void ShowClipboardFailure()
+        {
+            if (!_isDisposed && !_isTornDown)
+                SetGlobalStatusResource("Panel_Model_CopyNames_Failed", Brushes.Firebrick);
+        }
+
         private void SetGlobalStatusResource(
             string resourceKey,
             Brush color = null,
@@ -962,7 +968,7 @@ namespace NavisHelper.WPF
             _globalStatusArguments = arguments ?? new object[0];
             ApplyGlobalStatusResource();
             if (_globalStatusBar != null)
-                _globalStatusBar.Foreground = color ?? Brushes.Gray;
+                _globalStatusBar.Foreground = color == null || color == Brushes.Gray ? Brushes.DarkSlateGray : color;
             _commandBar?.ShowStatus(_globalStatusBar?.Text);
         }
 

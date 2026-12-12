@@ -297,6 +297,7 @@
   <data name="Panel_CopyNames" xml:space="preserve">
     <value>Копировать имена</value>
   </data>
+  <data name="Panel_Model_CopyNames_Failed" xml:space="preserve"><value>Не удалось скопировать имена. Повторите копирование.</value></data>
   <data name="Panel_Model_CopyNames_ToolTip" xml:space="preserve">
     <value>Копировать DisplayName выделенных объектов в буфер обмена (Ctrl+M)</value>
   </data>
