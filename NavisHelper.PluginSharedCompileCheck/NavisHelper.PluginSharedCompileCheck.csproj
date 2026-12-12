@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <Reference Include="Microsoft.VisualBasic" />
+    <Reference Include="System.Security" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <ProjectReference Include="..\NavisHelper.Contracts\NavisHelper.Contracts.csproj" />
   </ItemGroup>

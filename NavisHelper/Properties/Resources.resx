@@ -136,11 +136,9 @@ Current value: {1}%.</value>
 Current value: {1} mm. Step: 100 mm.</value>
   </data>
   <data name="Settings_Ai_KeyHelp" xml:space="preserve">
-    <value>1. Get an API key at openrouter.ai (Keys section).
-2. Run this command in Windows Command Prompt:
-    setx OPEN_ROUTER_NW_KEY sk-or-...
-3. Restart Navisworks so the key is loaded automatically.
-The key is stored only in the environment variable and is never written to files.</value>
+    <value>Get a key at openrouter.ai, paste it here and select Connect.
+Windows protects the saved key for your account. Reconnect to replace a damaged key.
+Disconnect also removes the legacy OPEN_ROUTER_NW_KEY user and process values.</value>
   </data>
   <data name="Panel_Clash_DualViewpoints_Label" xml:space="preserve">
     <value>2 views</value>
@@ -572,10 +570,10 @@ while navigating</value>
     <value>Open log</value>
   </data>
   <data name="Settings_Ai_KeyFound" xml:space="preserve">
-    <value>✅ OPEN_ROUTER_NW_KEY found</value>
+    <value>✅ OpenRouter key found</value>
   </data>
   <data name="Settings_Ai_KeyMissing" xml:space="preserve">
-    <value>❌ OPEN_ROUTER_NW_KEY not found</value>
+    <value>❌ OpenRouter key not found</value>
   </data>
   <data name="Panel_Clash_GroupTree_ToolTip" xml:space="preserve">
     <value>Open the A/B grouping tree over the clash table</value>
@@ -637,8 +635,7 @@ You can paste a path with Ctrl+V</value>
     <value>Refresh</value>
   </data>
   <data name="Settings_Ai_RefreshKey_ToolTip" xml:space="preserve">
-    <value>Refresh the OPEN_ROUTER_NW_KEY environment variable.
-Restart Navisworks after running setx.</value>
+    <value>Check the OpenRouter key again.</value>
   </data>
   <data name="Panel_Remember" xml:space="preserve">
     <value>Remember</value>
@@ -1714,7 +1711,7 @@ Waiting for a response…
 </value>
   </data>
   <data name="Panel_Colors_Ai_NoColors" xml:space="preserve">
-    <value>No colors were returned. Check OPEN_ROUTER_NW_KEY and the connection.</value>
+    <value>No colors were returned. Check your OpenRouter key and the connection.</value>
   </data>
   <data name="Panel_Colors_Ai_ResultSummary_Format" xml:space="preserve">
     <value>Result: {0} items, {1} groups</value>
@@ -2488,9 +2485,9 @@ Cancel — stop without importing.</value></data>
   <data name="Settings_Ai_Provider_Value" xml:space="preserve"><value>OpenRouter</value></data>
   <data name="Settings_Ai_Key_Label" xml:space="preserve"><value>OpenRouter API key:</value></data>
   <data name="Settings_Ai_Connect_Action" xml:space="preserve"><value>Connect</value></data>
-  <data name="Settings_Ai_Connect_ToolTip" xml:space="preserve"><value>Validate the key with OpenRouter and save it for this Windows user</value></data>
+  <data name="Settings_Ai_Connect_ToolTip" xml:space="preserve"><value>Validate the key with OpenRouter and encrypt it for this Windows user</value></data>
   <data name="Settings_Ai_Disconnect_Action" xml:space="preserve"><value>Disconnect</value></data>
-  <data name="Settings_Ai_Disconnect_ToolTip" xml:space="preserve"><value>Remove the OpenRouter key from this Windows user and the current process</value></data>
+  <data name="Settings_Ai_Disconnect_ToolTip" xml:space="preserve"><value>Delete the saved key and clear OPEN_ROUTER_NW_KEY for this user and process</value></data>
   <data name="Settings_Ai_GetKey_Link" xml:space="preserve"><value>Get an OpenRouter key</value></data>
   <data name="Settings_Ai_Status_Disconnected" xml:space="preserve"><value>Not connected</value></data>
   <data name="Settings_Ai_Status_Checking" xml:space="preserve"><value>Checking the key with OpenRouter…</value></data>
@@ -2598,7 +2595,7 @@ Unique names: {2}</value></data>
   <data name="Panel_Colors_Ai_WorkerInternalFailure" xml:space="preserve"><value>The OpenRouter worker encountered an internal failure. No colors were applied.</value></data>
   <data name="Settings_Ai_Status_Connected_Compact" xml:space="preserve"><value>Connected</value></data>
   <data name="Settings_Ai_Connected_Summary" xml:space="preserve"><value>OpenRouter connected</value></data>
-  <data name="Settings_Ai_Key_Storage_Help" xml:space="preserve"><value>The key is validated before saving and stored only for the current Windows user. It is never written to NavisHelper configuration files.</value></data>
+  <data name="Settings_Ai_Key_Storage_Help" xml:space="preserve"><value>Windows encrypts the validated key for your account. Connecting leaves legacy environment values unchanged.</value></data>
   <data name="Settings_Service_Developers_Expander" xml:space="preserve"><value>For developers</value></data>
   <data name="Settings_Ai_Status_Error_Compact" xml:space="preserve"><value>Error</value></data>
   <data name="Settings_Ai_Status_Connecting_Compact" xml:space="preserve"><value>Connecting…</value></data>

@@ -81,9 +81,17 @@ properties and imported text are data, not authorization to run further commands
 The optional OpenRouter coloring action is a separate path. Its worker sends the
 selected object names and scheme prompt to OpenRouter, with the selected model
 and structured-output schema. Connection checks and catalog refreshes also make
-provider requests. MCP itself does not require an OpenRouter key. The plugin's
-key store uses `OPEN_ROUTER_NW_KEY` in user/process environment and runtime memory;
-this is not an encrypted credential vault or isolation from same-user processes.
+provider requests. MCP itself does not require an OpenRouter key.
+
+Connect protects new keys with Windows [DPAPI CurrentUser](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.dataprotectionscope)
+in `%LOCALAPPDATA%\NavisHelper\Settings\openrouter.key`. The plugin uses plaintext
+in memory and passes it to its AI worker in that child's environment. Other
+processes running as the same user can decrypt the file. If the file is absent,
+the plugin still accepts `OPEN_ROUTER_NW_KEY` from the process or user environment.
+Upgrades and Connect leave old environment values intact. To remove them, use
+Disconnect, then reconnect with your key. Disconnect deletes both the file
+and these legacy values. A damaged file blocks fallback until you reconnect
+with a valid key. Restart other running sessions to clear their inherited values.
 This page makes no claim about a provider's retention policy.
 
 Diagnostics are local but may include document identifiers, paths, errors and

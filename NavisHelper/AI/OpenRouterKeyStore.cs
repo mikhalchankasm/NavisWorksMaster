@@ -1,5 +1,10 @@
 using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
+using NavisHelper.Agent.Contracts;
 
 namespace NavisHelper.AI
 {
@@ -22,7 +27,133 @@ namespace NavisHelper.AI
             string value,
             EnvironmentVariableTarget target)
         {
+            if (value != null)
+                throw new InvalidOperationException();
             Environment.SetEnvironmentVariable(name, value, target);
+        }
+    }
+
+    // User and Process are logical slots. Only explicit disconnect can modify
+    // the legacy environment, never validation, persistence or rollback.
+    internal sealed class ProtectedKeyStorage : IEnvironmentVariableAccessor
+    {
+        private readonly string _path;
+        private readonly IEnvironmentVariableAccessor _legacy;
+        private string _session;
+
+        internal ProtectedKeyStorage(string path, IEnvironmentVariableAccessor legacy)
+        {
+            _path = path;
+            _legacy = legacy;
+        }
+
+        public string Get(string name, EnvironmentVariableTarget target)
+        {
+            if (target == EnvironmentVariableTarget.Process)
+                return _session;
+            if (target != EnvironmentVariableTarget.User)
+                throw new ArgumentOutOfRangeException(nameof(target));
+            var encrypted = Capture();
+            if (encrypted == null)
+                return null;
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) throw new PlatformNotSupportedException();
+            var bytes = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+            try { return Encoding.UTF8.GetString(bytes); }
+            finally { Array.Clear(bytes, 0, bytes.Length); }
+        }
+
+        public void Set(string name, string value, EnvironmentVariableTarget target)
+        {
+            if (target == EnvironmentVariableTarget.Process)
+            {
+                _session = value;
+                return;
+            }
+            if (target != EnvironmentVariableTarget.User)
+                throw new ArgumentOutOfRangeException(nameof(target));
+            if (value == null)
+            {
+                Restore(null);
+                return;
+            }
+
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) throw new PlatformNotSupportedException();
+            var bytes = Encoding.UTF8.GetBytes(value);
+            byte[] encrypted;
+            try { encrypted = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser); }
+            finally { Array.Clear(bytes, 0, bytes.Length); }
+            Restore(encrypted);
+        }
+
+        internal byte[] Capture()
+        {
+            RequireAbsolutePath();
+            try { return File.ReadAllBytes(_path); }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+        }
+
+        internal void Restore(byte[] encrypted)
+        {
+            RequireAbsolutePath();
+            if (encrypted == null)
+            {
+                try { File.Delete(_path); }
+                catch (DirectoryNotFoundException) { return; }
+                return;
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(_path));
+            AtomicExport.Write(_path, true, stream => stream.Write(encrypted, 0, encrypted.Length));
+        }
+
+        private bool IsAbsolute => Path.IsPathRooted(_path) && Path.GetPathRoot(_path).Length >= 3;
+
+        private void RequireAbsolutePath()
+        {
+            if (!IsAbsolute)
+                throw new InvalidOperationException();
+        }
+
+        // Keep the snapshot, write and possible rollback exclusive across
+        // Navisworks sessions. A competing mutation fails without waiting.
+        internal FileStream AcquireProfileLock()
+        {
+            RequireAbsolutePath();
+            Directory.CreateDirectory(Path.GetDirectoryName(_path));
+            return new FileStream(_path + ".lock", FileMode.OpenOrCreate,
+                FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+
+        internal bool HasStoredKey => IsAbsolute && File.Exists(_path);
+
+        internal string ReadActiveKey(string name)
+        {
+            // Do not revive a stale environment key after a decryption failure.
+            using (AcquireProfileLock())
+            {
+                var stored = Get(name, EnvironmentVariableTarget.User);
+                if (stored != null)
+                    return stored;
+                var process = _legacy.Get(name, EnvironmentVariableTarget.Process);
+                return string.IsNullOrWhiteSpace(process)
+                    ? _legacy.Get(name, EnvironmentVariableTarget.User)
+                    : process;
+            }
+        }
+
+        internal bool ClearLegacy(string name)
+        {
+            foreach (var target in new[] { EnvironmentVariableTarget.User, EnvironmentVariableTarget.Process })
+            {
+                try
+                {
+                    if (_legacy.Get(name, target) != null)
+                        _legacy.Set(name, null, target);
+                    if (_legacy.Get(name, target) != null) return false;
+                }
+                catch { return false; }
+            }
+            return true;
         }
     }
 
@@ -54,7 +185,7 @@ namespace NavisHelper.AI
             HasUserValue || HasProcessValue || HasRuntimeValue;
         internal bool IsFullyConnected =>
             HasUserValue && HasProcessValue && HasRuntimeValue;
-        internal bool IsFullyDisconnected => !HasAnyValue;
+        internal bool IsFullyDisconnected => IsSuccess && !HasAnyValue;
     }
 
     internal sealed class OpenRouterKeySnapshot
@@ -76,7 +207,10 @@ namespace NavisHelper.AI
         private static readonly Lazy<OpenRouterKeyStore> LazyCurrent =
             new Lazy<OpenRouterKeyStore>(
                 () => new OpenRouterKeyStore(
-                    new SystemEnvironmentVariableAccessor()));
+                    new ProtectedKeyStorage(
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
+                            Environment.SpecialFolderOption.DoNotVerify), "NavisHelper", "Settings", "openrouter.key"),
+                        new SystemEnvironmentVariableAccessor())));
 
         private readonly object _sync = new object();
         private readonly IEnvironmentVariableAccessor _environment;
@@ -210,16 +344,31 @@ namespace NavisHelper.AI
                 if (expectedGeneration.HasValue &&
                     expectedGeneration.Value != _generation)
                     return CurrentStateUnsafe(false, false);
-                var previousUser = Read(EnvironmentVariableTarget.User);
+                string previousUser = null;
+                var storage = _environment as ProtectedKeyStorage;
+                byte[] previousBytes = null;
+                FileStream writeLock = null;
+                var userWritten = false;
                 var previousProcess = Read(EnvironmentVariableTarget.Process);
                 var previousRuntime = _runtimeKey;
                 try
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    // Preserve even an unreadable DPAPI blob on cancellation. An
+                    // explicit validated connection can replace a damaged key.
+                    if (storage != null)
+                    {
+                        writeLock = storage.AcquireProfileLock();
+                        previousBytes = storage.Capture();
+                    }
+                    else
+                        previousUser = _environment.Get(EnvironmentVariableName, EnvironmentVariableTarget.User);
+                    cancellationToken.ThrowIfCancellationRequested();
                     _environment.Set(
                         EnvironmentVariableName,
                         validatedKey,
                         EnvironmentVariableTarget.User);
+                    userWritten = true;
                     cancellationToken.ThrowIfCancellationRequested();
                     _environment.Set(
                         EnvironmentVariableName,
@@ -232,11 +381,22 @@ namespace NavisHelper.AI
                 }
                 catch
                 {
-                    TrySet(previousUser, EnvironmentVariableTarget.User);
+                    if (userWritten && storage != null)
+                    {
+                        try { storage.Restore(previousBytes); }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                        {
+                            // Invalidate pending checks if the file may have changed.
+                            _generation++;
+                        }
+                    }
+                    else if (userWritten)
+                        TrySet(previousUser, EnvironmentVariableTarget.User);
                     TrySet(previousProcess, EnvironmentVariableTarget.Process);
                     _runtimeKey = previousRuntime;
                     return CurrentStateUnsafe(false);
                 }
+                finally { writeLock?.Dispose(); }
             }
         }
 
@@ -244,24 +404,34 @@ namespace NavisHelper.AI
         {
             lock (_sync)
             {
-                var userDeleted = TrySet(
-                    null,
-                    EnvironmentVariableTarget.User);
-                var processDeleted = TrySet(
-                    null,
-                    EnvironmentVariableTarget.Process);
-                _runtimeKey = null;
+                var storage = _environment as ProtectedKeyStorage;
+                FileStream writeLock;
                 _generation++;
-                var state = CurrentStateUnsafe(
-                    userDeleted && processDeleted);
-                return new KeyStoreMutationResult(
-                    state.IsSuccess && state.IsFullyDisconnected,
-                    state.HasUserValue,
-                    state.HasProcessValue,
-                    state.HasRuntimeValue,
-                    true,
-                    _generation);
+                try { writeLock = storage?.AcquireProfileLock(); }
+                catch { return CurrentStateUnsafe(false); }
+                using (writeLock)
+                {
+                    // Preserve the selected account if legacy cleanup fails.
+                    if (storage != null && !storage.ClearLegacy(EnvironmentVariableName))
+                        return CurrentStateUnsafe(false);
+                    return ClearSlotsUnsafe();
+                }
             }
+        }
+
+        private KeyStoreMutationResult ClearSlotsUnsafe()
+        {
+            var userDeleted = TrySet(null, EnvironmentVariableTarget.User);
+            var processDeleted = TrySet(null, EnvironmentVariableTarget.Process);
+            _runtimeKey = null;
+            var state = CurrentStateUnsafe(userDeleted && processDeleted);
+            return new KeyStoreMutationResult(
+                state.IsFullyDisconnected,
+                state.HasUserValue,
+                state.HasProcessValue,
+                state.HasRuntimeValue,
+                true,
+                _generation);
         }
 
         private KeyStoreMutationResult CurrentState(bool success)
@@ -276,7 +446,9 @@ namespace NavisHelper.AI
         {
             return new KeyStoreMutationResult(
                 success,
-                !string.IsNullOrWhiteSpace(Read(EnvironmentVariableTarget.User)),
+                _environment is ProtectedKeyStorage storage
+                    ? storage.HasStoredKey
+                    : !string.IsNullOrWhiteSpace(Read(EnvironmentVariableTarget.User)),
                 !string.IsNullOrWhiteSpace(Read(EnvironmentVariableTarget.Process)),
                 !string.IsNullOrWhiteSpace(_runtimeKey),
                 generationMatched,
@@ -299,6 +471,12 @@ namespace NavisHelper.AI
         {
             if (!string.IsNullOrWhiteSpace(_runtimeKey))
                 return _runtimeKey;
+
+            if (_environment is ProtectedKeyStorage storage)
+            {
+                try { return storage.ReadActiveKey(EnvironmentVariableName); }
+                catch { return null; }
+            }
 
             var processKey = Read(EnvironmentVariableTarget.Process);
             if (!string.IsNullOrWhiteSpace(processKey))

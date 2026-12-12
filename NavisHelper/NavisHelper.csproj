@@ -206,6 +206,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Security" />
     <Reference Include="System.IO.Compression.FileSystem" />
   </ItemGroup>
 
