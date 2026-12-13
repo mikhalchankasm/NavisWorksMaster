@@ -71,6 +71,8 @@ namespace NavisHelper.Agent.Contracts
         public bool? IncludeAssignedTo { get; set; }
         public bool? IncludeComments { get; set; }
         public bool? Dedupe { get; set; }
+        public bool? DeduplicateByElementPair { get; set; }
+        public List<string> ExcludePathSubstrings { get; set; }
         public bool? IncludeIgnored { get; set; }
         public List<string> StatusFilters { get; set; } = new List<string>();
         public bool? IncludeAllStatuses { get; set; }
@@ -83,6 +85,11 @@ namespace NavisHelper.Agent.Contracts
         public int TotalResultCount { get; set; }
         public int MatchedResultCount { get; set; }
         public int DedupedResultCount { get; set; }
+        public int ExcludedPathCount { get; set; }
+        public int RawCount { get; set; }
+        public int? UniquePairCount { get; set; }
+        public int? UnresolvedPairCount { get; set; }
+        public string PairRepresentativeRule { get; set; }
         public int ReturnedResultCount { get; set; }
         public int ResultOffset { get; set; }
         public int NextResultOffset { get; set; }
@@ -90,6 +97,57 @@ namespace NavisHelper.Agent.Contracts
         public bool Truncated { get; set; }
         public List<string> Warnings { get; set; } = new List<string>();
         public List<ClashResultSummary> Results { get; set; } = new List<ClashResultSummary>();
+    }
+
+    public sealed class ClashPairFilter<T> where T : class
+    {
+        private readonly Dictionary<T, int> _identities = new Dictionary<T, int>();
+        private readonly HashSet<(int, int, int)> _pairs = new HashSet<(int, int, int)>();
+        private readonly List<string> _exclusions = new List<string>();
+
+        public ClashPairFilter(List<string> exclusions)
+        {
+            if (exclusions == null) return;
+            if (exclusions.Count > 32) throw new ArgumentException("excludePathSubstrings accepts up to 32 strings.");
+            foreach (var pattern in exclusions)
+            {
+                if (string.IsNullOrWhiteSpace(pattern) || pattern.Length > 128)
+                    throw new ArgumentException("excludePathSubstrings requires non-blank substrings of at most 128 characters.");
+                _exclusions.Add(pattern.Trim());
+            }
+        }
+
+        public bool HasExclusions => _exclusions.Count != 0;
+        public int UniquePairCount => _pairs.Count;
+        public int UnresolvedPairCount { get; private set; }
+        public const string RepresentativeRule = "first_in_test_traversal";
+
+        public bool Excludes(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            foreach (var token in _exclusions)
+                if (path.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
+        }
+
+        private int Identity(T item)
+        {
+            int id;
+            if (!_identities.TryGetValue(item, out id)) _identities.Add(item, id = _identities.Count);
+            return id;
+        }
+
+        public bool KeepPair(int testIndex, T first, T second)
+        {
+            if (first == null || second == null)
+            {
+                UnresolvedPairCount++;
+                return true;
+            }
+            var a = Identity(first);
+            var b = Identity(second);
+            return _pairs.Add((testIndex, Math.Min(a, b), Math.Max(a, b)));
+        }
     }
 
     public sealed class ClashResultSummary

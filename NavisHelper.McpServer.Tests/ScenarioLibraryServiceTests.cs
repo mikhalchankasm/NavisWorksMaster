@@ -1256,6 +1256,7 @@ public sealed partial class ScenarioLibraryServiceTests : IDisposable
             "pathPrefix",
             "scopeNodePath",
             "includeItemPaths",
+            "excludePathSubstrings",
             "sortDirection",
         };
 

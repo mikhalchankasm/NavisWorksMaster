@@ -1311,6 +1311,8 @@ Inputs:
 | `includeAssignedTo` | bool | `true` | Include assignee. |
 | `includeComments` | bool | `false` | Include up to 20 newest comments per result, excluding NavisHelper ignore markers. |
 | `dedupe` | bool | `false` | Fold repeated rows before sorting and paging; requires `includeItemNames=true`, otherwise `SchemaViolation`. Keeps the first row per test name, ordered side A/B name lists, clash point rounded to 6 decimals, and distance rounded to 3 decimals. |
+| `deduplicateByElementPair` | bool | `false` | Keep the first filtered result in traversal order per test and unordered pair of native Item1/Item2 nodes across all points. Missing endpoints stay separate. Mutually exclusive with `dedupe`. |
+| `excludePathSubstrings` | string[] | empty | Exclude a row when either primary item path contains any trimmed, case-insensitive literal. Up to 32 non-blank strings of up to 128 characters. Works with paths and names omitted. |
 | `instanceId` | string | `""` | Optional explicit Navisworks host. |
 | `navisworksVersion` | string | `""` | Optional version filter. |
 
@@ -1322,7 +1324,10 @@ Outputs:
 | `matchedTestCount` | int | Tests matched by the request. |
 | `totalResultCount` | int | Results before status filtering. |
 | `matchedResultCount` | int | Results after status filtering, before deduplication. |
-| `dedupedResultCount` | int | Repeated rows folded across all matched results, before paging; zero when `dedupe=false`. |
+| `excludedPathCount`, `rawCount` | int | Rows removed by path and rows remaining after path filters, respectively. Their sum equals `matchedResultCount`. |
+| `dedupedResultCount` | int | Rows folded by either method. Subtract from `rawCount` for the total available to page. |
+| `uniquePairCount`, `unresolvedPairCount` | int | In pair mode, distinct identified pairs and individual rows with missing endpoints. Their sum is the number available to page. |
+| `pairRepresentativeRule` | string | `first_in_test_traversal` in pair mode. Sorting and paging occur after filtering and folding. |
 | `returnedResultCount` | int | Result rows returned after `limit`. |
 | `resultOffset`, `nextResultOffset`, `hasMoreResults` | scalar | Paging state. |
 | `truncated` | bool | `true` when more result rows remain after this page. |

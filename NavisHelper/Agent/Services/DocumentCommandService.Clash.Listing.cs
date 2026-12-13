@@ -86,6 +86,12 @@ namespace NavisHelper.Agent.Services
             var resultOffset = ClampNonNegative(request.ResultOffset);
             var includeItemNames = request.IncludeItemNames.GetValueOrDefault(true);
             var includeItemPaths = request.IncludeItemPaths == true;
+            var byPair = request.DeduplicateByElementPair == true;
+            if (byPair && request.Dedupe == true)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Choose either dedupe or deduplicateByElementPair.");
+            ClashPairFilter<ModelItem> filter;
+            try { filter = new ClashPairFilter<ModelItem>(request.ExcludePathSubstrings); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
             if (request.Dedupe == true && !includeItemNames)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "dedupe requires includeItemNames=true.");
             var includeAssignedTo = request.IncludeAssignedTo.GetValueOrDefault(true);
@@ -107,7 +113,8 @@ namespace NavisHelper.Agent.Services
 
             var matchingRows = new List<ClashResultSummary>();
             var needItemContext = includeItemNames || includeItemPaths;
-            var resultBySummary = needItemContext ? new Dictionary<ClashResultSummary, ClashResult>() : null;
+            var resultBySummary = needItemContext || byPair || filter.HasExclusions
+                ? new Dictionary<ClashResultSummary, ClashResult>() : null;
             foreach (var test in matchedTests)
             {
                 var testIndex = GetClashTestIndex(tests, test);
@@ -132,10 +139,38 @@ namespace NavisHelper.Agent.Services
                         continue;
 
                     response.MatchedResultCount++;
+                    if (filter.HasExclusions)
+                    {
+                        var source = resultBySummary[row];
+                        if (filter.Excludes(BuildItemPath(ResolvePrimaryClashItem(source.CompositeItem1, source.Item1, source.Selection1))) ||
+                            filter.Excludes(BuildItemPath(ResolvePrimaryClashItem(source.CompositeItem2, source.Item2, source.Selection2))))
+                        {
+                            response.ExcludedPathCount++;
+                            continue;
+                        }
+                    }
+                    response.RawCount++;
+                    if (byPair)
+                    {
+                        var source = resultBySummary[row];
+                        if (!filter.KeepPair(testIndex, source.Item1, source.Item2))
+                        {
+                            response.DedupedResultCount++;
+                            continue;
+                        }
+                    }
                     matchingRows.Add(row);
                 }
             }
 
+            if (byPair)
+            {
+                response.UniquePairCount = filter.UniquePairCount;
+                response.UnresolvedPairCount = filter.UnresolvedPairCount;
+                response.PairRepresentativeRule = ClashPairFilter<ModelItem>.RepresentativeRule;
+                if (filter.UnresolvedPairCount > 0)
+                    response.Warnings.Add("Rows with missing element identities were retained individually and excluded from uniquePairCount.");
+            }
             if (request.Dedupe == true)
             {
                 var deduped = ClashResultDeduper.Dedupe(matchingRows);
@@ -158,7 +193,7 @@ namespace NavisHelper.Agent.Services
                 index++;
                 row.Index = index;
                 ClashResult sourceResult;
-                if (resultBySummary != null && resultBySummary.TryGetValue(row, out sourceResult))
+                if (needItemContext && resultBySummary.TryGetValue(row, out sourceResult))
                     PopulateClashResultItemContext(row, sourceResult, includeItemPaths, sourceFileCache);
                 response.Results.Add(row);
             }
