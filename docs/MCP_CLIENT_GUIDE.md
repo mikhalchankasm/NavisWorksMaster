@@ -232,7 +232,7 @@ Colours and transparency that are saved in the file, or that `selection_color_by
 
 ## Framing and highlighting a pair
 
-Preview `section_box` with `operation="set"` and `apply=false`. A span over 60 m on either horizontal document axis produces a warning in both preview and apply, including for rotated boxes. The tool keeps the requested dimensions. Tighten the box around the pair if a detail would be hard to read.
+Preview `section_box` with `operation="set"` and `apply=false`. A span over 60 m on either horizontal document axis produces a warning in both preview and apply, including for rotated boxes. The tool keeps the requested dimensions. Tighten the box around the pair if a detail would be hard to read. Repeat `section_box` with the chosen bounds and `apply=true`, then verify `readbackMatches` before saving the view.
 
 Select the two items, then call `create_viewpoint` with a name, `highlightSelection=true` and optionally `highlightColor=[1,0,0]` (RGB channels from 0 to 1). The tool temporarily colours the selection, captures the overrides and restores the live appearance. Use `saveAppearanceOverrides=true` alone to save existing overrides. Check `highlightedItemCount`, `savedAppearanceOverrides` and warnings. Reopen the saved viewpoint to verify the result. For an image, call `capture_current_view` with `apply=true` while that view is active.
 

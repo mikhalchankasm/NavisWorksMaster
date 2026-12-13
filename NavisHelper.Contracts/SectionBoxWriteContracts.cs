@@ -67,7 +67,8 @@ namespace NavisHelper.Agent.Contracts
             var a = box.Axes;
             var x = Math.Abs(a[0].X) * h.X + Math.Abs(a[1].X) * h.Y + Math.Abs(a[2].X) * h.Z;
             var y = Math.Abs(a[0].Y) * h.X + Math.Abs(a[1].Y) * h.Y + Math.Abs(a[2].Y) * h.Z;
-            return Math.Max(x, y) * millimetersPerUnit > 30000;
+            // Ignore round-off at exactly 60 m when projecting a rotated box.
+            return Math.Max(x, y) * millimetersPerUnit > 30000 + 1e-8;
         }
 
         public static double[] QuaternionFromAxes(IList<BoxVector3> axes)

@@ -26,6 +26,15 @@ public sealed class SectionBoxSetTests
     }
 
     [Fact]
+    public void RotatedSixtyMetresDoesNotWarnAtTheBoundary()
+    {
+        var box = SectionBoxWriteRules.FromMinMax(V(0, 0, 0), V(63, 16, 2), "meters");
+        box.Axes[0] = V(0.8, 0.6, 0);
+        box.Axes[1] = V(-0.6, 0.8, 0);
+        Assert.False(SectionBoxWriteRules.ExceedsFramingWidth(box, 1000));
+    }
+
+    [Fact]
     public void WidthWarningAccountsForRotationAndIgnoresClear()
     {
         Assert.False(SectionBoxWriteRules.ExceedsFramingWidth(null, 1000));
