@@ -818,6 +818,12 @@ document.
 
 ## `measure_min_distance`
 
+On **Navisworks 2026 under .NET Automation only**, first run `capture_current_view` with `apply=true` and a permitted output path on the active view.
+Wait six seconds after the first successful capture and at least three seconds after each native clearance call returns.
+A cold, unavailable or settling view returns `command_failed`. Recapture after replacing the model or changing the active view.
+Every selected item on both sides must be a geometry leaf (`schema_violation` otherwise). This applies to paths, sets and handles even with `allowHeavy=true`.
+The guarded path skips the native seed pass and checks complexity after any radius filter. No automatic view edits or sleeps are performed.
+
 Measures the exact minimum 3D clearance between two model item sets (side A and side B) using Navisworks's native `DocumentClash.TryCalculateMinimumClearance(ModelItemCollection, ModelItemCollection, bool, out MinimumClearanceResult)` API. Read-only (`ToolEffects.None`); never creates temporary clash tests or mutates selection.
 
 - Each side (`A` and `B`) must specify **exactly one** selector: `matchHandleA`/`B` (runtime handle from `find_items`/`find_root_items_by_name`), `pathA`/`B` (exact printed `" / "`-delimited model-tree path), or `selectionSetA`/`B` (Selection Set or Search Set name/path). Missing or combined selectors return `SchemaViolation`.

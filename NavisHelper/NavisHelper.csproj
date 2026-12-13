@@ -546,6 +546,7 @@
     <Compile Include="Agent\Services\ItemAppearanceService.cs" />
     <Compile Include="Agent\Services\SetAppearanceService.cs" />
     <Compile Include="Agent\Services\DuplicateGeometryService.cs" />
+    <Compile Include="Agent\Services\AutomationClearanceGuard.cs" />
     <Compile Include="Agent\Services\MeasureMinDistanceService.cs" />
     <Compile Include="Agent\Services\SavedViewpointExportModelState.cs" />
     <Compile Include="Agent\Services\SavedViewpointExportModelStateCore.cs" />

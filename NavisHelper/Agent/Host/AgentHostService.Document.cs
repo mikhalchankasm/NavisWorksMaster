@@ -222,6 +222,7 @@ namespace NavisHelper.Agent.Host
 
         private void AttachTrackedDocument(Document document, DocumentResetTrigger trigger)
         {
+            _measureMinDistanceService.ResetCapture();
             if (!ReferenceEquals(_trackedDocument, document))
             {
                 DetachTrackedDocument();
@@ -256,6 +257,7 @@ namespace NavisHelper.Agent.Host
 
         private void OnReportModelsChanged(object sender, EventArgs e)
         {
+            _measureMinDistanceService.ResetCapture();
             // Saving an FBX export's staging NWD also raises this event without changing the loaded model.
             if (!_fbxLevelExportJobService.IsPublishingCopy)
                 _commandService.FailRunningClashReport("The loaded model collection changed.");
@@ -263,6 +265,7 @@ namespace NavisHelper.Agent.Host
 
         private void DetachTrackedDocument()
         {
+            _measureMinDistanceService.ResetCapture();
             WatchReportModels(null);
             if (_trackedDocument != null)
             {
