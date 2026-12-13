@@ -4,15 +4,25 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import threading
 
 from navis_relay import HELPER, complete, encode, plan, select_tools, tool_name
 
 
-def collect(exe, args):
+def collect(exe, args, timeout=30):
     if not exe.is_file():
         raise FileNotFoundError(exe)
     proc = subprocess.Popen([str(exe), *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             cwd=exe.parent, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    expired = threading.Event()
+
+    def stop_stalled_server():
+        expired.set()
+        if proc.poll() is None:
+            proc.kill()
+
+    timer = threading.Timer(timeout, stop_stalled_server)
+    timer.start()
 
     def request(method, params, number=None):
         msg = {"jsonrpc": "2.0", "method": method, "params": params}
@@ -36,6 +46,8 @@ def collect(exe, args):
             raise ValueError("Cannot measure a partial catalog")
         return result["tools"]
     finally:
+        timer.cancel()
+        timer.join()
         proc.stdin.close()
         try:
             proc.wait(timeout=5)
@@ -43,6 +55,8 @@ def collect(exe, args):
             proc.kill()
             proc.wait()
         proc.stdout.close()
+        if expired.is_set():
+            raise TimeoutError("MCP catalog discovery timed out")
 
 
 def measure(catalog, tokenizer=None):
@@ -101,11 +115,11 @@ if __name__ == "__main__":
                      "NavisHelper/McpServer/NavisHelper.McpServer.exe")
     cli.add_argument("--tokenizer", type=Path, help="Optional local tokenizer.json (requires tokenizers)")
     cli.add_argument("--read-only", action="store_true")
-    cli.add_argument("--tools", default="all")
+    cli.add_argument("--tools", help="Optional MCP profile, otherwise inherit the server's default")
     args = cli.parse_args()
     local = None
     if args.tokenizer:
         from tokenizers import Tokenizer
         local = Tokenizer.from_file(str(args.tokenizer))
-    options = ["--tools=" + args.tools] + (["--read-only"] if args.read_only else [])
+    options = (["--tools=" + args.tools] if args.tools else []) + (["--read-only"] if args.read_only else [])
     measure(collect(args.server.absolute(), options), local)

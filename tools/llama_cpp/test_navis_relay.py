@@ -1,12 +1,15 @@
 import copy
 import http.client
 import json
+from pathlib import Path
+import sys
 import threading
 import unittest
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import navis_relay as relay
+from measure import collect
 
 PREFIX = "navishelper_"
 OTHER = {"type": "function", "function": {"name": "calculator", "parameters": {"type": "object"}}}
@@ -92,7 +95,7 @@ class DiscoveryTests(unittest.TestCase):
             self.run_turns(req, completion(tool_call(relay.HELPER, names=["show_all"])))
 
     def test_stops_invalid_discovery_and_bounds_rounds(self):
-        for names in ([], ["missing"], ["select_items"], "show_all", [None]):
+        for names in ([], ["missing"], ["select_items"], "show_all", [None], ["section_box"] * 9):
             with self.subTest(names=names), self.assertRaises(ValueError):
                 self.run_turns(fixture(), completion(tool_call(relay.HELPER, names=names)))
         with self.assertRaisesRegex(ValueError, "budget"):
@@ -100,6 +103,40 @@ class DiscoveryTests(unittest.TestCase):
                                         for name in ("section_box", "show_all", "create_viewpoint")))
         with self.assertRaisesRegex(ValueError, "Unadvertised"):
             self.run_turns(fixture(), completion(tool_call("not_allowed")))
+        with self.assertRaisesRegex(ValueError, "Invalid schema request"):
+            self.run_turns(fixture(), completion(tool_call(relay.HELPER, names=["show_all"], extra=True)))
+
+    def test_provider_prefix_and_catalog_are_taken_from_this_request(self):
+        req = fixture()
+        for t in req["tools"][1:]:
+            t["function"]["name"] = t["function"]["name"].replace(PREFIX, "mcp__navishelper__")
+        self.assertFalse(relay.plan(req, PREFIX))
+        hidden = relay.plan(req, "mcp__navishelper__")
+        self.assertEqual("mcp__navishelper__section_box", hidden["section_box"])
+        self.assertNotIn("calculator", hidden.values())
+
+    def test_rejected_upstream_does_not_retry_or_emit_intermediate_calls(self):
+        first = completion(tool_call(relay.HELPER, names=["section_box"]))
+        self.run_turns(fixture(), first, (400, "application/json", b'{"error":"context full"}'))
+        with self.assertRaises(ValueError):
+            self.run_turns(fixture(), (200, "application/json", b'{"error":"cancelled"}'))
+
+    def test_never_release_partial_calls_or_retry_stream_errors(self):
+        req = {**fixture(), "stream": True}
+        _, mime, native = sse(PREFIX + "select_items", '{"clear":true}')
+        _, _, load = sse(relay.HELPER, '{"names":["section_box"]}')
+        sentinel = b"data: [DONE]\n\n"
+        for payload in (native.removesuffix(sentinel),
+                        native.replace(sentinel, b'data: {"choices":[{"finish_reason":"length"}]}\n\n' + sentinel),
+                        load.replace(sentinel, b'data: {"error":{"message":"failed"}}\n\n' + sentinel)):
+            attempts = []
+            with self.assertRaises(ValueError):
+                relay.complete(req, PREFIX, lambda q: attempts.append(q) or (200, mime, payload))
+            self.assertEqual(1, len(attempts))
+
+    def test_measurement_timeout(self):
+        with self.assertRaises(TimeoutError):
+            collect(Path(sys.executable), ["-c", "import time; time.sleep(20)"], timeout=0.3)
 
     def test_pass_through(self):
         for change in ({"tool_choice": "none"}, {"tool_choice": {"type": "function"}},

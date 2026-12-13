@@ -84,13 +84,22 @@ def select_tools(tools, hidden):
 def requested_calls(payload, streaming):
     """Reassemble only tool-call names and arguments. Never rewrite the returned completion."""
     if streaming:
-        events = (line[5:].strip() for line in payload.splitlines() if line.startswith(b"data:"))
-        chunks = (json.loads(event) for event in events if event and event != b"[DONE]")
+        events = [line[5:].strip() for line in payload.splitlines() if line.startswith(b"data:")]
+        if not events or events.pop() != b"[DONE]":
+            raise ValueError("Incomplete stream")
+        chunks = (json.loads(event) for event in events)
     else:
         chunks = [json.loads(payload)]
     calls = {}
+    saw_choice = False
+    interrupted = False
     for chunk in chunks:
-        for choice in chunk.get("choices", []):
+        if "error" in chunk or not isinstance(chunk.get("choices"), list):
+            raise ValueError("Model returned an error or an invalid completion")
+        for choice in chunk["choices"]:
+            saw_choice = True
+            if choice.get("finish_reason") not in (None, "stop", "tool_calls"):
+                interrupted = True
             msg = choice.get("delta" if streaming else "message") or {}
             if msg.get("function_call"):
                 raise ValueError("Legacy function_call on an optimized request")
@@ -100,6 +109,8 @@ def requested_calls(payload, streaming):
                 function = call.get("function") or {}
                 parts[0].append(function.get("name") or "")
                 parts[1].append(function.get("arguments") or "")
+    if not saw_choice or (calls and interrupted):
+        raise ValueError("Missing completion or interrupted tool call")
     return [("".join(names), "".join(args)) for names, args in calls.values()]
 
 
@@ -110,7 +121,8 @@ def expand(calls, hidden, allowed):
         if name == HELPER:
             obj = json.loads(args)
             names = obj.get("names") if isinstance(obj, dict) else None
-            if not isinstance(names, list) or not names or not all(isinstance(x, str) for x in names):
+            if (not isinstance(names, list) or set(obj) != {"names"} or
+                    not 1 <= len(names) <= MAX_BATCH or not all(isinstance(x, str) for x in names)):
                 raise ValueError("Invalid schema request")
             for item in names:
                 if item in hidden:
@@ -137,11 +149,12 @@ def complete(body, prefix, send, stats=False):
             print("discovery inactive", file=sys.stderr, flush=True)
         return send(body)
     allowed = {tool_name(t) for t in body["tools"]}
+    full_size = len(encode(body["tools"])) if stats else 0
     for turn in range(MAX_ROUNDS + 1):
         tools = select_tools(body["tools"], hidden)
         if stats:
             print(f"round={turn + 1} tools={len(tools)}/{len(allowed)} "
-                  f"bytes={len(encode(tools))}/{len(encode(body['tools']))}", file=sys.stderr, flush=True)
+                  f"bytes={len(encode(tools))}/{full_size}", file=sys.stderr, flush=True)
         status, mime, payload = send({**body, "tools": tools})
         if status != 200:
             return status, mime, payload
