@@ -172,6 +172,7 @@ namespace NavisHelper.Agent.Services
             }
 
             MinimumClearanceResult clearanceResult = null;
+            ModelItemCollection measuredA = null, measuredB = null;
             var found = false;
             var solvedByPrefilter = false;
 
@@ -186,7 +187,9 @@ namespace NavisHelper.Agent.Services
                 var seedB = rankedB.Take(MeasureMinDistanceRules.SeedCandidateCount).ToList();
 
                 MinimumClearanceResult seedResult;
-                var seedFound = clash.TryCalculateMinimumClearance(ToCollection(seedA), ToCollection(seedB), useCenterlines, out seedResult);
+                measuredA = ToCollection(seedA);
+                measuredB = ToCollection(seedB);
+                var seedFound = clash.TryCalculateMinimumClearance(measuredA, measuredB, useCenterlines, out seedResult);
                 CheckStopRequested("measure_min_distance seed clearance");
                 if (seedFound &&
                     seedResult != null &&
@@ -225,8 +228,8 @@ namespace NavisHelper.Agent.Services
                     throw new AgentCommandException(ErrorCodes.TooHeavy, complexityError);
 
                 CheckStopRequested("measure_min_distance clearance");
-                var measureA = activeA.Count == geomA.Count && !request.MaxSearchRadiusMm.HasValue ? itemsA : ToCollection(activeA);
-                var measureB = activeB.Count == geomB.Count && !request.MaxSearchRadiusMm.HasValue ? itemsB : ToCollection(activeB);
+                measuredA = activeA.Count == geomA.Count && !request.MaxSearchRadiusMm.HasValue ? itemsA : ToCollection(activeA);
+                measuredB = activeB.Count == geomB.Count && !request.MaxSearchRadiusMm.HasValue ? itemsB : ToCollection(activeB);
                 if (guarded)
                 {
                     var error = _guard.TryBegin(ActiveView(document), _clock.ElapsedMilliseconds);
@@ -235,7 +238,7 @@ namespace NavisHelper.Agent.Services
                 }
                 try
                 {
-                    found = clash.TryCalculateMinimumClearance(measureA, measureB, useCenterlines, out clearanceResult);
+                    found = clash.TryCalculateMinimumClearance(measuredA, measuredB, useCenterlines, out clearanceResult);
                 }
                 finally
                 {
@@ -279,6 +282,11 @@ namespace NavisHelper.Agent.Services
             }
 
             response.Found = true;
+            BoundingBoxInfo boundsA, boundsB;
+            response.MeasuredLeafPathA = MeasuredLeaf(measuredA, "A", response.Warnings, out boundsA);
+            response.MeasuredLeafPathB = MeasuredLeaf(measuredB, "B", response.Warnings, out boundsB);
+            response.MeasuredLeafBoundsA = boundsA;
+            response.MeasuredLeafBoundsB = boundsB;
             response.PointOnA = ptA;
             response.PointOnB = ptB;
             response.PointAOnCenterline = clearanceResult.Point1OnCenterline;
@@ -305,6 +313,30 @@ namespace NavisHelper.Agent.Services
                 metrics.VerticalDistanceMm,
                 contactKind);
             return response;
+        }
+
+        // The native result exposes points only. Inspect exactly the inputs that produced them,
+        // including a successful seed pass, never a smaller list derived from its distance.
+        private static string MeasuredLeaf(ModelItemCollection input, string side, IList<string> warnings, out BoundingBoxInfo bounds)
+        {
+            bounds = null;
+            try
+            {
+                var item = input.Count == 1 ? input.First() : null;
+                if (item != null && MeasureMinDistanceRules.CanIdentifyMeasuredLeaf(input.Count, item.HasGeometry, item.Children.Any()))
+                {
+                    var path = SearchService.PrintItemPath(item);
+                    bounds = ReadBoundingBoxInfo(input, "measured leaf " + side, warnings);
+                    return path;
+                }
+                warnings.Add("Side " + side + " is an aggregate. The native result does not identify its closest leaf. Retry with a single geometry leaf.");
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("MeasureMinDistanceService: failed to read measured leaf " + side + ": " + ex.Message);
+                warnings.Add("Could not read measured leaf details for side " + side + ".");
+            }
+            return null;
         }
 
         private ModelItemCollection ResolveSide(

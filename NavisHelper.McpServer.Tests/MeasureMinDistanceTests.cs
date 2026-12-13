@@ -6,6 +6,17 @@ namespace NavisHelper.McpServer.Tests;
 public sealed class MeasureMinDistanceTests
 {
     [Fact]
+    public void OnlyAnActualSingleGeometryLeafCanBeIdentified()
+    {
+        Assert.True(MeasureMinDistanceRules.CanIdentifyMeasuredLeaf(1, true, false));
+        Assert.False(MeasureMinDistanceRules.CanIdentifyMeasuredLeaf(0, true, false));
+        Assert.False(MeasureMinDistanceRules.CanIdentifyMeasuredLeaf(1, true, true));
+        Assert.False(MeasureMinDistanceRules.CanIdentifyMeasuredLeaf(1, false, false));
+        Assert.False(MeasureMinDistanceRules.CanIdentifyMeasuredLeaf(2, true, false));
+        Assert.False(MeasureMinDistanceRules.CanIdentifyMeasuredLeaf(MeasureMinDistanceRules.SeedCandidateCount, true, false));
+    }
+
+    [Fact]
     public void Validate_AcceptsExactlyOneSelectorPerSide()
     {
         Assert.Null(MeasureMinDistanceRules.Validate(new MeasureMinDistanceRequest

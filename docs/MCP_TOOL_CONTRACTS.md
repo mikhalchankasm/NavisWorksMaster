@@ -833,6 +833,11 @@ A cold, unavailable or settling view returns `command_failed`. Recapture after r
 Every selected item on both sides must be a geometry leaf (`schema_violation` otherwise). This applies to paths, sets and handles even with `allowHeavy=true`.
 The guarded path skips the native seed pass and checks complexity after any radius filter. No automatic view edits or sleeps are performed.
 
+On success, `measuredLeafPathA` and `measuredLeafPathB` identify sides supplied to the successful native call as exactly one geometry leaf.
+`measuredLeafBoundsA` and `measuredLeafBoundsB` give the available min and max coordinates in document units.
+Aggregate sides produce warnings and omit the corresponding details. This includes multi-item seed passes even if pruning later leaves a single item.
+Printed paths can coincide. Use single-item handles to compare siblings and verify material independently before treating a clearance as steel-to-steel.
+
 Measures the exact minimum 3D clearance between two model item sets (side A and side B) using Navisworks's native `DocumentClash.TryCalculateMinimumClearance(ModelItemCollection, ModelItemCollection, bool, out MinimumClearanceResult)` API. Read-only (`ToolEffects.None`); never creates temporary clash tests or mutates selection.
 
 - Each side (`A` and `B`) must specify **exactly one** selector: `matchHandleA`/`B` (runtime handle from `find_items`/`find_root_items_by_name`), `pathA`/`B` (exact printed `" / "`-delimited model-tree path), or `selectionSetA`/`B` (Selection Set or Search Set name/path). Missing or combined selectors return `SchemaViolation`.

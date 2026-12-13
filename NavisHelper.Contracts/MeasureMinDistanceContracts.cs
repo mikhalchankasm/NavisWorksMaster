@@ -42,6 +42,10 @@ namespace NavisHelper.Agent.Contracts
         public bool PointBOnCenterline { get; set; }
         public string SideALabel { get; set; }
         public string SideBLabel { get; set; }
+        public string MeasuredLeafPathA { get; set; }
+        public string MeasuredLeafPathB { get; set; }
+        public BoundingBoxInfo MeasuredLeafBoundsA { get; set; }
+        public BoundingBoxInfo MeasuredLeafBoundsB { get; set; }
         public int SideACount { get; set; }
         public int SideBCount { get; set; }
         public int TotalGeometrySideA { get; set; }
@@ -82,6 +86,11 @@ namespace NavisHelper.Agent.Contracts
         public const int BboxPrefilterActivationPairs = 200;
         public const int SeedCandidateCount = 32;
         public const int MaxAllowedSeconds = 180;
+
+        public static bool CanIdentifyMeasuredLeaf(int nativeInputCount, bool hasGeometry, bool hasChildren)
+        {
+            return nativeInputCount == 1 && hasGeometry && !hasChildren;
+        }
 
         public static string Validate(MeasureMinDistanceRequest request)
         {
