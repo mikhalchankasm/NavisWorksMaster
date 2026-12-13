@@ -103,6 +103,7 @@ namespace NavisHelper.Agent.Contracts
         public string NavisworksVersion { get; set; }
         public string RoamerPath { get; set; }
         public string FilePath { get; set; }
+        public bool? CloudStubDetected { get; set; }
         public bool OpenedRecentFile { get; set; }
         public NavisworksRecentFileInfo RecentFile { get; set; }
         public bool WaitedForHost { get; set; }

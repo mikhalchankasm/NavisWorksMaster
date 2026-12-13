@@ -7,6 +7,35 @@ namespace NavisHelper.McpServer.Tests;
 
 public sealed class NavisworksLaunchInputTests
 {
+    [Theory]
+    [InlineData(4194336, true)]
+    [InlineData(4194304, true)]
+    [InlineData(32, false)]
+    public void DetectsRecallOnAccessAmongOtherAttributes(int attributes, bool expected)
+    {
+        var response = new StartNavisworksResponse { FilePath = "sample.nwd" };
+        NavisworksLaunchService.CheckCloudFile(response, path =>
+        {
+            Assert.Equal("sample.nwd", path);
+            return (FileAttributes)attributes;
+        });
+        Assert.Equal(expected, response.CloudStubDetected);
+        Assert.Equal(expected, response.Warnings.Count > 0);
+    }
+
+    [Fact]
+    public void UnknownCloudStateDoesNotStopLaunchOrImplyLocalAvailability()
+    {
+        var response = new StartNavisworksResponse();
+        NavisworksLaunchService.CheckCloudFile(response, _ => throw new InvalidOperationException());
+        Assert.Null(response.CloudStubDetected);
+        Assert.Empty(response.Warnings);
+        response.FilePath = "sample.nwd";
+        NavisworksLaunchService.CheckCloudFile(response, _ => throw new IOException());
+        Assert.Null(response.CloudStubDetected);
+        Assert.Single(response.Warnings);
+    }
+
     [Fact]
     public async Task StartAsync_ConcurrentCalls_DecideAndLaunchOneAtATime()
     {
