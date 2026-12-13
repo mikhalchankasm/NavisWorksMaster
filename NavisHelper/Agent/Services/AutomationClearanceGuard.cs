@@ -28,7 +28,7 @@ namespace NavisHelper.Agent.Services
 
         internal void ObserveCapture(int generation, object view, CaptureCurrentViewResponse capture, long now)
         {
-            if (generation != Generation || view == null || capture == null || !capture.Captured ||
+            if (generation != Generation || view == null || capture == null || !capture.Apply || !capture.Captured ||
                 capture.ImageWidth <= 0 || capture.ImageHeight <= 0 || Equals(_renderedView, view))
                 return;
             _renderedView = view;
@@ -38,7 +38,11 @@ namespace NavisHelper.Agent.Services
         internal string Check(object view, long now)
         {
             if (view == null || !Equals(_renderedView, view))
+            {
+                if (_renderedView != null)
+                    Reset();
                 return "Navisworks 2026 Automation needs a rendered view. Run capture_current_view with apply=true on this view, then wait 6 seconds.";
+            }
             if (_inProgress)
                 return "A native clearance calculation is already running.";
             if (now < _readyAt)

@@ -228,7 +228,10 @@ namespace NavisHelper.Agent.Host
                 DetachTrackedDocument();
                 _trackedDocument = document;
                 if (_trackedDocument != null)
+                {
                     _trackedDocument.FileNameChanged += OnTrackedDocumentFileNameChanged;
+                    _trackedDocument.ActiveViewChanging += OnClearanceViewChanging;
+                }
             }
 
             WatchReportModels(document?.Models);
@@ -255,12 +258,19 @@ namespace NavisHelper.Agent.Host
             }
         }
 
-        private void OnReportModelsChanged(object sender, EventArgs e)
+        private void OnClearanceViewChanging(object sender, EventArgs e)
         {
             _measureMinDistanceService.ResetCapture();
+        }
+
+        private void OnReportModelsChanged(object sender, EventArgs e)
+        {
             // Saving an FBX export's staging NWD also raises this event without changing the loaded model.
             if (!_fbxLevelExportJobService.IsPublishingCopy)
+            {
+                _measureMinDistanceService.ResetCapture();
                 _commandService.FailRunningClashReport("The loaded model collection changed.");
+            }
         }
 
         private void DetachTrackedDocument()
@@ -270,6 +280,7 @@ namespace NavisHelper.Agent.Host
             if (_trackedDocument != null)
             {
                 _trackedDocument.FileNameChanged -= OnTrackedDocumentFileNameChanged;
+                _trackedDocument.ActiveViewChanging -= OnClearanceViewChanging;
                 _trackedDocument = null;
             }
         }

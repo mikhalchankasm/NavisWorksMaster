@@ -26,6 +26,9 @@ public sealed class MeasureMinDistanceAutomationTests
         _guard.ObserveCapture(0, _view, new CaptureCurrentViewResponse(), 1);
         _guard.ObserveCapture(0, _view, new CaptureCurrentViewResponse { Captured = true }, 2);
         _guard.ObserveCapture(0, null, Rendered, 3);
+        var preview = Rendered;
+        preview.Apply = false;
+        _guard.ObserveCapture(0, _view, preview, 4);
         Assert.NotNull(_guard.TryBegin(_view, 9000));
         Assert.NotNull(_guard.TryBegin(null, 9000));
     }
@@ -48,8 +51,10 @@ public sealed class MeasureMinDistanceAutomationTests
     {
         _guard.ObserveCapture(0, _view, Rendered, 0);
         Assert.NotNull(_guard.TryBegin(new object(), 7000));
+        Assert.NotNull(_guard.TryBegin(_view, 7100));
+        var generation = _guard.Generation;
         _guard.Reset();
-        _guard.ObserveCapture(0, _view, Rendered, 8000);
+        _guard.ObserveCapture(generation, _view, Rendered, 8000);
         Assert.NotNull(_guard.TryBegin(_view, 15000));
         _guard.ObserveCapture(_guard.Generation, _view, Rendered, 16000);
         Assert.Null(_guard.TryBegin(_view, 22000));
