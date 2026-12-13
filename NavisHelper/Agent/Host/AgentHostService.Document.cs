@@ -222,7 +222,6 @@ namespace NavisHelper.Agent.Host
 
         private void AttachTrackedDocument(Document document, DocumentResetTrigger trigger)
         {
-            _measureMinDistanceService.ResetCapture();
             if (!ReferenceEquals(_trackedDocument, document))
             {
                 DetachTrackedDocument();
@@ -233,6 +232,8 @@ namespace NavisHelper.Agent.Host
                     _trackedDocument.ActiveViewChanging += OnClearanceViewChanging;
                 }
             }
+            else
+                _measureMinDistanceService.ResetCapture();
 
             WatchReportModels(document?.Models);
             UpdateTrackedDocumentMetadata(document, trigger);

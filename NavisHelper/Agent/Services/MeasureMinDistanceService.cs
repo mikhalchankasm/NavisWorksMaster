@@ -42,7 +42,9 @@ namespace NavisHelper.Agent.Services
         private static View ActiveView(Document document)
         {
             var view = document?.ActiveView;
-            return view == null || view.IsDisposed || view.Width <= 0 || view.Height <= 0 ? null : view;
+            // Hidden Automation windows can report 5 x 0 even after a successful
+            // 1280 x 720 scene render. ObserveCapture checks the actual image.
+            return view == null || view.IsDisposed ? null : view;
         }
 
         private static void RequireLeaves(ModelItemCollection items, string side)
