@@ -29,6 +29,11 @@ namespace NavisHelper.Agent.Services
             }, sessionStore);
         }
 
+        internal List<ModelItem> ResolveExactPathCandidates(Document document, string path)
+        {
+            return ResolveListChildrenParentsByPath(document, path);
+        }
+
         /// <summary>The printed path list_item_children reports for an item.</summary>
         public static string PrintItemPath(ModelItem item)
         {

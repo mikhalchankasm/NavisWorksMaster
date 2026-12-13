@@ -5,6 +5,32 @@ namespace NavisHelper.McpServer.Tests;
 
 public sealed class MeasureMinDistanceTests
 {
+    [Theory]
+    [InlineData("A", 2, false)]
+    [InlineData("B", 10, false)]
+    [InlineData("A", 11, true)]
+    public void AmbiguityProvidesOneHandlePerIdentityAndBoundsWhenAvailable(string side, int count, bool truncated)
+    {
+        var items = Enumerable.Range(0, count).Select(_ => new string('x', 3)).ToList();
+        var stored = new Dictionary<string, string>();
+        var preview = MeasurePathAmbiguity.Preview(side, "Meters", items, batch =>
+        {
+            var id = $"mh_{stored.Count}";
+            stored.Add(id, Assert.Single(batch));
+            return id;
+        }, item => ReferenceEquals(item, items[0]) ? new BoundingBoxInfo { Min = new Point3Info { X = 3 } } : null);
+        Assert.Equal(count, preview.CandidateCount);
+        Assert.Equal(side, preview.Side);
+        Assert.Equal("Meters", preview.DocumentUnits);
+        Assert.Equal(truncated, preview.CandidatesTruncated);
+        Assert.Equal(Math.Min(count, 10), stored.Count);
+        Assert.Equal(stored.Count, preview.Candidates.Count);
+        for (int i = 0; i < stored.Count; i++)
+            Assert.Same(items[i], stored[preview.Candidates[i].MatchHandle]);
+        Assert.Equal(3, preview.Candidates[0].Bounds.Min.X);
+        Assert.Null(preview.Candidates[1].Bounds);
+    }
+
     [Fact]
     public void Validate_AcceptsExactlyOneSelectorPerSide()
     {

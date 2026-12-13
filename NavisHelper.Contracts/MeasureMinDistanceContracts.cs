@@ -52,6 +52,37 @@ namespace NavisHelper.Agent.Contracts
         public List<string> Warnings { get; set; } = new List<string>();
     }
 
+    public sealed class MeasurePathCandidate
+    {
+        public string MatchHandle { get; set; }
+        public BoundingBoxInfo Bounds { get; set; }
+    }
+
+    public sealed class MeasurePathAmbiguity
+    {
+        public string Side { get; set; }
+        public string DocumentUnits { get; set; }
+        public int CandidateCount { get; set; }
+        public bool CandidatesTruncated => Candidates.Count < CandidateCount;
+        public List<MeasurePathCandidate> Candidates { get; } = new List<MeasurePathCandidate>();
+
+        public static MeasurePathAmbiguity Preview<T>(string side, string units, IList<T> distinctItems,
+            Func<IList<T>, string> addHandle, Func<T, BoundingBoxInfo> readBounds)
+        {
+            var result = new MeasurePathAmbiguity { Side = side, DocumentUnits = units, CandidateCount = distinctItems.Count };
+            for (int i = 0; i < Math.Min(10, distinctItems.Count); i++)
+            {
+                var item = distinctItems[i];
+                result.Candidates.Add(new MeasurePathCandidate
+                {
+                    MatchHandle = addHandle(new[] { item }),
+                    Bounds = readBounds(item),
+                });
+            }
+            return result;
+        }
+    }
+
     public enum MeasureSideSelectorKind
     {
         None = 0,
