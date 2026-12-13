@@ -47,8 +47,10 @@ public sealed class McpServerLoggingTests
         Assert.True(logger.IsEnabled(LogLevel.Warning));
     }
 
-    [Fact]
-    public async Task FiveThousandCallsCompleteWithUnreadStandardError()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FiveThousandCallsCompleteWithUnreadStandardError(bool verbose)
     {
         var start = new ProcessStartInfo("dotnet")
         {
@@ -59,7 +61,13 @@ public sealed class McpServerLoggingTests
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        start.Environment.Remove("Logging__LogLevel__Default");
+        foreach (var key in start.Environment.Keys.ToArray())
+        {
+            if (key.Replace("__", ":").StartsWith("Logging:", StringComparison.OrdinalIgnoreCase))
+                start.Environment.Remove(key);
+        }
+        if (verbose)
+            start.Environment["Logging__LogLevel__Default"] = "Information";
         start.Environment.Remove(McpToolProfile.EnvironmentVariableName);
         using var process = Process.Start(start)!;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -67,7 +75,7 @@ public sealed class McpServerLoggingTests
         var token = deadline.Token;
         try
         {
-            // Leave stderr unread until the process exits, as in a synchronous Python client.
+            // Leave stderr unread for the whole RPC loop, as in a synchronous Python client.
             var init = new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "stdio-probe", version = "1" } };
             await Exchange(0, "initialize", init);
             await process.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""".AsMemory(), token);
@@ -75,10 +83,15 @@ public sealed class McpServerLoggingTests
             for (int id = 1; id <= 5000; id++)
                 await Exchange(id, "tools/call", call);
 
+            // In verbose mode let the writer flush queued diagnostics during shutdown.
+            var diagnostics = verbose ? process.StandardError.ReadToEndAsync(token) : null;
             process.StandardInput.Close();
             await process.WaitForExitAsync(token);
             Assert.Equal(0, process.ExitCode);
-            Assert.DoesNotContain("info:", await process.StandardError.ReadToEndAsync(token));
+            if (diagnostics != null)
+                Assert.Contains("info:", await diagnostics);
+            else
+                Assert.DoesNotContain("info:", await process.StandardError.ReadToEndAsync(token));
         }
         finally
         {
