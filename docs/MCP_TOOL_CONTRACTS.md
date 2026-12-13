@@ -352,7 +352,7 @@ a new truncation flag appears on a contract without being documented.
 | `deadlineTruncated` | `selected_items_tree`, `selection_export_bounding_boxes` | the walk over the selection stopped at the request deadline; more selected items exist and are absent, and what was built so far is returned (for the export, written to the file) |
 | `budgetTruncated` | `selected_items_tree`, `selection_copy_names`, `selection_property_report` | the page stopped at about 80 KB (`ResponseBudget.PageBytes`) before its item limit, so the answer stays under the client's limit of about 25 000 tokens; `nextOffset` continues the selection (#427). One item larger than a page on its own is refused with `response_too_large`: for the tree, reduce `maxDepth` or omit bounding boxes; for names, set `includePaths=false` or `includeSourceFiles=false`; for the report, use `categoryFilters`, `propertyFilters` or a smaller `propertyLimitPerItem` |
 | `scanTruncated` | `find_duplicate_geometry` | the geometry scan stopped at 200000 items or the host request deadline; counts and groups cover only scanned items |
-| `groupsTruncated` | `find_duplicate_geometry` | more duplicate groups were found than `maxGroups`; `groupCount` and `duplicateItemCount` cover only returned groups |
+| `groupsTruncated` | `find_duplicate_geometry` | more duplicate groups follow this page. Continue at `nextOffset`. `groupCount` and `duplicateItemCount` cover only returned groups |
 | `nextOffset` | `selected_items_tree`, `selection_copy_names`, `selection_property_report` | not a flag but its remedy: the selection position where the next page starts, null on the last page. Call again with `offset=nextOffset`; offsets count selection positions, including skipped items (#359) |
 | `traversalTruncated` | `find_items_by_bbox`, `isolate_by_box`, clash matrix traversal | the walk stopped at a scan or time limit, so items were never examined. See *find_items_by_bbox* for what narrowing the zone now skips |
 | `responseTruncated` | `last_operation_status` | the command completed but its response had to be reduced to fit the named-pipe frame |
@@ -1419,6 +1419,22 @@ model root; `across_roots` keeps groups spanning at least two roots. Roots are c
 by node identity, so two roots appended from the same file count as two;
 `sameParentAndName` uses ordinal parent path equality on printed parent paths within the same root.
 A target nested under another target is not walked twice.
+
+Optional positive `toleranceMm` overrides grid rounding and is echoed in the response.
+The plugin converts millimetres to document units and probes neighbouring cells.
+Each box joins the first scanned representative with equal primitive count and
+all six coordinate differences within tolerance, or starts a new group. Representatives
+stay fixed. Two members can differ by up to twice the tolerance. Groups do not chain.
+`within_root` maintains separate representatives per root. A dense search exceeding
+8 million comparisons fails with a request to narrow the scope. The inclusive test
+allows one binary64 relative rounding step at the coordinate scale. The index rejects
+nonfinite or out-of-range cell coordinates (`abs(floor(min / tolerance / 2)) >= 10^15`
+in document units). Increase the tolerance for an out-of-range index.
+
+`excludeNamePatterns` skips items before grouping if the geometry item's display name
+contains any listed literal substring (trimmed, case insensitive, at most 32 non-blank
+strings of up to 128 characters each). `scannedItemCount` includes these items and
+`excludedItemCount` counts them separately. Names alone cannot identify unnamed insulation.
 
 `excludeSameParentAndName` defaults to false; when true, it leaves out groups with
 `sameParentAndName=true` before ordering and the `maxGroups` limit. `excludedGroupCount` counts all such omitted

@@ -77,15 +77,40 @@ namespace NavisHelper.Agent.Contracts
             return Math.Min(2000 / Math.Max(1, Math.Min(20, previewPerGroup)), Math.Max(1, Math.Min(1000, requested ?? 50)));
         }
 
+        public static string ValidateOptions(double? toleranceMm, List<string> patterns)
+        {
+            if (toleranceMm.HasValue && (!(toleranceMm > 0) || double.IsInfinity(toleranceMm.Value)))
+                return "toleranceMm must be finite and positive.";
+            if (patterns != null && (patterns.Count > 32 || patterns.Any(p => string.IsNullOrWhiteSpace(p) || p.Length > 128)))
+                return "excludeNamePatterns accepts up to 32 non-blank substrings of at most 128 characters.";
+            return null;
+        }
+
+        public static List<string> NormalizePatterns(List<string> patterns)
+        {
+            return patterns == null || patterns.Count == 0
+                ? null : patterns.Select(p => p.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        public static bool Excluded(string displayName, List<string> normalizedPatterns)
+        {
+            if (normalizedPatterns == null || displayName == null) return false;
+            foreach (var pattern in normalizedPatterns)
+                if (displayName.IndexOf(pattern, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
+        }
+
         public static List<DuplicateGeometryGroup> Group(IEnumerable<DuplicateGeometryCandidate> items,
-            double grid, string mode, int maxGroups, bool excludeSameParentAndName, out int excludedGroupCount, int offset, out int total)
+            double grid, string mode, int maxGroups, bool excludeSameParentAndName, out int excludedGroupCount, int offset, out int total,
+            double? tolerance = null)
         {
             string normalizedMode;
             if (!DuplicateGeometryModes.TryNormalize(mode, out normalizedMode))
                 throw new ArgumentException("Mode must be all, within_root or across_roots.", nameof(mode));
 
             var result = new List<DuplicateGeometryGroup>();
-            foreach (var geometryGroup in items.GroupBy(item => Key(item, grid), StringComparer.Ordinal))
+            var index = tolerance.HasValue ? new ToleranceIndex(tolerance.Value, normalizedMode == DuplicateGeometryModes.WithinRoot) : null;
+            foreach (var geometryGroup in items.GroupBy(item => index == null ? Key(item, grid) : index.Assign(item), StringComparer.Ordinal))
             {
                 if (normalizedMode == DuplicateGeometryModes.WithinRoot)
                 {
@@ -105,6 +130,84 @@ namespace NavisHelper.Agent.Contracts
                 .ThenBy(group => group.Key, StringComparer.Ordinal)
                 .ThenBy(group => group.ItemIndexes[0])
                 .Skip(Math.Max(0, offset)).Take(maxGroups).ToList();
+        }
+
+        // Representatives stay fixed. A chain of nearby boxes must not bridge a gap larger than the tolerance.
+        private sealed class ToleranceIndex
+        {
+            private readonly Dictionary<(string, int, long, long, long), List<int>> _cells =
+                new Dictionary<(string, int, long, long, long), List<int>>();
+            private readonly List<DuplicateGeometryCandidate> _representatives = new List<DuplicateGeometryCandidate>();
+            private readonly double _distance;
+            private readonly bool _withinRoot;
+            private int _comparisonsLeft = 8000000;
+
+            public ToleranceIndex(double distance, bool withinRoot)
+            {
+                if (!(distance > 0) || double.IsInfinity(distance))
+                    throw new ArgumentException("toleranceMm is outside the range for these document units.");
+                _distance = distance;
+                _withinRoot = withinRoot;
+            }
+
+            private long Cell(double value)
+            {
+                // Wider bins leave room for rounding at exact tolerance boundaries.
+                var cell = Math.Floor(value / _distance * 0.5);
+                if (!(Math.Abs(cell) < 1e15))
+                    throw new ArgumentException("Invalid bounds or toleranceMm too small for these coordinates.");
+                return (long)cell;
+            }
+
+            private bool Near(double a, double b)
+            {
+                // Budget one binary64 rounding step at the scale of the endpoints, including
+                // survey coordinates where the subtraction can swamp a very small distance.
+                var scale = Math.Max(_distance, Math.Max(Math.Abs(a), Math.Abs(b)));
+                return Math.Abs(a - b) - _distance <= scale * 2.220446049250313e-16;
+            }
+
+            public string Assign(DuplicateGeometryCandidate item)
+            {
+                if (double.IsNaN(item.MaxX) || double.IsInfinity(item.MaxX) ||
+                    double.IsNaN(item.MaxY) || double.IsInfinity(item.MaxY) ||
+                    double.IsNaN(item.MaxZ) || double.IsInfinity(item.MaxZ))
+                    throw new ArgumentException("Bounding box coordinates must be finite.");
+                var root = _withinRoot ? item.RootKey : null;
+                var x = Cell(item.MinX);
+                var y = Cell(item.MinY);
+                var z = Cell(item.MinZ);
+                int first = _representatives.Count;
+                List<int> bucket;
+                for (var i = x - 1; i <= x + 1; i++)
+                for (var j = y - 1; j <= y + 1; j++)
+                for (var k = z - 1; k <= z + 1; k++)
+                {
+                    if (!_cells.TryGetValue((root, item.PrimitiveCount, i, j, k), out bucket)) continue;
+                    foreach (var id in bucket)
+                    {
+                        // IDs increase in scan order, independently of the caller's item indexes.
+                        if (id >= first) break;
+                        if (--_comparisonsLeft < 0)
+                            throw new InvalidOperationException("Duplicate comparison limit reached. Narrow the scope or reduce toleranceMm.");
+                        var other = _representatives[id];
+                        if (Near(item.MinX, other.MinX) && Near(item.MinY, other.MinY) && Near(item.MinZ, other.MinZ)
+                            && Near(item.MaxX, other.MaxX) && Near(item.MaxY, other.MaxY) && Near(item.MaxZ, other.MaxZ))
+                        {
+                            first = id;
+                            break;
+                        }
+                    }
+                }
+                if (first == _representatives.Count)
+                {
+                    var key = (root, item.PrimitiveCount, x, y, z);
+                    if (!_cells.TryGetValue(key, out bucket)) _cells[key] = bucket = new List<int>();
+                    bucket.Add(first);
+                    _representatives.Add(item);
+                }
+                return first.ToString("D6", CultureInfo.InvariantCulture);
+            }
         }
 
         private static void AddGroup(List<DuplicateGeometryGroup> result, string key,
@@ -133,6 +236,8 @@ namespace NavisHelper.Agent.Contracts
         public List<string> MatchHandles { get; set; } = new List<string>();
         public bool? UseSelection { get; set; }
         public double? GridSize { get; set; }
+        public double? ToleranceMm { get; set; }
+        public List<string> ExcludeNamePatterns { get; set; }
         public string Mode { get; set; }
         public int? MaxGroups { get; set; }
         public int? Offset { get; set; }
@@ -152,6 +257,8 @@ namespace NavisHelper.Agent.Contracts
     public sealed class FindDuplicateGeometryResponse
     {
         public double GridSize { get; set; }
+        public double? ToleranceMm { get; set; }
+        public int ExcludedItemCount { get; set; }
         public string Mode { get; set; }
         public int ScannedItemCount { get; set; }
         public bool ScanTruncated { get; set; }
