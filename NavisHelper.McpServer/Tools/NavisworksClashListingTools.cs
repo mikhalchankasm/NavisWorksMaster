@@ -50,6 +50,8 @@ internal sealed class NavisworksClashListingTools : NavisworksToolBase
         [Description("Include assignee.")] bool includeAssignedTo = true,
         [Description("Include up to 20 newest comments.")] bool includeComments = false,
         [Description("Fold repeated rows.")] bool dedupe = false,
+        [Description("Keep the first result per unordered pair of native items in each test, independent of point. Cannot be combined with dedupe.")] bool deduplicateByElementPair = false,
+        [Description("Skip results when either primary path contains any listed literal substring. Case insensitive, up to 32.")] List<string> excludePathSubstrings = null,
         [Description("Include ignored results.")] bool includeIgnored = false,
         [Description("Host instance_id.")] string instanceId = "",
         [Description("Navisworks version.")] string navisworksVersion = "",
@@ -67,6 +69,8 @@ internal sealed class NavisworksClashListingTools : NavisworksToolBase
             IncludeAssignedTo = includeAssignedTo,
             IncludeComments = includeComments,
             Dedupe = dedupe,
+            DeduplicateByElementPair = deduplicateByElementPair,
+            ExcludePathSubstrings = excludePathSubstrings,
             IncludeIgnored = includeIgnored,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }

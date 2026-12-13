@@ -20,6 +20,56 @@ public sealed class ClashRepeatedResultsTests
         DistanceMm = distance,
     };
 
+    private sealed class Node
+    {
+        public string Path { get; set; } = "Root / identical";
+    }
+
+    [Fact]
+    public void PairFilterUsesNativeIdentitiesAndKeepsTheFirstPointPerTest()
+    {
+        var a = new Node();
+        var twin = new Node();
+        var b = new Node();
+        var filter = new ClashPairFilter<Node>(new List<string> { " ИЗОЛ ", "service" });
+        Assert.True(filter.Excludes("Area / изоляция", b.Path));
+        Assert.True(filter.Excludes(a.Path, "Root / SERVICE / pipe"));
+        Assert.False(filter.Excludes(a.Path, b.Path));
+        Assert.True(filter.KeepPair(1, a, b));
+        Assert.False(filter.KeepPair(1, b, a));
+        Assert.False(filter.KeepPair(1, a, b));
+        Assert.True(filter.KeepPair(1, twin, b));
+        Assert.True(filter.KeepPair(2, a, b));
+        Assert.True(filter.KeepPair(1, a, null));
+        Assert.True(filter.KeepPair(1, a, null));
+        Assert.Equal(3, filter.UniquePairCount);
+        Assert.Equal(2, filter.UnresolvedPairCount);
+        Assert.Throws<ArgumentException>(() => new ClashPairFilter<Node>(new List<string> { "  " }));
+        Assert.Throws<ArgumentException>(() => new ClashPairFilter<Node>(Enumerable.Repeat("x", 33).ToList()));
+    }
+
+    [Fact]
+    public void PagesCoverEverySurvivingPairAfterPathExclusions()
+    {
+        var a = new Node();
+        var nodes = Enumerable.Range(0, 11).Select(i => new Node { Path = i == 4 ? "skip" : "same" }).ToList();
+        var filter = new ClashPairFilter<Node>(new List<string> { "skip" });
+        var kept = nodes.Concat(nodes).Where(b => !filter.Excludes(a.Path, b.Path) && filter.KeepPair(1, a, b)).ToList();
+        var pages = new List<Node>();
+        var offset = 0;
+        while (offset < kept.Count)
+        {
+            var page = ClashResultPagingHelper.CreateLimitPage(offset, 3, kept.Count);
+            pages.AddRange(kept.Skip(page.Offset).Take(page.ReturnedCount));
+            offset = page.NextOffset;
+        }
+        Assert.Equal(nodes.Where(x => x.Path != "skip"), pages);
+        var listing = Read("NavisHelper", "Agent", "Services", "DocumentCommandService.Clash.Listing.cs");
+        Assert.Contains("needItemContext || byPair || filter.HasExclusions", listing);
+        Assert.True(listing.IndexOf("filter.Excludes(", StringComparison.Ordinal) < listing.IndexOf("filter.KeepPair(", StringComparison.Ordinal));
+        Assert.True(listing.IndexOf("filter.KeepPair(", StringComparison.Ordinal) < listing.IndexOf("SortClashResultSummaries(", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void RepeatedRowsShareAKeyAndTheFirstOneIsKept()
     {
