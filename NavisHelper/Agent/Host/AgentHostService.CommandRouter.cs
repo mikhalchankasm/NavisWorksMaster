@@ -290,7 +290,8 @@ namespace NavisHelper.Agent.Host
             HostCommandNames.CaptureCurrentView,
             true,
             DeserializePayload<CaptureCurrentViewRequest>,
-            (document, request) => _clashIsolationService.CaptureCurrentView(document, request));
+            (document, request) => _measureMinDistanceService.ObserveCapture(
+                document, () => _clashIsolationService.CaptureCurrentView(document, request)));
 
         router.Register<ClashManageTestsRequest>(
             HostCommandNames.ClashManageTests,

@@ -20,6 +20,43 @@ namespace NavisHelper.Agent.Services
         private const int MaxGeometryDescendantsPerSide = MeasureMinDistanceRules.HardMaxGeometryPerSide;
         private readonly SearchService _searchService;
         private readonly MatchSessionStore _sessionStore;
+        private readonly AutomationClearanceGuard _guard = new AutomationClearanceGuard();
+        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+
+        private static bool GuardRequired => AutomationClearanceGuard.Applies(
+            typeof(Document).Assembly.GetName().Version.Major, Application.IsAutomated);
+
+        internal void ResetCapture() => _guard.Reset();
+
+        internal CaptureCurrentViewResponse ObserveCapture(Document document, Func<CaptureCurrentViewResponse> capture)
+        {
+            if (!GuardRequired)
+                return capture();
+            var generation = _guard.Generation;
+            var view = ActiveView(document);
+            var result = capture();
+            _guard.ObserveCapture(generation, view, result, _clock.ElapsedMilliseconds);
+            return result;
+        }
+
+        private static View ActiveView(Document document)
+        {
+            var view = document?.ActiveView;
+            // Hidden Automation windows can report 5 x 0 even after a successful
+            // 1280 x 720 scene render. ObserveCapture checks the actual image.
+            return view == null || view.IsDisposed ? null : view;
+        }
+
+        private static void RequireLeaves(ModelItemCollection items, string side)
+        {
+            foreach (ModelItem item in items)
+            {
+                CheckStopRequested("measure_min_distance Automation preflight");
+                var error = AutomationClearanceGuard.CheckItem(side, item.HasGeometry, item.Children.Any());
+                if (error != null)
+                    throw new AgentCommandException(ErrorCodes.SchemaViolation, error);
+            }
+        }
 
         internal MeasureMinDistanceService(SearchService searchService, MatchSessionStore sessionStore)
         {
@@ -45,6 +82,13 @@ namespace NavisHelper.Agent.Services
 
         private MeasureMinDistanceResponse ExecuteCore(Document document, MeasureMinDistanceRequest request)
         {
+            var guarded = GuardRequired;
+            if (guarded)
+            {
+                var error = _guard.Check(ActiveView(document), _clock.ElapsedMilliseconds);
+                if (error != null)
+                    throw new AgentCommandException(ErrorCodes.CommandFailed, error);
+            }
             var clash = document.GetClash();
             if (clash == null)
                 throw new AgentCommandException(ErrorCodes.NoActiveDocument, "Clash Detective API is not available on the active document.");
@@ -53,6 +97,12 @@ namespace NavisHelper.Agent.Services
             var itemsA = ResolveSide(document, "A", request.MatchHandleA, request.PathA, request.SelectionSetA, out sideALabel);
             string sideBLabel;
             var itemsB = ResolveSide(document, "B", request.MatchHandleB, request.PathB, request.SelectionSetB, out sideBLabel);
+
+            if (guarded)
+            {
+                RequireLeaves(itemsA, "A");
+                RequireLeaves(itemsB, "B");
+            }
 
             var useCenterlines = request.UseCenterlines == true;
             var allowHeavy = request.AllowHeavy == true;
@@ -125,7 +175,8 @@ namespace NavisHelper.Agent.Services
             var found = false;
             var solvedByPrefilter = false;
 
-            if ((long)activeA.Count * activeB.Count > MeasureMinDistanceRules.BboxPrefilterActivationPairs &&
+            // A seed and a second exact pass would be two back-to-back native calls.
+            if (!guarded && (long)activeA.Count * activeB.Count > MeasureMinDistanceRules.BboxPrefilterActivationPairs &&
                 boxA != null && boxB != null)
             {
                 CheckStopRequested("measure_min_distance pre-filter");
@@ -176,7 +227,21 @@ namespace NavisHelper.Agent.Services
                 CheckStopRequested("measure_min_distance clearance");
                 var measureA = activeA.Count == geomA.Count && !request.MaxSearchRadiusMm.HasValue ? itemsA : ToCollection(activeA);
                 var measureB = activeB.Count == geomB.Count && !request.MaxSearchRadiusMm.HasValue ? itemsB : ToCollection(activeB);
-                found = clash.TryCalculateMinimumClearance(measureA, measureB, useCenterlines, out clearanceResult);
+                if (guarded)
+                {
+                    var error = _guard.TryBegin(ActiveView(document), _clock.ElapsedMilliseconds);
+                    if (error != null)
+                        throw new AgentCommandException(ErrorCodes.CommandFailed, error);
+                }
+                try
+                {
+                    found = clash.TryCalculateMinimumClearance(measureA, measureB, useCenterlines, out clearanceResult);
+                }
+                finally
+                {
+                    if (guarded)
+                        _guard.Finish(_clock.ElapsedMilliseconds);
+                }
                 CheckStopRequested("measure_min_distance clearance");
             }
 
