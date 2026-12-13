@@ -93,6 +93,35 @@ public sealed class DuplicateGeometryTests
     }
 
     [Fact]
+    public void PagesReassembleAllGroupsAfterExclusionsWithTiesAcrossRoots()
+    {
+        var items = Enumerable.Range(0, 236).SelectMany(i => new[]
+        {
+            Item(2 * i, "root" + i, "p", "A", 1),
+            Item(2 * i + 1, "root" + i, "p", i == 0 ? "A" : "B", 1),
+        }).ToArray();
+        var seen = new List<int>();
+        foreach (var offset in new[] { 0, 100, 200, 235, int.MaxValue })
+        {
+            var page = DuplicateGeometryRules.Group(items.Reverse(), 0.01, "within_root", 100, true, out var excluded, offset, out var total);
+            Assert.Equal(1, excluded);
+            Assert.Equal(235, total);
+            Assert.Equal(offset < 200 ? 100 : offset == 200 ? 35 : 0, page.Count);
+            seen.AddRange(page.SelectMany(group => group.ItemIndexes));
+        }
+        Assert.Equal(Enumerable.Range(2, 470), seen);
+    }
+
+    [Theory]
+    [InlineData(null, 5, 50)]
+    [InlineData(-1, 1, 1)]
+    [InlineData(2000, 1, 1000)]
+    [InlineData(1000, 5, 400)]
+    [InlineData(1000, 20, 100)]
+    public void PageSizeBoundsPreviewRows(int? requested, int preview, int expected)
+        => Assert.Equal(expected, DuplicateGeometryRules.PageSize(requested, preview));
+
+    [Fact]
     public void TheToolIsReadOnlyAndNamed()
     {
         var method = McpReadOnlyMode.RegisteredToolMethods().Single(candidate => candidate.Name == "FindDuplicateGeometry");
@@ -102,6 +131,7 @@ public sealed class DuplicateGeometryTests
         var schema = JsonNode.Parse(tool.ProtocolTool.InputSchema.GetRawText())!;
         Assert.Equal(0.01, schema["properties"]!["gridSize"]!["default"]!.GetValue<double>(), 10);
         Assert.Equal("all", schema["properties"]!["mode"]!["default"]!.GetValue<string>());
+        Assert.Equal(0, schema["properties"]!["offset"]!["default"]!.GetValue<int>());
         Assert.Equal("find_duplicate_geometry", HostCommandNames.FindDuplicateGeometry);
     }
 

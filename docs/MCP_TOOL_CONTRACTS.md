@@ -1400,18 +1400,23 @@ A target nested under another target is not walked twice.
 `sameParentAndName=true` before ordering and the `maxGroups` limit. `excludedGroupCount` counts all such omitted
 groups in the scanned scope; it is zero when the option is false.
 
-`maxGroups=50` is clamped to 1–100; largest groups come first, then key in ordinal
-order. `previewPerGroup=5` is clamped to 1–20. Returns effective `gridSize`, `mode`,
+`maxGroups=50` is clamped to 1–1000 with a page budget of 2000 preview paths.
+Use `previewPerGroup=1` or `2` for 1000 groups. Largest groups come first, then
+key in ordinal order and first scan index. `offset=0` is a zero-based group offset
+(negative values become zero). Follow `nextOffset` while `groupsTruncated` is true.
+Each page rescans the same targets. Keep their order, selection, model and options stable.
+`previewPerGroup=5` is clamped to 1–20. Returns effective `gridSize`, `mode`,
 `scannedItemCount`, `scanTruncated`, `groupCount`, `groupsTruncated`,
 `duplicateItemCount`, `groups`, and `warnings`. On `FindDuplicateGeometryResponse`,
 `scanTruncated` means the scan stopped at 200000 geometry items or the host deadline (cancel returns `OperationCancelled`);
-`groupsTruncated` means more than `maxGroups` qualifying groups exist in the scanned
-scope. Counts describe scanned items and returned groups, not omitted data.
+`totalGroupCount` counts all qualifying groups in the scanned scope after exclusions.
+`groupCount` counts returned groups. If `scanTruncated` is true, narrow the scope
+before paging because a deadline can change the scanned subset between requests.
 
 Each group has `itemCount`, distinct `rootCount`, `sameParentAndName` (one root, ordinal parent
 path equality and case-insensitive name equality), `matchHandle`, and `previewPaths`.
 Only the first 25 returned groups receive handles for `select_items`; later handles
-are null and a warning asks callers to narrow scope or mode. `duplicateItemCount`
+are null. Request `maxGroups=25` to receive handles for each group. `duplicateItemCount`
 is the sum of returned groups' item counts. Stacked copies are found, `across_roots`
 needs two roots, and a group handle selects its copies (checked in L3 on Navisworks
 2027 for 2.18).
