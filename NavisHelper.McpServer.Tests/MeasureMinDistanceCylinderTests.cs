@@ -6,14 +6,17 @@ namespace NavisHelper.McpServer.Tests;
 
 public sealed class MeasureMinDistanceCylinderTests
 {
-    private static List<V> Wall(double r, int n = 32, double offset = 0, double height = 3, double scale = 1)
+    private static List<V> Wall(double r, int n = 32, double offset = 0, double height = 3, double scale = 1, double tilt = 0, double shift = 0)
     {
         // Tilted axis, translated away from the origin.
         V Point(int i, double t)
         {
             var a = 2 * Math.PI * i / n;
             var y = r * Math.Sin(a) * scale;
-            return new V(120 + offset + r * Math.Cos(a), 42 + .8 * y + .6 * t, .8 * t - .6 * y);
+            var h = t - height / 2;
+            var u = Math.Cos(tilt) * y - Math.Sin(tilt) * h;
+            var v = Math.Sin(tilt) * y + Math.Cos(tilt) * h + shift;
+            return new V(120 + offset + r * Math.Cos(a), 42 + .8 * u + .6 * v, .8 * v - .6 * u);
         }
         var mesh = new List<V>();
         for (int i = 0; i < n; ++i)
@@ -47,6 +50,14 @@ public sealed class MeasureMinDistanceCylinderTests
         var inner = Wall(1);
         foreach (var other in new[] { Wall(1), Wall(1.0001), Wall(2, offset: .04), Wall(2, height: 2), Wall(2, scale: .87), Wall(2, 4) })
             Assert.Equal(-1, Select(inner, other));
+    }
+
+    [Fact]
+    public void ShortDisjointOrTiltedRingsDoNotPassTheEndPlaneCheck()
+    {
+        Assert.Equal(-1, Select(Wall(1, height: .01), Wall(2, height: .01, tilt: Math.PI / 36)));
+        Assert.Equal(0, Select(Wall(1, height: .0003), Wall(1.2, height: .0003)));
+        Assert.Equal(-1, Select(Wall(1, height: .0003), Wall(1.2, height: .0003, shift: .0004)));
     }
 
     [Fact]

@@ -494,8 +494,11 @@ namespace NavisHelper.Agent.Services
             if (leaves.Count == 2 && parent != null && parent.Equals(leaves[1].Item.Parent))
             {
                 CheckStopRequested("measure_min_distance cylinder check");
+                var first = CylinderMeshReader.Read(leaves[0].Item);
+                CheckStopRequested("measure_min_distance cylinder check");
+                var second = first == null ? null : CylinderMeshReader.Read(leaves[1].Item);
                 double r1, r2;
-                var index = InnerCylinderPair.Select(CylinderMeshReader.Read(leaves[0].Item), CylinderMeshReader.Read(leaves[1].Item), out r1, out r2);
+                var index = InnerCylinderPair.Select(first, second, out r1, out r2);
                 CheckStopRequested("measure_min_distance cylinder check");
                 if (index >= 0)
                 {

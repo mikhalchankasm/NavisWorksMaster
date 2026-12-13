@@ -30,7 +30,11 @@ namespace NavisHelper.Agent.Services
             r1 = a?.radius ?? 0;
             r2 = b?.radius ?? 0;
             if (a == null || b == null) return -1;
-            var tolerance = Math.Min(r1, r2) * 0.0005;
+            var da = a.end - a.start;
+            var db = b.end - b.start;
+            var depth = Math.Min(da.Length, db.Length);
+            var tolerance = Math.Min(Math.Min(r1, r2), depth) * 0.0005;
+            if (!(da.Unit.Cross(db.Unit).Length * Math.Max(r1, r2) <= tolerance)) return -1;
             if (!((a.start - b.start).Length <= tolerance && (a.end - b.end).Length <= tolerance) &&
                 !((a.start - b.end).Length <= tolerance && (a.end - b.start).Length <= tolerance)) return -1;
             if (r1 + 2 * tolerance < b.apothem) return 0;
@@ -73,11 +77,12 @@ namespace NavisHelper.Agent.Services
             var r = (center - a).Length;
             var eps = r * 0.0001;
             if (!(r > 0 && high - low > 2 * eps)) return null;
-            var top = z.Select(h => Math.Abs(high - h) <= eps).ToArray();
+            var axialTolerance = Math.Min(eps, (high - low) * 0.0001);
+            var top = z.Select(h => Math.Abs(high - h) <= axialTolerance).ToArray();
             var walls = new List<int>();
             for (var i = 0; i < points.Length; i++)
             {
-                if (!top[i] && Math.Abs(low - z[i]) > eps) return null;
+                if (!top[i] && Math.Abs(low - z[i]) > axialTolerance) return null;
                 if (i % 3 == 0 && (top[i] != top[i + 1] || top[i] != top[i + 2])) walls.Add(i);
             }
             int n = walls.Count / 2;
