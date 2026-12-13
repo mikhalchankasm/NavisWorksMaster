@@ -47,6 +47,9 @@ namespace NavisHelper.Agent.Services
             var includeHidden = request.IncludeHidden.GetValueOrDefault(true);
             var includeContainers = request.IncludeContainers.GetValueOrDefault(false);
             var sourceFileContains = (request.SourceFileContains ?? string.Empty).Trim();
+            var nameContains = (request.NameContains ?? string.Empty).Trim();
+            var excludeNameContains = (request.ExcludeNameContains ?? string.Empty).Trim();
+            var filterNames = nameContains.Length != 0 || excludeNameContains.Length != 0;
             var isCenterMode = string.Equals(matchMode, SpatialSearchOptionsHelper.Center, StringComparison.OrdinalIgnoreCase);
             var started = Stopwatch.StartNew();
             var matches = new List<SpatialMatch>();
@@ -166,6 +169,13 @@ namespace NavisHelper.Agent.Services
                         // other native wrapper in this loop is.
                         var childItems = item.Children;
                         if (!includeContainers && childItems != null && childItems.Any())
+                        {
+                            DisposeBox(box, failures);
+                            continue;
+                        }
+
+                        // A rejected container can have matching children. Keep walking.
+                        if (filterNames && !SpatialSearchOptionsHelper.MatchesName(item.DisplayName, nameContains, excludeNameContains))
                         {
                             DisposeBox(box, failures);
                             continue;

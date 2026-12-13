@@ -15,6 +15,13 @@ namespace NavisHelper.Agent.Contracts
         public const int DefaultPreviewLimit = 10;
         public const int MaxPreviewLimit = 50;
 
+        public static bool MatchesName(string displayName, string include, string exclude)
+        {
+            var name = displayName ?? string.Empty;
+            return (string.IsNullOrEmpty(include) || name.IndexOf(include, StringComparison.OrdinalIgnoreCase) >= 0)
+                && (string.IsNullOrEmpty(exclude) || name.IndexOf(exclude, StringComparison.OrdinalIgnoreCase) < 0);
+        }
+
         public static string NormalizeMatchMode(string value)
         {
             var normalized = (value ?? string.Empty).Trim().ToLowerInvariant();

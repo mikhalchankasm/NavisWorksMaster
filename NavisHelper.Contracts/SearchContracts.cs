@@ -191,6 +191,8 @@ namespace NavisHelper.Agent.Contracts
         public bool? IncludeHidden { get; set; }
         public bool? IncludeContainers { get; set; }
         public string SourceFileContains { get; set; }
+        public string NameContains { get; set; }
+        public string ExcludeNameContains { get; set; }
         public int? MaxScannedItems { get; set; }
         public int? MaxResults { get; set; }
         public int? PreviewLimit { get; set; }

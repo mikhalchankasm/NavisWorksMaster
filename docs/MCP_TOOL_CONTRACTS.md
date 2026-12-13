@@ -836,6 +836,7 @@ Inputs:
 | `matchMode` | string | `intersects` | `intersects` returns overlapping item boxes, `contains` returns boxes wholly inside the zone, `center` returns boxes whose center is inside the zone. `overlaps`, `inside`, and `centre` are accepted aliases. |
 | `includeHidden` | bool | `true` | Include hidden model items. Navisworks hides an item's descendants with it, so `false` skips the whole subtree of a hidden ancestor, not just the hidden item itself. |
 | `includeContainers` | bool | `false` | Include non-leaf hierarchy/container items. |
+| `nameContains`, `excludeNameContains` | string | empty | Literal case-insensitive substrings of the item's own display name. Surrounding whitespace is trimmed. Exclusion wins. Both combine with the source filter before counting, preview and handle creation. Children of a rejected container remain eligible. |
 | `sourceFileContains` | string | `""` | Optional case-insensitive source-file filter. |
 | `maxScannedItems` | int | `100000` | Traversal safety limit, clamped to `1..500000`. The host also has a ten-second runtime budget. |
 | `maxResults` | int | `5000` | Returned-match safety limit, clamped to `1..10000`. |

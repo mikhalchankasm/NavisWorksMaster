@@ -7,6 +7,18 @@ namespace NavisHelper.McpServer.Tests;
 public sealed class SpatialSearchOptionsHelperTests
 {
     [Theory]
+    [InlineData(null, null, "", true)]
+    [InlineData(null, "PIPE", "", false)]
+    [InlineData("Цилиндр", "ЦИЛ", null, true)]
+    [InlineData("TUBE Изол", "tube", "ИЗОЛ", false)]
+    [InlineData("Pipe A", "pipe", "PIPE", false)]
+    [InlineData("GENSEC", "", "ПРЕП", true)]
+    [InlineData("ПРЕП", "", "преп", false)]
+    [InlineData("TUBE", "T*E", "", false)]
+    public void DisplayNameFiltersUseLiteralSubstringsAndExclusionWins(string? name, string? include, string? exclude, bool expected)
+        => Assert.Equal(expected, SpatialSearchOptionsHelper.MatchesName(name, include, exclude));
+
+    [Theory]
     [InlineData(null, SpatialSearchOptionsHelper.Intersects)]
     [InlineData(" overlaps ", SpatialSearchOptionsHelper.Intersects)]
     [InlineData("inside", SpatialSearchOptionsHelper.Contains)]
