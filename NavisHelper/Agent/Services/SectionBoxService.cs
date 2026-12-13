@@ -51,6 +51,8 @@ namespace NavisHelper.Agent.Services
                 Operation = operation, Apply = request.Apply == true, Enabled = operation == "set", Box = planned,
                 Message = "Dry-run: section box was not changed.",
             };
+            if (planned != null && SectionBoxWriteRules.ExceedsFramingWidth(planned, UnitConversion.ScaleFactor(document.Units, Units.Millimeters)))
+                result.Warnings.Add("The section box spans over 60 m horizontally. Consider a tighter box for detailed reports.");
             if (!result.Apply) return result;
 
             if (!view.TrySetClippingPlanes(plannedJson))

@@ -59,6 +59,17 @@ namespace NavisHelper.Agent.Contracts
             return box;
         }
 
+        public static bool ExceedsFramingWidth(SectionBoxGeometry box, double millimetersPerUnit)
+        {
+            if (box == null) return false;
+            // Project all three local half-axes onto the two horizontal document axes.
+            var h = box.HalfExtents;
+            var a = box.Axes;
+            var x = Math.Abs(a[0].X) * h.X + Math.Abs(a[1].X) * h.Y + Math.Abs(a[2].X) * h.Z;
+            var y = Math.Abs(a[0].Y) * h.X + Math.Abs(a[1].Y) * h.Y + Math.Abs(a[2].Y) * h.Z;
+            return Math.Max(x, y) * millimetersPerUnit > 30000;
+        }
+
         public static double[] QuaternionFromAxes(IList<BoxVector3> axes)
         {
             SectionBoxGeometryRules.Validate(new SectionBoxGeometry

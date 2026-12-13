@@ -230,6 +230,12 @@ Colours and transparency that are saved in the file, or that `selection_color_by
 2. `reset_appearance` with `apply=false` previews the counts. With `apply=true`, it resets colour and transparency to the original materials in one undo step. It does not unhide items.
 3. `selection_sets_apply_appearance` colours saved selection or search sets with ordered `steps`: `setPath`, `colorHex`, `transparency` (0-100), `hide=true`. Later steps win where sets overlap, for example a whole system red and then one line of it blue. The default dry-run returns each set's `itemCount`. `apply=true` runs all valid steps as one Ctrl+Z step. A missing set, an ambiguous name or a folder fails only its own step, with `error`. Undo it with Ctrl+Z, or use `reset_appearance` for colour and transparency and `show_all` or `unhide_selected` for hidden items.
 
+## Framing and highlighting a pair
+
+Preview `section_box` with `operation="set"` and `apply=false`. A span over 60 m on either horizontal document axis produces a warning in both preview and apply, including for rotated boxes. The tool keeps the requested dimensions. Tighten the box around the pair if a detail would be hard to read.
+
+Select the two items, then call `create_viewpoint` with a name, `highlightSelection=true` and optionally `highlightColor=[1,0,0]` (RGB channels from 0 to 1). The tool temporarily colours the selection, captures the overrides and restores the live appearance. Use `saveAppearanceOverrides=true` alone to save existing overrides. Check `highlightedItemCount`, `savedAppearanceOverrides` and warnings. Reopen the saved viewpoint to verify the result. For an image, call `capture_current_view` with `apply=true` while that view is active.
+
 ## Selection-set viewpoint batches
 
 Use `selection_sets_build_viewpoints` for new batch workflows. Supply a required `folderPrefix`, a `nameTemplate` containing `{set}` and `{step}`, and independently configured `overview`, `markup`, or `sectionBox` steps. Use `whenItemCountMin`/`whenItemCountMax` to give large and small sets different recipes in one call. Count clustering accepts either approximate `clusterTargetSize` or exact `clusterCount`. `verbosity="summary"` is the default and omits per-cluster item previews; request `full` only for diagnostics. `maxClusters` reports `droppedClusterCount` and `uncoveredItemCount` and never overrides an explicit `arrowCallout=false`. Set `overwrite=true` on a step to update matching viewpoints in place. Start with `apply=false`.
