@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -11,6 +13,7 @@ namespace NavisHelper.McpServer.Tests;
 // Host.CreateApplicationBuilder adds an EventLog provider on Windows, so every
 // tool failure the MCP SDK logs at Error landed in the Windows Application log.
 // The server logs to stderr only; stdout belongs to the MCP protocol.
+[Collection("MCP stdio")]
 public sealed class McpServerLoggingTests
 {
     [Fact]
@@ -26,5 +29,72 @@ public sealed class McpServerLoggingTests
 
         var console = host.Services.GetRequiredService<IOptionsMonitor<ConsoleLoggerOptions>>().CurrentValue;
         Assert.Equal(LogLevel.Trace, console.LogToStandardErrorThreshold);
+        Assert.Equal(ConsoleLoggerQueueFullMode.DropWrite, console.QueueFullMode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DiagnosticLoggingIsOptIn(bool verbose)
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        if (verbose)
+            builder.Logging.AddFilter("ModelContextProtocol", LogLevel.Information);
+        McpServerLogging.Configure(builder.Logging);
+        using var host = builder.Build();
+        var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("ModelContextProtocol.Server");
+        Assert.Equal(verbose, logger.IsEnabled(LogLevel.Information));
+        Assert.True(logger.IsEnabled(LogLevel.Warning));
+    }
+
+    [Fact]
+    public async Task FiveThousandCallsCompleteWithUnreadStandardError()
+    {
+        var start = new ProcessStartInfo("dotnet")
+        {
+            ArgumentList = { typeof(McpServerLogging).Assembly.Location },
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        start.Environment.Remove("Logging__LogLevel__Default");
+        start.Environment.Remove(McpToolProfile.EnvironmentVariableName);
+        using var process = Process.Start(start)!;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(60));
+        var token = deadline.Token;
+        try
+        {
+            // Leave stderr unread until the process exits, as in a synchronous Python client.
+            var init = new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "stdio-probe", version = "1" } };
+            await Exchange(0, "initialize", init);
+            await process.StandardInput.WriteLineAsync("""{"jsonrpc":"2.0","method":"notifications/initialized"}""".AsMemory(), token);
+            var call = new { name = "mcp_error_contract", arguments = new { } };
+            for (int id = 1; id <= 5000; id++)
+                await Exchange(id, "tools/call", call);
+
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(token);
+            Assert.Equal(0, process.ExitCode);
+            Assert.DoesNotContain("info:", await process.StandardError.ReadToEndAsync(token));
+        }
+        finally
+        {
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
+        }
+
+        async Task Exchange(int id, string method, object parameters)
+        {
+            var json = JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method, @params = parameters });
+            await process.StandardInput.WriteLineAsync(json.AsMemory(), token);
+            await process.StandardInput.FlushAsync(token);
+            using var reply = JsonDocument.Parse((await process.StandardOutput.ReadLineAsync(token))!);
+            Assert.Equal(id, reply.RootElement.GetProperty("id").GetInt32());
+            var result = reply.RootElement.GetProperty("result");
+            Assert.False(result.TryGetProperty("isError", out var error) && error.GetBoolean());
+        }
     }
 }
