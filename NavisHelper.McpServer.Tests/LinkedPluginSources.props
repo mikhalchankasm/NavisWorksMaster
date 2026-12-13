@@ -5,6 +5,8 @@
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\AutomationClearanceGuard.cs"
              Link="HostServices\AutomationClearanceGuard.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\InnerCylinderPair.cs"
+             Link="HostServices\InnerCylinderPair.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\SectionBoxClippingParser.cs"
              Link="HostServices\SectionBoxClippingParser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\SectionPlaneClippingJson.cs"

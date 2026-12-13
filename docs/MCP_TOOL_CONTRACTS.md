@@ -838,6 +838,14 @@ On success, `measuredLeafPathA` and `measuredLeafPathB` identify sides supplied 
 Aggregate sides produce warnings and omit the corresponding details. This includes multi-item seed passes even if pruning later leaves a single item.
 Printed paths can coincide. Use single-item handles to compare siblings and verify material independently before treating a clearance as steel-to-steel.
 
+Optional `preferInnerCylinder=true` checks each multi-geometry side before radius filtering. It requires two sibling leaves
+with nested coaxial circular walls and matching end planes. The conservative mesh check supports regular triangulated
+walls with at least 12 sectors and up to 8192 triangles per leaf. Unsupported or ambiguous pairs require explicit
+single-leaf handles. A single geometry stays unchanged. Default false preserves aggregate measurement.
+`innerCylinderSelectedA` and `innerCylinderSelectedB` flag narrowing. Warnings explain the radii in document units.
+Input and total geometry counts remain original. Bounding boxes and clearance use the selected geometry.
+The smaller radius does not establish material or prove that the selected surface is steel.
+
 Measures the exact minimum 3D clearance between two model item sets (side A and side B) using Navisworks's native `DocumentClash.TryCalculateMinimumClearance(ModelItemCollection, ModelItemCollection, bool, out MinimumClearanceResult)` API. Read-only (`ToolEffects.None`); never creates temporary clash tests or mutates selection.
 
 - Each side (`A` and `B`) must specify **exactly one** selector: `matchHandleA`/`B` (runtime handle from `find_items`/`find_root_items_by_name`), `pathA`/`B` (exact printed `" / "`-delimited model-tree path), or `selectionSetA`/`B` (Selection Set or Search Set name/path). Missing or combined selectors return `SchemaViolation`.
