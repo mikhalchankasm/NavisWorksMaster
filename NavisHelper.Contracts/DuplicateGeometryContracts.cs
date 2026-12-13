@@ -67,6 +67,19 @@ namespace NavisHelper.Agent.Contracts
         public static List<DuplicateGeometryGroup> Group(IEnumerable<DuplicateGeometryCandidate> items,
             double grid, string mode, int maxGroups, bool excludeSameParentAndName, out int excludedGroupCount)
         {
+            int total;
+            return Group(items, grid, mode, maxGroups, excludeSameParentAndName, out excludedGroupCount, 0, out total);
+        }
+
+        public static int PageSize(int? requested, int previewPerGroup)
+        {
+            // Keep the previous worst-case budget of 100 groups with 20 paths each.
+            return Math.Min(2000 / Math.Max(1, Math.Min(20, previewPerGroup)), Math.Max(1, Math.Min(1000, requested ?? 50)));
+        }
+
+        public static List<DuplicateGeometryGroup> Group(IEnumerable<DuplicateGeometryCandidate> items,
+            double grid, string mode, int maxGroups, bool excludeSameParentAndName, out int excludedGroupCount, int offset, out int total)
+        {
             string normalizedMode;
             if (!DuplicateGeometryModes.TryNormalize(mode, out normalizedMode))
                 throw new ArgumentException("Mode must be all, within_root or across_roots.", nameof(mode));
@@ -85,8 +98,13 @@ namespace NavisHelper.Agent.Contracts
             }
             excludedGroupCount = excludeSameParentAndName
                 ? result.RemoveAll(group => group.SameParentAndName) : 0;
+            total = result.Count;
+            if (offset >= total)
+                return new List<DuplicateGeometryGroup>();
             return result.OrderByDescending(group => group.ItemIndexes.Count)
-                .ThenBy(group => group.Key, StringComparer.Ordinal).Take(maxGroups).ToList();
+                .ThenBy(group => group.Key, StringComparer.Ordinal)
+                .ThenBy(group => group.ItemIndexes[0])
+                .Skip(Math.Max(0, offset)).Take(maxGroups).ToList();
         }
 
         private static void AddGroup(List<DuplicateGeometryGroup> result, string key,
@@ -117,6 +135,7 @@ namespace NavisHelper.Agent.Contracts
         public double? GridSize { get; set; }
         public string Mode { get; set; }
         public int? MaxGroups { get; set; }
+        public int? Offset { get; set; }
         public int? PreviewPerGroup { get; set; }
         public bool? ExcludeSameParentAndName { get; set; }
     }
@@ -137,6 +156,9 @@ namespace NavisHelper.Agent.Contracts
         public int ScannedItemCount { get; set; }
         public bool ScanTruncated { get; set; }
         public int GroupCount { get; set; }
+        public int Offset { get; set; }
+        public int NextOffset { get; set; }
+        public int TotalGroupCount { get; set; }
         public int ExcludedGroupCount { get; set; }
         public bool GroupsTruncated { get; set; }
         public int DuplicateItemCount { get; set; }

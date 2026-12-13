@@ -21,11 +21,12 @@ namespace NavisHelper.Agent.Services
                 throw new AgentCommandException(ErrorCodes.SchemaViolation,
                     "Mode must be all, within_root or across_roots.");
             var targets = ResolveTargets(document, request, sessionStore);
-            var maxGroups = Math.Max(1, Math.Min(100, request.MaxGroups ?? 50));
             var previewPerGroup = Math.Max(1, Math.Min(20, request.PreviewPerGroup ?? 5));
+            var maxGroups = DuplicateGeometryRules.PageSize(request.MaxGroups, previewPerGroup);
             var response = new FindDuplicateGeometryResponse
             {
                 GridSize = DuplicateGeometryRules.ClampGrid(request.GridSize),
+                Offset = Math.Max(0, request.Offset ?? 0),
                 Mode = mode,
             };
             var items = new List<ModelItem>();
@@ -58,11 +59,14 @@ namespace NavisHelper.Agent.Services
             }
             response.ScannedItemCount = candidates.Count;
             int excludedGroupCount;
-            var groups = DuplicateGeometryRules.Group(candidates, response.GridSize, mode, maxGroups + 1,
-                request.ExcludeSameParentAndName == true, out excludedGroupCount);
+            int total;
+            var groups = DuplicateGeometryRules.Group(candidates, response.GridSize, mode, maxGroups,
+                request.ExcludeSameParentAndName == true, out excludedGroupCount, response.Offset, out total);
             response.ExcludedGroupCount = excludedGroupCount;
-            response.GroupsTruncated = groups.Count > maxGroups;
-            foreach (var group in groups.Take(maxGroups))
+            response.TotalGroupCount = total;
+            response.NextOffset = Math.Min(response.Offset, total) + groups.Count;
+            response.GroupsTruncated = response.NextOffset < total;
+            foreach (var group in groups)
             {
                 var groupItems = group.ItemIndexes.Select(index => items[index]).ToList();
                 response.Groups.Add(new DuplicateGeometryGroupInfo
@@ -77,7 +81,7 @@ namespace NavisHelper.Agent.Services
             }
             response.GroupCount = response.Groups.Count;
             if (response.GroupCount > MaxHandleGroups)
-                response.Warnings.Add("Match handles were issued for the first 25 groups only; narrow the scope or the mode for handles to the rest.");
+                response.Warnings.Add("Only the first 25 groups on this page have handles. Use maxGroups=25 and page with offset for all handles.");
             return response;
         }
 

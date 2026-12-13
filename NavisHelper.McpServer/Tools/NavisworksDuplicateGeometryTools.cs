@@ -16,7 +16,8 @@ internal sealed class NavisworksDuplicateGeometryTools : NavisworksToolBase
         [Description("Scan the current selection instead of matchHandles. Default false.")] bool useSelection = false,
         [Description("Rounding grid for bounding boxes in model units (0.01 = 1 cm in a metre model); 0.0001-1.")] double gridSize = 0.01,
         [Description("Grouping mode: all, within_root or across_roots. Default all.")] string mode = "all",
-        [Description("Maximum returned groups, clamped to 1-100; handles for the first 25. Default 50.")] int maxGroups = 50,
+        [Description("Maximum returned groups, 1-1000, limited to 2000 preview paths per page. Handles for the first 25. Default 50.")] int maxGroups = 50,
+        [Description("Zero-based group offset. Use nextOffset while groupsTruncated is true. Keep scope unchanged.")] int offset = 0,
         [Description("Preview paths per group, clamped to 1-20. Default 5.")] int previewPerGroup = 5,
         [Description("Leave out groups whose items share parent and name (E3D fitting pairs). Default false.")] bool excludeSameParentAndName = false,
         [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
@@ -32,6 +33,7 @@ internal sealed class NavisworksDuplicateGeometryTools : NavisworksToolBase
             GridSize = gridSize,
             Mode = normalizedMode,
             MaxGroups = maxGroups,
+            Offset = offset,
             PreviewPerGroup = previewPerGroup,
             ExcludeSameParentAndName = excludeSameParentAndName,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
