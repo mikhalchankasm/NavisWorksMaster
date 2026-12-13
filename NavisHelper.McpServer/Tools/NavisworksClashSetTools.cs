@@ -55,17 +55,19 @@ internal sealed class NavisworksClashSetTools : NavisworksToolBase
 
     [McpServerTool]
     [Description("Async clash run; returns operationId. Pauses after batchSize unless autoContinue=true. Dry-run.")]
-    [ToolCapabilities(ToolEffects.Document | ToolEffects.LocalState, RequiresHost = true, RequiresDocument = true)]
+    [ToolCapabilities(ToolEffects.Document | ToolEffects.Files | ToolEffects.LocalState, RequiresHost = true, RequiresDocument = true)]
     public async Task<ClashRunBatchResponse> ClashRunBatch(
         [Description("False previews scope; true starts.")] bool apply = false,
         [Description("Exact test names.")] List<string> testNames = null,
         [Description("clash_list_tests handles; stale after mutations.")] List<string> testHandles = null,
         [Description("Test-name prefix.")] string namePrefix = "",
         [Description("Matched-test cap.")] int firstN = 0,
-        [Description("Tests before pause (max 50000). Default 10.")] int batchSize = 10,
-        [Description("Run all tests without pauses. Default false.")] bool autoContinue = false,
-        [Description("Advisory seconds; cannot force-abort.")] int perTestTimeoutSeconds = 300,
-        [Description("Per-test rows; 0 = counters only. Default 25.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
+        [Description("Tests per pause, max 50000.")] int batchSize = 10,
+        [Description("Skip pauses.")] bool autoContinue = false,
+        [Description("Advisory seconds.")] int perTestTimeoutSeconds = 300,
+        [Description("Rows, 0 for counts.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
+        [Description("Write local progress every N tests, 0 off.")] int checkpointEveryNTests = 0,
+        [Description("Inspect checkpointId only, apply=false.")] string recoverCheckpointId = "",
         [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
         [Description("Optional Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -75,19 +77,20 @@ internal sealed class NavisworksClashSetTools : NavisworksToolBase
             Apply = apply, TestNames = testNames ?? new List<string>(), TestHandles = testHandles ?? new List<string>(),
             NamePrefix = namePrefix, FirstN = firstN > 0 ? firstN : null, BatchSize = batchSize,
             AutoContinue = autoContinue, PerTestTimeoutSeconds = perTestTimeoutSeconds,
+            CheckpointEveryNTests = checkpointEveryNTests, RecoverCheckpointId = recoverCheckpointId,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion)).ConfigureAwait(false);
         ClashTestRowLimit.Apply(response, maxTestRows);
         return response;
     }
 
     [McpServerTool]
-    [Description("Continues a paused asynchronous clash run for the next batch.")]
-    [ToolCapabilities(ToolEffects.Document | ToolEffects.LocalState, RequiresHost = true, RequiresDocument = false)]
+    [Description("Resume a paused run in this host.")]
+    [ToolCapabilities(ToolEffects.Document | ToolEffects.Files | ToolEffects.LocalState, RequiresHost = true, RequiresDocument = false)]
     public async Task<ClashRunBatchResponse> ClashRunResume(
         [Description("Run id: clash_run_batch/clash_tests_from_sets.")] string operationId,
         [Description("True resumes; false previews remaining.")] bool apply = true,
-        [Description("New batch size (max 50000); 0 keeps current.")] int batchSize = 0,
-        [Description("Per-test rows, problems first; 0 = counters only.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
+        [Description("0 keeps size, max 50000.")] int batchSize = 0,
+        [Description("Rows, issues first, 0 for counts.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
         [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
         [Description("Optional Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -106,8 +109,8 @@ internal sealed class NavisworksClashSetTools : NavisworksToolBase
     public async Task<ClashRunBatchResponse> ClashRunStatus(
         [Description("Run id: clash_run_batch/clash_tests_from_sets.")] string operationId,
         [Description("Long-poll seconds, 0-300; 0 returns immediately.")] int waitSeconds = 0,
-        [Description("Poll until stopped or waitSeconds expires. Default false.")] bool waitForCompletion = false,
-        [Description("Per-test rows, problems first; 0 = counters only. Default is 25.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
+        [Description("Poll until stop or timeout.")] bool waitForCompletion = false,
+        [Description("Rows, issues first, 0 for counts.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
         [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
         [Description("Optional Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -120,10 +123,10 @@ internal sealed class NavisworksClashSetTools : NavisworksToolBase
 
     [McpServerTool]
     [Description("Cooperative async-run cancellation; bypasses host_busy. Current test finishes; no later test starts.")]
-    [ToolCapabilities(ToolEffects.LocalState, RequiresHost = true, RequiresDocument = false)]
+    [ToolCapabilities(ToolEffects.Files | ToolEffects.LocalState, RequiresHost = true, RequiresDocument = false)]
     public async Task<ClashRunBatchResponse> CancelClashRun(
-        [Description("Operation id returned by clash_run_batch or clash_tests_from_sets.")] string operationId,
-        [Description("Per-test rows, problems first; 0 = counters only. Default is 25.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
+        [Description("Run id.")] string operationId,
+        [Description("Rows, issues first, 0 for counts.")] int maxTestRows = ClashTestRowLimit.DefaultMaxRows,
         [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
         [Description("Optional Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)

@@ -118,7 +118,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `background_job_status` | None | No | No | No |
 | `build_mtr_viewpoints` | View, Document | Yes | Yes | Yes |
 | `cancel_clash_report` | LocalState | Yes | No | No |
-| `cancel_clash_run` | LocalState | Yes | No | No |
+| `cancel_clash_run` | Files, LocalState | Yes | No | No |
 | `cancel_current_operation` | LocalState | Yes | No | No |
 | `cancel_fbx_export` | LocalState | Yes | No | No |
 | `cancel_find_items` | LocalState | Yes | No | No |
@@ -146,8 +146,8 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `clash_report_status` | None | Yes | No | No |
 | `clash_reset_isolation` | View, LocalState | Yes | Yes | Yes |
 | `clash_root_matrix` | None | Yes | Yes | No |
-| `clash_run_batch` | Document, LocalState | Yes | Yes | Yes |
-| `clash_run_resume` | Document, LocalState | Yes | No | No |
+| `clash_run_batch` | Document, Files, LocalState | Yes | Yes | Yes |
+| `clash_run_resume` | Document, Files, LocalState | Yes | No | No |
 | `clash_run_status` | None | Yes | No | No |
 | `clash_save_viewpoints` | View, Document | Yes | Yes | Yes |
 | `clash_set_status` | Document | Yes | Yes | Yes |
@@ -799,7 +799,22 @@ still resolved so the operator can review all conflicts and missing sides.
 prefix, then returns immediately with `operationId`. It runs one native test per
 UI callback and pauses after `batchSize`. Continue with `clash_run_resume`.
 With `autoContinue=false`, each pause is an in-memory checkpoint in this host.
-Restarting the process loses that state. `elapsedSeconds` includes pauses.
+Restarting loses the live operation. `elapsedSeconds` includes pauses.
+
+For optional durable progress, start `clash_run_batch` with `checkpointEveryNTests` from 1 to 50000.
+Zero (default) disables the file. Use a saved, unmodified document. Its file is hashed once on start and again for recovery.
+Dry runs never write. With `apply=true`, initialization must succeed before any test starts.
+Keep the returned `checkpointId` and `checkpointFile`. The host atomically replaces the JSON file in
+`%LOCALAPPDATA%\NavisHelper\Mcp\checkpoints` at each interval, on pause and on termination.
+The file (32 MiB maximum) includes source host, document, test identities and unabridged outcomes.
+It stays local until removed. After an update failure the run continues with a warning.
+Compare `checkpointProcessedCount` to `processedTestCount` for the last committed progress.
+
+After a restart, call `clash_run_batch` with only `recoverCheckpointId`, `apply=false` and optional host and row limit.
+The saved document path and content, model identities and complete ordered test GUID/name list must match.
+The historical response has `state="checkpoint"` and no live operation ID. Inspect `testsTruncated` before using rows.
+Verify results in the model and explicitly submit the required test handles as a new batch.
+No model save, replay or live resume is implicit. A completed row does not prove that its results survived.
 `etaSeconds` estimates the remaining test time from completed and failed test durations
 before row limiting, excluding future pauses and scheduling delays. It is zero on
 completion and absent or null when no estimate is available, including while paused.
