@@ -22,6 +22,52 @@ public sealed class DuplicateGeometryTests
             MinX = x, MinY = 0, MinZ = 0, MaxX = x + 1, MaxY = 0.2, MaxZ = 0.2, PrimitiveCount = primitives,
         };
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1000)]
+    public void MillimetreToleranceCrossesCellsWithoutChaining(double mmPerUnit)
+    {
+        var items = new[]
+        {
+            Item(0, "A", "p", "start", -0.125 / mmPerUnit),
+            Item(1, "B", "q", "near", 0.150 / mmPerUnit),
+            Item(2, "B", "q", "far", 0.475 / mmPerUnit),
+            Item(3, "B", "q", "different count", 0.150 / mmPerUnit, 13),
+            Item(4, "B", "q", "different max", 0.150 / mmPerUnit),
+        };
+        items[4].MaxZ += 0.6 / mmPerUnit;
+        var groups = DuplicateGeometryRules.Group(items, 0.01, "across_roots", 25, false, out _, 0, out var total, 0.5 / mmPerUnit);
+        Assert.Equal(1, total);
+        Assert.Equal(new[] { 0, 1 }, Assert.Single(groups).ItemIndexes);
+        var within = DuplicateGeometryRules.Group(items, 0.01, "within_root", 25, false, out _, 0, out _, 0.5 / mmPerUnit);
+        Assert.Equal(new[] { 1, 2 }, Assert.Single(within).ItemIndexes);
+    }
+
+    [Fact]
+    public void FirstRepresentativeWinsAndToleranceIsInclusive()
+    {
+        var items = new[] { Item(0, "A", "p", "a", 0.75), Item(1, "A", "p", "b", -0.25), Item(2, "A", "p", "c", 0.25) };
+        var result = DuplicateGeometryRules.Group(items, 0.01, "all", 25, false, out _, 0, out _, 0.5);
+        Assert.Equal(new[] { 0, 2 }, Assert.Single(result).ItemIndexes);
+    }
+
+    [Fact]
+    public void LiteralNameExclusionsRunBeforeGrouping()
+    {
+        var patterns = new List<string> { " ИЗОЛ ", "insul", "[x]" };
+        Assert.Null(DuplicateGeometryRules.ValidateOptions(0.5, patterns));
+        Assert.True(DuplicateGeometryRules.Excluded("Pipe Insulation", patterns));
+        Assert.True(DuplicateGeometryRules.Excluded("pipe [x]", patterns));
+        Assert.False(DuplicateGeometryRules.Excluded("x", patterns));
+        var items = new[] { Item(0, "A", "p", "Pipe", 1), Item(1, "A", "p", "труба изоляция", 1) };
+        var kept = items.Where(x => !DuplicateGeometryRules.Excluded(x.DisplayName, patterns));
+        Assert.Empty(DuplicateGeometryRules.Group(kept, 0.01, "all", 25));
+        Assert.NotNull(DuplicateGeometryRules.ValidateOptions(0, null));
+        Assert.NotNull(DuplicateGeometryRules.ValidateOptions(double.NaN, null));
+        Assert.NotNull(DuplicateGeometryRules.ValidateOptions(double.PositiveInfinity, null));
+        Assert.NotNull(DuplicateGeometryRules.ValidateOptions(null, new List<string> { " " }));
+    }
+
     [Fact]
     public void BoxesWithinTheGridShareAKey()
     {
@@ -132,6 +178,8 @@ public sealed class DuplicateGeometryTests
         Assert.Equal(0.01, schema["properties"]!["gridSize"]!["default"]!.GetValue<double>(), 10);
         Assert.Equal("all", schema["properties"]!["mode"]!["default"]!.GetValue<string>());
         Assert.Equal(0, schema["properties"]!["offset"]!["default"]!.GetValue<int>());
+        Assert.NotNull(schema["properties"]!["toleranceMm"]);
+        Assert.NotNull(schema["properties"]!["excludeNamePatterns"]);
         Assert.Equal("find_duplicate_geometry", HostCommandNames.FindDuplicateGeometry);
     }
 

@@ -16,6 +16,8 @@ namespace NavisHelper.Agent.Services
             MatchSessionStore sessionStore)
         {
             request = request ?? new FindDuplicateGeometryRequest();
+            var validation = DuplicateGeometryRules.ValidateOptions(request.ToleranceMm, request.ExcludeNamePatterns);
+            if (validation != null) throw new AgentCommandException(ErrorCodes.SchemaViolation, validation);
             string mode;
             if (!DuplicateGeometryModes.TryNormalize(request.Mode, out mode))
                 throw new AgentCommandException(ErrorCodes.SchemaViolation,
@@ -26,6 +28,7 @@ namespace NavisHelper.Agent.Services
             var response = new FindDuplicateGeometryResponse
             {
                 GridSize = DuplicateGeometryRules.ClampGrid(request.GridSize),
+                ToleranceMm = request.ToleranceMm,
                 Offset = Math.Max(0, request.Offset ?? 0),
                 Mode = mode,
             };
@@ -47,21 +50,34 @@ namespace NavisHelper.Agent.Services
                 }
                 if (!item.HasGeometry || seen.Contains(item))
                     continue;
-                if (items.Count >= MaxScannedItems)
+                if (seen.Count >= MaxScannedItems)
                 {
                     response.ScanTruncated = true;
                     response.Warnings.Add("Geometry scan limited to 200000 items; narrow the scope for complete results.");
                     break;
                 }
                 seen.Add(item);
+                if (request.ExcludeNamePatterns != null && DuplicateGeometryRules.Excluded(item.DisplayName, request.ExcludeNamePatterns))
+                {
+                    response.ExcludedItemCount++;
+                    continue;
+                }
                 candidates.Add(ReadCandidate(item, items.Count, nodeKeys));
                 items.Add(item);
             }
-            response.ScannedItemCount = candidates.Count;
+            response.ScannedItemCount = seen.Count;
             int excludedGroupCount;
             int total;
-            var groups = DuplicateGeometryRules.Group(candidates, response.GridSize, mode, maxGroups,
-                request.ExcludeSameParentAndName == true, out excludedGroupCount, response.Offset, out total);
+            List<DuplicateGeometryGroup> groups;
+            try
+            {
+                double? tolerance = request.ToleranceMm.HasValue
+                    ? request.ToleranceMm / UnitConversion.ScaleFactor(document.Units, Units.Millimeters) : null;
+                groups = DuplicateGeometryRules.Group(candidates, response.GridSize, mode, maxGroups,
+                    request.ExcludeSameParentAndName == true, out excludedGroupCount, response.Offset, out total, tolerance);
+            }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+            catch (InvalidOperationException ex) { throw new AgentCommandException(ErrorCodes.CommandFailed, ex.Message); }
             response.ExcludedGroupCount = excludedGroupCount;
             response.TotalGroupCount = total;
             response.NextOffset = Math.Min(response.Offset, total) + groups.Count;
