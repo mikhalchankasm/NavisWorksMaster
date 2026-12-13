@@ -26,6 +26,7 @@ internal sealed class NavisworksMeasureTools : NavisworksToolBase
         [Description("Allow running native clearance above the default 2000 items/side or 50000 pairs limit (still capped at 25000/side). Default false.")] bool allowHeavy = false,
         [Description("Optional BBOX cutoff radius in mm: skip items whose bounding box is farther than this radius from the opposite side.")] double? maxSearchRadiusMm = null,
         [Description("Optional cooperative deadline in seconds (1-180) for pre-filtering and clearance.")] int? maxSeconds = null,
+        [Description("Select the smaller of two verified nested sibling cylinders per multi-leaf side. Refuses ambiguity. No material inference.")] bool preferInnerCylinder = false,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -42,6 +43,7 @@ internal sealed class NavisworksMeasureTools : NavisworksToolBase
             AllowHeavy = allowHeavy,
             MaxSearchRadiusMm = maxSearchRadiusMm,
             MaxSeconds = maxSeconds,
+            PreferInnerCylinder = preferInnerCylinder,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 }

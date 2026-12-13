@@ -14,6 +14,7 @@ namespace NavisHelper.Agent.Contracts
         public bool? UseCenterlines { get; set; }
         public bool? AllowHeavy { get; set; }
         public double? MaxSearchRadiusMm { get; set; }
+        public bool? PreferInnerCylinder { get; set; }
         public int? MaxSeconds { get; set; }
     }
 
@@ -44,6 +45,8 @@ namespace NavisHelper.Agent.Contracts
         public string SideBLabel { get; set; }
         public string MeasuredLeafPathA { get; set; }
         public string MeasuredLeafPathB { get; set; }
+        public bool InnerCylinderSelectedA { get; set; }
+        public bool InnerCylinderSelectedB { get; set; }
         public BoundingBoxInfo MeasuredLeafBoundsA { get; set; }
         public BoundingBoxInfo MeasuredLeafBoundsB { get; set; }
         public int SideACount { get; set; }

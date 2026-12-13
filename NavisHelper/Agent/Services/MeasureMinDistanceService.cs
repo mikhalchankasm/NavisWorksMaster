@@ -118,6 +118,20 @@ namespace NavisHelper.Agent.Services
                 SideBCount = itemsB.Count,
             };
 
+            List<GeometryCandidate> geomA = null, geomB = null;
+            if (request.PreferInnerCylinder == true && itemsA.Count > 0 && itemsB.Count > 0)
+            {
+                geomA = CollectGeometryCandidates(itemsA, "side A");
+                geomB = CollectGeometryCandidates(itemsB, "side B");
+                response.TotalGeometrySideA = geomA.Count;
+                response.TotalGeometrySideB = geomB.Count;
+                response.InnerCylinderSelectedA = Narrow(geomA, "A", response.Warnings);
+                response.InnerCylinderSelectedB = Narrow(geomB, "B", response.Warnings);
+                if (response.InnerCylinderSelectedA) itemsA = ToCollection(geomA);
+                if (response.InnerCylinderSelectedB) itemsB = ToCollection(geomB);
+                if (!response.InnerCylinderSelectedA && !response.InnerCylinderSelectedB)
+                    response.Warnings.Add("No multi-geometry side. No inner cylinder selected.");
+            }
             var boxA = ReadBoundingBoxInfo(itemsA, "side A", response.Warnings);
             var boxB = ReadBoundingBoxInfo(itemsB, "side B", response.Warnings);
             var bboxDistDoc = MeasureMinDistanceRules.ComputeBboxMinDistanceDocUnits(boxA, boxB);
@@ -137,10 +151,13 @@ namespace NavisHelper.Agent.Services
                 return response;
             }
 
-            var geomA = CollectGeometryCandidates(itemsA, "side A");
-            var geomB = CollectGeometryCandidates(itemsB, "side B");
-            response.TotalGeometrySideA = geomA.Count;
-            response.TotalGeometrySideB = geomB.Count;
+            if (geomA == null)
+            {
+                geomA = CollectGeometryCandidates(itemsA, "side A");
+                geomB = CollectGeometryCandidates(itemsB, "side B");
+                response.TotalGeometrySideA = geomA.Count;
+                response.TotalGeometrySideB = geomB.Count;
+            }
 
             if (geomA.Count == 0 || geomB.Count == 0)
             {
@@ -468,6 +485,32 @@ namespace NavisHelper.Agent.Services
                 warnings.Add("Could not read bounding box for " + label + ": " + ex.Message);
                 return null;
             }
+        }
+
+        private static bool Narrow(List<GeometryCandidate> leaves, string side, List<string> warnings)
+        {
+            if (leaves.Count < 2) return false;
+            var parent = leaves[0].Item.Parent;
+            if (leaves.Count == 2 && parent != null && parent.Equals(leaves[1].Item.Parent))
+            {
+                CheckStopRequested("measure_min_distance cylinder check");
+                var first = CylinderMeshReader.Read(leaves[0].Item);
+                CheckStopRequested("measure_min_distance cylinder check");
+                var second = first == null ? null : CylinderMeshReader.Read(leaves[1].Item);
+                double r1, r2;
+                var index = InnerCylinderPair.Select(first, second, out r1, out r2);
+                CheckStopRequested("measure_min_distance cylinder check");
+                if (index >= 0)
+                {
+                    leaves.RemoveAt(1 - index);
+                    warnings.Add(string.Format(CultureInfo.InvariantCulture,
+                        "Side {0}: selected inner of two nested coaxial sibling cylinders (radii {1:G6} and {2:G6} document units). Material unknown.",
+                        side, Math.Min(r1, r2), Math.Max(r1, r2)));
+                    return true;
+                }
+            }
+            throw new AgentCommandException(ErrorCodes.SchemaViolation, "Side " + side +
+                " is ambiguous. Cannot verify exactly two nested coaxial sibling cylinders. Pass a single-leaf handle or disable preferInnerCylinder.");
         }
 
         private static List<GeometryCandidate> CollectGeometryCandidates(ModelItemCollection items, string sideLabel)
