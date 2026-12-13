@@ -83,6 +83,15 @@ public sealed class ClashBatchRunRulesCheckpointTests : IDisposable
     }
 
     [Fact]
+    public void ReferencedFileChangesInvalidateNwfIdentityEvenWithUnchangedGuid()
+    {
+        string Key() => ClashRunCheckpoint.ModelIdentity(Path.ChangeExtension(Source, ".nwf"), Guid.Empty, Path.GetFileName(Source));
+        var before = Key();
+        File.WriteAllText(Source, "other");
+        Assert.NotEqual(before, Key());
+    }
+
+    [Fact]
     public void RejectContradictoryOutcomesEvenWithAMatchingTotal()
     {
         var run = Snapshot(1);

@@ -802,7 +802,7 @@ With `autoContinue=false`, each pause is an in-memory checkpoint in this host.
 Restarting loses the live operation. `elapsedSeconds` includes pauses.
 
 For optional durable progress, start `clash_run_batch` with `checkpointEveryNTests` from 1 to 50000.
-Zero (default) disables the file. Use a saved, unmodified document. Its file is hashed once on start and again for recovery.
+Zero (default) disables the file. Use a saved, unmodified document. Its file and any NWF model files must be readable for hashing at start and recovery.
 Dry runs never write. With `apply=true`, initialization must succeed before any test starts.
 Keep the returned `checkpointId` and `checkpointFile`. The host atomically replaces the JSON file in
 `%LOCALAPPDATA%\NavisHelper\Mcp\checkpoints` at each interval, on pause and on termination.

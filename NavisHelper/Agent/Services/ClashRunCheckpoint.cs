@@ -39,6 +39,16 @@ namespace NavisHelper.Agent.Services
         public int? Saved { get; private set; }
         public string FileName { get; private set; }
 
+        internal static string ModelIdentity(string document, Guid id, string source)
+        {
+            var key = id.ToString("N") + source;
+            if (!string.Equals(Path.GetExtension(document), ".nwf", StringComparison.OrdinalIgnoreCase)) return key;
+            if (string.IsNullOrWhiteSpace(source)) throw new InvalidDataException("Missing NWF source path.");
+            using (var hash = SHA256.Create())
+            using (var input = File.OpenRead(Path.Combine(Path.GetDirectoryName(document), source)))
+                return key + "/" + Convert.ToBase64String(hash.ComputeHash(input));
+        }
+
         internal ClashRunCheckpoint(string root, int interval, string document, IEnumerable<string> models, List<string> catalog)
         {
             if (string.IsNullOrWhiteSpace(document) || !Path.IsPathRooted(document))

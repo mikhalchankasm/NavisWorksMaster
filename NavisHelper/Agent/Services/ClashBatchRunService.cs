@@ -47,7 +47,7 @@ namespace NavisHelper.Agent.Services
                     var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                     if (string.IsNullOrWhiteSpace(local)) throw new InvalidOperationException("Local application data is unavailable.");
                     checkpoint = new ClashRunCheckpoint(System.IO.Path.Combine(local, "NavisHelper", "Mcp", "checkpoints"), interval, document.FileName,
-                        document.Models.Cast<Model>().Select(m => m.Guid.ToString("N") + m.FileName),
+                        document.Models.Cast<Model>().Select(m => ClashRunCheckpoint.ModelIdentity(document.FileName, m.Guid, m.FileName)),
                         tests.Select(t => SafeGuid(t).ToString("N") + t.DisplayName).ToList());
                     if (recover) return checkpoint.Read(request.RecoverCheckpointId);
                 }
