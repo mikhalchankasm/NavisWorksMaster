@@ -430,7 +430,7 @@ namespace NavisHelper.Agent.Services
             {
                 var now = DateTime.UtcNow;
                 var processed = operation.Tests.Count(test => test.Status == "completed" || test.Status == "failed");
-                return new ClashRunBatchResponse
+                var snapshot = new ClashRunBatchResponse
                 {
                     Applied = true,
                     OperationId = operation.Id,
@@ -463,6 +463,8 @@ namespace NavisHelper.Agent.Services
                     }).ToList(),
                     Warnings = operation.Warnings.ToList(),
                 };
+                snapshot.EtaSeconds = ClashBatchRunRules.EstimateRemainingSeconds(snapshot);
+                return snapshot;
             }
         }
 

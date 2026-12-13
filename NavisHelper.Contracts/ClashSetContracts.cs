@@ -127,6 +127,26 @@ namespace NavisHelper.Agent.Contracts
     {
         public const int MaxBatchSize = 50000;
 
+        public static double? EstimateRemainingSeconds(ClashRunBatchResponse run)
+        {
+            if (run.State == "completed" && run.RemainingTestCount == 0)
+                return 0;
+            if (!run.IsRunning || run.CancelRequested || run.ProcessedTestCount <= 0 ||
+                run.RemainingTestCount <= 0 || run.TestsTruncated)
+                return null;
+
+            // Per-test time excludes pauses between batches. Charge at most one
+            // average test against the current test, even if it is unusually long.
+            var spent = run.Tests.Where(t => t.Status == "completed" || t.Status == "failed")
+                .Sum(t => (double)t.ElapsedMs);
+            if (spent <= 0)
+                return null;
+            var mean = spent / run.ProcessedTestCount;
+            var credit = Math.Min(mean, Math.Max(0L, run.CurrentTestElapsedMs));
+            var remaining = mean * run.RemainingTestCount - credit;
+            return remaining > 0 ? (double?)(remaining / 1000.0) : null;
+        }
+
         public static int ClampBatchSize(int? requested, int defaultValue = 10)
         {
             var raw = requested.GetValueOrDefault(defaultValue);
@@ -308,6 +328,8 @@ namespace NavisHelper.Agent.Contracts
         public DateTime? UpdatedAtUtc { get; set; }
         public DateTime? CompletedAtUtc { get; set; }
         public long ElapsedMs { get; set; }
+        public double ElapsedSeconds => Math.Max(0L, ElapsedMs) / 1000.0;
+        public double? EtaSeconds { get; set; }
         public string Message { get; set; }
         public List<ClashRunTestResult> Tests { get; set; } = new List<ClashRunTestResult>();
         public bool TestsTruncated { get; set; }
