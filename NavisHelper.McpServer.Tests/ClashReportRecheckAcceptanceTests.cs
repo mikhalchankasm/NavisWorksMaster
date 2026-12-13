@@ -89,6 +89,7 @@ public sealed class ClashReportRecheckAcceptanceTests
         Assert.Contains("models.CollectionChanged += OnReportModelsChanged;", host, StringComparison.Ordinal);
         Assert.Contains("_trackedReportModels.CollectionChanged -= OnReportModelsChanged;", host, StringComparison.Ordinal);
         Assert.Matches(@"void OnReportModelsChanged\([^)]*\)\s*\{[^}]*if \(!_fbxLevelExportJobService\.IsPublishingCopy\)\s*" +
+            @"\{\s*_measureMinDistanceService\.ResetCapture\(\);\s*" +
             @"_commandService\.FailRunningClashReport\(", host);
         Assert.Matches(@"void FailRunningClashReport\([^)]*\)\s*\{\s*_reportDocument\s*=\s*null;\s*_reportDocumentKey\s*=\s*null;", service);
     }
