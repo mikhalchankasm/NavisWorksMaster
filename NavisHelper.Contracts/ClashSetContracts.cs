@@ -106,6 +106,8 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ClashRunBatchRequest
     {
+        public int? CheckpointEveryNTests { get; set; }
+        public string RecoverCheckpointId { get; set; }
         public bool? Apply { get; set; }
         public List<string> TestNames { get; set; } = new List<string>();
         public List<string> TestHandles { get; set; } = new List<string>();
@@ -306,6 +308,10 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ClashRunBatchResponse
     {
+        public string CheckpointId { get; set; }
+        public string CheckpointFile { get; set; }
+        public int? CheckpointEveryNTests { get; set; }
+        public int? CheckpointProcessedCount { get; set; }
         public bool Applied { get; set; }
         public string OperationId { get; set; }
         public string State { get; set; }

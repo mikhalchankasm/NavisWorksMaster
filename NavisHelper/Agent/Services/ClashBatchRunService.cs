@@ -29,6 +29,30 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(document));
             request = request ?? new ClashRunBatchRequest();
             var tests = ClashApiCompat.GetClashTests(document.GetClash()).ToList();
+            var interval = request.CheckpointEveryNTests.GetValueOrDefault();
+            var recover = !string.IsNullOrEmpty(request.RecoverCheckpointId);
+            if (interval < 0 || interval > 50000)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "checkpointEveryNTests must be 0-50000.");
+            if (recover && (request.Apply == true || interval != 0 || request.FirstN.HasValue ||
+                request.AutoContinue == true || request.BatchSize.GetValueOrDefault(10) != 10 || request.PerTestTimeoutSeconds.GetValueOrDefault(300) != 300 ||
+                request.TestNames?.Count > 0 || request.TestHandles?.Count > 0 || !string.IsNullOrEmpty(request.NamePrefix)))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Recovery is preview-only. Omit scope, execution options and checkpoint interval.");
+            ClashRunCheckpoint checkpoint = null;
+            if (recover || interval > 0)
+            {
+                if (document.IsModified)
+                    throw new AgentCommandException(ErrorCodes.SchemaViolation, "Use a saved, unmodified document for checkpoint start or recovery.");
+                try
+                {
+                    var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                    if (string.IsNullOrWhiteSpace(local)) throw new InvalidOperationException("Local application data is unavailable.");
+                    checkpoint = new ClashRunCheckpoint(System.IO.Path.Combine(local, "NavisHelper", "Mcp", "checkpoints"), interval, document.FileName,
+                        document.Models.Cast<Model>().Select(m => ClashRunCheckpoint.ModelIdentity(document.FileName, m.Guid, m.FileName)),
+                        tests.Select(t => SafeGuid(t).ToString("N") + t.DisplayName).ToList());
+                    if (recover) return checkpoint.Read(request.RecoverCheckpointId);
+                }
+                catch (Exception ex) { throw new AgentCommandException(ErrorCodes.CommandFailed, "Checkpoint unavailable. " + ex.Message); }
+            }
             var selected = ResolveTests(tests, request);
             if (request.FirstN.HasValue)
                 selected = selected.Take(Math.Max(0, request.FirstN.Value)).ToList();
@@ -44,6 +68,7 @@ namespace NavisHelper.Agent.Services
                 {
                     Applied = false,
                     State = "planned",
+                    CheckpointEveryNTests = checkpoint?.Interval,
                     TotalTestCount = selected.Count,
                     RemainingTestCount = selected.Count,
                     BatchSize = batchSize,
@@ -65,7 +90,7 @@ namespace NavisHelper.Agent.Services
                 Position = tests.IndexOf(test),
                 TestGuid = SafeGuid(test),
             }).ToList();
-            return StartTargets(targets, batchSize, timeout, document, autoContinue);
+            return StartTargets(targets, batchSize, timeout, document, autoContinue, checkpoint);
         }
 
         public ClashRunBatchResponse StartNames(IEnumerable<string> names, int batchSize, int timeoutSeconds, Document document = null, bool autoContinue = false)
@@ -94,7 +119,8 @@ namespace NavisHelper.Agent.Services
             return StartTargets(targets, batchSize, timeoutSeconds, document, autoContinue);
         }
 
-        private ClashRunBatchResponse StartTargets(IList<RunTarget> targets, int batchSize, int timeoutSeconds, Document document, bool autoContinue)
+        private ClashRunBatchResponse StartTargets(IList<RunTarget> targets, int batchSize, int timeoutSeconds, Document document,
+            bool autoContinue, ClashRunCheckpoint checkpoint = null)
         {
             var operation = new Operation
             {
@@ -106,6 +132,7 @@ namespace NavisHelper.Agent.Services
                 StartedAtUtc = DateTime.UtcNow,
                 UpdatedAtUtc = DateTime.UtcNow,
                 DocumentKey = BuildDocumentKey(document),
+                Checkpoint = checkpoint,
             };
             var index = 0;
             foreach (var target in targets)
@@ -122,6 +149,11 @@ namespace NavisHelper.Agent.Services
             }
             if (operation.Tests.Count == 0)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "No created tests are available for runAfterCreate.");
+            if (checkpoint != null)
+            {
+                try { checkpoint.Save(Snapshot(operation)); }
+                catch (Exception ex) { throw new AgentCommandException(ErrorCodes.CommandFailed, "Cannot initialize checkpoint. No tests started. " + ex.Message); }
+            }
             lock (_sync)
             {
                 PruneOperations();
@@ -202,10 +234,7 @@ namespace NavisHelper.Agent.Services
                 operation.CancelRequested = true;
                 operation.UpdatedAtUtc = DateTime.UtcNow;
                 if (operation.State == "paused")
-                {
-                    operation.State = "cancelled";
-                    operation.CompletedAtUtc = DateTime.UtcNow;
-                }
+                    Complete(operation, "cancelled");
             }
             var response = Snapshot(operation);
             response.CancelAccepted = true;
@@ -261,6 +290,7 @@ namespace NavisHelper.Agent.Services
                 {
                     operation.State = "paused";
                     operation.UpdatedAtUtc = DateTime.UtcNow;
+                    SaveProgress(operation);
                     return;
                 }
                 if (!operation.Targets.TryGetValue(row.Index, out target))
@@ -321,6 +351,8 @@ namespace NavisHelper.Agent.Services
                     operation.UpdatedAtUtc = DateTime.UtcNow;
                     if (documentChanged)
                         Complete(operation, "failed");
+                    else if (operation.Checkpoint != null && operation.Checkpoint.Due(row.Index))
+                        SaveProgress(operation);
                 }
             }
             if (operation.State == "running")
@@ -363,13 +395,26 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static void Complete(Operation operation, string state)
+        private void SaveProgress(Operation operation)
+        {
+            if (operation.Checkpoint == null) return;
+            try { operation.Checkpoint.Save(Snapshot(operation)); }
+            catch (Exception ex)
+            {
+                Logger.Warn("Clash checkpoint update failed: " + ex.Message);
+                const string warning = "Checkpoint update failed. Check checkpointProcessedCount. Verify results in the model before recovery.";
+                if (!operation.Warnings.Contains(warning)) operation.Warnings.Add(warning);
+            }
+        }
+
+        private void Complete(Operation operation, string state)
         {
             operation.State = state;
             operation.Current = null;
             operation.CurrentStartedAtUtc = null;
             operation.UpdatedAtUtc = DateTime.UtcNow;
             operation.CompletedAtUtc = operation.UpdatedAtUtc;
+            SaveProgress(operation);
         }
 
         private void Schedule(Operation operation)
@@ -434,6 +479,10 @@ namespace NavisHelper.Agent.Services
                 {
                     Applied = true,
                     OperationId = operation.Id,
+                    CheckpointId = operation.Checkpoint?.FileName == null ? null : operation.Id,
+                    CheckpointFile = operation.Checkpoint?.FileName,
+                    CheckpointEveryNTests = operation.Checkpoint?.Interval,
+                    CheckpointProcessedCount = operation.Checkpoint?.Saved,
                     State = operation.State,
                     IsRunning = operation.State == "running",
                     CancelRequested = operation.CancelRequested,
@@ -470,6 +519,7 @@ namespace NavisHelper.Agent.Services
 
         private sealed class Operation
         {
+            public ClashRunCheckpoint Checkpoint;
             public string Id;
             public string State;
             public int BatchSize;

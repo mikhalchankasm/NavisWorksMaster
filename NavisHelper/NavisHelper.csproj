@@ -528,6 +528,7 @@
     <Compile Include="Agent\Services\ClashTestTransferExporterService.cs" />
     <Compile Include="Agent\Services\ClashBatchtestImportService.cs" />
     <Compile Include="Agent\Services\ClashBatchRunService.cs" />
+    <Compile Include="Agent\Services\ClashRunCheckpoint.cs" />
     <Compile Include="Agent\Services\ClashReportArtifactWriter.cs" />
     <Compile Include="Agent\Services\ClashReportItemProcessingService.cs" />
     <Compile Include="Agent\Services\ClashReportClusterProcessingService.cs" />

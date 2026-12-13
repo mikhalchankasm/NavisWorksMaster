@@ -13,6 +13,7 @@
              Link="HostServices\FindItemsMatchSet.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\ClashReportOperationTracker.cs"
              Link="HostServices\ClashReportOperationTracker.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\ClashRunCheckpoint.cs" Link="HostServices\ClashRunCheckpoint.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\ProtectedModeApprovals.cs"
              Link="HostServices\ProtectedModeApprovals.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\ProtectedModeGate.cs"
