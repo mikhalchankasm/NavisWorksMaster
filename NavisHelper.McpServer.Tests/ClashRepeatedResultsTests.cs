@@ -32,9 +32,9 @@ public sealed class ClashRepeatedResultsTests
         var twin = new Node();
         var b = new Node();
         var filter = new ClashPairFilter<Node>(new List<string> { " ИЗОЛ ", "service" });
-        Assert.True(filter.Excludes("Area / изоляция", b.Path));
-        Assert.True(filter.Excludes(a.Path, "Root / SERVICE / pipe"));
-        Assert.False(filter.Excludes(a.Path, b.Path));
+        Assert.True(filter.Excludes("Area / изоляция"));
+        Assert.True(filter.Excludes("Root / SERVICE / pipe"));
+        Assert.False(filter.Excludes(a.Path));
         Assert.True(filter.KeepPair(1, a, b));
         Assert.False(filter.KeepPair(1, b, a));
         Assert.False(filter.KeepPair(1, a, b));
@@ -54,7 +54,7 @@ public sealed class ClashRepeatedResultsTests
         var a = new Node();
         var nodes = Enumerable.Range(0, 11).Select(i => new Node { Path = i == 4 ? "skip" : "same" }).ToList();
         var filter = new ClashPairFilter<Node>(new List<string> { "skip" });
-        var kept = nodes.Concat(nodes).Where(b => !filter.Excludes(a.Path, b.Path) && filter.KeepPair(1, a, b)).ToList();
+        var kept = nodes.Concat(nodes).Where(b => !filter.Excludes(a.Path) && !filter.Excludes(b.Path) && filter.KeepPair(1, a, b)).ToList();
         var pages = new List<Node>();
         var offset = 0;
         while (offset < kept.Count)
@@ -66,8 +66,10 @@ public sealed class ClashRepeatedResultsTests
         Assert.Equal(nodes.Where(x => x.Path != "skip"), pages);
         var listing = Read("NavisHelper", "Agent", "Services", "DocumentCommandService.Clash.Listing.cs");
         Assert.Contains("needItemContext || byPair || filter.HasExclusions", listing);
-        Assert.True(listing.IndexOf("filter.Excludes(", StringComparison.Ordinal) < listing.IndexOf("filter.KeepPair(", StringComparison.Ordinal));
-        Assert.True(listing.IndexOf("filter.KeepPair(", StringComparison.Ordinal) < listing.IndexOf("SortClashResultSummaries(", StringComparison.Ordinal));
+        int exclude = listing.IndexOf("filter.Excludes(", StringComparison.Ordinal);
+        int pair = listing.IndexOf("filter.KeepPair(", StringComparison.Ordinal);
+        int sort = listing.IndexOf("SortClashResultSummaries(", StringComparison.Ordinal);
+        Assert.True(exclude >= 0 && pair > exclude && sort > pair);
     }
 
     [Fact]

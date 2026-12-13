@@ -122,11 +122,11 @@ namespace NavisHelper.Agent.Contracts
         public int UnresolvedPairCount { get; private set; }
         public const string RepresentativeRule = "first_in_test_traversal";
 
-        public bool Excludes(string firstPath, string secondPath)
+        public bool Excludes(string path)
         {
+            if (string.IsNullOrEmpty(path)) return false;
             foreach (var token in _exclusions)
-                if ((firstPath ?? "").IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    (secondPath ?? "").IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                if (path.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0) return true;
             return false;
         }
 

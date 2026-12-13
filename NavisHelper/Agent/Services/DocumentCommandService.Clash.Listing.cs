@@ -142,9 +142,8 @@ namespace NavisHelper.Agent.Services
                     if (filter.HasExclusions)
                     {
                         var source = resultBySummary[row];
-                        var a = ResolvePrimaryClashItem(source.CompositeItem1, source.Item1, source.Selection1);
-                        var b = ResolvePrimaryClashItem(source.CompositeItem2, source.Item2, source.Selection2);
-                        if (filter.Excludes(BuildItemPath(a), BuildItemPath(b)))
+                        if (filter.Excludes(BuildItemPath(ResolvePrimaryClashItem(source.CompositeItem1, source.Item1, source.Selection1))) ||
+                            filter.Excludes(BuildItemPath(ResolvePrimaryClashItem(source.CompositeItem2, source.Item2, source.Selection2))))
                         {
                             response.ExcludedPathCount++;
                             continue;
