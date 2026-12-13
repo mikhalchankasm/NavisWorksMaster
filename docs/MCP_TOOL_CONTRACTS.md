@@ -841,8 +841,9 @@ Printed paths can coincide. Use single-item handles to compare siblings and veri
 Optional `preferInnerCylinder=true` checks each multi-geometry side before radius filtering. It requires two sibling leaves
 with nested coaxial circular walls and matching end planes. The conservative mesh check supports regular triangulated
 walls with one axial band between two end rings, at least 12 sectors and up to 8192 triangles per leaf.
-Unsupported or ambiguous pairs require explicit
-single-leaf handles. A single geometry stays unchanged. Default false preserves aggregate measurement.
+The inner radius must clear the outer polygon's apothem including mesh tolerances. Thin gaps may be rejected
+even with aligned rings. Unsupported or ambiguous pairs require explicit single-leaf handles.
+A single geometry stays unchanged. Default false preserves aggregate measurement.
 `innerCylinderSelectedA` and `innerCylinderSelectedB` flag narrowing. Warnings explain the radii in document units.
 Input and total geometry counts remain original. Bounding boxes and clearance use the selected geometry.
 The smaller radius does not establish material or prove that the selected surface is steel.

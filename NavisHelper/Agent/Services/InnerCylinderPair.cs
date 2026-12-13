@@ -37,8 +37,10 @@ namespace NavisHelper.Agent.Services
             if (!(da.Unit.Cross(db.Unit).Length * Math.Max(r1, r2) <= tolerance)) return -1;
             if (!((a.start - b.start).Length <= tolerance && (a.end - b.end).Length <= tolerance) &&
                 !((a.start - b.end).Length <= tolerance && (a.end - b.start).Length <= tolerance)) return -1;
-            if (r1 + 2 * tolerance < b.apothem) return 0;
-            if (r2 + 2 * tolerance < a.apothem) return 1;
+            // Both fitted walls may deviate radially even when axial tolerance is tiny.
+            var margin = 2 * tolerance + (r1 + r2) * 0.0001;
+            if (r1 + margin < b.apothem) return 0;
+            if (r2 + margin < a.apothem) return 1;
             return -1;
         }
 
@@ -48,9 +50,16 @@ namespace NavisHelper.Agent.Services
             var origin = vertices[0];
             var points = vertices.Select(p => p - origin).ToArray();
             if (!points.All(p => p.Length < double.MaxValue)) return null;
-            // First triangle is either a cap (normal) or a wall triangle (one axial edge).
-            var u = points[1];
-            var v = points[2];
+            // Prefer a wide base for the axis, avoiding narrow, noise-sensitive cap triangles.
+            var best = 0;
+            double area = 0;
+            for (var i = 0; i < points.Length; i += 3)
+            {
+                var size = (points[i + 1] - points[i]).Cross(points[i + 2] - points[i]).Length;
+                if (size > area) { best = i; area = size; }
+            }
+            var u = points[best + 1] - points[best];
+            var v = points[best + 2] - points[best];
             foreach (var candidate in new[] { u, v, v - u, u.Cross(v) })
             {
                 if (!(candidate.Length > 0)) continue;

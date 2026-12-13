@@ -61,6 +61,24 @@ public sealed class MeasureMinDistanceCylinderTests
     }
 
     [Fact]
+    public void RadialFitUncertaintyIsIndependentOfTubeLength()
+    {
+        Assert.Equal(-1, Select(Wall(.99515, height: .01), Wall(1, height: .01)));
+        Assert.Equal(-1, Select(Wall(1, 12), Wall(1.02, 12)));
+    }
+
+    [Fact]
+    public void ThinCapTriangleFirstKeepsTheSameAxis()
+    {
+        var mesh = Wall(1);
+        var cap = new[] { mesh[0], mesh[1] + new V(0, .000006, .000008), mesh[7] };
+        mesh.InsertRange(0, cap);
+        Assert.Equal(0, Select(mesh, Wall(2)));
+        mesh.Reverse();
+        Assert.Equal(0, Select(mesh, Wall(2)));
+    }
+
+    [Fact]
     public void MissingOrRepeatedFacesInvalidVerticesAndMixedShapesReject()
     {
         var mesh = Wall(1);
