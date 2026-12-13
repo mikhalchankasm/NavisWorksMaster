@@ -798,6 +798,11 @@ still resolved so the operator can review all conflicts and missing sides.
 `clash_run_batch` resolves exact names, current test handles, and/or a name
 prefix, then returns immediately with `operationId`. It runs one native test per
 UI callback and pauses after `batchSize`. Continue with `clash_run_resume`.
+With `autoContinue=false`, each pause is an in-memory checkpoint in this host.
+Restarting the process loses that state. `elapsedSeconds` includes pauses.
+`etaSeconds` estimates the remaining test time from completed and failed test durations
+before row limiting, excluding future pauses and scheduling delays. It is zero on
+completion and absent or null when no estimate is available, including while paused.
 `clash_run_status` is read-only and bypasses `host_busy`;
 `cancel_clash_run` is cooperative and also bypasses `host_busy`.
 

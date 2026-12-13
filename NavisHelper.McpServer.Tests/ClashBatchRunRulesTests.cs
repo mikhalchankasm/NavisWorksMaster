@@ -6,6 +6,37 @@ namespace NavisHelper.McpServer.Tests;
 public sealed class ClashBatchRunRulesTests
 {
     [Fact]
+    public void EstimateUsesActiveTestTimeAndSurvivesCounterOnlyResponses()
+    {
+        var run = new ClashRunBatchResponse
+        {
+            State = "running", IsRunning = true, ElapsedMs = 120500, ProcessedTestCount = 10, RemainingTestCount = 30,
+            Tests = Enumerable.Range(0, 10).Select(i => new ClashRunTestResult { Status = i == 0 ? "failed" : "completed", ElapsedMs = 2000 }).ToList(),
+        };
+        Assert.Equal(120.5, run.ElapsedSeconds);
+        Assert.Equal(60.0, ClashBatchRunRules.EstimateRemainingSeconds(run));
+        run.CurrentTestElapsedMs = 1000;
+        Assert.Equal(59.0, ClashBatchRunRules.EstimateRemainingSeconds(run));
+        run.CurrentTestElapsedMs = 50000;
+        run.EtaSeconds = ClashBatchRunRules.EstimateRemainingSeconds(run);
+        ClashTestRowLimit.Apply(run, 0);
+        Assert.Empty(run.Tests);
+        Assert.Equal(58.0, run.EtaSeconds);
+    }
+
+    [Theory]
+    [InlineData("running", 0, 4, null)]
+    [InlineData("paused", 2, 2, null)]
+    [InlineData("cancelled", 1, 3, null)]
+    [InlineData("failed", 1, 3, null)]
+    [InlineData("completed", 4, 0, 0.0)]
+    public void EstimateHandlesEmptyAndStoppedRuns(string state, int done, int remaining, double? expected)
+    {
+        var run = new ClashRunBatchResponse { State = state, IsRunning = state == "running", ProcessedTestCount = done, RemainingTestCount = remaining };
+        Assert.Equal(expected, ClashBatchRunRules.EstimateRemainingSeconds(run));
+    }
+
+    [Fact]
     public void ClampBatchSize_AllowsLargeBatchesUpToFiftyThousand()
     {
         Assert.Equal(10, ClashBatchRunRules.ClampBatchSize(null));
