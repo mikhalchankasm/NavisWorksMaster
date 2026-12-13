@@ -101,7 +101,7 @@ internal sealed class NavisworksClashSetTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Read-only async run progress/per-test outcomes; bypasses host_busy.")]
+    [Description("Read-only async run progress (processedTestCount/totalTestCount) and per-test outcomes; bypasses host_busy.")]
     [ToolCapabilities(ToolEffects.None, RequiresHost = true, RequiresDocument = false)]
     public async Task<ClashRunBatchResponse> ClashRunStatus(
         [Description("Run id: clash_run_batch/clash_tests_from_sets.")] string operationId,

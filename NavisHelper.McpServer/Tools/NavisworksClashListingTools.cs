@@ -12,7 +12,7 @@ internal sealed class NavisworksClashListingTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Lists tests and per-test clash counts/metrics. Read-only.")]
+    [Description("Lists tests and per-test clash counts/metrics (tests[].total). Read-only.")]
     [ToolCapabilities(ToolEffects.None, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashListTestsResponse> ClashListTests(
         [Description("Tests per page; max 10000.")] int limit = 200,

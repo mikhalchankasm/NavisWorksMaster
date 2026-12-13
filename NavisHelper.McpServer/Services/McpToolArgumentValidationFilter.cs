@@ -70,8 +70,11 @@ internal static class McpToolArgumentValidationFilter
             var suggestion = FindSuggestion(name, allowed);
             return suggestion == null ? "'" + name + "'" : "'" + name + "' (did you mean '" + suggestion + "'?)";
         });
+        var accepted = allowed.Count == 0
+            ? "This tool accepts no parameters."
+            : "Allowed parameters: " + string.Join(", ", allowed.OrderBy(name => name, StringComparer.Ordinal)) + ".";
         return "Unknown parameter(s) for tool '" + toolName + "': " + string.Join(", ", details) +
-               ". The command was not executed.";
+               ". The command was not executed. " + accepted;
     }
 
     private static string FindSuggestion(string value, IEnumerable<string> candidates)
