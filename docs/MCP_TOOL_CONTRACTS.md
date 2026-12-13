@@ -801,6 +801,10 @@ UI callback and pauses after `batchSize`. Continue with `clash_run_resume`.
 `clash_run_status` is read-only and bypasses `host_busy`;
 `cancel_clash_run` is cooperative and also bypasses `host_busy`.
 
+Read `processedTestCount` against `totalTestCount` for progress and `remainingTestCount`
+for outstanding work. `elapsedMs` covers the run. Set `waitForCompletion=true` with
+`waitSeconds` for a bounded wait. Without that flag the status check returns immediately.
+
 `clash_pair_tests_create`, `clash_run_batch`, `clash_run_resume`, `clash_run_status`,
 `cancel_clash_run`, and `clash_manage_tests` accept `maxTestRows` (default 25,
 clamped to 0–5000; 0 returns counters only). The MCP server caps `tests` after the
@@ -1277,6 +1281,7 @@ Outputs:
 | `returnedTestCount` | int | Tests returned after `limit`. |
 | `truncated` | bool | `true` when not all tests were returned. |
 | `tests[]` | array | `testIndex`, `handle`, `testHandle`, `name`, `total`, `new`, `active`, `statusCounts`. |
+| `tests[].total` | int | Result count for that test, including when `includeStatusCounts=false`. A missing field is a decoding error. |
 
 ## `clash_list_results`
 

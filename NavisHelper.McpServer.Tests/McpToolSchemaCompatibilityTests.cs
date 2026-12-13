@@ -357,6 +357,11 @@ public sealed class McpToolSchemaCompatibilityTests
         Assert.Contains("action", error, StringComparison.Ordinal);
         Assert.Contains("operation", error, StringComparison.Ordinal);
         Assert.Contains("not executed", error, StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith("Allowed parameters: apply, operation.", error, StringComparison.Ordinal);
         Assert.Null(McpToolArgumentValidationFilter.Validate("clash_manage_tests", new[] { "operation", "apply" }));
+
+        McpToolArgumentValidationFilter.InitializeForTests("mcp_error_contract");
+        Assert.EndsWith("accepts no parameters.", McpToolArgumentValidationFilter.Validate("mcp_error_contract", new[] { "limit" }));
+        Assert.Null(McpToolArgumentValidationFilter.Validate("mcp_error_contract", Array.Empty<string>()));
     }
 }

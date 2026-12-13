@@ -8,6 +8,13 @@ Pass `--read-only` in the client's MCP server configuration to hide and refuse t
 
 ## First Calls
 
+Use the active input schema in `tools/list`. Unknown top-level arguments stop execution
+and the error lists accepted names. `list_root_items` takes `limit`, while
+`list_item_children` accepts `parentPath`. `select_items` changes selection immediately.
+Preview `section_box` with `operation="set"` or `"clear"` and `apply=false`. Set
+`apply=true` to perform the change. `capture_current_view` and `viewpoint_set_camera`
+also require `apply=true` to write the file or move the camera.
+
 1. If the user asks to open the last Navisworks model, call `open_latest_navisworks_file`.
 2. Call `mcp_health_check`.
 3. If `ok=false`, call `mcp_recent_calls` and inspect `recommendedActions`. If health reports an MCP server/plugin version mismatch, update both from the same NavisHelper package before write operations.
