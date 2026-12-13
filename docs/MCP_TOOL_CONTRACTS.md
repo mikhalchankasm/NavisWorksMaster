@@ -1043,6 +1043,7 @@ Outputs:
 | `started`, `processCreated`, `processExited`, `exitCode`, `processId` | scalar | Process result. `started=false` when an early exit is confirmed; `processCreated` remains true to show that `Process.Start` succeeded. |
 | `navisworksVersion`, `roamerPath`, `filePath` | scalar | Selected executable and file. |
 | `openedRecentFile`, `recentFile` | scalar/object | Present when the file came from Recent File List. |
+| `cloudStubDetected` | bool or null | True if the resolved local path had Windows `RecallOnDataAccess` before launch or attachment. Missing or null means unknown or no file. The probe only reads attributes. No automatic download or timeout extension is requested. |
 | `waitedForHost`, `hostReady`, `host` | scalar/object | `host.instanceId` should be used for follow-up tools when multiple hosts may exist. |
 | `outcome`, `failureReason` | scalar | `host_ready`, `process_exited`, `host_timeout`, `process_created`, or `attached_to_existing_host`. `process_created` is the immediate snapshot used when `waitForHost=false`; it does not claim later host readiness. `attached_to_existing_host` means no process was started -- see *Attaching* below. |
 | `startupElapsedMs`, `elapsedMs`, `elapsedHuman`, `message`, `warnings[]` | scalar/array | `startupElapsedMs` covers process creation and monitoring; legacy `elapsedMs` also includes request preparation such as version/file resolution. |

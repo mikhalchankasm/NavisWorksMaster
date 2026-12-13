@@ -41,6 +41,24 @@ internal sealed class NavisworksLaunchService
         _roamerPathForVersion = roamerPathForVersion ?? GetRoamerPath;
     }
 
+    internal static void CheckCloudFile(StartNavisworksResponse response, Func<string, FileAttributes> readAttributes)
+    {
+        if (string.IsNullOrEmpty(response.FilePath))
+            return;
+
+        const FileAttributes recallOnDataAccess = (FileAttributes)0x00400000;
+        try
+        {
+            response.CloudStubDetected = (readAttributes(response.FilePath) & recallOnDataAccess) != 0;
+            if (response.CloudStubDetected == true)
+                response.Warnings.Add("This file has RecallOnDataAccess. Cloud download may delay opening. Check local availability if host startup times out.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException)
+        {
+            response.Warnings.Add("File availability could not be checked. Cloud status is unknown.");
+        }
+    }
+
     public async Task<StartNavisworksResponse> StartAsync(
         string navisworksVersion,
         string filePath,
@@ -97,6 +115,7 @@ internal sealed class NavisworksLaunchService
         response.NavisworksVersion = version;
         response.RoamerPath = roamerPath;
         response.FilePath = effectiveFilePath;
+        CheckCloudFile(response, File.GetAttributes);
 
         // Attach before launching, but only to a host proven to hold the requested
         // file. Discovery reports a document title, which is a file name: two models of
