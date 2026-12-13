@@ -51,10 +51,41 @@ public sealed class DuplicateGeometryTests
         Assert.Equal(new[] { 0, 2 }, Assert.Single(result).ItemIndexes);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1000)]
+    public void GeoreferencedCoordinatesIncludeExactToleranceButRejectLargerShifts(double mmPerUnit)
+    {
+        foreach (var toleranceMm in new[] { 0.001, 1.0 })
+        {
+            var items = new[] { 0.0, toleranceMm, toleranceMm + 0.001 }.Select((mm, index) => Item(index, "A", "p", "a", (1e9 + mm) / mmPerUnit));
+            var result = DuplicateGeometryRules.Group(items, 0.01, "all", 25, false, out _, 0, out _, toleranceMm / mmPerUnit);
+            Assert.Equal(new[] { 0, 1 }, Assert.Single(result).ItemIndexes);
+        }
+    }
+
+    [Fact]
+    public void InvalidMaxCannotMatchAFiniteBox()
+    {
+        var items = new[] { Item(0, "A", "p", "a", 1), Item(1, "A", "p", "b", 1) };
+        items[1].MaxX = double.PositiveInfinity;
+        Assert.Throws<ArgumentException>(() => DuplicateGeometryRules.Group(items, 0.01, "all", 25, false, out _, 0, out _, 0.1));
+    }
+
+    [Fact]
+    public void DecimalBoundaryInMetresIncludesOnlyTheExpectedPair()
+    {
+        var items = new[] { 0.7, 0.8, 0.8000001 }.Select((x, index) => Item(index, "A", "p", "a", x));
+        var result = DuplicateGeometryRules.Group(items, 0.01, "all", 25, false, out _, 0, out _, 0.1);
+        Assert.Equal(new[] { 0, 1 }, Assert.Single(result).ItemIndexes);
+    }
+
     [Fact]
     public void LiteralNameExclusionsRunBeforeGrouping()
     {
-        var patterns = new List<string> { " ИЗОЛ ", "insul", "[x]" };
+        var patterns = DuplicateGeometryRules.NormalizePatterns(new List<string> { " ИЗОЛ ", "insul", "[x]", "изол" });
+        Assert.Equal(3, patterns.Count);
+        Assert.Null(DuplicateGeometryRules.NormalizePatterns(new List<string>()));
         Assert.Null(DuplicateGeometryRules.ValidateOptions(0.5, patterns));
         Assert.True(DuplicateGeometryRules.Excluded("Pipe Insulation", patterns));
         Assert.True(DuplicateGeometryRules.Excluded("pipe [x]", patterns));

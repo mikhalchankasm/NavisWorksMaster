@@ -86,9 +86,18 @@ namespace NavisHelper.Agent.Contracts
             return null;
         }
 
-        public static bool Excluded(string displayName, List<string> patterns)
+        public static List<string> NormalizePatterns(List<string> patterns)
         {
-            return patterns != null && patterns.Any(p => (displayName ?? "").IndexOf(p.Trim(), StringComparison.OrdinalIgnoreCase) >= 0);
+            return patterns == null || patterns.Count == 0
+                ? null : patterns.Select(p => p.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        public static bool Excluded(string displayName, List<string> normalizedPatterns)
+        {
+            if (normalizedPatterns == null || displayName == null) return false;
+            foreach (var pattern in normalizedPatterns)
+                if (displayName.IndexOf(pattern, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return false;
         }
 
         public static List<DuplicateGeometryGroup> Group(IEnumerable<DuplicateGeometryCandidate> items,
@@ -151,11 +160,18 @@ namespace NavisHelper.Agent.Contracts
 
             private bool Near(double a, double b)
             {
-                return Math.Abs(a - b) <= _distance + Math.Min(_distance * 1e-8, Math.Max(Math.Abs(a), Math.Abs(b)) * 4e-16);
+                // Budget one binary64 rounding step at the scale of the endpoints, including
+                // survey coordinates where the subtraction can swamp a very small distance.
+                var scale = Math.Max(_distance, Math.Max(Math.Abs(a), Math.Abs(b)));
+                return Math.Abs(a - b) <= _distance + scale * 2.220446049250313e-16;
             }
 
             public string Assign(DuplicateGeometryCandidate item)
             {
+                if (double.IsNaN(item.MaxX) || double.IsInfinity(item.MaxX) ||
+                    double.IsNaN(item.MaxY) || double.IsInfinity(item.MaxY) ||
+                    double.IsNaN(item.MaxZ) || double.IsInfinity(item.MaxZ))
+                    throw new ArgumentException("Bounding box coordinates must be finite.");
                 var root = _withinRoot ? item.RootKey : null;
                 var x = Cell(item.MinX);
                 var y = Cell(item.MinY);
@@ -171,12 +187,12 @@ namespace NavisHelper.Agent.Contracts
                     {
                         if (--_comparisonsLeft < 0)
                             throw new InvalidOperationException("Duplicate comparison limit reached. Narrow the scope or reduce toleranceMm.");
-                        if (first != null && other.Index >= first.Index) break;
+                        // The service assigns each item its scan index. Callers may supply indices out of order.
+                        if (first != null && other.Index >= first.Index) continue;
                         if (Near(item.MinX, other.MinX) && Near(item.MinY, other.MinY) && Near(item.MinZ, other.MinZ)
                             && Near(item.MaxX, other.MaxX) && Near(item.MaxY, other.MaxY) && Near(item.MaxZ, other.MaxZ))
                         {
                             first = other;
-                            break;
                         }
                     }
                 }

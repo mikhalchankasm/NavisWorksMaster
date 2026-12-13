@@ -1409,7 +1409,10 @@ Each box joins the first scanned representative with equal primitive count and
 all six coordinate differences within tolerance, or starts a new group. Representatives
 stay fixed. Two members can differ by up to twice the tolerance. Groups do not chain.
 `within_root` maintains separate representatives per root. A dense search exceeding
-8 million comparisons fails with a request to narrow the scope.
+8 million comparisons fails with a request to narrow the scope. The inclusive test
+allows one binary64 relative rounding step at the coordinate scale. The index rejects
+nonfinite or out-of-range cell coordinates (`abs(floor(min / tolerance / 2)) >= 10^15`
+in document units). Increase the tolerance for an out-of-range index.
 
 `excludeNamePatterns` skips items before grouping if the geometry item's display name
 contains any listed literal substring (trimmed, case insensitive, at most 32 non-blank

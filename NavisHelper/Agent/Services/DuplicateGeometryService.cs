@@ -18,6 +18,7 @@ namespace NavisHelper.Agent.Services
             request = request ?? new FindDuplicateGeometryRequest();
             var validation = DuplicateGeometryRules.ValidateOptions(request.ToleranceMm, request.ExcludeNamePatterns);
             if (validation != null) throw new AgentCommandException(ErrorCodes.SchemaViolation, validation);
+            var excludedNames = DuplicateGeometryRules.NormalizePatterns(request.ExcludeNamePatterns);
             string mode;
             if (!DuplicateGeometryModes.TryNormalize(request.Mode, out mode))
                 throw new AgentCommandException(ErrorCodes.SchemaViolation,
@@ -57,7 +58,7 @@ namespace NavisHelper.Agent.Services
                     break;
                 }
                 seen.Add(item);
-                if (request.ExcludeNamePatterns != null && DuplicateGeometryRules.Excluded(item.DisplayName, request.ExcludeNamePatterns))
+                if (excludedNames != null && DuplicateGeometryRules.Excluded(item.DisplayName, excludedNames))
                 {
                     response.ExcludedItemCount++;
                     continue;
