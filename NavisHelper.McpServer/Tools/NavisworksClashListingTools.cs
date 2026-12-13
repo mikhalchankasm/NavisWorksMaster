@@ -37,22 +37,22 @@ internal sealed class NavisworksClashListingTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Read-only results: statuses, assignees, item names/roots/paths; after clash_list_tests. Grouping invalidates handles; result names stay valid.")]
+    [Description("Results after clash_list_tests. Grouping invalidates handles but preserves result names.")]
     [ToolCapabilities(ToolEffects.None, RequiresHost = true, RequiresDocument = true)]
     public Task<ClashListResultsResponse> ClashListResults(
         [Description("Test name: exact, else contains; empty=all.")] string testName = "",
-        [Description("Result rows per page; max 50000.")] int limit = 500,
+        [Description("Rows/page, max 50000.")] int limit = 500,
         [Description("Statuses: New, Active, Reviewed, Approved, Resolved.")] List<string> statusFilters = null,
-        [Description("Include all statuses.")] bool includeAllStatuses = false,
-        [Description("Zero-based result offset.")] int resultOffset = 0,
-        [Description("Include item names and roots.")] bool includeItemNames = true,
-        [Description("Include full item paths.")] bool includeItemPaths = false,
-        [Description("Include assignee.")] bool includeAssignedTo = true,
-        [Description("Include up to 20 newest comments.")] bool includeComments = false,
+        [Description("All statuses.")] bool includeAllStatuses = false,
+        [Description("Zero-based offset.")] int resultOffset = 0,
+        [Description("Names and roots.")] bool includeItemNames = true,
+        [Description("Full paths.")] bool includeItemPaths = false,
+        [Description("Assignee.")] bool includeAssignedTo = true,
+        [Description("Up to 20 latest comments.")] bool includeComments = false,
         [Description("Fold repeated rows.")] bool dedupe = false,
-        [Description("Keep the first result per unordered pair of native items in each test, independent of point. Cannot be combined with dedupe.")] bool deduplicateByElementPair = false,
-        [Description("Skip results when either primary path contains any listed literal substring. Case insensitive, up to 32.")] List<string> excludePathSubstrings = null,
-        [Description("Include ignored results.")] bool includeIgnored = false,
+        [Description("First row per unordered item pair per test. Requires dedupe=false.")] bool deduplicateByElementPair = false,
+        [Description("Skip either path matching any of 32 case-insensitive substrings.")] List<string> excludePathSubstrings = null,
+        [Description("Ignored rows.")] bool includeIgnored = false,
         [Description("Host instance_id.")] string instanceId = "",
         [Description("Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
