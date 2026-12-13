@@ -226,6 +226,20 @@ namespace NavisHelper.Agent.Contracts
     {
         public bool Apply { get; set; }
         public int CurrentlyHiddenItemCount { get; set; }
+        public int? RemainingHiddenCount { get; set; }
+        public List<string> Warnings { get; set; } = new List<string>();
+
+        public void RecordRemaining(int? remaining)
+        {
+            if (!Apply)
+                return;
+            RemainingHiddenCount = remaining;
+            if (!remaining.HasValue)
+                Warnings.Add("Visibility could not be verified after show_all. Check show_all(apply=false) before retrying.");
+            else if (remaining.Value > 0)
+                Warnings.Add("Hidden items remain after one visibility pass. Inspect show_all(apply=false) for the remaining roots.");
+        }
+
         public int WouldRevealItemCount { get; set; }
         public int? RevealedItemCount { get; set; }
         public int AffectedRootCount { get; set; }

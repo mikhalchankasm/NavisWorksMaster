@@ -364,7 +364,7 @@ namespace NavisHelper.Agent.Services
                     document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
             }
 
-            return new ShowAllResponse
+            var response = new ShowAllResponse
             {
                 Apply = apply,
                 CurrentlyHiddenItemCount = hiddenCount,
@@ -376,6 +376,29 @@ namespace NavisHelper.Agent.Services
                 AffectedItemsPreviewTruncated = hiddenItems.Count > previewLimit,
                 AffectedItemsPreview = BuildVisibilityPreview(hiddenItems, previewLimit),
             };
+
+            // The original count describes the input to SetHidden. A second search
+            // can expose descendants that were hidden under another hidden node.
+            if (apply)
+            {
+                int? remaining = null;
+                try
+                {
+                    if (hiddenCount == 0)
+                        remaining = 0;
+                    else
+                    {
+                        using (var pending = FindHiddenItems(document))
+                            remaining = pending.Count;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    NavisHelper.Core.Logger.Warn("show_all visibility verification failed: " + ex.Message);
+                }
+                response.RecordRemaining(remaining);
+            }
+            return response;
         }
     }
 }

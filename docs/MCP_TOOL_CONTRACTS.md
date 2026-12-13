@@ -1478,6 +1478,15 @@ and `transparencyOverridden`. Colours are uppercase `#RRGGBB` (null if unavailab
 transparency is a whole percentage, 0–100. Override flags compare colour bytes
 case-insensitively and rounded transparency percentages, rather than recording provenance.
 
+## `show_all`
+
+`currentlyHiddenItemCount` and `wouldRevealItemCount` describe the initial search.
+`revealedItemCount` retains its original meaning, the number submitted to the visibility operation.
+With `apply=true`, inspect `remainingHiddenCount` for the result of one pass. Zero means clear.
+A positive count or a failed verification produces a warning. An absent or null count means
+unverified, including on dry runs and older hosts. Use `show_all(apply=false)` to inspect
+remaining roots before deciding whether to repeat the operation.
+
 ## `selection_export_bounding_boxes`
 
 Writes the bounding box of every selected item to a CSV file and answers with a summary of
