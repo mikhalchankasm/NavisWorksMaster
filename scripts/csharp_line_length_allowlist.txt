@@ -34,7 +34,6 @@ NavisHelper.McpServer/Tools/NavisworksClashTransferTools.cs=3:278
 NavisHelper.McpServer/Tools/NavisworksClashZoneTools.cs=2:309
 NavisHelper.McpServer/Tools/NavisworksDatasmithExportTools.cs=2:395
 NavisHelper.McpServer/Tools/NavisworksDocumentTools.cs=2:258
-NavisHelper.McpServer/Tools/NavisworksDuplicateGeometryTools.cs=1:289
 NavisHelper.McpServer/Tools/NavisworksFbxLevelExportTools.cs=3:754
 NavisHelper.McpServer/Tools/NavisworksFindItemsJobTools.cs=2:356
 NavisHelper.McpServer/Tools/NavisworksHostTools.cs=7:345

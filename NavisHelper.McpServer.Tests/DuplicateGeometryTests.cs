@@ -65,6 +65,16 @@ public sealed class DuplicateGeometryTests
     }
 
     [Fact]
+    public void ScanOrderIsIndependentOfIndexesAndOverflowCannotMatch()
+    {
+        var items = new[] { Item(2, "A", "p", "a", 0), Item(1, "A", "p", "b", 2), Item(0, "A", "p", "c", 1) };
+        var groups = DuplicateGeometryRules.Group(items, 0.01, "all", 25, false, out _, 0, out _, 1);
+        Assert.Equal(new[] { 0, 2 }, Assert.Single(groups).ItemIndexes);
+        var distant = new[] { Item(1, "A", "p", "a", -1e308), Item(2, "A", "p", "b", 1e308) };
+        Assert.Empty(DuplicateGeometryRules.Group(distant, 0.01, "all", 25, false, out _, 0, out _, double.MaxValue));
+    }
+
+    [Fact]
     public void InvalidMaxCannotMatchAFiniteBox()
     {
         var items = new[] { Item(0, "A", "p", "a", 1), Item(1, "A", "p", "b", 1) };

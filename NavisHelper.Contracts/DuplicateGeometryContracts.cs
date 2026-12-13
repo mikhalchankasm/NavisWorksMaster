@@ -135,8 +135,9 @@ namespace NavisHelper.Agent.Contracts
         // Representatives stay fixed. A chain of nearby boxes must not bridge a gap larger than the tolerance.
         private sealed class ToleranceIndex
         {
-            private readonly Dictionary<(string, int, long, long, long), List<DuplicateGeometryCandidate>> _cells =
-                new Dictionary<(string, int, long, long, long), List<DuplicateGeometryCandidate>>();
+            private readonly Dictionary<(string, int, long, long, long), List<int>> _cells =
+                new Dictionary<(string, int, long, long, long), List<int>>();
+            private readonly List<DuplicateGeometryCandidate> _representatives = new List<DuplicateGeometryCandidate>();
             private readonly double _distance;
             private readonly bool _withinRoot;
             private int _comparisonsLeft = 8000000;
@@ -163,7 +164,7 @@ namespace NavisHelper.Agent.Contracts
                 // Budget one binary64 rounding step at the scale of the endpoints, including
                 // survey coordinates where the subtraction can swamp a very small distance.
                 var scale = Math.Max(_distance, Math.Max(Math.Abs(a), Math.Abs(b)));
-                return Math.Abs(a - b) <= _distance + scale * 2.220446049250313e-16;
+                return Math.Abs(a - b) - _distance <= scale * 2.220446049250313e-16;
             }
 
             public string Assign(DuplicateGeometryCandidate item)
@@ -176,34 +177,36 @@ namespace NavisHelper.Agent.Contracts
                 var x = Cell(item.MinX);
                 var y = Cell(item.MinY);
                 var z = Cell(item.MinZ);
-                DuplicateGeometryCandidate first = null;
-                List<DuplicateGeometryCandidate> bucket;
+                int first = _representatives.Count;
+                List<int> bucket;
                 for (var i = x - 1; i <= x + 1; i++)
                 for (var j = y - 1; j <= y + 1; j++)
                 for (var k = z - 1; k <= z + 1; k++)
                 {
                     if (!_cells.TryGetValue((root, item.PrimitiveCount, i, j, k), out bucket)) continue;
-                    foreach (var other in bucket)
+                    foreach (var id in bucket)
                     {
+                        // IDs increase in scan order, independently of the caller's item indexes.
+                        if (id >= first) break;
                         if (--_comparisonsLeft < 0)
                             throw new InvalidOperationException("Duplicate comparison limit reached. Narrow the scope or reduce toleranceMm.");
-                        // The service assigns each item its scan index. Callers may supply indices out of order.
-                        if (first != null && other.Index >= first.Index) continue;
+                        var other = _representatives[id];
                         if (Near(item.MinX, other.MinX) && Near(item.MinY, other.MinY) && Near(item.MinZ, other.MinZ)
                             && Near(item.MaxX, other.MaxX) && Near(item.MaxY, other.MaxY) && Near(item.MaxZ, other.MaxZ))
                         {
-                            first = other;
+                            first = id;
+                            break;
                         }
                     }
                 }
-                if (first == null)
+                if (first == _representatives.Count)
                 {
                     var key = (root, item.PrimitiveCount, x, y, z);
-                    if (!_cells.TryGetValue(key, out bucket)) _cells[key] = bucket = new List<DuplicateGeometryCandidate>();
-                    bucket.Add(item);
-                    first = item;
+                    if (!_cells.TryGetValue(key, out bucket)) _cells[key] = bucket = new List<int>();
+                    bucket.Add(first);
+                    _representatives.Add(item);
                 }
-                return first.Index.ToString("D6", CultureInfo.InvariantCulture);
+                return first.ToString("D6", CultureInfo.InvariantCulture);
             }
         }
 
