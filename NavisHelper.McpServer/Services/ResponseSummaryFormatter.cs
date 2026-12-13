@@ -749,6 +749,7 @@ internal static class ResponseSummaryFormatter
         {
             summary["apply"] = showAll.Apply;
             summary["currently_hidden_item_count"] = showAll.CurrentlyHiddenItemCount;
+            summary["remaining_hidden_count"] = showAll.RemainingHiddenCount;
             summary["would_reveal_item_count"] = showAll.WouldRevealItemCount;
             summary["revealed_item_count"] = showAll.RevealedItemCount;
             summary["affected_preview_count"] = showAll.AffectedItemsPreview.Count;
