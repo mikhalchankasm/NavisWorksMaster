@@ -14,6 +14,36 @@ public sealed class SectionBoxSetTests
 {
     private static BoxVector3 V(double x, double y, double z) => new BoxVector3 { X = x, Y = y, Z = z };
 
+    [Theory]
+    [InlineData("meters", 1000, 60, 10, false)]
+    [InlineData("meters", 1000, 60.001, 10, true)]
+    [InlineData("millimeters", 1, 10000, 60000, false)]
+    [InlineData("millimeters", 1, 10000, 60001, true)]
+    public void WidthWarningUsesDocumentUnitsAndIgnoresVerticalHeight(string units, double scale, double x, double y, bool expected)
+    {
+        var box = SectionBoxWriteRules.FromMinMax(V(0, 0, 0), V(x, y, 90000 / scale), units);
+        Assert.Equal(expected, SectionBoxWriteRules.ExceedsFramingWidth(box, scale));
+    }
+
+    [Fact]
+    public void RotatedSixtyMetresDoesNotWarnAtTheBoundary()
+    {
+        var box = SectionBoxWriteRules.FromMinMax(V(0, 0, 0), V(63, 16, 2), "meters");
+        box.Axes[0] = V(0.8, 0.6, 0);
+        box.Axes[1] = V(-0.6, 0.8, 0);
+        Assert.False(SectionBoxWriteRules.ExceedsFramingWidth(box, 1000));
+    }
+
+    [Fact]
+    public void WidthWarningAccountsForRotationAndIgnoresClear()
+    {
+        Assert.False(SectionBoxWriteRules.ExceedsFramingWidth(null, 1000));
+        var box = SectionBoxWriteRules.FromMinMax(V(0, 0, 0), V(50, 50, 1), "meters");
+        Assert.False(SectionBoxWriteRules.ExceedsFramingWidth(box, 1000));
+        box.Axes = SectionBoxGeometryRules.AxesFromQuaternion(0, 0, Math.Sin(Math.PI / 8), Math.Cos(Math.PI / 8));
+        Assert.True(SectionBoxWriteRules.ExceedsFramingWidth(box, 1000));
+    }
+
     public static IEnumerable<object[]> Rotations() => new[]
     {
         new object[] { 0.0, 0.0, 0.0, 1.0 },
