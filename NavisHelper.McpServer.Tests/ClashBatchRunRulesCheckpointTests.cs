@@ -83,6 +83,15 @@ public sealed class ClashBatchRunRulesCheckpointTests : IDisposable
     }
 
     [Fact]
+    public void RejectContradictoryOutcomesEvenWithAMatchingTotal()
+    {
+        var run = Snapshot(1);
+        run.Tests[0].Status = "failed";
+        Open().Save(run);
+        Assert.Throws<InvalidDataException>(() => Open().Read(_id));
+    }
+
+    [Fact]
     public void RejectInconsistentRows()
     {
         var writer = Open();

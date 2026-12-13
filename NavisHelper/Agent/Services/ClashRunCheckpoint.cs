@@ -28,12 +28,13 @@ namespace NavisHelper.Agent.Services
             public string Host { get; set; }
             public string Document { get; set; }
             public string Fingerprint { get; set; }
-            public List<string> TestCatalog { get; set; }
             public ClashRunBatchResponse Run { get; set; }
         }
 
         private readonly string _root;
         private readonly Record _record;
+        private readonly Lazy<string> _fingerprint;
+        private readonly List<string> _catalog;
         public int Interval { get; }
         public int? Saved { get; private set; }
         public string FileName { get; private set; }
@@ -44,17 +45,22 @@ namespace NavisHelper.Agent.Services
                 throw new InvalidDataException("Checkpoints require a saved document.");
             Interval = interval;
             _root = root;
-            string digest;
-            using (var sha = SHA256.Create())
-            using (var file = new FileStream(document, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 128, FileOptions.SequentialScan))
-                digest = Convert.ToBase64String(sha.ComputeHash(file));
+            _catalog = catalog;
+            _fingerprint = new Lazy<string>(() =>
+            {
+                using (var sha = SHA256.Create())
+                using (var file = new FileStream(document, FileMode.Open, FileAccess.Read, FileShare.Read, 1024 * 128, FileOptions.SequentialScan))
+                {
+                    var digest = Convert.ToBase64String(sha.ComputeHash(file));
+                    var identities = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new { models, catalog }));
+                    return digest + "/" + Convert.ToBase64String(sha.ComputeHash(identities));
+                }
+            });
             _record = new Record
             {
                 Version = 1,
                 Host = Environment.MachineName + "/" + Process.GetCurrentProcess().Id,
                 Document = Path.GetFullPath(document),
-                Fingerprint = digest + "/" + JsonConvert.SerializeObject(models),
-                TestCatalog = catalog,
             };
         }
 
@@ -73,6 +79,7 @@ namespace NavisHelper.Agent.Services
         public void Save(ClashRunBatchResponse snapshot)
         {
             var path = Resolve(snapshot.OperationId);
+            _record.Fingerprint = _fingerprint.Value;
             snapshot.CheckpointId = snapshot.OperationId;
             snapshot.CheckpointFile = path;
             snapshot.CheckpointProcessedCount = snapshot.ProcessedTestCount;
@@ -101,19 +108,21 @@ namespace NavisHelper.Agent.Services
             if (old == null || old.Version != 1 || old.Run == null || old.Run.OperationId != id || old.Run.CheckpointId != id)
                 throw new InvalidDataException("Invalid checkpoint identity or format.");
             if (!string.Equals(old.Document, _record.Document, StringComparison.OrdinalIgnoreCase) ||
-                old.Fingerprint != _record.Fingerprint || old.TestCatalog == null || !old.TestCatalog.SequenceEqual(_record.TestCatalog))
+                old.Fingerprint != _fingerprint.Value)
                 throw new InvalidDataException("The document, appended models or ordered clash test list changed. Recovery refused.");
             var run = old.Run;
             if (run.Tests == null || run.Tests.Count == 0 || run.Tests.Count != run.TotalTestCount || run.TestsTruncated ||
-                run.CheckpointProcessedCount != run.ProcessedTestCount || run.ProcessedTestCount != run.Tests.Count(t => t?.Status == "completed" || t?.Status == "failed") ||
+                run.CheckpointProcessedCount != run.ProcessedTestCount || run.ProcessedTestCount != run.SucceededTestCount + run.FailedTestCount ||
+                run.SucceededTestCount != run.Tests.Count(t => t?.Status == "completed") || run.FailedTestCount != run.Tests.Count(t => t?.Status == "failed") ||
+                run.ProcessedTestCount + run.RemainingTestCount != run.TotalTestCount ||
                 run.RemainingTestCount != run.Tests.Count(t => t?.Status == "pending"))
                 throw new InvalidDataException("Invalid checkpoint counts.");
             var handles = new HashSet<int>();
             foreach (var row in run.Tests)
             {
                 int index;
-                if (row == null || !ClashHandleHelper.TryParseTestHandle(row.TestHandle, out index) || index < 1 || index > old.TestCatalog.Count ||
-                    !handles.Add(index) || old.TestCatalog[index - 1].Substring(32) != row.TestName)
+                if (row == null || row.Index != handles.Count + 1 || !ClashHandleHelper.TryParseTestHandle(row.TestHandle, out index) || index < 1 || index > _catalog.Count ||
+                    !handles.Add(index) || _catalog[index - 1].Substring(32) != row.TestName)
                     throw new InvalidDataException("Invalid checkpoint test identity.");
             }
             run.Applied = false;

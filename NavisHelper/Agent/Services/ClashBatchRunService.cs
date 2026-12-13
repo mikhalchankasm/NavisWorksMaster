@@ -34,8 +34,9 @@ namespace NavisHelper.Agent.Services
             if (interval < 0 || interval > 50000)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "checkpointEveryNTests must be 0-50000.");
             if (recover && (request.Apply == true || interval != 0 || request.FirstN.HasValue ||
+                request.AutoContinue == true || request.BatchSize.GetValueOrDefault(10) != 10 || request.PerTestTimeoutSeconds.GetValueOrDefault(300) != 300 ||
                 request.TestNames?.Count > 0 || request.TestHandles?.Count > 0 || !string.IsNullOrEmpty(request.NamePrefix)))
-                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Recovery is preview-only. Omit scope and checkpoint interval.");
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Recovery is preview-only. Omit scope, execution options and checkpoint interval.");
             ClashRunCheckpoint checkpoint = null;
             if (recover || interval > 0)
             {

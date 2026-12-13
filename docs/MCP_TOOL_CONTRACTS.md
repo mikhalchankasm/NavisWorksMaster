@@ -811,7 +811,8 @@ It stays local until removed. After an update failure the run continues with a w
 Compare `checkpointProcessedCount` to `processedTestCount` for the last committed progress.
 
 After a restart, call `clash_run_batch` with only `recoverCheckpointId`, `apply=false` and optional host and row limit.
-The saved document path and content, model identities and complete ordered test GUID/name list must match.
+The saved document path and content, model identities and digest of the complete ordered test GUID/name list must match.
+Each write includes all selected rows. Choose a larger interval for large runs to reduce synchronous file I/O.
 The historical response has `state="checkpoint"` and no live operation ID. Inspect `testsTruncated` before using rows.
 Verify results in the model and explicitly submit the required test handles as a new batch.
 No model save, replay or live resume is implicit. A completed row does not prove that its results survived.
