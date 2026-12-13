@@ -346,9 +346,25 @@ namespace NavisHelper.Agent.Services
                 case MeasureSideSelectorKind.Path:
                 {
                     var trimmed = path.Trim();
-                    var resolved = _searchService.ResolveSingleItem(document, string.Empty, trimmed, null);
-                    collection.Add(resolved);
-                    resolvedLabel = SearchService.PrintItemPath(resolved);
+                    var matches = _searchService.ResolveExactPathCandidates(document, trimmed);
+                    if (matches.Count == 0)
+                        throw new AgentCommandException(ErrorCodes.CommandFailed, "path" + sideLabel
+                            + " was not found. Use the exact printed path or replace it with matchHandle" + sideLabel + " from find_items.");
+                    if (matches.Count > 1)
+                    {
+                        var preview = MeasurePathAmbiguity.Preview(sideLabel, document.Units.ToString(), matches,
+                            _sessionStore.Add, ReadCandidateBounds);
+                        var json = Newtonsoft.Json.JsonConvert.SerializeObject(preview, new Newtonsoft.Json.JsonSerializerSettings
+                        {
+                            ContractResolver = new Newtonsoft.Json.Serialization.CamelCasePropertyNamesContractResolver(),
+                            NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore,
+                        });
+                        throw new AgentCommandException(ErrorCodes.CommandFailed,
+                            "Ambiguous path" + sideLabel + ". Inspect candidates and replace path" + sideLabel
+                            + " with one matchHandle" + sideLabel + ". No measurement performed. " + json);
+                    }
+                    collection.Add(matches[0]);
+                    resolvedLabel = SearchService.PrintItemPath(matches[0]);
                     return collection;
                 }
 
@@ -390,6 +406,12 @@ namespace NavisHelper.Agent.Services
                 default:
                     throw new AgentCommandException(ErrorCodes.SchemaViolation, "Side " + sideLabel + " selector is required.");
             }
+        }
+
+        private static BoundingBoxInfo ReadCandidateBounds(ModelItem item)
+        {
+            using (var items = new ModelItemCollection { item })
+                return ReadBoundingBoxInfo(items, "path candidate", new List<string>());
         }
 
         private static BoundingBoxInfo ReadBoundingBoxInfo(ModelItemCollection items, string label, IList<string> warnings)
