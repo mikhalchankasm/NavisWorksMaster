@@ -795,9 +795,12 @@ still resolved so the operator can review all conflicts and missing sides.
 
 ## Asynchronous clash runs
 
-`clash_run_batch` resolves exact names, current test handles, and/or a name
-prefix, then returns immediately with `operationId`. It runs one native test per
-UI callback and pauses after `batchSize`. Continue with `clash_run_resume`.
+`clash_run_batch` requires exact names, current test handles, a name prefix,
+or `runAll=true`. Use `firstN` to cap the filtered scope. The `runAll=true`
+option selects every test and cannot be combined with filters or `firstN`.
+`apply=false` previews the scope. `apply=true` returns
+`operationId` immediately. Each UI callback runs one native test. The operation
+pauses after `batchSize` unless `autoContinue=true`. Continue with `clash_run_resume`.
 `clash_run_status` is read-only and bypasses `host_busy`;
 `cancel_clash_run` is cooperative and also bypasses `host_busy`.
 

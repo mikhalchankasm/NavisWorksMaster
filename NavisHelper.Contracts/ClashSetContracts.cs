@@ -107,6 +107,7 @@ namespace NavisHelper.Agent.Contracts
     public sealed class ClashRunBatchRequest
     {
         public bool? Apply { get; set; }
+        public bool? RunAll { get; set; }
         public List<string> TestNames { get; set; } = new List<string>();
         public List<string> TestHandles { get; set; } = new List<string>();
         public string NamePrefix { get; set; }
@@ -126,6 +127,18 @@ namespace NavisHelper.Agent.Contracts
     public static class ClashBatchRunRules
     {
         public const int MaxBatchSize = 50000;
+
+        public static string GetScopeError(ClashRunBatchRequest request)
+        {
+            bool hasFilter = request.TestNames?.Count > 0 || request.TestHandles?.Count > 0 ||
+                !string.IsNullOrWhiteSpace(request.NamePrefix);
+            if (request.RunAll == true)
+                return hasFilter || request.FirstN.HasValue
+                    ? "Use runAll=true without testNames, testHandles, namePrefix or firstN."
+                    : null;
+
+            return hasFilter ? null : "Choose a scope with testNames, testHandles, namePrefix or runAll=true.";
+        }
 
         public static int ClampBatchSize(int? requested, int defaultValue = 10)
         {
