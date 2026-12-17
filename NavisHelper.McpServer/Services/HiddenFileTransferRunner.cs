@@ -301,6 +301,7 @@ internal static class HiddenFileTransferRunner
             using var process = new Process();
             var startInfo = new ProcessStartInfo(runnerPath)
             {
+                WorkingDirectory = navisworksDirectory,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,

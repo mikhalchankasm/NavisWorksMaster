@@ -104,6 +104,29 @@ namespace NavisHelper.Agent.Contracts
     /// </summary>
     public sealed class TransferItemIndex<T>
     {
+        private bool _rootsOnly;
+
+        // Only callers enumerating document roots may create this strict path-only index.
+        public static TransferItemIndex<T> CreateRootsOnly(IEnumerable<T> roots,
+            Func<T, TransferItemCandidate<T>> describe, Action checkDeadline)
+        {
+            var index = new TransferItemIndex<T> { _rootsOnly = true };
+            var steps = 0;
+            checkDeadline();
+            foreach (var root in roots)
+            {
+                if (++steps % TransferItemIndexBudget.DeadlineCheckInterval == 0) checkDeadline();
+                var candidate = describe(root);
+                if (candidate != null && IsRootPath(candidate.Path) &&
+                    string.Equals(candidate.Path, candidate.Name, StringComparison.OrdinalIgnoreCase)) index.Add(candidate);
+            }
+            checkDeadline();
+            return index;
+        }
+
+        private static bool IsRootPath(string path) =>
+            !string.IsNullOrWhiteSpace(path) && path.IndexOfAny(new[] { '/', '\\' }) < 0;
+
         private readonly Dictionary<string, List<TransferItemCandidate<T>>> _byGuid = new Dictionary<string, List<TransferItemCandidate<T>>>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, List<TransferItemCandidate<T>>> _byElementId = new Dictionary<string, List<TransferItemCandidate<T>>>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, List<TransferItemCandidate<T>>> _byPath = new Dictionary<string, List<TransferItemCandidate<T>>>(StringComparer.OrdinalIgnoreCase);
@@ -126,7 +149,7 @@ namespace NavisHelper.Agent.Contracts
             Count++;
             AddKey(_byGuid, candidate.InstanceGuid, candidate);
             AddKey(_byElementId, candidate.ElementId, candidate);
-            AddKey(_byPath, candidate.Path, candidate);
+            AddKey(_byPath, candidate.Path, candidate, _rootsOnly);
             AddKey(_byName, candidate.Name, candidate);
         }
 
@@ -136,6 +159,13 @@ namespace NavisHelper.Agent.Contracts
                 return NotFound(0);
             if (!IsEvaluated)
                 return new TransferItemResolution<T> { Matched = false, MatchKind = TransferItemMatchKinds.NotEvaluated };
+
+            if (_rootsOnly)
+            {
+                if (!IsRootPath(reference.Path) || !_byPath.TryGetValue(reference.Path, out var roots)) return NotFound(0);
+                return roots.Count == 1 ? Matched(roots[0], TransferItemMatchKinds.Path, 1)
+                    : new TransferItemResolution<T> { MatchKind = TransferItemMatchKinds.AmbiguousName, CandidateCount = roots.Count };
+            }
 
             if (TryResolveExact(_byGuid, reference.InstanceGuid, reference, TransferItemMatchKinds.Guid, out var byGuid))
                 return byGuid;
@@ -244,11 +274,11 @@ namespace NavisHelper.Agent.Contracts
             };
         }
 
-        private static void AddKey(Dictionary<string, List<TransferItemCandidate<T>>> map, string rawKey, TransferItemCandidate<T> candidate)
+        private static void AddKey(Dictionary<string, List<TransferItemCandidate<T>>> map, string rawKey, TransferItemCandidate<T> candidate, bool exact = false)
         {
             if (string.IsNullOrWhiteSpace(rawKey))
                 return;
-            var key = rawKey.Trim();
+            var key = exact ? rawKey : rawKey.Trim();
             if (!map.TryGetValue(key, out var list))
             {
                 list = new List<TransferItemCandidate<T>>(1);

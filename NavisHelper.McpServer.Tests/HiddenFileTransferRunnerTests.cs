@@ -9,6 +9,28 @@ namespace NavisHelper.McpServer.Tests;
 
 public sealed class HiddenFileTransferRunnerTests
 {
+    [Fact]
+    public void ClashTestTransferRootsOnlyIsPerCallAndReachesTheSharedImportRequest()
+    {
+        var parameter = typeof(NavisworksTransferTools).GetMethod(nameof(NavisworksTransferTools.TransferClashTests))!
+            .GetParameters().Single(p => p.Name == "rootsOnly");
+        Assert.Equal(false, parameter.DefaultValue);
+        Assert.False(new ClashTestsSnapshotImportRequest().RootsOnly);
+        var json = JsonSerializer.Serialize(new ClashTestsSnapshotImportRequest { RootsOnly = true });
+        Assert.True(JsonSerializer.Deserialize<ClashTestsSnapshotImportRequest>(json)!.RootsOnly);
+        var source = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper.McpServer", "Tools", "NavisworksTransferTools.cs"));
+        Assert.Contains("rootsOnly: rootsOnly", source);
+        Assert.Contains("rootsOnly: false", source); // project-data defaults are unchanged
+        Assert.Contains("RootsOnly = rootsOnly", source); // common import for hidden, JSON and open sources
+    }
+
+    [Fact]
+    public void RunnerStartsFromTheResolvedNavisworksDirectory()
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper.McpServer", "Services", "HiddenFileTransferRunner.cs"));
+        Assert.Contains("WorkingDirectory = navisworksDirectory", source);
+    }
+
     private static NavisworksTransferTools CreateTransferTools(HiddenFileTransferRunner.HiddenTransferExecutor executor) =>
         new(new NavisworksToolContext(new HostBridgeClient(new McpCallLogger()), null, null, null, null), executor);
 

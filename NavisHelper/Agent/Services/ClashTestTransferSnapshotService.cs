@@ -105,7 +105,7 @@ namespace NavisHelper.Agent.Services
             TransferItemIndex<ModelItem> itemIndex = needsItemIndex
                 ? SavedViewpointTransferService.BuildTargetItemIndex(document, apply, response.Warnings,
                     tests.Where(t => t != null).SelectMany(t => new[] { t.SideA, t.SideB })
-                        .Where(side => side?.ExplicitItems != null).SelectMany(side => side.ExplicitItems))
+                        .Where(side => side?.ExplicitItems != null).SelectMany(side => side.ExplicitItems), rootsOnly: request.RootsOnly)
                 : null;
 
             var existingNames = new HashSet<string>(
@@ -148,7 +148,7 @@ namespace NavisHelper.Agent.Services
                 response.PlannedTestCount++;
                 ImportSingleTest(
                     document, clash, dto, targetSetFolderPath, plannedAvailableSets, remappedSetPaths, availableBaseIgnoreRules,
-                    conflictPolicy, apply, includeComments,
+                    conflictPolicy, apply, includeComments, request.RootsOnly,
                     itemIndex, existingNames, missingSetTracker, previewLimit, response);
             }
 
@@ -294,6 +294,7 @@ namespace NavisHelper.Agent.Services
             string conflictPolicy,
             bool apply,
             bool includeComments,
+            bool rootsOnly,
             TransferItemIndex<ModelItem> itemIndex,
             HashSet<string> existingNames,
             HashSet<string> missingSetTracker,
@@ -332,6 +333,13 @@ namespace NavisHelper.Agent.Services
             if (hadTruncatedSide)
                 warningParts.Add("Source explicit item selection was truncated during export.");
             var warning = warningParts.Count > 0 ? string.Join(" ", warningParts) : null;
+
+            if (rootsOnly && (needsRemapInTest > 0 || hadTruncatedSide))
+            {
+                response.FailedTestCount++;
+                AddPreview(response, dto, targetName, "blocked", missingInTest, needsRemapInTest, 0, warning, previewLimit);
+                return;
+            }
 
             if (!apply)
             {

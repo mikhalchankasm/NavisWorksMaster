@@ -78,6 +78,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ClashTestsSnapshotImportRequest
     {
+        public bool RootsOnly { get; set; }
         public ClashTestTransferSnapshotPackage Package { get; set; }
         public string TargetSetFolderPath { get; set; }
         public List<string> PlannedAvailableSetPaths { get; set; } = new List<string>();
