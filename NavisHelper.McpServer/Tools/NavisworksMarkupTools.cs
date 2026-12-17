@@ -108,7 +108,7 @@ internal sealed class NavisworksMarkupTools : NavisworksToolBase
         + "false preserves the current orthographic or perspective camera orientation and its section box. Current-view worldBoxes also preserve framing. Defaults to rectangle and dry-run.")]
     [ToolCapabilities(ToolEffects.View | ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<MarkupSelectionResponse> MarkupSelection(
-        [Description("Saved viewpoint name. Slashes are replaced with spaces so the name is safe inside a folder path.")] string name,
+        [Description("Saved viewpoint leaf name. Only outer whitespace is trimmed; slash, backslash and internal spaces are literal.")] string name,
         [Description("Optional folder path under Saved Viewpoints, for example MTR/240103-ТХ. Missing folders are created only when apply=true.")] string folderPath = "",
         [Description("Selection source. Only current_selection is currently supported.")] string source = "current_selection",
         [Description("Optional explicit world boxes to mark where nothing can be selected, for example a place a drawing says a pipe should occupy. "
@@ -153,11 +153,14 @@ internal sealed class NavisworksMarkupTools : NavisworksToolBase
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         [Description("Minimum screen radius per axis for worldBoxes with autoTopView=false, from 1 to 200 pixels. "
             + "Default is 8; use 2 for small point markers. Independent of minMarkSizeMm and the deprecated minRadiusPixels alias.")] int minScreenRadiusPixels = 8,
+        [Description("Optional stableItemId or positional itemId from list_saved_viewpoints. Requires overwrite=true, one cluster, "
+            + "and exact name/folderPath. Invalid targets fail even in preview; this mode never creates a view.")] string itemId = "",
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.MarkupSelectionAsync(new MarkupSelectionRequest
         {
             Name = name,
+            ItemId = itemId,
             FolderPath = folderPath,
             Source = source,
             WorldBoxes = worldBoxes,
@@ -225,7 +228,7 @@ internal sealed class NavisworksMarkupTools : NavisworksToolBase
     [Description("Creates one or more saved viewpoints with an enabled Navisworks section box around the current selection plus context. Optional persistent markup and line-based arrow callouts are calculated after the final preset camera and clipping box. It never hides or isolates model items. Defaults to dry-run.")]
     [ToolCapabilities(ToolEffects.View | ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<SectionBoxViewpointResponse> SectionBoxViewpoint(
-        [Description("Saved viewpoint base name. Slashes are replaced with spaces. When clustering creates multiple viewpoints, (1), (2), and so on are appended.")] string name,
+        [Description("Saved viewpoint leaf name; slash, backslash and internal spaces are literal. Multiple clusters append (1), (2), and so on.")] string name,
         [Description("Optional folder path under Saved Viewpoints, for example MTR/240103-ТХ. Missing folders are created only when apply=true.")] string folderPath = "",
         [Description("Selection source. Only current_selection is currently supported.")] string source = "current_selection",
         [Description("Extra context around every cluster bounding box, in millimeters. Default is 1000.")] double boxOffsetMm = 1000,

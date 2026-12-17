@@ -44,6 +44,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class SavedViewpointItemInfo
     {
+        public string StableItemId { get; set; }
         public string ItemId { get; set; }
         public string Name { get; set; }
         public string Path { get; set; }

@@ -25,6 +25,7 @@ namespace NavisHelper.Agent.Contracts
     public sealed class MarkupSelectionRequest : SelectionClusteringOptions
     {
         public string Name { get; set; }
+        public string ItemId { get; set; }
         public string FolderPath { get; set; }
         public string Source { get; set; }
         public bool? AutoTopView { get; set; }
@@ -87,10 +88,12 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class MarkupSelectionResponse
     {
+        public string StableItemId { get; set; }
         public bool Apply { get; set; }
         public string Name { get; set; }
         public string FolderPath { get; set; }
         public string Path { get; set; }
+        public string ItemId { get; set; }
         public string Source { get; set; }
         public bool AutoTopView { get; set; }
         public bool FitToSelection { get; set; }
@@ -195,6 +198,7 @@ namespace NavisHelper.Agent.Contracts
         public string Name { get; set; }
         public string FolderPath { get; set; }
         public string Path { get; set; }
+        public string ItemId { get; set; }
         public string Source { get; set; }
         public double BoxOffsetMm { get; set; }
         public int SelectedItemCount { get; set; }
@@ -217,6 +221,26 @@ namespace NavisHelper.Agent.Contracts
         public int? SkippedItemCount { get; set; }
         public List<SelectionViewpointClusterInfo> Clusters { get; set; } = new List<SelectionViewpointClusterInfo>();
         public List<string> Warnings { get; set; } = new List<string>();
+    }
+
+    public static class MarkupViewpointRules
+    {
+        public static string StableId(System.Guid guid) => guid == System.Guid.Empty ? null : "sv-guid:" + guid.ToString("D");
+
+        public static string NormalizeName(string name) => (name ?? string.Empty).Trim();
+
+        public static string TargetError(bool overwrite, int clusterCount, string name, string folderPath, SavedViewpointItemInfo target)
+        {
+            if (!overwrite || clusterCount != 1)
+                return ErrorCodes.SchemaViolation;
+            if (target == null)
+                return ErrorCodes.SavedViewpointNotFound;
+            if (target.Type != "SavedViewpoint"
+                || !string.Equals(target.Name, name, StringComparison.Ordinal)
+                || !string.Equals(target.ParentPath, folderPath, StringComparison.Ordinal))
+                return ErrorCodes.SchemaViolation;
+            return null;
+        }
     }
 
     public sealed class ZoomToSelectionRequest

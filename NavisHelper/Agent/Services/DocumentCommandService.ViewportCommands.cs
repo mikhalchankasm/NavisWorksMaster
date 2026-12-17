@@ -50,6 +50,10 @@ namespace NavisHelper.Agent.Services
             if (document.SavedViewpoints != null && document.SavedViewpoints.RootItem != null)
             {
                 nodes = BuildSavedViewpointNodes(document.SavedViewpoints.RootItem);
+                if (request.IncludeItemIds != false)
+                    foreach (var node in nodes)
+                        if (node.Item is SavedViewpoint)
+                            node.Info.StableItemId = MarkupViewpointRules.StableId(node.Item.Guid);
             }
             return SavedViewpointAuditReader.Page(nodes.Select(node => node.Info).ToList(), request,
                 index => SavedViewpointAuditReader.Read(nodes[index].Item));
