@@ -144,11 +144,16 @@ namespace NavisHelper.Agent.Services
             var folderExists = true;
             var createdFolderCount = 0;
             GroupItem targetFolder;
+            var updateExisting = request.UpdateExisting == true;
+            SavedViewpoint existing = null;
 
-            if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, normalizedFolderPath, false, out targetFolder, out folderExists, out createdFolderCount))
+            if (updateExisting)
+                existing = ResolveViewpointUpdateTarget(document.SavedViewpoints.RootItem, normalizedFolderPath, sanitizedName, out targetFolder);
+            else if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, normalizedFolderPath, false,
+                out targetFolder, out folderExists, out createdFolderCount))
                 targetFolder = document.SavedViewpoints.RootItem;
 
-            var nameConflict = folderExists && SavedItemExists(targetFolder, sanitizedName);
+            var nameConflict = !updateExisting && folderExists && SavedItemExists(targetFolder, sanitizedName);
             if (apply && nameConflict)
                 throw new AgentCommandException(ErrorCodes.ViewpointNameConflict, "Viewpoint with the same name already exists in the target folder.");
 
@@ -157,7 +162,8 @@ namespace NavisHelper.Agent.Services
             var extraWarnings = new List<string>();
             if (apply)
             {
-                if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, normalizedFolderPath, true, out targetFolder, out folderExists, out createdFolderCount))
+                if (!updateExisting && !TryResolveSavedViewpointFolder(document.SavedViewpoints, normalizedFolderPath, true,
+                    out targetFolder, out folderExists, out createdFolderCount))
                     throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to resolve the target viewpoint folder.");
 
                 if (captureOverrides)
@@ -185,13 +191,28 @@ namespace NavisHelper.Agent.Services
                             }
                         }
 
-                        var captured = document.SavedViewpoints.CaptureRuntimeOverrides();
-                        var savedViewpoint = captured != null
-                            ? captured
-                            : new SavedViewpoint(document.CurrentViewpoint.CreateCopy());
-                        savedViewpoint.DisplayName = sanitizedName;
-                        savedAppearanceOverrides = savedViewpoint.ContainsAppearanceOverrides;
-                        document.SavedViewpoints.AddCopy(targetFolder, savedViewpoint);
+                        using (var current = document.CurrentViewpoint.CreateCopy())
+                        using (var captured = document.SavedViewpoints.CaptureRuntimeOverrides())
+                        using (var savedViewpoint = captured != null
+                            ? (SavedViewpoint)captured.CreateCopy()
+                            : new SavedViewpoint(current))
+                        {
+                            savedViewpoint.DisplayName = sanitizedName;
+                            savedAppearanceOverrides = savedViewpoint.ContainsAppearanceOverrides;
+                            SaveCapturedViewpoint(document, targetFolder, existing, savedViewpoint);
+                            // The override snapshot has no initialized camera. Use the native update
+                            // on the inserted record while temporary materials are still active.
+                            // Refresh the folder after a tree rebuild using the same path rules as creation.
+                            int ignored;
+                            if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, normalizedFolderPath, false,
+                                out targetFolder, out folderExists, out ignored) || !folderExists)
+                                throw new AgentCommandException(ErrorCodes.CommandFailed, "Saved viewpoint folder disappeared.");
+                            var inserted = targetFolder.Children.OfType<SavedViewpoint>().Single(item =>
+                                string.Equals(item.DisplayName, sanitizedName, StringComparison.OrdinalIgnoreCase));
+                            // Replacing the active record can also activate the snapshot's default camera.
+                            if (existing != null) document.CurrentViewpoint.CopyFrom(current);
+                            document.SavedViewpoints.ReplaceFromCurrentView(inserted);
+                        }
                     }
                     finally
                     {
@@ -209,7 +230,7 @@ namespace NavisHelper.Agent.Services
                         DisplayName = sanitizedName,
                     };
 
-                    document.SavedViewpoints.AddCopy(targetFolder, savedViewpoint);
+                    SaveCapturedViewpoint(document, targetFolder, existing, savedViewpoint);
                 }
             }
 
@@ -222,18 +243,57 @@ namespace NavisHelper.Agent.Services
                 NameConflict = nameConflict,
                 FolderExists = folderExists,
                 CreatedFolderCount = apply ? (int?)createdFolderCount : null,
-                Created = apply ? (bool?)true : null,
+                Created = apply ? (bool?)!updateExisting : null,
+                Updated = apply ? (bool?)updateExisting : null,
                 SavedAppearanceOverrides = savedAppearanceOverrides,
                 HighlightedItemCount = highlightedItemCount,
                 Message = apply
-                    ? "Created saved viewpoint '" + sanitizedName + "'."
-                    : "Dry-run only (apply=false): no saved viewpoint was created. Pass apply=true to save '" + sanitizedName + "'.",
+                    ? (updateExisting ? "Updated" : "Created") + " saved viewpoint '" + sanitizedName + "'."
+                    : "Dry-run only (apply=false): no saved viewpoint was changed. Pass apply=true to " +
+                        (updateExisting ? "update" : "save") + " '" + sanitizedName + "'.",
             };
             foreach (var warning in extraWarnings)
                 response.Warnings.Add(warning);
             if (!apply)
-                response.Warnings.Add("Dry-run only (apply=false): no saved viewpoint was created; pass apply=true to save.");
+                response.Warnings.Add("Dry-run only (apply=false): no saved viewpoint was changed; pass apply=true to save.");
             return response;
+        }
+
+        private static void SaveCapturedViewpoint(Document document, GroupItem targetFolder, SavedViewpoint existing, SavedViewpoint savedViewpoint)
+        {
+            if (existing == null)
+            {
+                document.SavedViewpoints.AddCopy(targetFolder, savedViewpoint);
+                return;
+            }
+            var index = targetFolder.Children.IndexOf(existing);
+            if (index < 0)
+                throw new AgentCommandException(ErrorCodes.SavedViewpointNotFound, "The update target is no longer in its folder.");
+            savedViewpoint.Guid = existing.Guid;
+            savedViewpoint.DisplayName = existing.DisplayName;
+            savedViewpoint.Comments.CopyFrom(existing.Comments);
+            document.SavedViewpoints.ReplaceWithCopy(targetFolder, index, savedViewpoint);
+        }
+
+        private static SavedViewpoint ResolveViewpointUpdateTarget(GroupItem root, string folderPath, string name, out GroupItem folder)
+        {
+            folder = root;
+            var segments = SplitFolderPath(folderPath).Concat(new[] { name }).ToArray();
+            for (var segment = 0; segment < segments.Length; segment++)
+            {
+                var children = folder.Children.Cast<SavedItem>().ToList();
+                string errorCode;
+                var index = ViewpointUpdateRules.FindUniqueExactIndex(children.Select(child => child.DisplayName).ToList(), segments[segment], out errorCode);
+                if (errorCode != null)
+                    throw new AgentCommandException(errorCode, "Update requires one exact existing folder/name target: '" + segments[segment] + "'.");
+                var item = children[index];
+                if (segment == segments.Length - 1)
+                    return item as SavedViewpoint ?? throw new AgentCommandException(ErrorCodes.SchemaViolation, "The update target is not a saved viewpoint.");
+                if (!(item is FolderItem))
+                    throw new AgentCommandException(ErrorCodes.SchemaViolation, "The update path must contain only folders.");
+                folder = (FolderItem)item;
+            }
+            throw new AgentCommandException(ErrorCodes.SavedViewpointNotFound, "Saved viewpoint update target was not found.");
         }
 
         public ZoomToSelectionResponse ZoomToSelection(Document document, ZoomToSelectionRequest request)

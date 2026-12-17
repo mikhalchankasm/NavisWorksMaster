@@ -780,6 +780,7 @@ internal static class ResponseSummaryFormatter
             summary["name"] = viewpoint.Name;
             summary["folder_path"] = viewpoint.FolderPath;
             summary["created"] = viewpoint.Created;
+            summary["updated"] = viewpoint.Updated;
             summary["name_conflict"] = viewpoint.NameConflict;
             return summary;
         }

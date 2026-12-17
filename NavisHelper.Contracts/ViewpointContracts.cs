@@ -231,6 +231,7 @@ namespace NavisHelper.Agent.Contracts
         public string Name { get; set; }
         public string FolderPath { get; set; }
         public bool? SaveAppearanceOverrides { get; set; }
+        public bool? UpdateExisting { get; set; }
         public bool? HighlightSelection { get; set; }
         public List<double> HighlightColor { get; set; }
         public bool? Apply { get; set; }
@@ -246,10 +247,35 @@ namespace NavisHelper.Agent.Contracts
         public bool FolderExists { get; set; }
         public int? CreatedFolderCount { get; set; }
         public bool? Created { get; set; }
+        public bool? Updated { get; set; }
         public bool SavedAppearanceOverrides { get; set; }
         public int HighlightedItemCount { get; set; }
         public string Message { get; set; }
         public List<string> Warnings { get; set; } = new List<string>();
+    }
+
+    public static class ViewpointUpdateRules
+    {
+        // Used for each folder segment and the final name; never fall back to a global name search.
+        public static int FindUniqueExactIndex(IList<string> names, string name, out string errorCode)
+        {
+            var match = -1;
+            errorCode = null;
+            for (var index = 0; index < names.Count; index++)
+            {
+                if (!string.Equals(names[index], name, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (match >= 0)
+                {
+                    errorCode = ErrorCodes.SavedItemAmbiguous;
+                    return -1;
+                }
+                match = index;
+            }
+            if (match < 0)
+                errorCode = ErrorCodes.SavedViewpointNotFound;
+            return match;
+        }
     }
 
     public static class ViewpointHighlightRules
