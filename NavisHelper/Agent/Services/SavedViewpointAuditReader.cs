@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using NavisHelper.Agent.Contracts;
-using NavisHelper.Core;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 
 namespace NavisHelper.Agent.Services
 {
@@ -67,28 +65,83 @@ namespace NavisHelper.Agent.Services
                 ClippingEnabled = Get(clipping, "Enabled") as bool?, ClippingMode = Get(clipping, "Mode")?.ToString(),
             };
             // Some SDKs do not expose stored redlines at all. Never probe the active view instead.
-            var json = Get(saved, "Redlines") as string;
-            if (string.IsNullOrWhiteSpace(json) || Encoding.UTF8.GetByteCount(json) > 512 * 1024) return result;
+            var stored = Get(saved, "Redlines");
+            if (stored != null && !(stored is string))
+                using (stored as IDisposable) ReadList(stored, result);
+            return result;
+        }
+
+        // Manage 2026 exposes an interop list, not a JSON string. Never activate the view.
+        private static void ReadList(object stored, SavedViewpointAuditInfo result)
+        {
             try
             {
-                var values = RedlineCollectionJsonParser.Parse(json, audit: true)["Values"] as JArray;
-                var arrows = 0;
-                var rectangles = 0;
-                var other = 0;
-                foreach (var value in values)
+                var count = Convert.ToInt32(stored.GetType().GetMethod("Size", Type.EmptyTypes).Invoke(stored, null));
+                if (count < 0 || count > 10000) return;
+                var at = stored.GetType().GetMethod("ItemAt");
+                var lines = new List<double[]>();
+                int arrows = 0, rectangles = 0, other = 0;
+                for (int i = 0; i < count; i++)
                 {
-                    var type = (value as JObject)?["Type"];
-                    if (type == null || type.Type != JTokenType.String) return result;
-                    if ((string)type == "RedlineArrow") arrows++;
-                    else if ((string)type == "RedlineRectangle") rectangles++;
-                    else other++;
+                    var item = at.Invoke(stored, new[] { Convert.ChangeType(i, at.GetParameters()[0].ParameterType) });
+                    if (item == null) return;
+                    using (item as IDisposable)
+                    {
+                        var type = item.GetType().GetMethod("GetRedlineType")?.Invoke(item, null)?.ToString() ?? item.GetType().Name;
+                        if (type.EndsWith("Line", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var start = item.GetType().GetMethod("GetStart")?.Invoke(item, null);
+                            var end = item.GetType().GetMethod("GetEnd")?.Invoke(item, null);
+                            using (start as IDisposable)
+                            using (end as IDisposable)
+                                lines.Add(new[] { (double)Get(start, "X"), (double)Get(start, "Y"), (double)Get(end, "X"), (double)Get(end, "Y") });
+                            continue;
+                        }
+                        CountLines(lines, ref arrows, ref rectangles, ref other);
+                        if (type.EndsWith("Arrow", StringComparison.OrdinalIgnoreCase)) arrows++;
+                        else if (type.EndsWith("Rectangle", StringComparison.OrdinalIgnoreCase)) rectangles++;
+                        else other++;
+                    }
                 }
+                CountLines(lines, ref arrows, ref rectangles, ref other);
                 result.MarkupStatus = "available";
-                result.ArrowCount = arrows; result.RectangleCount = rectangles; result.OtherMarkupCount = other;
+                result.ArrowCount = arrows;
+                result.RectangleCount = rectangles;
+                result.OtherMarkupCount = other;
             }
-            catch (JsonException) { }
-            catch (ArgumentException) { }
-            return result;
+            catch (Exception) { return; } // Optional SDK members differ between versions. Leave all counts unknown.
+        }
+
+        // Recognize only the ordered geometry emitted by MarkupRedlineJsonBuilder.
+        internal static void CountLines(List<double[]> lines, ref int arrows, ref int rectangles, ref int other)
+        {
+            bool Matches(int i, double x, double y, double u, double v) => i < lines.Count &&
+                Math.Abs(lines[i][0] - x) < 1e-8 && Math.Abs(lines[i][1] - y) < 1e-8 &&
+                Math.Abs(lines[i][2] - u) < 1e-8 && Math.Abs(lines[i][3] - v) < 1e-8;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var s = lines[i];
+                if (i + 3 < lines.Count && s[1] == s[3] && s[0] != s[2])
+                {
+                    var y = lines[i + 1][3];
+                    if (y != s[1] && Matches(i + 1, s[2], s[1], s[2], y) &&
+                        Matches(i + 2, s[2], y, s[0], y) && Matches(i + 3, s[0], y, s[0], s[1]))
+                    {
+                        rectangles++;
+                        i += 3;
+                        continue;
+                    }
+                }
+                var arrow = ArrowLineGeometryHelper.Build(s[0], s[1], s[2], s[3]);
+                if (arrow.Count == 3 && Matches(i + 1, s[2], s[3], arrow[1].EndX, arrow[1].EndY) &&
+                    Matches(i + 2, s[2], s[3], arrow[2].EndX, arrow[2].EndY))
+                {
+                    arrows++;
+                    i += 2;
+                }
+                else other++;
+            }
+            lines.Clear();
         }
 
         private static object Get(object instance, string name)

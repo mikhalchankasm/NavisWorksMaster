@@ -13,7 +13,7 @@ public sealed class SavedViewpointAuditTests
         {
             Viewpoint = new { Position = new { X = 0d, Y = 2d, Z = 3d }, Projection = "Orthographic",
                 HeightField = 20d, ClipPlanes = new { Enabled = false, Mode = "Box" } },
-            Redlines = "{\"Type\":\"RedlineCollection\",\"Values\":[]}",
+            Redlines = new EmptyList()
         });
         Assert.Equal(0d, audit.Position.X);
         Assert.Equal("Orthographic", audit.Projection);
@@ -41,14 +41,7 @@ public sealed class SavedViewpointAuditTests
         Assert.Null(audit.OtherMarkupCount);
     }
 
-    [Fact]
-    public void Read_StoragePrimitives_CountsUnknownTypesAsOtherWithoutGuessingLineGroups()
-    {
-        var audit = SavedViewpointAuditReader.Read(new { Redlines =
-            "{\"Type\":\"RedlineCollection\",\"Values\":[{\"Type\":\"RedlineArrow\"}," +
-            "{\"Type\":\"RedlineRectangle\"},{\"Type\":\"RedlineLine\"},{\"Type\":\"FutureMarkup\"}]}" });
-        Assert.Equal(((int?)1, (int?)1, (int?)2), (audit.ArrowCount, audit.RectangleCount, audit.OtherMarkupCount));
-    }
+    private sealed class EmptyList { public int Size() => 0; }
 
     [Fact]
     public void Page_MixedTree_AuditsOnlyReturnedViewsAndKeepsDefaultUnaudited()
@@ -114,6 +107,35 @@ public sealed class SavedViewpointAuditTests
         Assert.Single(page.Items);
         Assert.Null(row.ItemId);
     }
+
+    [Fact]
+    public void StoredNativeListReportsTypedPrimitives()
+    {
+        var audit = SavedViewpointAuditReader.Read(new { Redlines = new StoredList() });
+        Assert.Equal("available", audit.MarkupStatus);
+        Assert.Equal(1, audit.ArrowCount);
+        Assert.Equal(1, audit.OtherMarkupCount);
+    }
+
+    [Fact]
+    public void RecognizesOrderedHelperGeometryButNotAnExtraLooseLine()
+    {
+        var lines = new List<double[]> { new[] { 0d, 0, 1, 0 }, new[] { 1d, 0, 1, 1 }, new[] { 1d, 1, 0, 1 }, new[] { 0d, 1, 0, 0 } };
+        foreach (var l in ArrowLineGeometryHelper.Build(1, 2, 3, 4))
+            lines.Add(new[] { l.StartX, l.StartY, l.EndX, l.EndY });
+        lines.Add(new[] { 0d, 0, 2, 2 });
+        int a = 0, r = 0, other = 0;
+        SavedViewpointAuditReader.CountLines(lines, ref a, ref r, ref other);
+        Assert.Equal((1, 1, 1), (a, r, other));
+    }
+
+    private sealed class StoredList
+    {
+        public int Size() => 2;
+        public object ItemAt(int i) => i == 0 ? new NativeArrow() : new object();
+    }
+
+    private sealed class NativeArrow { public string GetRedlineType() => "eARROW"; }
 
     private sealed class ThrowingSavedView
     {

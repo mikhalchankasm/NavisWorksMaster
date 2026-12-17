@@ -25,13 +25,12 @@ The audit reads only stored camera `position`, `projection`, `heightField`
 (orthographic vertical span in document units, perspective vertical angle in radians),
 `clippingEnabled` and `clippingMode`. Existing override flags remain on each row.
 Unreadable fields are null/omitted, never values from the current view.
-`markupStatus=available` means stored redline JSON was readable, including an empty
-collection with zero counts. `arrowCount` and `rectangleCount` count explicit storage
-primitives; `otherMarkupCount` includes lines and unknown types. Line groups are never
-guessed to be arrows or rectangles. Missing, malformed, or oversized (>512 KiB) stored
-JSON gives `markupStatus=unavailable` with unknown counts. The Manage 2027 managed API
-does not expose stored redlines, so its markup counts are unavailable. No view is
-activated and no model geometry is scanned. Runtime read-back remains an L3 check.
+`markupStatus=available` means a native redline list was readable, including an empty
+collection with zero counts. `arrowCount` and `rectangleCount` include native primitives
+and ordered native line sequences matching NavisHelper rectangle and arrow geometry.
+`otherMarkupCount` includes unrecognized lines and unknown types. Missing, malformed or oversized native lists (over 10000 entries) gives `markupStatus=unavailable` with
+unknown counts. SDKs without stored redline access also return unavailable.
+No view is activated and no model geometry is scanned.
 
 ## create_search_set
 

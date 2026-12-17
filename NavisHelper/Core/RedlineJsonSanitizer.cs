@@ -25,8 +25,12 @@ namespace NavisHelper.Core
             if (string.IsNullOrWhiteSpace(json))
                 return EmptyCollection;
 
-            var root = RedlineCollectionJsonParser.Parse(json);
+            var root = JObject.Parse(json);
+            if (!string.Equals((string)root["Type"], "RedlineCollection", StringComparison.Ordinal))
+                throw new ArgumentException("Redline JSON must have Type=RedlineCollection.", nameof(json));
             var sourceValues = root["Values"] as JArray;
+            if (sourceValues == null)
+                throw new ArgumentException("Redline JSON must contain a Values array.", nameof(json));
 
             var filteredValues = new JArray();
             var warnedTypes = new HashSet<string>(StringComparer.Ordinal);

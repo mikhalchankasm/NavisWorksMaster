@@ -757,7 +757,6 @@
     <Compile Include="Core\PanelDocumentIdentity.cs" />
     <Compile Include="Core\NaturalStringComparer.cs" />
     <Compile Include="Core\RedlineJsonSanitizer.cs" />
-    <Compile Include="Core\RedlineCollectionJsonParser.cs" />
     <Compile Include="Core\ScreenUpdateSuppressor.cs" />
     <Compile Include="Core\SavedViewpointAppearanceHelper.cs" />
     <Compile Include="Core\SelectionBoxSettings.cs" />
