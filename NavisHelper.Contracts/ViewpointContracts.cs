@@ -151,6 +151,7 @@ namespace NavisHelper.Agent.Contracts
         public string PathOrName { get; set; }
         public string ItemId { get; set; }
         public int? Occurrence { get; set; }
+        public string NewName { get; set; }
     }
 
     public sealed class SavedViewpointsManageResponse
@@ -168,6 +169,9 @@ namespace NavisHelper.Agent.Contracts
         public int? CreatedFolderCount { get; set; }
         public bool? Changed { get; set; }
         public int DeletedItemCount { get; set; }
+        public int PlannedRenameCount { get; set; }
+        public int RenamedItemCount { get; set; }
+        public int UnchangedItemCount { get; set; }
         public List<SavedViewpointsManageItemResponse> Items { get; set; } = new List<SavedViewpointsManageItemResponse>();
         public List<string> Warnings { get; set; } = new List<string>();
     }
@@ -179,6 +183,9 @@ namespace NavisHelper.Agent.Contracts
         public string Path { get; set; }
         public string Type { get; set; }
         public bool Deleted { get; set; }
+        public string NewName { get; set; }
+        public string NewPath { get; set; }
+        public bool Renamed { get; set; }
     }
 
     public sealed class SavedViewpointsReorderRequest

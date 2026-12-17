@@ -95,17 +95,23 @@ internal sealed class NavisworksViewpointTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Creates/deletes/renames/moves Saved Viewpoints folders or viewpoints. delete_many removes up to 5000 explicitly listed viewpoints in one atomic plan. Defaults to dry-run; pass apply=true only after reviewing list_saved_viewpoints/export output. Supports duplicate names via current-tree itemId or occurrence.")]
+    [Description("Creates/deletes/renames/moves Saved Viewpoints folders or viewpoints. delete_many removes up to 5000 explicitly listed viewpoints in one atomic plan. " +
+        "Defaults to dry-run; pass apply=true only after reviewing list_saved_viewpoints/export output. Supports duplicate names via current-tree itemId or occurrence. " +
+        "rename_many preflights 1..5000 leaf views and edits names in one transaction with explicit recovery on failure; no automatic rollback guarantee. Use itemId for duplicates.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<SavedViewpointsManageResponse> SavedViewpointsManage(
-        [Description("Operation: create_folder, delete_folder, delete, delete_many, rename, or move. delete targets one viewpoint; delete_many uses items.")] string operation,
+        [Description("Operation: create_folder, delete_folder, delete, delete_many, rename, rename_many, or move. " +
+            "delete targets one viewpoint; delete_many uses items. rename_many uses items with newName.")]
+        string operation,
         [Description("Saved viewpoint/folder path or unique name. For create_folder this can be the full new folder path when name is empty.")] string pathOrName = "",
         [Description("Current-tree itemId from list_saved_viewpoints or saved_viewpoints_export. Prefer this when names/paths are duplicated; refresh it after any tree change.")] string itemId = "",
         [Description("1-based occurrence to select when pathOrName matches duplicates. Prefer itemId when available.")] int occurrence = 0,
         [Description("Folder name for create_folder.")] string name = "",
         [Description("New name for rename.")] string newName = "",
         [Description("Target folder path for create_folder parent or move destination. Missing folders are created only when apply=true. Empty means Saved Viewpoints root.")] string targetFolderPath = "",
-        [Description("Targets for delete_many. Each item accepts pathOrName or current-tree itemId plus optional 1-based occurrence. The whole list is resolved before any deletion.")] List<SavedViewpointsManageTarget> items = null,
+        [Description("Targets for delete_many. Each item accepts pathOrName or current-tree itemId plus optional 1-based occurrence. The whole list is resolved before any deletion. " +
+            "For rename_many, supply itemId or pathOrName and newName per row. Both selectors, if supplied, must agree. No occurrence. Final sibling names must be unique.")]
+        List<SavedViewpointsManageTarget> items = null,
         [Description("False previews the action, true applies it. Default is false/dry-run.")] bool apply = false,
         [Description("For delete_folder, allow deleting folders that contain children. Default is false.")] bool allowDeleteNonEmptyFolder = false,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
