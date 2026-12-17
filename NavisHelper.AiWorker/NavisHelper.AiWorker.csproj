@@ -6,9 +6,9 @@
     <Nullable>disable</Nullable>
     <AssemblyName>NavisHelper.AiWorker</AssemblyName>
     <RootNamespace>NavisHelper.AI</RootNamespace>
-    <Version>2.37.1.0</Version>
-    <AssemblyVersion>2.37.1.0</AssemblyVersion>
-    <FileVersion>2.37.1.0</FileVersion>
+    <Version>2.37.2.0</Version>
+    <AssemblyVersion>2.37.2.0</AssemblyVersion>
+    <FileVersion>2.37.2.0</FileVersion>
     <Product>NavisHelper</Product>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
