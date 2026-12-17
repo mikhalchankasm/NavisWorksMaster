@@ -870,7 +870,7 @@ namespace NavisHelper.Agent.Services
                 return ExactIndex(document, references) ?? BuildTargetItemIndex(document);
 
             // Same Document object, file name and model GUIDs/files: a replaced or other target is not skipped.
-            if (DryRunIndexSkipMemo.ShouldSkip(id => id.Matches(document), DryRunIndexMemoClock.ElapsedMilliseconds))
+            if (!rootsOnly && DryRunIndexSkipMemo.ShouldSkip(id => id.Matches(document), DryRunIndexMemoClock.ElapsedMilliseconds))
             {
                 AddWarning(warnings, TransferItemIndexBudget.DryRunSkippedWarning(-1));
                 return TransferItemIndex<ModelItem>.CreateNotEvaluated();
@@ -897,9 +897,10 @@ namespace NavisHelper.Agent.Services
                 ex.ErrorCode == ErrorCodes.RequestTimeout && (outer == null || !outer.ShouldStop))
             {
                 // Only the dry-run cap ran out; the request itself still has time to preview the rest.
-                DryRunIndexSkipMemo.Remember(
-                    ClashIsolationDocumentIdentity.Capture(document),
-                    DryRunIndexMemoClock.ElapsedMilliseconds);
+                if (!rootsOnly)
+                    DryRunIndexSkipMemo.Remember(
+                        ClashIsolationDocumentIdentity.Capture(document),
+                        DryRunIndexMemoClock.ElapsedMilliseconds);
                 AddWarning(warnings, TransferItemIndexBudget.DryRunSkippedWarning(index.Count));
                 return TransferItemIndex<ModelItem>.CreateNotEvaluated();
             }

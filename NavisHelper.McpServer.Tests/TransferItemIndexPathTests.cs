@@ -115,6 +115,8 @@ public sealed class TransferItemIndexPathTests
         var rootStart = targetSource.IndexOf("private static TransferItemIndex<ModelItem> RootIndex", StringComparison.Ordinal);
         var rootCode = targetSource.Substring(rootStart, targetSource.IndexOf("/// <summary>", rootStart, StringComparison.Ordinal) - rootStart);
         Assert.Contains("CreateRootsOnly", rootCode);
+        Assert.Contains("if (!rootsOnly && DryRunIndexSkipMemo.ShouldSkip", targetSource);
+        Assert.Matches(@"if \(!rootsOnly\)\s*DryRunIndexSkipMemo.Remember", targetSource);
         Assert.DoesNotContain("Children", rootCode);
         Assert.DoesNotContain("ExactIndex", rootCode);
         Assert.Matches(@"if \(rootsOnly\)\s*\{\s*using \(HostRequestDeadline.BeginWithCap\(TransferItemIndexBudget.DryRunBudgetMs\)\)\s*return RootIndex", targetSource);
