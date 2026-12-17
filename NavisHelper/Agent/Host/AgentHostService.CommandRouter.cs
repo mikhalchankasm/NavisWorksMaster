@@ -1,3 +1,7 @@
+using System;
+using System.Linq;
+using Autodesk.Navisworks.Api.ComApi;
+using NavisHelper.Core.Import;
 using Autodesk.Navisworks.Api;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.Agent.Services;
@@ -9,6 +13,12 @@ namespace NavisHelper.Agent.Host
         private CommandRouter CreateCommandRouter()
         {
             var router = new CommandRouter();
+
+            router.Register<CustomPropertiesSetRequest>(
+                HostCommandNames.CustomPropertiesSet,
+                true,
+                CustomPropertiesSetBatch.Parse,
+                CustomPropertiesSetRoute.Execute);
 
             router.Register<HostStatusRequest>(
                 HostCommandNames.HostStatus,
@@ -726,6 +736,28 @@ namespace NavisHelper.Agent.Host
             (document, request) => _commandService.FitAll(document, request));
 
             return router;
+        }
+    }
+
+    internal static class CustomPropertiesSetRoute
+    {
+        internal static CustomPropertiesSetResponse Execute(Document document, CustomPropertiesSetRequest request)
+        {
+            return CustomPropertiesSetBatch.Execute(request, document.Models.RootItemDescendantsAndSelf, ReadKey,
+                new NavisworksCustomPropertyStore(ComApiBridge.State));
+        }
+        private static string ReadKey(ModelItem item, CustomPropertiesSetRequest request)
+        {
+            if (request.KeyCategory == null) return item.DisplayName;
+            var categories = item.PropertyCategories.Where(c => c.DisplayName == request.KeyCategory).ToList();
+            if (categories.Count == 0) return null;
+            if (categories.Count != 1) throw new ArgumentException("Ambiguous key category display name.");
+            var properties = categories[0].Properties.Where(p => p.DisplayName == request.KeyProperty).ToList();
+            if (properties.Count == 0) return null;
+            if (properties.Count != 1) throw new ArgumentException("Ambiguous key property display name.");
+            var value = properties[0].Value;
+            if (value == null) return null;
+            return value.IsDisplayString ? value.ToDisplayString() : value.IsIdentifierString ? value.ToIdentifierString() : null;
         }
     }
 }
