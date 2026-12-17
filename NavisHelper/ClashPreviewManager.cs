@@ -48,6 +48,8 @@ namespace NavisHelper
 
         public string LastStatus { get; private set; } = "";
         public bool LastSuccess { get; private set; } = false;
+        internal IList<ModelItem> LastItemsA { get; private set; } = new List<ModelItem>();
+        internal IList<ModelItem> LastItemsB { get; private set; } = new List<ModelItem>();
         public string LastFullBoxTransparencyStatus { get; private set; } = "";
         public int LastPairIsolationHiddenBranchCount { get; private set; }
         public long LastPairIsolationElapsedMilliseconds { get; private set; }
@@ -62,6 +64,8 @@ namespace NavisHelper
         /// <summary>Показать коллизию: подсветка + zoom + section box.</summary>
         public void ShowClashResult(ClashResult cr)
         {
+            LastItemsA = new List<ModelItem>();
+            LastItemsB = new List<ModelItem>();
             var doc = Application.ActiveDocument;
             var preCapturedRoots = DiscardStaleDocumentStateIfChanged(doc);
 
@@ -220,6 +224,8 @@ namespace NavisHelper
                 name1,
                 name2,
                 LastClashCenter);
+            LastItemsA = items1.ToList();
+            LastItemsB = items2.ToList();
             LastSuccess = true;
         }
 

@@ -288,7 +288,7 @@ namespace NavisHelper.Agent.Host
             HostCommandNames.ClashIsolateResult,
             true,
             DeserializePayload<ClashIsolateResultRequest>,
-            (document, request) => _clashIsolationService.Isolate(document, request));
+            (document, request) => _clashIsolationService.Isolate(document, request, _matchSessionStore));
 
         router.Register<ClashResetIsolationRequest>(
             HostCommandNames.ClashResetIsolation,
