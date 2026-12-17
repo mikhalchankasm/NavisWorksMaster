@@ -11,6 +11,44 @@ Field names below use the MCP/client-facing lower camel case convention. The C# 
 
 `mcp_diagnostics` and `mcp_health_check` expose `protocolVersion`, `mcpServerVersion`, and host `pluginVersion`. `protocolVersion` is the additive MCP-server to in-process-host wire contract version. Host status/health/discovery surfaces expose `hostLogFilePath` when the host plugin can compute the NavisHelper log path. If `mcpServerVersion` and `pluginVersion` differ, reinstall/update the NavisHelper bundle and MCP server from the same distribution package before running write tools.
 
+## `saved_viewpoints_manage` — `rename_many`
+
+Pass `operation="rename_many"`, `items=[{itemId, newName}, {pathOrName, newName}, ...]`
+and optional `apply=true` (default false). Accepts 1–5000 existing leaf viewpoints,
+including unchanged rows. Sources and names belong inside `items`; top-level source,
+name and destination fields and per-row `occurrence` are rejected for this operation.
+Other operations retain their existing behavior.
+
+The host indexes the saved tree once and validates every row before opening a
+transaction. `pathOrName` matches an exact printed path first, otherwise an exact
+name, case-insensitively; multiple matches require a current-tree `itemId`.
+Unknown IDs never fall back to a path. If both source fields are present, the path
+or name must match the identified item. Duplicate sources, folders/animations,
+missing or ambiguous sources, blank names, control characters, and case-insensitive
+final sibling conflicts (including folders and unselected siblings) fail without writes.
+Only affected parents are checked for conflicts. Parents are grouped by identity,
+not their printed path. Swaps, cycles and case-only renames are supported.
+Names are literal, with no trimming or slash/backslash normalization; a slash in a
+leaf name remains part of that name. An ambiguous printed path needs `itemId`.
+
+Both preview and apply return every row in input order: `itemId`, old `name`/`path`,
+`newName`/`newPath`, `type`, and `renamed` (true only for a successfully changed row).
+`matchedItemCount` counts all rows, `plannedRenameCount` counts changed names,
+`unchangedItemCount` counts unchanged rows, and `renamedItemCount` is zero in preview
+and the successful write count in apply. `changed` is null in preview and a boolean
+in apply. Oversized mappings are rejected before writing when the serialized plan exceeds the host frame limit less 64 KiB for metadata. No-op batches skip the transaction.
+
+Apply uses `DocumentSavedViewpoints.EditDisplayName` and one native transaction;
+identity, parent, order and stored viewpoint content are preserved without copies,
+moves or activation. Names, native identities and sibling order are verified before
+commit. Cancellation/deadline checks run before and between writes and before commit.
+The SDK has no abort: on write, verification, cancellation or commit failure, the host
+explicitly restores all attempted names in reverse order, including a write that threw,
+verifies the original snapshot, and attempts to commit the recovery even if incomplete.
+The call fails and reports the original error plus recovery/commit errors. Recovery is
+best effort: **there is no automatic rollback guarantee**. After any failure, inspect
+the saved tree before retrying. SDK runtime behavior requires curator L3 verification.
+
 ## `list_saved_viewpoints`
 
 `includeAudit=false` preserves the default tree listing (200 rows, maximum 1000).

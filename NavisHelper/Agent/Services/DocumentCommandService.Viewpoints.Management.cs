@@ -32,6 +32,8 @@ namespace NavisHelper.Agent.Services
                 return ManageDeleteManyViewpoints(document.SavedViewpoints, request, apply, operation);
             if (string.Equals(operation, "rename", StringComparison.OrdinalIgnoreCase))
                 return ManageRename(document.SavedViewpoints, request, apply, operation);
+            if (string.Equals(operation, "rename_many", StringComparison.OrdinalIgnoreCase))
+                return ManageRenameMany(document, request, apply);
             if (string.Equals(operation, "move", StringComparison.OrdinalIgnoreCase))
                 return ManageMove(document.SavedViewpoints, request, apply, operation);
 
@@ -325,6 +327,101 @@ namespace NavisHelper.Agent.Services
             if (duplicateSibling)
                 response.Warnings.Add("The target folder already contains another item with the new name. Navisworks permits duplicates, but use itemId for later operations.");
             return response;
+        }
+
+        private static SavedViewpointsManageResponse ManageRenameMany(Document document, SavedViewpointsManageRequest request, bool apply)
+        {
+            if (!string.IsNullOrEmpty(request.ItemId) || !string.IsNullOrEmpty(request.PathOrName) || request.Occurrence.HasValue ||
+                !string.IsNullOrEmpty(request.NewName) || !string.IsNullOrEmpty(request.Name) || !string.IsNullOrEmpty(request.TargetFolderPath))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "rename_many accepts sources and newName only inside items.");
+            try
+            {
+                var saved = document.SavedViewpoints;
+                var nodes = new List<SavedViewpointNode>();
+                CollectRenameManyNodes(saved.RootItem, string.Empty, "sv:", nodes);
+                var plan = SavedViewpointRenameManyPlanner.Build(nodes.Select(n => n.Info).ToList(), request.Items);
+                var response = plan.CreateResponse(apply);
+                // The generic transport can trim long arrays. Require a complete reviewable map
+                // and reserve space for response metadata and changed counts before any writes.
+                var json = Newtonsoft.Json.JsonConvert.SerializeObject(response, Host.HostRequestJsonParser.CreateJsonSettings());
+                if (System.Text.Encoding.UTF8.GetByteCount(json) > ProtocolConstants.MaxFrameLengthBytes - 65536)
+                    throw new AgentCommandException(ErrorCodes.SchemaViolation, "rename_many response exceeds the frame budget. Split the mapping into smaller batches.");
+                if (!apply || response.PlannedRenameCount == 0)
+                    return response;
+
+                var finalNames = nodes.Select(n => n.Info.Name).ToArray();
+                foreach (var entry in plan.Entries)
+                    finalNames[entry.SourceIndex] = entry.Result.NewName;
+                var parents = nodes.GroupBy(n => n.Parent).ToList();
+                Action<bool> verify = original =>
+                {
+                    // Check native identity and sibling order for the entire snapshot, including folders.
+                    foreach (var parent in parents)
+                    {
+                        var expected = parent.ToList();
+                        var actual = parent.Key.Children.Cast<SavedItem>().ToList();
+                        if (actual.Count != expected.Count || actual.Where((item, i) => !item.Equals(expected[i].Item)).Any())
+                            throw new InvalidOperationException("Saved viewpoint identity, folder or order changed.");
+                    }
+                    for (var i = 0; i < nodes.Count; i++)
+                    {
+                        var expectedName = original ? nodes[i].Info.Name : finalNames[i];
+                        if (!string.Equals(nodes[i].Item.DisplayName, expectedName, StringComparison.Ordinal))
+                            throw new InvalidOperationException("Saved viewpoint name verification failed: " + nodes[i].Info.ItemId);
+                    }
+                };
+                CheckRenameManyCancellation();
+                using (var transaction = document.BeginTransaction("NavisHelper MCP Rename Many Saved Viewpoints"))
+                {
+                    plan.Apply((index, name) => saved.EditDisplayName(nodes[index].Item, name),
+                        verify, () => transaction.Commit(), CheckRenameManyCancellation);
+                }
+                response.RenamedItemCount = response.PlannedRenameCount;
+                response.Changed = response.RenamedItemCount > 0;
+                foreach (var entry in plan.Entries)
+                    entry.Result.Renamed = entry.WouldChange;
+                return response;
+            }
+            catch (SavedViewpointRenameManyException ex)
+            {
+                throw new AgentCommandException(ex.Code, ex.Message);
+            }
+            catch (OperationCanceledException)
+            {
+                throw new AgentCommandException(ErrorCodes.OperationCancelled, "rename_many cancelled before mutation.");
+            }
+        }
+
+        private static void CheckRenameManyCancellation()
+        {
+            if (HostRequestDeadline.Current?.ShouldStop == true)
+                throw new OperationCanceledException("Host request cancelled or deadline exceeded.");
+        }
+
+        private static void CollectRenameManyNodes(GroupItem parent, string parentPath, string parentId, List<SavedViewpointNode> nodes)
+        {
+            // One linear snapshot; do not call IndexOf or rebuild the tree for each requested row.
+            var index = 0;
+            foreach (SavedItem child in parent.Children)
+            {
+                CheckRenameManyCancellation();
+                var id = parentId + index.ToString("D4", CultureInfo.InvariantCulture);
+                var name = child.DisplayName ?? string.Empty;
+                var path = string.IsNullOrEmpty(parentPath) ? name : parentPath + "/" + name;
+                var group = child as GroupItem;
+                nodes.Add(new SavedViewpointNode
+                {
+                    Item = child, Parent = parent, Path = path, ParentPath = parentPath,
+                    Info = new SavedViewpointItemInfo
+                    {
+                        ItemId = id, Name = name, Path = path, ParentPath = parentPath, Index = index,
+                        Type = child.GetType().Name, ChildCount = group == null ? 0 : group.Children.Count,
+                    },
+                });
+                if (group != null)
+                    CollectRenameManyNodes(group, path, id + ".", nodes);
+                index++;
+            }
         }
 
         private static SavedViewpointsManageResponse ManageMove(DocumentSavedViewpoints savedViewpoints, SavedViewpointsManageRequest request, bool apply, string operation)
