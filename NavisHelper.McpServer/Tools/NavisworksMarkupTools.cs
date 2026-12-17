@@ -103,16 +103,23 @@ internal sealed class NavisworksMarkupTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Creates one or more saved viewpoints with persistent rectangle, target, arrow, or hatch redline marks around hybrid groups in the current selection. Large items receive individual marks; nearby small items are merged. autoTopView=true creates a top view; false preserves the current orthographic or perspective camera and its section box. Defaults to rectangle and dry-run.")]
+    [Description("Creates one or more saved viewpoints with persistent rectangle, target, arrow, or hatch redline marks around hybrid groups in the current selection or explicit worldBoxes. "
+        + "Large selected items receive individual marks; nearby small items are merged. autoTopView=true creates a top view; "
+        + "false preserves the current orthographic or perspective camera orientation and its section box. Current-view worldBoxes also preserve framing. Defaults to rectangle and dry-run.")]
     [ToolCapabilities(ToolEffects.View | ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<MarkupSelectionResponse> MarkupSelection(
         [Description("Saved viewpoint name. Slashes are replaced with spaces so the name is safe inside a folder path.")] string name,
         [Description("Optional folder path under Saved Viewpoints, for example MTR/240103-ТХ. Missing folders are created only when apply=true.")] string folderPath = "",
         [Description("Selection source. Only current_selection is currently supported.")] string source = "current_selection",
-        [Description("Optional explicit world boxes to mark where nothing can be selected, for example a place a drawing says a pipe should occupy. Each item is {min, max} in document units like find_items_by_bbox. Every box becomes its own mark in markStyle and is never merged with item groups. With world boxes the selection may be empty; clusterBy must be none and autoTopView true.")] List<MarkupWorldBox> worldBoxes = null,
+        [Description("Optional explicit world boxes to mark where nothing can be selected, for example a place a drawing says a pipe should occupy. "
+            + "Each item is {min, max} in document units like find_items_by_bbox. Every box becomes its own mark in markStyle and is never merged with item groups. "
+            + "With world boxes the selection may be empty and clusterBy must be none. min=max marks an exact point. autoTopView defaults to true. "
+            + "autoTopView=false projects onto the unchanged active camera, "
+            + "warning on frame crossings and skipping outside/behind-camera boxes.")] List<MarkupWorldBox> worldBoxes = null,
         [Description("Switch to a strict orthographic top view and fit it to the combined selection box. Default is true.")] bool autoTopView = true,
         [Description("With autoTopView=true keep the current section box or section planes instead of switching sectioning off. Default is false.")] bool preserveSectioning = false,
-        [Description("When auto_top_view=false, fit the current view to the combined selection box. Default is true.")] bool fitToSelection = true,
+        [Description("When auto_top_view=false, fit the current view to the combined selection box. Default is true. "
+            + "Ignored for worldBoxes with autoTopView=false, which always preserve the active camera.")] bool fitToSelection = true,
         [Description("Extra frame around the selection when fitting the markup plan, as a fraction of its size. 0 keeps a tight fit; 0.10 adds 10%. Default is 0.10. This does not affect section_box_viewpoint.")] double fitMarginFactor = 0.10,
         [Description("Optional RGB frame color with three values from 0 to 1. The legacy parameter name is retained for compatibility. Default is [1, 0, 0].")] List<double> ellipseColor = null,
         [Description("Rectangular frame line thickness from 1 to 20. Default is 3.")] int thickness = 3,
@@ -140,9 +147,12 @@ internal sealed class NavisworksMarkupTools : NavisworksToolBase
         [Description("Distance-clustering safeguard from 1 to 10000. It does not limit count/grid modes. Default is 500.")] int? maxItemsForClustering = null,
         [Description("Deprecated alias for maxItemsForClustering.")] int? maxItemsForDistanceClustering = null,
         [Description("Update an existing viewpoint with the same generated name in place. Duplicate same-name viewpoints remain an error. Default is false.")] bool overwrite = false,
-        [Description("False previews the planned viewpoint without changing the view or writing files. True applies the top view/redlines and saves the viewpoint. Default is false.")] bool apply = false,
+        [Description("False previews the planned viewpoint without changing the view or writing files. "
+            + "True applies the top view when requested, draws redlines and saves the viewpoint. Default is false.")] bool apply = false,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
+        [Description("Minimum screen radius per axis for worldBoxes with autoTopView=false, from 1 to 200 pixels. "
+            + "Default is 8; use 2 for small point markers. Independent of minMarkSizeMm and the deprecated minRadiusPixels alias.")] int minScreenRadiusPixels = 8,
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.MarkupSelectionAsync(new MarkupSelectionRequest
@@ -151,6 +161,7 @@ internal sealed class NavisworksMarkupTools : NavisworksToolBase
             FolderPath = folderPath,
             Source = source,
             WorldBoxes = worldBoxes,
+            MinScreenRadiusPixels = minScreenRadiusPixels,
             AutoTopView = autoTopView,
             PreserveSectioning = preserveSectioning,
             FitToSelection = fitToSelection,

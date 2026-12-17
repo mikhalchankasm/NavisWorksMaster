@@ -115,6 +115,8 @@ Important gotchas:
 
 ### WorldToRedline Projection
 
+Current-view world-box markup uses `CurrentViewMarkupProjection` to check camera depth and build a pixel envelope of all eight corners from official `View.ProjectPoint(point, false, false)` results. The host converts this envelope through `LcOpRedline.ScreenToCameraSpace`, so the viewer supplies perspective and aspect without a manual perspective formula. See `docs/MCP_TOOL_CONTRACTS.md` for parameters and clipping/warning behavior.
+
 3D-to-2D projection for redline coordinates uses the Navisworks camera quaternion layout `Rotation3D(A=X, B=Y, C=Z, D=W)` and the transposed rotation matrix for world-to-camera conversion, then:
 - **Orthographic:** `rx = camX`, `ry = camY` (camera-space offsets from position)
 - **Perspective:** `rx = -projX / (2 * tan(HeightField))`, `ry = -projY / (2 * tan(HeightField))` where `projX = camX / (-camZ)`. Note: this manual formula has known accuracy issues for perspective views. The official `View.ProjectPoint()` API is the recommended approach for precise projection.

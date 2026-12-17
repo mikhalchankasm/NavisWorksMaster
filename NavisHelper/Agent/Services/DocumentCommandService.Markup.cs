@@ -40,7 +40,11 @@ namespace NavisHelper.Agent.Services
             var apply = request.Apply == true;
             var overwrite = request.Overwrite == true;
             var autoTopView = request.AutoTopView.GetValueOrDefault(true);
-            var fitToSelection = request.FitToSelection.GetValueOrDefault(true);
+            var currentViewWorldBoxes = hasWorldBoxes && !autoTopView;
+            var fitToSelection = !currentViewWorldBoxes && request.FitToSelection.GetValueOrDefault(true);
+            var minScreenRadiusPixels = request.MinScreenRadiusPixels.GetValueOrDefault(8);
+            if (minScreenRadiusPixels < 1 || minScreenRadiusPixels > 200)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "minScreenRadiusPixels must be from 1 to 200.");
             var fitMarginFactor = NormalizeMarkupFitMarginFactor(request.FitMarginFactor);
             var folderPath = NormalizeFolderPath(request.FolderPath);
             var style = SelectionMarkupViewpointService.CreateStyle(
@@ -129,6 +133,8 @@ namespace NavisHelper.Agent.Services
             AddSelectionClusterInfo(response.Clusters, clusterPlan.Clusters, viewpointNames, folderPath);
             foreach (var warning in clusterPlan.Warnings)
                 response.Warnings.Add(warning);
+            if (currentViewWorldBoxes && request.FitToSelection == true)
+                response.Warnings.Add("fitToSelection was ignored for current-view worldBoxes to preserve the active camera.");
             if (clusterCapApplied)
                 response.Warnings.Add("Cluster output was capped; the arrowCallout setting was preserved without automatic override.");
             if (effectiveFitMarginFactor > fitMarginFactor + 1e-9)
@@ -136,7 +142,7 @@ namespace NavisHelper.Agent.Services
 
             if (!apply)
             {
-                response.Warnings.Add("Dry-run did not change the active view or calculate projected frame geometry. Pass apply=true to create the top-view markup viewpoint.");
+                response.Warnings.Add("Dry-run did not change the active view or calculate projected frame geometry. Pass apply=true to create the markup viewpoint.");
                 if (nameConflict && !overwrite)
                     response.Warnings.Add("A viewpoint with the same name already exists in the target folder; apply=true will fail.");
                 else if (nameConflict)
@@ -144,11 +150,12 @@ namespace NavisHelper.Agent.Services
                 return response;
             }
 
-            if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, true, out targetFolder, out folderExists, out createdFolderCount))
+            if (!currentViewWorldBoxes && !TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, true,
+                out targetFolder, out folderExists, out createdFolderCount))
                 throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to resolve the target viewpoint folder.");
 
             BoundingBox3D worldBoxesBounds = null;
-            if (hasWorldBoxes)
+            if (hasWorldBoxes && !currentViewWorldBoxes)
             {
                 worldBoxesBounds = new BoundingBox3D(
                     new Point3D(worldBoxes.Min(box => box.Min.X), worldBoxes.Min(box => box.Min.Y), worldBoxes.Min(box => box.Min.Z)),
@@ -158,15 +165,24 @@ namespace NavisHelper.Agent.Services
             for (var index = 0; index < clusterPlan.Clusters.Count; index++)
             {
                 var cluster = clusterPlan.Clusters[index];
-                ApplyMarkupSelectionCamera(document, MergeBounds(cluster.Bounds, worldBoxesBounds), autoTopView, fitToSelection, effectiveFitMarginFactor);
+                if (!currentViewWorldBoxes)
+                    ApplyMarkupSelectionCamera(document, MergeBounds(cluster.Bounds, worldBoxesBounds), autoTopView, fitToSelection, effectiveFitMarginFactor);
                 if (autoTopView && request.PreserveSectioning != true)
                     SectionBoxHelper.Disable();
 
-                // Build against the camera snapshot, not the live viewer. The latter
-                // can still represent the previous cluster until Navisworks redraws.
-                var geometry = SelectionMarkupViewpointService.BuildGeometry(cluster.Items, document.CurrentViewpoint.CreateCopy(), document.ActiveView, style, worldBoxes);
+                // Fitted paths use the snapshot: the viewer can still show the previous cluster.
+                // Current-view world boxes use the unchanged viewer for exact API projection.
+                var geometry = SelectionMarkupViewpointService.BuildGeometry(cluster.Items,
+                    document.CurrentViewpoint.CreateCopy(), document.ActiveView, style, worldBoxes, currentViewWorldBoxes, minScreenRadiusPixels);
+                foreach (var warning in geometry.Warnings)
+                    AddUniqueWarning(response.Warnings, warning);
                 if (geometry.MarkCount == 0)
-                    throw new AgentCommandException(ErrorCodes.CommandFailed, "No selected items in cluster " + (index + 1).ToString() + " could be projected into the active camera for markup.");
+                    throw new AgentCommandException(ErrorCodes.CommandFailed,
+                        currentViewWorldBoxes ? "No marks could be projected into the active camera. " + string.Join(" ", geometry.Warnings)
+                            : "No selected items in cluster " + (index + 1).ToString() + " could be projected into the active camera for markup.");
+                if (currentViewWorldBoxes && index == 0 && !TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, true,
+                    out targetFolder, out folderExists, out createdFolderCount))
+                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to resolve the target viewpoint folder.");
 
                 RedlineJsonSanitizer.SetSupportedRedlines(document.ActiveView, geometry.RedlinesJson, response.Warnings);
                 document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
@@ -710,12 +726,6 @@ namespace NavisHelper.Agent.Services
                 var clusterBy = SelectionViewpointClusterService.ValidateOptions(request);
                 if (!string.Equals(clusterBy, SelectionClusterModes.None, StringComparison.Ordinal))
                     throw new AgentCommandException(ErrorCodes.SchemaViolation, "worldBoxes are supported only with clusterBy=none.");
-
-                // Boxes are projected through the orthographic top-view snapshot. A kept
-                // perspective camera projects through the live view, which can still show
-                // the previous framing right after the fit, so boxes need autoTopView.
-                if (request.AutoTopView == false)
-                    throw new AgentCommandException(ErrorCodes.SchemaViolation, "worldBoxes require autoTopView=true.");
             }
 
             return worldBoxes;
