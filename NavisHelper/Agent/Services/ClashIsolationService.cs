@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.Clash;
+using Autodesk.Navisworks.Api.DocumentParts;
 using NavisHelper.Agent.Contracts;
+using NavisHelper.Agent.Session;
 using NavisHelper.Core;
 
 namespace NavisHelper.Agent.Services
@@ -16,11 +18,15 @@ namespace NavisHelper.Agent.Services
         private ClashPreviewManager _preview;
         private ClashDocumentStateSnapshot _originalState;
         private bool _hasActiveIsolation;
+        private ModelItemCollection _sideTransparencyItems;
+        private List<MaterialOverride> _priorSideMaterials;
 
-        public ClashIsolateResultResponse Isolate(Document document, ClashIsolateResultRequest request)
+        public ClashIsolateResultResponse Isolate(Document document, ClashIsolateResultRequest request, MatchSessionStore sessionStore)
         {
             if (document == null)
                 throw new ArgumentNullException(nameof(document));
+            if (sessionStore == null)
+                throw new ArgumentNullException(nameof(sessionStore));
 
             DiscardStaleState(document);
             request = request ?? new ClashIsolateResultRequest();
@@ -97,11 +103,16 @@ namespace NavisHelper.Agent.Services
                         : "boxOffsetMm must be a finite number greater than 0 for boxMode=point.");
             }
             var contextTransparency = request.ContextTransparency.GetValueOrDefault(0.7);
-            if (double.IsNaN(contextTransparency) || double.IsInfinity(contextTransparency) ||
-                contextTransparency < 0 || contextTransparency > 1)
+            if (!ClashIsolationOptionHelper.IsValidTransparency(contextTransparency))
             {
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "contextTransparency must be between 0 and 1.");
             }
+            if (!ClashIsolationOptionHelper.IsValidTransparency(request.TransparencyA))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "transparencyA must be a finite number between 0 and 1.");
+            if (!ClashIsolationOptionHelper.IsValidTransparency(request.TransparencyB))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "transparencyB must be a finite number between 0 and 1.");
+            var colorA = ParseColor(request.ColorAHex, Autodesk.Navisworks.Api.Color.FromByteRGB(255, 38, 38), "colorAHex");
+            var colorB = ParseColor(request.ColorBHex, Autodesk.Navisworks.Api.Color.FromByteRGB(38, 102, 255), "colorBHex");
 
             var plannedBox = ClashPreviewManager.PlanClashBox(result, offsetMm, boxMode);
             var response = new ClashIsolateResultResponse
@@ -158,13 +169,16 @@ namespace NavisHelper.Agent.Services
             preview.UseContextTransparency = request.UseContextTransparency.GetValueOrDefault(false);
             preview.ContextTransparency = contextTransparency;
             preview.UseFixedIsoView = false;
-            preview.ColorA = ParseColor(request.ColorAHex, Autodesk.Navisworks.Api.Color.FromByteRGB(255, 38, 38), "colorAHex");
-            preview.ColorB = ParseColor(request.ColorBHex, Autodesk.Navisworks.Api.Color.FromByteRGB(38, 102, 255), "colorBHex");
+            preview.ColorA = colorA;
+            preview.ColorB = colorB;
             try
             {
+                RestoreSideTransparency(document);
+                _hasActiveIsolation = true;
                 preview.ShowClashResult(result);
                 if (!preview.LastSuccess)
                     throw new AgentCommandException(ErrorCodes.CommandFailed, preview.LastStatus);
+                ApplySideTransparency(document, request, preview);
                 if (cameraMode != ClashIsolationOptionHelper.CameraCurrent && preview.LastExpandedBox == null)
                     throw new AgentCommandException(ErrorCodes.CommandFailed, "The requested camera could not be framed because the clash has no usable bounding box.");
                 if (cameraMode != ClashIsolationOptionHelper.CameraCurrent)
@@ -185,7 +199,6 @@ namespace NavisHelper.Agent.Services
                     ClashIsolationCameraService.ApplyProjection(document, projection);
                 }
 
-                _hasActiveIsolation = true;
                 response.Applied = true;
                 response.CanReset = true;
                 response.ClashBox = ToBoundingBoxInfo(preview.LastExpandedBox);
@@ -196,6 +209,8 @@ namespace NavisHelper.Agent.Services
                 if (!string.IsNullOrWhiteSpace(response.ScreenshotPath))
                     CaptureScreenshot(response, screenshotOptions, request.OverwriteScreenshot == true);
 
+                response.MatchHandleA = sessionStore.Add(preview.LastItemsA);
+                response.MatchHandleB = sessionStore.Add(preview.LastItemsB);
                 response.Message = response.ScreenshotCaptured
                     ? "Clash result isolated and screenshot captured. Use clash_reset_isolation to restore the original view."
                     : "Clash result isolated. Use clash_reset_isolation to restore the original view.";
@@ -405,6 +420,9 @@ namespace NavisHelper.Agent.Services
 
         private void ClearState()
         {
+            _sideTransparencyItems?.Dispose();
+            _sideTransparencyItems = null;
+            _priorSideMaterials = null;
             _document = null;
             _documentIdentity = null;
             _preview = null;
@@ -571,8 +589,54 @@ namespace NavisHelper.Agent.Services
                 response.Warnings.Add("Screenshot was not captured: " + warning);
         }
 
+        private void ApplySideTransparency(Document document, ClashIsolateResultRequest request, ClashPreviewManager preview)
+        {
+            var items = new HashSet<ModelItem>();
+            if (request.TransparencyA.HasValue) items.UnionWith(preview.LastItemsA);
+            if (request.TransparencyB.HasValue) items.UnionWith(preview.LastItemsB);
+            if (items.Count == 0) return;
+
+            using (var targets = new ModelItemCollection(items))
+            using (var snapshot = document.SavedViewpoints.CaptureRuntimeOverrides())
+            {
+                if (snapshot == null)
+                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Could not capture temporary materials before side transparency.");
+                var materials = snapshot.ContainsAppearanceOverrides
+                    ? snapshot.GetAppearanceOverrides().MaterialOverrides.Where(material => material?.Item != null &&
+                        (targets.IsSelected(material.Item) || targets.IsContained(material.Item))).ToList()
+                    : new List<MaterialOverride>();
+                _priorSideMaterials = materials;
+                _sideTransparencyItems = new ModelItemCollection(items);
+            }
+            if (request.TransparencyA.HasValue)
+                document.Models.OverrideTemporaryTransparency(preview.LastItemsA, request.TransparencyA.Value);
+            if (request.TransparencyB.HasValue)
+                document.Models.OverrideTemporaryTransparency(preview.LastItemsB, request.TransparencyB.Value);
+        }
+
+        private void RestoreSideTransparency(Document document)
+        {
+            if (_sideTransparencyItems == null) return;
+            document.Models.ResetTemporaryMaterials(_sideTransparencyItems);
+            foreach (var batch in _priorSideMaterials.Where(material => material.Transparency.HasValue)
+                .GroupBy(material => material.Transparency.Value))
+                document.Models.OverrideTemporaryTransparency(batch.Select(material => material.Item), batch.Key);
+            foreach (var batch in _priorSideMaterials.Where(material => material.Color != null)
+                .GroupBy(material => (material.Color.R, material.Color.G, material.Color.B)))
+                document.Models.OverrideTemporaryColor(batch.Select(material => material.Item), batch.First().Color);
+            _sideTransparencyItems.Dispose();
+            _sideTransparencyItems = null;
+            _priorSideMaterials = null;
+        }
+
         private void RestoreOriginalState(Document document, ICollection<string> warnings)
         {
+            try { RestoreSideTransparency(document); }
+            catch (Exception ex)
+            {
+                warnings?.Add("Could not restore side transparency: " + ex.Message);
+                Logger.Warn("Could not restore side transparency: " + ex.Message, "ClashMcp");
+            }
             if (_preview != null)
             {
                 try { _preview.ResetView(); }

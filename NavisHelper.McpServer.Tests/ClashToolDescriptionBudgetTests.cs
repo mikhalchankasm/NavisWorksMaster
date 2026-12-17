@@ -16,7 +16,8 @@ public sealed class ClashToolDescriptionBudgetTests
 {
     // Served (compacted) bytes of every clash_* tool before the rewrite: 74979 (31 tools).
     // Updated to 67200 when clash_group_by_rules (#558) became the 32nd clash_* tool.
-    private const int BudgetBytes = 67200;
+    // #979 adds two nullable number inputs and documents their effect on context.
+    private const int BudgetBytes = 67200 + 2 * 160;
 
     [Fact]
     public async Task ClashFamilyFitsItsDescriptionBudget()
@@ -36,7 +37,8 @@ public sealed class ClashToolDescriptionBudgetTests
     // SHA-256 of every clash_* input schema with all "description" members removed,
     // tools ordered by name. A rewrite of descriptions must leave it unchanged; a
     // deliberate parameter change updates it. #963 adds checkpointEveryNTests
-    // and recoverCheckpointId to clash_run_batch.
+    // and recoverCheckpointId to clash_run_batch. The two optional side transparencies
+    // are pinned explicitly below; the hash continues to pin every pre-existing field.
     private const string SchemaShapeSha256 = "CB36AB5095FADB595E6A01CDFDF9BF81264EB1F13AE1A0ABED20ABF4FDD6695C";
 
     [Fact]
@@ -51,6 +53,17 @@ public sealed class ClashToolDescriptionBudgetTests
         {
             var schema = JsonNode.Parse(tool.ProtocolTool.InputSchema.GetRawText())!;
             StripDescriptions(schema);
+            if (tool.Name == "clash_isolate_result")
+            {
+                var properties = schema["properties"]!.AsObject();
+                foreach (var name in new[] { "transparencyA", "transparencyB" })
+                {
+                    Assert.True(JsonNode.DeepEquals(JsonNode.Parse("{\"type\":[\"number\",\"null\"]}"), properties[name]),
+                        name + " must remain an optional nullable number without a non-null default.");
+                    Assert.DoesNotContain(schema["required"]?.AsArray() ?? new JsonArray(), node => node?.GetValue<string>() == name);
+                    properties.Remove(name);
+                }
+            }
             shapes[tool.Name] = schema;
         }
 

@@ -2257,6 +2257,7 @@ Creates a transient interactive preview for one existing Clash Detective result 
 | `useSectionBox` | bool | `true` | Enables temporary clipping. |
 | `isolatePair` | bool | `false` | Temporarily hides branches outside sides A/B while preserving enough hierarchy to reveal both sides. |
 | `useContextTransparency`, `contextTransparency` | scalar | `false`, `0.7` | Optional nearby-context transparency. |
+| `transparencyA`, `transparencyB` | double? | `null` | Independent temporary side transparency, finite `[0,1]` (`0` opaque, `1` invisible). Works with `useSectionBox=false` and context transparency disabled. Omitted sides retain existing behavior, including opaque A/B when context transparency is enabled. |
 | `colorAHex`, `colorBHex` | string | red, blue | Accept `#RRGGBB`, RAL, or `R,G,B`. |
 | `cameraMode` | string | `current` | `current`, `iso`, `iso_opposite`, `top`, `front`, `back`, `left`, `right`, or `custom`. |
 | `cameraPosition` | point | `null` | Required for `custom`; exact document-coordinate camera position. |
@@ -2268,6 +2269,8 @@ Creates a transient interactive preview for one existing Clash Detective result 
 | `apply` | bool | `false` | Apply changes to the transient active view. |
 
 The response includes resolved test/result metadata, clash point and planned box in both dry-run and apply responses, effective settings, isolation counts/timing, screenshot outcome, and `canReset`. `imageWidth` and `imageHeight` report the written screenshot dimensions (0 when no screenshot was captured). Screenshot rendering uses the shared profile sizes, including `extra_high` at 3840x2160; the Image Export dialog's stored options are restored after capture.
+
+Successful apply also returns distinct session `matchHandleA` and `matchHandleB` for the resolved live preview geometry on each side (including the preview's existing geometry expansion limit). An unavailable side has an empty match set. Dry-run creates no handles. Standard match-handle expiry and document-change rules apply. If sides share geometry, explicit B transparency takes precedence. Invalid transparencies are rejected before mutation. Per-side transparency uses temporary material overrides; the next apply and `clash_reset_isolation` restore the prior temporary materials on affected items. Autodesk runtime behavior awaits curator L3 with a test pair.
 
 ## `clash_reset_isolation`
 
