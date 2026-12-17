@@ -44,7 +44,8 @@ namespace NavisHelper.Core.Import
                 : current == null || !CustomPropertyWriter<ModelItem>.SameValues(Values(current.Item1), before))
                 throw new StalePropertySnapshotException();
             int index = current == null ? 0 : current.Item2.UserIndex;
-            return () => node.SetUserDefined(index, tab.DisplayName, tab.InternalName, vector);
+            var internalName = CustomPropertyWriter<ModelItem>.AsciiName(tab.InternalName);
+            return () => node.SetUserDefined(index, tab.DisplayName, internalName, vector);
         }
 
         private InwGUIPropertyNode2 Node(ModelItem item)
@@ -61,7 +62,11 @@ namespace NavisHelper.Core.Import
             foreach (InwGUIAttribute2 attribute in node.GUIAttributes())
             {
                 bool user = attribute.UserDefined;
-                var tab = new CustomPropertyTab(user, user ? ++userIndex : 0, attribute.ClassUserName, attribute.ClassName);
+                // COM reports the same class for all override categories, not the supplied tab ID.
+                var display = attribute.ClassUserName;
+                var internalName = attribute.ClassName;
+                if (user && internalName == "LcOaPropOverrideCat") internalName = display;
+                var tab = new CustomPropertyTab(user, user ? ++userIndex : 0, display, internalName);
                 result.Add(Tuple.Create(attribute, tab));
             }
             return result;

@@ -125,7 +125,13 @@ namespace NavisHelper.Core.Import
                         Require(Name(property) && Text(assignment.Value), "InvalidText");
                         Require(requested.Add(property), "AmbiguousTarget");
                         if (!positions.TryGetValue(property, out var index))
-                            after.Add(new CustomPropertyValue(property, property, assignment.Value));
+                        {
+                            var internalName = AsciiName(property);
+                            Require(!positions.ContainsKey(internalName), "AmbiguousTarget");
+                            positions[property] = after.Count;
+                            positions[internalName] = after.Count;
+                            after.Add(new CustomPropertyValue(property, internalName, assignment.Value));
+                        }
                         else
                         {
                             var old = after[index];
@@ -242,6 +248,14 @@ namespace NavisHelper.Core.Import
                     Require(names.Add(value.InternalName), "AmbiguousTarget");
             }
             return values.AsReadOnly();
+        }
+
+        // InwOaProperty.name accepts ASCII only. The localized label stays in UserName.
+        internal static string AsciiName(string name)
+        {
+            if (name.All(c => c <= 127)) return name;
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+                return "NH_" + BitConverter.ToString(hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(name))).Replace("-", "");
         }
 
         private static bool SafeValue(object value)
