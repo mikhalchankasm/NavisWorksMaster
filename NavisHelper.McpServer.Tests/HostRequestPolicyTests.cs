@@ -62,7 +62,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(130, commands.Length);
+        Assert.Equal(131, commands.Length);
         Assert.Equal(
             new[]
             {
@@ -201,5 +201,188 @@ public sealed class HostRequestPolicyTests
         // Command names arrive from the protocol, not from a text box.
         Assert.False(HostRequestPolicy.IsOperationStatusPollCommand("  last_operation_status  "));
         Assert.True(OperationHistoryPolicy.CountsAsLastOperation("  last_operation_status  "));
+    }
+}
+
+public sealed class CustomPropertiesSetTests
+{
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{rows:[]}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'P',value:'v',keyCategory:'C',keyProperty:'P'}],apply:true}")]
+    [InlineData("{rows:{}}")]
+    [InlineData("{rows:[null]}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'P'}]}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'P',value:1}]}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'P',value:null}]}")]
+    [InlineData("{rows:[{key:' ',tab:'T',property:'P',value:'v'}]}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'P',value:'v'}],keyCategory:'C'}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'P',value:'v'}],apply:'true'}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'P',value:'v'}],apply:null}")]
+    [InlineData("{rows:[{key:'a',tab:' ',property:'P',value:'v'}]}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'',value:'v'}]}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'P',value:'\\u0000'}]}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'P',value:'v'}],key_category:'C'}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'P',value:'v'}],keyCategory:'',keyProperty:'P'}")]
+    [InlineData("{rows:[{key:'a',tab:'T',property:'P',value:'v'}],keyCategory:'C',key_category:'C',keyProperty:'P'}")]
+    public void InvalidInputIsRejected(string json)
+    {
+        Assert.Throws<Newtonsoft.Json.JsonSerializationException>(() => Parse(json));
+    }
+
+    [Fact]
+    public void BoundsAndDefaultsAreEnforced()
+    {
+        var row = new CustomPropertiesSetRow { Key = "a", Tab = "T", Property = "P", Value = "" };
+        Assert.False(Parse("{rows:[{key:'a',tab:'T',property:'P',value:''}]}").Apply);
+        Assert.Throws<Newtonsoft.Json.JsonSerializationException>(() => Run(new() { Rows = Enumerable.Repeat(row, 10001).ToList() }, new Store()));
+        var result = Run(new() { Rows = Enumerable.Repeat(row, 10000).ToList() }, new Store());
+        Assert.True(result.CanApply);
+        Assert.Equal(1, result.UniqueTargets);
+    }
+
+    [Fact]
+    public void ExactKeysSinglePassAndLateAmbiguityBlockAllWrites()
+    {
+        var store = new Store();
+        var visits = 0;
+        IEnumerable<string> Items() { foreach (var item in new[] { "a", "b", "A", "b" }) { visits++; yield return item; } }
+        var result = NavisHelper.Agent.Services.CustomPropertiesSetBatch.Execute(
+            Parse("{rows:[{key:'a',tab:'T',property:'P',value:'x'},{key:'b',tab:'T',property:'P',value:'x'}],apply:true}"),
+            Items(), (item, request) => item, store);
+        Assert.Equal(4, visits);
+        Assert.False(result.CanApply);
+        Assert.Equal(1, result.UniqueTargets);
+        Assert.Equal(new[] { 2 }, Assert.Single(result.Diagnostics).RecordNumbers);
+        Assert.Equal(0, store.Writes);
+    }
+
+    [Fact]
+    public void PreviewTwoTabsApplyAndRepeatReportRealCounts()
+    {
+        var store = new Store();
+        var request = Parse("{rows:[{key:'a',tab:'T',property:'P',value:' 001 '},{key:'a',tab:'U',property:'P',value:''}]}");
+        var preview = Run(request, store);
+        Assert.Equal((true, false, 1, 2, 0), (preview.CanApply, preview.Applied, preview.UniqueTargets, preview.CreatedTabs, store.Writes));
+        request.Apply = true;
+        var applied = Run(request, store);
+        Assert.Equal((true, 2, 2, 2), (applied.Applied, applied.AttemptedTabs, applied.WrittenTabs, applied.VerifiedTabs));
+        var repeat = Run(request, store);
+        Assert.Equal((2, 0, 2), (repeat.UnchangedTabs, repeat.AttemptedTabs, store.Writes));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CancellationOrDeadlineBeforeMutationCannotWrite(bool cancel)
+    {
+        using var cancellation = new System.Threading.CancellationTokenSource();
+        long elapsed = 0;
+        using var deadline = HostRequestDeadline.Begin(100, () => elapsed, cancellation.Token);
+        var store = new Store { OnRead = () => { if (cancel) cancellation.Cancel(); else elapsed = 100; } };
+        var result = Run(Parse("{rows:[{key:'a',tab:'T',property:'P',value:'v'}],apply:true}"), store);
+        Assert.False(result.CanApply);
+        Assert.False(result.Applied);
+        Assert.Equal(0, store.Writes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CancellationOrDeadlineAfterPreparationStillCannotCommit(bool cancel)
+    {
+        using var cancellation = new System.Threading.CancellationTokenSource();
+        long elapsed = 0;
+        using var deadline = HostRequestDeadline.Begin(100, () => elapsed, cancellation.Token);
+        var store = new Store { OnPrepare = () => { if (cancel) cancellation.Cancel(); else elapsed = 100; } };
+        var result = Run(Parse("{rows:[{key:'a',tab:'T',property:'P',value:'v'}],apply:true}"), store);
+        Assert.False(result.CanApply);
+        Assert.False(result.Applied);
+        Assert.Equal((1, 0, 0, 0), (result.AttemptedTabs, result.WrittenTabs, result.VerifiedTabs, store.Writes));
+    }
+
+    [Fact]
+    public void DiagnosticsAndRecordNumbersAreBoundedWithoutUnblockingBatch()
+    {
+        var request = new CustomPropertiesSetRequest { Apply = true, Rows = Enumerable.Range(0, 10000)
+            .Select(i => new CustomPropertiesSetRow { Key = "missing" + i / 50, Tab = "T", Property = "P", Value = "v" }).ToList() };
+        var store = new Store();
+        var result = Run(request, store);
+        Assert.Equal(200, result.DiagnosticCount);
+        Assert.Equal(100, result.Diagnostics.Count);
+        Assert.All(result.Diagnostics, d => { Assert.Equal(50, d.RecordCount); Assert.Equal(20, d.RecordNumbers.Count); });
+        Assert.InRange(Newtonsoft.Json.JsonConvert.SerializeObject(result).Length, 1, 32768);
+        Assert.False(result.CanApply);
+        Assert.Equal(0, store.Writes);
+        Assert.False(HostRequestPolicy.IsRequestGateBypassCommand(HostCommandNames.CustomPropertiesSet));
+    }
+
+    [Theory]
+    [InlineData("keyCategory", "keyProperty")]
+    [InlineData("key_category", "key_property")]
+    public void PropertyKeySelectorsReachTheSinglePassReader(string category, string property)
+    {
+        var request = Parse("{rows:[{key:'id',tab:'T',property:'P',value:'v'}]," + category + ":'C'," + property + ":'Id'}");
+        var result = NavisHelper.Agent.Services.CustomPropertiesSetBatch.Execute(request, new[] { "same name", "same name" },
+            (item, r) => { Assert.Equal(("C", "Id"), (r.KeyCategory, r.KeyProperty)); return "id"; }, new Store());
+        Assert.False(result.CanApply);
+        Assert.Equal("AmbiguousMatch", Assert.Single(result.Diagnostics).Code);
+    }
+
+    [Theory]
+    [InlineData("T", "other")]
+    [InlineData("t", "v")]
+    public void PlannerAndWriterConflictsCannotWriteAndIdentifyBothRecords(string tab, string value)
+    {
+        var request = Parse("{rows:[{key:'a',tab:'T',property:'P',value:'v'},"
+            + "{key:'a',tab:'" + tab + "',property:'P',value:'" + value + "'}],apply:true}");
+        var store = new Store();
+        var result = Run(request, store);
+        Assert.False(result.CanApply);
+        Assert.Equal(new[] { 1, 2 }, Assert.Single(result.Diagnostics).RecordNumbers);
+        Assert.Equal((0, 0), (result.AttemptedTabs, store.Writes));
+    }
+
+    [Fact]
+    public void PartialFailureReportsWritesWithoutClaimingSuccess()
+    {
+        var store = new Store { FailTab = "U" };
+        var result = Run(Parse("{rows:[{key:'a',tab:'T',property:'P',value:'v'},{key:'a',tab:'U',property:'P',value:'v'}],apply:true}"), store);
+        Assert.False(result.Applied);
+        Assert.Equal((2, 1, 1, 2), (result.AttemptedTabs, result.WrittenTabs, result.VerifiedTabs, store.Writes));
+        Assert.Equal(new[] { 2 }, Assert.Single(result.Diagnostics).RecordNumbers);
+    }
+
+    [Theory]
+    [InlineData(" 001 ")]
+    [InlineData("2026-12-17T12:00:00Z")]
+    public void TextValuesArePreserved(string value)
+    {
+        Assert.Equal(value, Parse("{rows:[{key:'a',tab:'T',property:'P',value:'" + value + "'}]}").Rows[0].Value);
+    }
+    private static CustomPropertiesSetRequest Parse(string json) =>
+        NavisHelper.Agent.Services.CustomPropertiesSetBatch.Parse(NavisHelper.Agent.Host.HostRequestJsonParser.ParseRequestObject(json));
+    private static CustomPropertiesSetResponse Run(CustomPropertiesSetRequest request, Store store) =>
+        NavisHelper.Agent.Services.CustomPropertiesSetBatch.Execute(request, new[] { "a" }, (item, r) => item, store);
+    private sealed class Store : NavisHelper.Core.Import.ICustomPropertyStore<string>
+    {
+        private readonly Dictionary<string, IReadOnlyList<NavisHelper.Core.Import.CustomPropertyValue>> values = new();
+        public int Writes;
+        public Action? OnRead;
+        public Action? OnPrepare;
+        public string? FailTab;
+        public IReadOnlyList<NavisHelper.Core.Import.CustomPropertyTab> ReadTabs(string item)
+        {
+            OnRead?.Invoke();
+            return values.Keys.Select((name, i) => new NavisHelper.Core.Import.CustomPropertyTab(true, i + 1, name, name)).ToArray();
+        }
+        public IReadOnlyList<NavisHelper.Core.Import.CustomPropertyValue> ReadProperties(string item, NavisHelper.Core.Import.CustomPropertyTab tab)
+            => values[tab.DisplayName];
+        public Action PrepareWrite(string item, NavisHelper.Core.Import.CustomPropertyTab tab,
+            IReadOnlyList<NavisHelper.Core.Import.CustomPropertyValue> before, IReadOnlyList<NavisHelper.Core.Import.CustomPropertyValue> after)
+        {
+            OnPrepare?.Invoke();
+            return () => { Writes++; values[tab.DisplayName] = after; if (tab.DisplayName == FailTab) throw new InvalidOperationException(); };
+        }
     }
 }

@@ -112,6 +112,58 @@ public sealed class ItemAppearanceTests
     }
 
     [Fact]
+    public void ResetPreviewResolvesExplicitTargetsWithoutGeometryOrMaterials()
+    {
+        var result = ItemAppearanceRules.PrepareReset(new[] { "root", "root", "other" }, false,
+            _ => throw new Exception("geometry visited"), _ => throw new Exception("material read"),
+            () => { }, out var geometry);
+        Assert.Equal(2, result.TargetItemCount);
+        Assert.Null(result.ItemCount);
+        Assert.Null(result.OverriddenItemCount);
+        Assert.Equal(0, result.ResetItemCount);
+        Assert.Empty(geometry);
+    }
+
+    [Fact]
+    public void ResetApplyExpandsOnlyExplicitTargetsAndDeduplicatesGeometry()
+    {
+        var result = ItemAppearanceRules.PrepareReset(new[] { "root", "leaf" }, true,
+            node => node == "root" ? new[] { "leaf", "second" } : new[] { node },
+            node => node == "leaf", () => { }, out var geometry);
+        Assert.Equal(2, result.TargetItemCount);
+        Assert.Equal(2, result.ItemCount);
+        Assert.Equal(1, result.OverriddenItemCount);
+        Assert.Equal(new[] { "leaf", "second" }, geometry);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResetPreparationHonoursCancellationAndDeadlineAfterMaterialRead(bool cancel)
+    {
+        using var cancellation = new CancellationTokenSource();
+        long elapsed = 0;
+        using var deadline = HostRequestDeadline.Begin(10, () => elapsed, cancellation.Token);
+        Assert.Throws<OperationCanceledException>(() => ItemAppearanceRules.PrepareReset(new[] { "root" }, true,
+            _ => new[] { "leaf" }, _ => { if (cancel) cancellation.Cancel(); else elapsed = 10; return true; },
+            () => { if (HostRequestDeadline.Current.ShouldStop) throw new OperationCanceledException(); }, out _));
+    }
+
+    [Fact]
+    public void ResetPreparationChecksDuringExpansionBeforeReadingMaterials()
+    {
+        var stop = false;
+        IEnumerable<string> Expand(string _)
+        {
+            stop = true;
+            yield return "leaf";
+        }
+        Assert.Throws<OperationCanceledException>(() => ItemAppearanceRules.PrepareReset(new[] { "root" }, true,
+            Expand, _ => throw new Exception("material read after cancellation"),
+            () => { if (stop) throw new OperationCanceledException(); }, out _));
+    }
+
+    [Fact]
     public void ThePluginResetsPermanentMaterialsInOneTransaction()
     {
         var service = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "ItemAppearanceService.cs"));

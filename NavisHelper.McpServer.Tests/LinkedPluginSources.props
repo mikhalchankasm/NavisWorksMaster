@@ -5,6 +5,8 @@
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\SavedViewpointAuditReader.cs"
              Link="HostServices\SavedViewpointAuditReader.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\CustomPropertiesSetBatch.cs"
+             Link="HostServices\CustomPropertiesSetBatch.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\AutomationClearanceGuard.cs"
              Link="HostServices\AutomationClearanceGuard.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\InnerCylinderPair.cs"

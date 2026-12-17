@@ -102,7 +102,9 @@ internal sealed class NavisworksVisibilityTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Shows all currently hidden Navisworks items. Dry-run returns affected root/source-file scope summaries before applying. Check remainingHiddenCount after apply.")]
+    [Description("Shows all currently hidden Navisworks items, rechecking newly exposed nested nodes in up to 8 passes and 10 seconds. " +
+        "Stops on no progress, cancellation or budget; native calls cannot be interrupted. Preserves selection. " +
+        "Dry-run returns affected root/source-file scope summaries before applying. Check revealedItemCount, remainingHiddenCount and warnings after apply.")]
     [ToolCapabilities(ToolEffects.View, RequiresHost = true, RequiresDocument = true)]
     public Task<ShowAllResponse> ShowAll(
         [Description("False previews the action, true applies it. Default is false/dry-run.")] bool apply = false,

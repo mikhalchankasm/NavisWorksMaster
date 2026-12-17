@@ -14,6 +14,8 @@ namespace NavisHelper.Agent.Contracts
         public bool? IsolatePair { get; set; }
         public bool? UseContextTransparency { get; set; }
         public double? ContextTransparency { get; set; }
+        public double? TransparencyA { get; set; }
+        public double? TransparencyB { get; set; }
         public string ColorAHex { get; set; }
         public string ColorBHex { get; set; }
         public string CameraMode { get; set; }
@@ -50,6 +52,8 @@ namespace NavisHelper.Agent.Contracts
         public BoundingBoxInfo ClashBox { get; set; }
         public string Item1Name { get; set; }
         public string Item2Name { get; set; }
+        public string MatchHandleA { get; set; }
+        public string MatchHandleB { get; set; }
         public int HiddenBranchCount { get; set; }
         public long IsolationElapsedMilliseconds { get; set; }
         public string IsolationStatus { get; set; }
@@ -178,6 +182,11 @@ namespace NavisHelper.Agent.Contracts
             if (!IsFinite(value))
                 return false;
             return boxMode == BoxModeItems ? value >= 0 : value > 0;
+        }
+
+        public static bool IsValidTransparency(double? value)
+        {
+            return !value.HasValue || (IsFinite(value.Value) && value.Value >= 0 && value.Value <= 1);
         }
 
         private static bool IsFinite(double value)

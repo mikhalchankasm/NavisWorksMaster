@@ -1,5 +1,6 @@
 # Wire values from NavisHelper.Contracts/Statuses.cs: HostCommandNames.
 # Update this file only in a deliberately reviewed protocol-surface change.
+custom_properties_set
 find_items
 start_find_items
 find_items_status
