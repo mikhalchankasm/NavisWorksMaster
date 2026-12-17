@@ -74,6 +74,24 @@ public sealed class CurrentViewMarkupProjectionTests
     }
 
     [Fact]
+    public void Diagnostics_ConvertNativeBoundsAndArrowEndpointsToTopLeftPixels()
+    {
+        var report = new MarkupWorldBoxProjectionReport { ViewportWidth = 800, ViewportHeight = 600, TotalCount = 2 };
+        var entry = report.Add(0);
+        report.Add(1);
+        entry.PixelBounds = new double[] { 10, 450, 30, 650 };
+        entry.MarkPixelBounds = new double[] { 8, 448, 32, 652 };
+        entry.ArrowTailPixels = new double[] { 100, 410 };
+        entry.ArrowTipPixels = new double[] { 30, 510 };
+        CurrentViewMarkupProjection.ToViewportPixels(report);
+        Assert.Equal(new double[] { 10, -50, 30, 150 }, entry.PixelBounds);
+        Assert.Equal(new double[] { 8, -52, 32, 152 }, entry.MarkPixelBounds);
+        Assert.Equal(new double[] { 100, 190 }, entry.ArrowTailPixels);
+        Assert.Equal(new double[] { 30, 90 }, entry.ArrowTipPixels);
+        Assert.Null(report.Entries[1].PixelBounds);
+    }
+
+    [Fact]
     public void Diagnostics_CrossingIncludesActualArrowHeadBeyondShaftEndpoints()
     {
         var entry = new MarkupWorldBoxProjection

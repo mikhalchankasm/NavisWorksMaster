@@ -4,6 +4,29 @@ namespace NavisHelper.Agent.Contracts
 {
     public static class CurrentViewMarkupProjection
     {
+        // Navisworks projects upward from the bottom. Convert the completed report once,
+        // after arrow layout, without modifying the coordinates used to draw the redlines.
+        public static void ToViewportPixels(MarkupWorldBoxProjectionReport report)
+        {
+            if (report == null) return;
+            var height = report.ViewportHeight;
+            foreach (var entry in report.Entries)
+            {
+                FlipBounds(entry.PixelBounds, height);
+                FlipBounds(entry.MarkPixelBounds, height);
+                if (entry.ArrowTailPixels != null) entry.ArrowTailPixels[1] = height - entry.ArrowTailPixels[1];
+                if (entry.ArrowTipPixels != null) entry.ArrowTipPixels[1] = height - entry.ArrowTipPixels[1];
+            }
+        }
+
+        private static void FlipBounds(double[] bounds, int height)
+        {
+            if (bounds == null) return;
+            var bottom = bounds[1];
+            bounds[1] = height - bounds[3];
+            bounds[3] = height - bottom;
+        }
+
         // The host supplies official view projection: X/Y in pixels, Z is positive camera depth.
         // Return pixel bounds without clamping; clipping a marker would change its location.
         public static double[] ProjectBox(MarkupWorldBox box, Func<SpatialPoint, SpatialPoint> project,

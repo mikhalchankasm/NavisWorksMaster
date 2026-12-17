@@ -264,6 +264,7 @@ namespace NavisHelper.Agent.Services
                 },
                 out arrowCount);
 
+            CurrentViewMarkupProjection.ToViewportPixels(projections);
             return new SelectionMarkupGeometry
             {
                 MarkCount = markRects.Count,
