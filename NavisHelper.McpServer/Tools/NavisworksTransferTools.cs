@@ -356,6 +356,9 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         [Description("Optional target Navisworks version when targetInstanceId is empty.")] string targetNavisworksVersion = "",
         [Description("Optional absolute path to a closed .nwd/.nwf/.nwc source file to read in hidden headless mode (mutually exclusive with sourceInstanceId and importPath). UNC paths are refused unless NAVISHELPER_TRANSFER_ALLOW_UNC=1.")] string sourceFilePath = "",
         [Description("Optional timeout in seconds for hidden AutomationRunner export when sourceFilePath is set (30-3600; 0 uses default 300).")] int timeoutSeconds = 0,
+        [Description("Bind explicit items only by unique full root name (ordinal ignore case), ignoring source IDs. " +
+            "No child traversal or fallback; unresolved roots block test writes. Default false.")]
+        bool rootsOnly = false,
         CancellationToken cancellationToken = default)
     {
         return TransferClashTestsInternalAsync(
@@ -382,6 +385,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
             preExported: null,
             fromHiddenBundle: false,
             timeoutSeconds: timeoutSeconds,
+            rootsOnly: rootsOnly,
             cancellationToken);
     }
 
@@ -547,6 +551,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
                     preExported: hiddenBundle?.ClashTests,
                     fromHiddenBundle: hiddenBundle != null,
                     timeoutSeconds: timeoutSeconds,
+                    rootsOnly: false,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
                 MergeWarnings(response.Warnings, response.ClashTests.Warnings);
                 if (response.ClashTests.Partial) { partialStopReason = response.ClashTests.StopReason; partialStage = stage; break; }
@@ -674,6 +679,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
         ClashTestsSnapshotExportResponse preExported,
         bool fromHiddenBundle,
         int timeoutSeconds,
+        bool rootsOnly,
         CancellationToken cancellationToken)
     {
         var mode = ResolveTransferMode(sourceInstanceId, targetInstanceId, exportPath, importPath, sourceFilePath);
@@ -800,6 +806,7 @@ internal sealed class NavisworksTransferTools : NavisworksToolBase
 
         var clashRequest = new ClashTestsSnapshotImportRequest
         {
+            RootsOnly = rootsOnly,
             Package = package, TargetSetFolderPath = targetSetFolderPath, PlannedAvailableSetPaths = plannedAvailableSetPaths,
             RemappedSetPaths = remappedSetPaths, ConflictPolicy = normalizedConflict, IncludeComments = includeComments,
             Apply = apply, PreviewLimit = previewLimit,

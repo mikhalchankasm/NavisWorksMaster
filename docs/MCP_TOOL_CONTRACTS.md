@@ -2814,6 +2814,17 @@ by this host — instead of an empty list. Re-run `find_items` or
 
 ## Transfer tool path policy
 
+`transfer_clash_tests(rootsOnly=true)` opts each call into explicit root binding,
+including transfers from `sourceFilePath` via the hidden runner, open instances,
+and JSON imports. The entire explicit reference `path` must equal a unique
+target model root display name (ordinal ignore case). Source GUIDs and ElementIds
+are ignored in this mode, including recycled identifiers. Children are never
+visited; GUID, name-only and global-index fallbacks are disabled. Missing paths,
+child paths and duplicate root names remain unresolved. A test with unresolved
+explicit items or a truncated explicit side is reported as `blocked` and cannot
+be created or overwritten. Dry-run and deadline budgets still apply. Search/Selection
+Set handling and the default `rootsOnly=false` matcher are unchanged.
+
 `transfer_saved_viewpoints`, `transfer_selection_sets`, `transfer_clash_tests`,
 and `transfer_project_data` enforce a single path policy across `sourceFilePath`,
 `exportPath`, and `importPath`:

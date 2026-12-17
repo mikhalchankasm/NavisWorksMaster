@@ -847,6 +847,14 @@ namespace NavisHelper.Agent.Services
                 () => ThrowIfCancelled("matching exact target item paths"));
         }
 
+        private static TransferItemIndex<ModelItem> RootIndex(Document document)
+        {
+            return TransferItemIndex<ModelItem>.CreateRootsOnly(
+                document.Models.Cast<Model>().Where(m => m?.RootItem != null).Select(m => m.RootItem),
+                item => new TransferItemCandidate<ModelItem> { Item = item, Name = item.DisplayName, Path = item.DisplayName },
+                () => ThrowIfCancelled("matching target roots"));
+        }
+
         /// <summary>
         /// Apply uses the host budget. A dry-run caps the exact search and fallback together at
         /// <see cref="TransferItemIndexBudget.DryRunBudgetMs"/> (#656): when that runs out it returns
@@ -854,13 +862,15 @@ namespace NavisHelper.Agent.Services
         /// a while so the next parts of one transfer do not spend the budget again.
         /// </summary>
         internal static TransferItemIndex<ModelItem> BuildTargetItemIndex(Document document, bool apply, List<string> warnings,
-            IEnumerable<TransferModelItemRef> references = null)
+            IEnumerable<TransferModelItemRef> references = null, bool rootsOnly = false)
         {
+            if (rootsOnly && apply)
+                return RootIndex(document);
             if (apply)
                 return ExactIndex(document, references) ?? BuildTargetItemIndex(document);
 
             // Same Document object, file name and model GUIDs/files: a replaced or other target is not skipped.
-            if (DryRunIndexSkipMemo.ShouldSkip(id => id.Matches(document), DryRunIndexMemoClock.ElapsedMilliseconds))
+            if (!rootsOnly && DryRunIndexSkipMemo.ShouldSkip(id => id.Matches(document), DryRunIndexMemoClock.ElapsedMilliseconds))
             {
                 AddWarning(warnings, TransferItemIndexBudget.DryRunSkippedWarning(-1));
                 return TransferItemIndex<ModelItem>.CreateNotEvaluated();
@@ -870,6 +880,11 @@ namespace NavisHelper.Agent.Services
             var index = new TransferItemIndex<ModelItem>();
             try
             {
+                if (rootsOnly)
+                {
+                    using (HostRequestDeadline.BeginWithCap(TransferItemIndexBudget.DryRunBudgetMs))
+                        return RootIndex(document);
+                }
                 using (HostRequestDeadline.BeginWithCap(TransferItemIndexBudget.DryRunBudgetMs))
                 {
                     var exact = ExactIndex(document, references);
@@ -882,9 +897,10 @@ namespace NavisHelper.Agent.Services
                 ex.ErrorCode == ErrorCodes.RequestTimeout && (outer == null || !outer.ShouldStop))
             {
                 // Only the dry-run cap ran out; the request itself still has time to preview the rest.
-                DryRunIndexSkipMemo.Remember(
-                    ClashIsolationDocumentIdentity.Capture(document),
-                    DryRunIndexMemoClock.ElapsedMilliseconds);
+                if (!rootsOnly)
+                    DryRunIndexSkipMemo.Remember(
+                        ClashIsolationDocumentIdentity.Capture(document),
+                        DryRunIndexMemoClock.ElapsedMilliseconds);
                 AddWarning(warnings, TransferItemIndexBudget.DryRunSkippedWarning(index.Count));
                 return TransferItemIndex<ModelItem>.CreateNotEvaluated();
             }

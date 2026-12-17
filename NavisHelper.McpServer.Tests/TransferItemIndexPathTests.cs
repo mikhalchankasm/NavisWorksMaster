@@ -8,6 +8,120 @@ public sealed class TransferItemIndexPathTests
     private static TransferItemCandidate<string> Describe(string item, string path) =>
         new() { Name = item, Item = item, Path = path, InstanceGuid = "id-" + item, ElementId = "e-" + item };
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RootsOnlyBinds265PairsAcross432RootsWithChangedOrRecycledIdentifiers(bool recycled)
+    {
+        var roots = Enumerable.Range(0, 432).Select(i => $"plant-{i}.rvm").ToArray();
+        var visits = 0;
+        var index = TransferItemIndex<string>.CreateRootsOnly(roots, root => { visits++; return Describe(root, root); }, () => { });
+        Assert.Equal(432, visits);
+        Assert.Equal(432, index.Count);
+        // The builder accepts only roots and their names: no child accessor can be invoked.
+        for (var pair = 0; pair < 265; pair++)
+        foreach (var ordinal in new[] { pair, (pair + 167) % roots.Length })
+        {
+            var reference = new TransferModelItemRef
+            {
+                Path = roots[ordinal].ToUpperInvariant(), Name = roots[(ordinal + 1) % roots.Length],
+                InstanceGuid = recycled ? "id-" + roots[(ordinal + 1) % roots.Length] : "old-guid",
+                ElementId = "old-element",
+            };
+            var match = index.Resolve(reference);
+            Assert.True(match.Matched);
+            Assert.Equal(roots[ordinal], match.MatchedItem);
+            Assert.Equal(TransferItemMatchKinds.Path, match.MatchKind);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("missing")]
+    [InlineData("Root/child")]
+    [InlineData("Root\\child")]
+    [InlineData("/Root")]
+    [InlineData("Root/")]
+    [InlineData(" Root")]
+    [InlineData("Root ")]
+    public void RootsOnlyNeverFallsBackToIdentifiersOrName(string? path)
+    {
+        var index = TransferItemIndex<string>.CreateRootsOnly(new[] { "Root" }, n => Describe(n, n), () => { });
+        Assert.False(index.Resolve(new TransferModelItemRef
+        {
+            Path = path, Name = "Root", InstanceGuid = "id-Root", ElementId = "e-Root",
+        }).Matched);
+        Assert.False(index.Resolve(null).Matched);
+    }
+
+    [Fact]
+    public void RootsOnlyPreservesExactWhitespace()
+    {
+        var index = TransferItemIndex<string>.CreateRootsOnly(new[] { " Plant.rvm", "Plant.rvm" }, n => Describe(n, n), () => { });
+        Assert.Equal(" Plant.rvm", index.Resolve(new TransferModelItemRef { Path = " Plant.rvm" }).MatchedItem);
+        Assert.Equal("Plant.rvm", index.Resolve(new TransferModelItemRef { Path = "Plant.rvm" }).MatchedItem);
+    }
+
+    [Fact]
+    public void RootsOnlyDuplicatesCannotBeDisambiguatedByGuidOrClass()
+    {
+        var index = TransferItemIndex<string>.CreateRootsOnly(new[] { "Root", "ROOT", "Other" }, n => new()
+        {
+            Item = n, Name = n, Path = n, InstanceGuid = n == "Root" ? "unique-guid" : "other-guid",
+            ClassName = n == "Root" ? "Model" : "Other",
+        }, () => { });
+        var match = index.Resolve(new TransferModelItemRef { Path = "root", Name = "Root", InstanceGuid = "unique-guid", ClassName = "Model" });
+        Assert.False(match.Matched);
+        Assert.Equal(2, match.CandidateCount);
+        Assert.Equal(TransferItemMatchKinds.AmbiguousName, match.MatchKind);
+        Assert.Equal("Other", index.Resolve(new TransferModelItemRef { Path = "other" }).MatchedItem);
+    }
+
+    [Fact]
+    public void RootsOnlyPollsDeadlineDuringAndAfterEnumeration()
+    {
+        var visits = 0;
+        Assert.Throws<OperationCanceledException>(() => TransferItemIndex<string>.CreateRootsOnly(
+            Enumerable.Range(0, 10000).Select(i => i.ToString()), n => { visits++; return Describe(n, n); },
+            () => { if (visits > 0) throw new OperationCanceledException(); }));
+        Assert.InRange(visits, 1, TransferItemIndexBudget.DeadlineCheckInterval);
+        visits = 0;
+        Assert.Throws<OperationCanceledException>(() => TransferItemIndex<string>.CreateRootsOnly(
+            new[] { "Root" }, n => { visits++; return Describe(n, n); },
+            () => { if (visits > 0) throw new OperationCanceledException(); }));
+        Assert.Equal(1, visits);
+    }
+
+    [Fact]
+    public void LegacyIndexStillPrefersGuidOverPath()
+    {
+        var index = new TransferItemIndex<string>();
+        index.Add(Describe("Root", "Root"));
+        index.Add(Describe("Other", "Other"));
+        Assert.Equal("Other", index.Resolve(new TransferModelItemRef { Path = "Root", InstanceGuid = "id-Other" }).MatchedItem);
+    }
+
+    [Fact]
+    public void ClashTestTransferRootsOnlyBlocksWritesBeforeCreatingOrReplacingTests()
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "ClashTestTransferSnapshotService.cs"));
+        var guard = source.IndexOf("if (rootsOnly && (needsRemapInTest > 0 || hadTruncatedSide))", StringComparison.Ordinal);
+        Assert.True(guard >= 0 && guard < source.IndexOf("var test = BuildClashTest", StringComparison.Ordinal));
+        Assert.Contains("return;", source[guard..source.IndexOf("}", guard, StringComparison.Ordinal)]);
+        Assert.Contains("rootsOnly: request.RootsOnly", source);
+        Assert.Contains("\"blocked\"", source.Substring(guard, 400));
+        var targetSource = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "SavedViewpointTransferService.cs"));
+        var rootStart = targetSource.IndexOf("private static TransferItemIndex<ModelItem> RootIndex", StringComparison.Ordinal);
+        var rootCode = targetSource.Substring(rootStart, targetSource.IndexOf("/// <summary>", rootStart, StringComparison.Ordinal) - rootStart);
+        Assert.Contains("CreateRootsOnly", rootCode);
+        Assert.Contains("if (!rootsOnly && DryRunIndexSkipMemo.ShouldSkip", targetSource);
+        Assert.Matches(@"if \(!rootsOnly\)\s*DryRunIndexSkipMemo.Remember", targetSource);
+        Assert.DoesNotContain("Children", rootCode);
+        Assert.DoesNotContain("ExactIndex", rootCode);
+        Assert.Matches(@"if \(rootsOnly\)\s*\{\s*using \(HostRequestDeadline.BeginWithCap\(TransferItemIndexBudget.DryRunBudgetMs\)\)\s*return RootIndex", targetSource);
+    }
+
     [Fact]
     public void ThirtySidesAcrossTenAppendedModelsNeverReadChildren()
     {
