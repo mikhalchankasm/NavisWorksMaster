@@ -686,52 +686,30 @@ namespace NavisHelper.Agent.Services
             out string warning)
         {
             warning = string.Empty;
-            var directory = Path.GetDirectoryName(outputPath);
-            var extension = Path.GetExtension(outputPath);
-            var temporaryPath = Path.Combine(
-                directory ?? string.Empty,
-                "." + Path.GetFileNameWithoutExtension(outputPath) + "." + Guid.NewGuid().ToString("N") + ".tmp" + extension);
+            var captureWarning = string.Empty;
             try
             {
-                if (!string.IsNullOrWhiteSpace(directory))
-                    Directory.CreateDirectory(directory);
-                try { document?.ActiveView?.RequestDelayedRedraw(ViewRedrawRequests.All); }
-                catch (Exception ex) { Logger.Warn("Could not request screenshot redraw: " + ex.Message, "ClashMcp"); }
-                var captured = hideOverlays
-                    ? ClashReportScreenshotCaptureService.TryCaptureCurrentViewSceneOnly(document, temporaryPath, options, out warning)
-                    : ClashReportScreenshotCaptureService.TryCaptureCurrentViewImage(temporaryPath, options, out warning);
-                if (!captured)
-                    return false;
-
-                if (File.Exists(outputPath))
+                var captured = AtomicScreenshotPublisher.CaptureAndPublish(outputPath, overwrite, temporaryPath =>
                 {
-                    if (!overwrite)
-                    {
-                        warning = "Output file appeared during capture and overwrite is false.";
-                        return false;
-                    }
-                    File.Replace(temporaryPath, outputPath, null);
-                }
-                else
-                {
-                    File.Move(temporaryPath, outputPath);
-                }
-                return true;
+                    try { document?.ActiveView?.RequestDelayedRedraw(ViewRedrawRequests.All); }
+                    catch (Exception ex) { Logger.Warn("Could not request screenshot redraw: " + ex.Message, "ClashMcp"); }
+                    return hideOverlays
+                        ? ClashReportScreenshotCaptureService.TryCaptureCurrentViewSceneOnly(document, temporaryPath, options, out captureWarning)
+                        : ClashReportScreenshotCaptureService.TryCaptureCurrentViewImage(temporaryPath, options, out captureWarning);
+                });
+                warning = captureWarning;
+                return captured;
+            }
+            catch (OperationCanceledException ex)
+            {
+                throw new AgentCommandException(HostRequestDeadline.Current?.IsCancelled == true
+                    ? ErrorCodes.OperationCancelled : ErrorCodes.RequestTimeout, ex.Message);
             }
             catch (Exception ex)
             {
                 Logger.Warn("Could not capture clash screenshot: " + ex.Message, "ClashMcp");
-                warning = ex.Message;
+                warning = AtomicScreenshotPublisher.DescribeFailure(ex);
                 return false;
-            }
-            finally
-            {
-                try
-                {
-                    if (File.Exists(temporaryPath))
-                        File.Delete(temporaryPath);
-                }
-                catch (Exception ex) { Logger.Warn("Could not remove temporary clash screenshot: " + ex.Message, "ClashMcp"); }
             }
         }
 
