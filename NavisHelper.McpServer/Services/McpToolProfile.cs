@@ -150,6 +150,7 @@ internal static class McpToolProfile
 
             ["reports"] = new[]
             {
+                "custom_properties_set",
                 "model_color_scheme",
                 "appearance_profile_apply",
                 "get_item_texture_mapping",

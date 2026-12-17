@@ -16,7 +16,7 @@ public sealed class McpStdioCollection { }
 public sealed class McpCatalogResourceTests
 {
     [Theory]
-    [InlineData("all", false, 148)]
+    [InlineData("all", false, 149)]
     [InlineData("core", false, 53)]
     [InlineData("all", true, 48)]
     [InlineData("core", true, -1)]
@@ -59,6 +59,8 @@ public sealed class McpCatalogResourceTests
     [Theory]
     [InlineData("core", false, "clash_list_tests")]
     [InlineData("all", true, "create_viewpoint")]
+    [InlineData("all", true, "custom_properties_set")]
+    [InlineData("core", false, "custom_properties_set")]
     [InlineData("all", false, "unknown_tool")]
     public async Task HiddenOrUnknownToolSchemasAreRefused(string profile, bool readOnly, string name)
     {

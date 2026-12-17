@@ -162,6 +162,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `create_selection_set_from_paths` | Document | Yes | Yes | Yes |
 | `create_viewpoint` | Document | Yes | Yes | Yes |
 | `current_viewpoint_info` | None | Yes | Yes | No |
+| `custom_properties_set` | Document | Yes | Yes | Yes |
 | `datasmith_export_status` | None | No | No | No |
 | `delete_scenario` | Files, LocalState | No | No | Yes |
 | `dump_subtree_names` | Files | Yes | Yes | No |
@@ -1602,6 +1603,36 @@ Each step reports `setPath`, `resolved`, `itemCount`, `colorHex`, `transparency`
 `navisworksVersion=""` target the host. Requires an open document; belongs to
 `reports`. Checked in L3 on Navisworks 2027 for 2.18: a later step wins, transparency
 is kept and a hide step hides its set. Native undo has not been checked live.
+
+## `custom_properties_set`
+
+Sets custom text properties using the host command from #974. Requires a host and
+open document; belongs to `reports`. Declares `Document` effects and is hidden and
+refused in read-only mode, including preview calls. Standard `instanceId=""` and
+`navisworksVersion=""` route explicitly to an instance or the sole host of a version.
+
+Required `rows` is a list of 1..10000 objects, each with required text `key`, `tab`,
+`property`, `value`. Missing fields, null rows/values, non-text fields, unknown row
+fields, and blank key/tab/property names are refused before host discovery. Empty
+or whitespace-only `value` is valid. No trimming or numeric conversion is performed:
+`"001"`, `"1"`, and `" 001 "` remain distinct text. Tabs and properties use exact
+display names; one call may address multiple tabs.
+
+Optional `keyCategory=""` and `keyProperty=""` must both be omitted/empty or both
+be nonblank exact display names. When supplied, `key` matches the selected property's
+text value exactly; otherwise it matches `item.DisplayName` exactly.
+
+`apply=false` previews the proposed changes without writing the document. Review
+the host's conflicts and unresolved keys before repeating with `apply=true`. Apply
+can fail after a partial write. Check `canApply`, `applied`, `uniqueTargets`,
+`createdTabs`, `updatedTabs`, `unchangedTabs`, `attemptedTabs`, `writtenTabs`
+and `verifiedTabs`. Inspect `diagnosticCount` and up to 100 `diagnostics` with
+`code`, `recordCount` and the first 20 one-based `recordNumbers` each. Resolve
+missing or ambiguous keys and conflicting values before applying. After a
+partial failure, run preview again to check the current state.
+
+Example: `custom_properties_set(rows=[{"key":"001","tab":"QA","property":"Code","value":"0007"},
+{"key":"001","tab":"Review","property":"Comment","value":""}])` previews two tabs.
 
 ## `reset_appearance`
 

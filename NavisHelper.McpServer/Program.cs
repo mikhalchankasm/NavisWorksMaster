@@ -72,6 +72,7 @@ builder.Services
     .WithTools<NavisworksTextureMappingTools>()
     .WithTools<NavisworksItemAppearanceTools>()
     .WithTools<NavisworksSetAppearanceTools>()
+    .WithTools<NavisworksCustomPropertiesTools>()
     .WithTools<NavisworksDuplicateGeometryTools>()
     .WithTools<NavisworksMeasureTools>()
     .WithTools<NavisworksScenarioWorkflowTools>()

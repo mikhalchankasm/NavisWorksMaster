@@ -43,8 +43,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 148 tools and 219 KB of JSON in `tools/list`, roughly 65,000
-tokens by the estimate below. How much of this reaches the model, and how often,
+The full surface has 149 tools and uses roughly 75,300 tokens. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -60,9 +59,12 @@ behaving exactly as before.
 Measured 2026-11-22 on `main` 6f9ffda before 2.24 (`find_items handlePerCondition` #390, `section_box` #388, `viewpoint_animation cutOnClipChange` #422) (compact UTF-8
 JSON-RPC response bytes, decimal KB = 1000 bytes; token counts use the approximate 3.375 bytes/token ratio):
 
+The full-surface row was measured on 2026-12-17 with #981 over #982.
+Other rows retain the historical measurements.
+
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 148 | 219.0 KB | ~64,900 |
+| unset, or `all` | 149 | 254.2 KB | ~75,300 |
 | `core,clash` | 86 | 120.8 KB | ~35,800 |
 | `core` | 52 | 55.3 KB | **~16,400** |
 
@@ -93,6 +95,11 @@ The active profile is logged to stderr on startup.
 A tool outside the active spec is not advertised at all. Its contract is
 unchanged — narrowing never alters a tool's schema or behavior. If a workflow
 needs a tool that is not advertised, widen the spec rather than working around it.
+
+`custom_properties_set` belongs to `reports` and is unavailable in read-only mode,
+including preview. Send 1..10000 text rows, preview first, then apply to the same
+explicit instance/version. Inspect partial failures and read-back counters. Exact
+keys, blank values and leading zeros follow the [tool contract](MCP_TOOL_CONTRACTS.md#custom_properties_set).
 
 ### Configure and Verify a Profile
 
