@@ -96,11 +96,33 @@ namespace NavisHelper.Agent.Services
             GroupItem targetFolder;
             bool folderExists;
             int createdFolderCount;
-            if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, false, out targetFolder, out folderExists, out createdFolderCount))
-                targetFolder = document.SavedViewpoints.RootItem;
+            SavedViewpointNode targetNode = null;
+            if (!string.IsNullOrEmpty(request.ItemId))
+            {
+                var matches = BuildSavedViewpointNodes(document.SavedViewpoints.RootItem)
+                    .Where(node => string.Equals(node.Info.ItemId, request.ItemId, StringComparison.Ordinal)
+                        || (node.Item is SavedViewpoint && request.ItemId.StartsWith("sv-guid:", StringComparison.Ordinal)
+                            && MarkupViewpointRules.StableId(node.Item.Guid) == request.ItemId)).Take(2).ToList();
+                if (matches.Count > 1)
+                    throw new AgentCommandException(ErrorCodes.SavedItemAmbiguous, "The saved viewpoint identifier is not unique.");
+                targetNode = matches.SingleOrDefault();
+                var error = MarkupViewpointRules.TargetError(overwrite, clusterPlan.Clusters.Count, name, folderPath, targetNode?.Info);
+                if (error != null)
+                    throw new AgentCommandException(error, "itemId requires overwrite, one cluster and an existing SavedViewpoint with exact name/folderPath. Refresh list_saved_viewpoints.");
+                targetFolder = targetNode.Parent;
+                folderExists = true;
+                createdFolderCount = 0;
+            }
+            else
+            {
+                ValidateMarkupFolder(document.SavedViewpoints.RootItem, folderPath);
+                if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, false,
+                    out targetFolder, out folderExists, out createdFolderCount))
+                    targetFolder = document.SavedViewpoints.RootItem;
+            }
 
             var nameConflict = folderExists && viewpointNames.Any(viewpointName => SavedItemExists(targetFolder, viewpointName));
-            if (apply && overwrite && folderExists)
+            if (targetNode == null && overwrite && folderExists)
                 ValidateOverwriteTargets(targetFolder, viewpointNames);
             if (apply && nameConflict && !overwrite)
                 throw new AgentCommandException(ErrorCodes.ViewpointNameConflict, "Viewpoint with the same name already exists in the target folder.");
@@ -150,7 +172,7 @@ namespace NavisHelper.Agent.Services
                 return response;
             }
 
-            if (!currentViewWorldBoxes && !TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, true,
+            if (targetNode == null && !currentViewWorldBoxes && !TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, true,
                 out targetFolder, out folderExists, out createdFolderCount))
                 throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to resolve the target viewpoint folder.");
 
@@ -180,13 +202,21 @@ namespace NavisHelper.Agent.Services
                     throw new AgentCommandException(ErrorCodes.CommandFailed,
                         currentViewWorldBoxes ? "No marks could be projected into the active camera. " + string.Join(" ", geometry.Warnings)
                             : "No selected items in cluster " + (index + 1).ToString() + " could be projected into the active camera for markup.");
-                if (currentViewWorldBoxes && index == 0 && !TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, true,
+                if (targetNode == null && currentViewWorldBoxes && index == 0 && !TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, true,
                     out targetFolder, out folderExists, out createdFolderCount))
                     throw new AgentCommandException(ErrorCodes.CommandFailed, "Unable to resolve the target viewpoint folder.");
 
                 RedlineJsonSanitizer.SetSupportedRedlines(document.ActiveView, geometry.RedlinesJson, response.Warnings);
                 document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
-                SaveCurrentViewpointUsingCreateViewpointPath(document, folderPath, viewpointNames[index], overwrite);
+                var saved = SaveCurrentViewpointUsingCreateViewpointPath(document, folderPath, viewpointNames[index], overwrite, targetNode?.Item as SavedViewpoint);
+                if (clusterPlan.Clusters.Count == 1)
+                {
+                    response.ItemId = saved.ItemId;
+                    response.StableItemId = saved.StableItemId;
+                    response.Path = response.Clusters[0].ViewpointPath = saved.Path;
+                    response.Name = response.Clusters[0].ViewpointName = saved.Name;
+                    response.FolderPath = saved.ParentPath;
+                }
                 response.MarkCount = response.MarkCount.GetValueOrDefault() + geometry.MarkCount;
                 response.SoloMarkCount = response.SoloMarkCount.GetValueOrDefault() + geometry.SoloMarkCount;
                 response.MergedMarkCount = response.MergedMarkCount.GetValueOrDefault() + geometry.MergedMarkCount;
@@ -419,11 +449,12 @@ namespace NavisHelper.Agent.Services
             GroupItem targetFolder;
             bool folderExists;
             int createdFolderCount;
+            ValidateMarkupFolder(document.SavedViewpoints.RootItem, folderPath);
             if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, false, out targetFolder, out folderExists, out createdFolderCount))
                 targetFolder = document.SavedViewpoints.RootItem;
 
             var nameConflict = folderExists && viewpointNames.Any(viewpointName => SavedItemExists(targetFolder, viewpointName));
-            if (apply && overwrite && folderExists)
+            if (overwrite && folderExists)
                 ValidateOverwriteTargets(targetFolder, viewpointNames);
             if (apply && nameConflict && !overwrite)
                 throw new AgentCommandException(ErrorCodes.ViewpointNameConflict, "Viewpoint with the same name already exists in the target folder.");
@@ -498,7 +529,14 @@ namespace NavisHelper.Agent.Services
                     }
                 }
                 document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
-                SaveCurrentViewpointUsingCreateViewpointPath(document, folderPath, viewpointNames[index], overwrite);
+                var saved = SaveCurrentViewpointUsingCreateViewpointPath(document, folderPath, viewpointNames[index], overwrite);
+                if (clusterPlan.Clusters.Count == 1)
+                {
+                    response.ItemId = saved.ItemId;
+                    response.Path = response.Clusters[0].ViewpointPath = saved.Path;
+                    response.Name = response.Clusters[0].ViewpointName = saved.Name;
+                    response.FolderPath = saved.ParentPath;
+                }
             }
 
             response.CreatedFolderCount = createdFolderCount;
@@ -507,22 +545,27 @@ namespace NavisHelper.Agent.Services
             return response;
         }
 
-        internal static void SaveCurrentViewpointUsingCreateViewpointPath(Document document, string folderPath, string name, bool overwrite)
+        internal static SavedViewpointItemInfo SaveCurrentViewpointUsingCreateViewpointPath(
+            Document document, string folderPath, string name, bool overwrite, SavedViewpoint target = null)
         {
             try
             {
+                if (target != null)
+                    return UpdateMarkupViewpoint(document, target);
+                ValidateMarkupFolder(document.SavedViewpoints.RootItem, folderPath);
                 GroupItem targetFolder;
                 bool folderExists;
                 int ignoredCreatedFolderCount;
                 if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, false, out targetFolder, out folderExists, out ignoredCreatedFolderCount) || !folderExists)
                     throw new AgentCommandException(ErrorCodes.CommandFailed, "The target viewpoint folder could not be resolved before saving.");
 
+                ValidateOverwriteTargets(targetFolder, new[] { name });
                 var existing = targetFolder.Children
                     .OfType<SavedViewpoint>()
-                    .Where(item => string.Equals(item.DisplayName, name, StringComparison.Ordinal))
+                    .Where(item => string.Equals(item.DisplayName, name, StringComparison.OrdinalIgnoreCase))
                     .ToList();
-                if (existing.Count > 1)
-                    throw new AgentCommandException(ErrorCodes.SavedItemAmbiguous, "More than one saved viewpoint with the target name exists. Delete duplicates or use saved_viewpoints_manage before overwrite.");
+                if (existing.Count > 0 && !overwrite)
+                    throw new AgentCommandException(ErrorCodes.ViewpointNameConflict, "Viewpoint with the same name already exists in the target folder.");
 
                 var updateExisting = overwrite && existing.Count == 1;
                 SavedViewpoint savedViewpoint = null;
@@ -542,32 +585,59 @@ namespace NavisHelper.Agent.Services
                 if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, folderPath, false, out liveTargetFolder, out liveFolderExists, out ignoredLiveCreatedFolderCount) || !liveFolderExists)
                     throw new AgentCommandException(ErrorCodes.CommandFailed, "The target viewpoint folder could not be re-resolved after creation.");
 
-                if (updateExisting)
-                {
-                    savedViewpoint = liveTargetFolder.Children
-                        .OfType<SavedViewpoint>()
-                        .SingleOrDefault(item => string.Equals(item.DisplayName, name, StringComparison.Ordinal));
-                }
-                else
-                {
-                    savedViewpoint = liveTargetFolder.Children
-                        .OfType<SavedViewpoint>()
-                        .LastOrDefault(item => string.Equals(item.DisplayName, name, StringComparison.Ordinal));
-                }
+                savedViewpoint = liveTargetFolder.Children.OfType<SavedViewpoint>()
+                    .SingleOrDefault(item => string.Equals(item.DisplayName, name, StringComparison.OrdinalIgnoreCase));
                 if (savedViewpoint == null)
                     throw new AgentCommandException(ErrorCodes.CommandFailed, "The saved viewpoint could not be resolved after creation.");
 
-                // Redlines belong to the active View rather than Viewpoint. This internal
-                // update path captures the active view into the saved item without changing
-                // CurrentSavedViewpoint (which fails in the MCP host context).
-                var updateStatus = LcOpSavedViewsElement.TryUpdateViewCopy(document.State, savedViewpoint);
-                if (updateStatus != LcOpSavedItemsElementStatus.eSTATUS_OK)
-                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Navisworks could not persist the active view state: " + updateStatus + ".");
+                return UpdateMarkupViewpoint(document, savedViewpoint);
             }
             catch (Exception ex)
             {
                 Logger.Error("MTR saved viewpoint creation failed: " + ex, "MtrViewpoint");
                 throw;
+            }
+        }
+
+        private static SavedViewpointItemInfo UpdateMarkupViewpoint(Document document, SavedViewpoint savedViewpoint)
+        {
+            // Update the existing record natively, retaining identity and stored overrides.
+            // Redlines belong to the active View rather than Viewpoint.
+            // The native update does not move the item. Read its ancestry while the SDK wrappers are valid.
+            var indices = new Stack<string>();
+            for (SavedItem current = savedViewpoint; current.Parent != null; current = current.Parent)
+            {
+                var index = current.Parent.Children.IndexOf(current);
+                if (index < 0)
+                    throw new AgentCommandException(ErrorCodes.SavedViewpointNotFound, "Saved viewpoint no longer belongs to this folder.");
+                indices.Push(index.ToString("D4"));
+            }
+            var identity = new SavedViewpointItemInfo
+            {
+                ItemId = "sv:" + string.Join(".", indices.ToArray()),
+                StableItemId = MarkupViewpointRules.StableId(savedViewpoint.Guid),
+                Name = savedViewpoint.DisplayName,
+                Path = BuildSavedItemPath(savedViewpoint),
+                ParentPath = BuildSavedItemPath(savedViewpoint.Parent),
+            };
+            var status = LcOpSavedViewsElement.TryUpdateViewCopy(document.State, savedViewpoint);
+            if (status != LcOpSavedItemsElementStatus.eSTATUS_OK)
+                throw new AgentCommandException(ErrorCodes.CommandFailed, "Navisworks could not persist the active view state: " + status + ".");
+            return identity;
+        }
+
+        private static void ValidateMarkupFolder(GroupItem folder, string folderPath)
+        {
+            foreach (var segment in SplitFolderPath(folderPath))
+            {
+                var children = folder.Children.Cast<SavedItem>().ToList();
+                var index = ViewpointUpdateRules.FindUniqueExactIndex(children.Select(item => item.DisplayName).ToList(), segment, out var error);
+                if (error == ErrorCodes.SavedViewpointNotFound)
+                    return;
+                if (error != null)
+                    throw new AgentCommandException(error, "folderPath must identify unique folders.");
+                folder = children[index] as FolderItem
+                    ?? throw new AgentCommandException(ErrorCodes.SchemaViolation, "folderPath must contain only folders.");
             }
         }
 
@@ -578,10 +648,12 @@ namespace NavisHelper.Agent.Services
             foreach (var name in viewpointNames ?? Enumerable.Empty<string>())
             {
                 var matches = targetFolder.Children
-                    .OfType<SavedViewpoint>()
-                    .Count(item => string.Equals(item.DisplayName, name, StringComparison.Ordinal));
-                if (matches > 1)
-                    throw new AgentCommandException(ErrorCodes.SavedItemAmbiguous, "More than one saved viewpoint named '" + name + "' exists. Delete duplicates before overwrite.");
+                    .Cast<SavedItem>()
+                    .Where(item => string.Equals(item.DisplayName, name, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (matches.Count > 1)
+                    throw new AgentCommandException(ErrorCodes.SavedItemAmbiguous, "Duplicate labels require an explicit markup_selection itemId.");
+                if (matches.Count == 1 && !(matches[0] is SavedViewpoint))
+                    throw new AgentCommandException(ErrorCodes.SchemaViolation, "The overwrite target must be a saved viewpoint.");
             }
         }
 
@@ -767,7 +839,7 @@ namespace NavisHelper.Agent.Services
             if (string.IsNullOrWhiteSpace(name))
                 return string.Empty;
 
-            return name.Trim().Replace('/', ' ').Replace('\\', ' ');
+            return MarkupViewpointRules.NormalizeName(name);
         }
     }
 }

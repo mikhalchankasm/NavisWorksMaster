@@ -19,6 +19,7 @@ public sealed class MarkupSelectionContractTests
         var request = new MarkupSelectionRequest
         {
             Name = "28245 (КП820)",
+            ItemId = "sv:0002.0005",
             FolderPath = "MTR/240103-ТХ",
             Source = "current_selection",
             AutoTopView = true,
@@ -50,6 +51,7 @@ public sealed class MarkupSelectionContractTests
         var root = payload.RootElement;
 
         Assert.Equal("28245 (КП820)", root.GetProperty("name").GetString());
+        Assert.Equal("sv:0002.0005", root.GetProperty("item_id").GetString());
         Assert.Equal("MTR/240103-ТХ", root.GetProperty("folder_path").GetString());
         Assert.True(root.GetProperty("auto_top_view").GetBoolean());
         Assert.Equal(0.10, root.GetProperty("fit_margin_factor").GetDouble());
@@ -122,6 +124,9 @@ public sealed class MarkupSelectionContractTests
         Assert.Null(parameter.DefaultValue);
         var radius = method.GetParameters().Single(item => item.Name == "minScreenRadiusPixels");
         Assert.Equal(8, radius.DefaultValue);
+        var itemId = method.GetParameters().Single(item => item.Name == "itemId");
+        Assert.Equal(typeof(string), itemId.ParameterType);
+        Assert.Equal("", itemId.DefaultValue);
     }
 
     [Fact]
@@ -133,6 +138,7 @@ public sealed class MarkupSelectionContractTests
             Name = "28245 (КП820)",
             FolderPath = "MTR/240103-ТХ",
             Path = "MTR/240103-ТХ/28245 (КП820)",
+            ItemId = "sv:0002.0005",
             SelectedItemCount = 2,
             MarkStyle = "target",
             ArrowCallout = true,
@@ -155,6 +161,8 @@ public sealed class MarkupSelectionContractTests
         var roundTripped = JsonSerializer.Deserialize<MarkupSelectionResponse>(JsonSerializer.Serialize(response, JsonOptions), JsonOptions);
 
         Assert.Equal(1, roundTripped.MarkCount);
+        Assert.Equal(response.Path, roundTripped.Path);
+        Assert.Equal(response.ItemId, roundTripped.ItemId);
         Assert.Equal("target", roundTripped.MarkStyle);
         Assert.Equal(1, roundTripped.MergedMarkCount);
         Assert.Equal(1, roundTripped.EllipseCount);
@@ -189,6 +197,8 @@ public sealed class MarkupSelectionContractTests
         var response = new SectionBoxViewpointResponse
         {
             Apply = true,
+            Path = "MTR/28245 — бокс",
+            ItemId = "sv:0002.0006",
             ClusterCount = 2,
             MarkStyle = "target",
             ArrowCallout = true,
@@ -219,10 +229,111 @@ public sealed class MarkupSelectionContractTests
 
         var roundTripped = JsonSerializer.Deserialize<SectionBoxViewpointResponse>(JsonSerializer.Serialize(response, JsonOptions), JsonOptions);
         Assert.Equal(2, roundTripped.ClusterCount);
+        Assert.Equal(response.Path, roundTripped.Path);
+        Assert.Equal(response.ItemId, roundTripped.ItemId);
         Assert.Equal(3, roundTripped.MarkCount);
         Assert.Equal(3, roundTripped.ArrowCount);
         Assert.Single(roundTripped.Clusters);
         Assert.Equal("28245 — бокс (1)", roundTripped.Clusters[0].ViewpointName);
+    }
+
+    [Theory]
+    [InlineData(" 602 through ж/б platforms ", "602 through ж/б platforms")]
+    [InlineData(@" 602 through ж\б platforms ", @"602 through ж\б platforms")]
+    [InlineData(" 602  through ж б platforms ", "602  through ж б platforms")]
+    public void LeafNames_TrimOnlyAndRoundTripWithoutCollidingWithSanitizedTwin(string input, string expected)
+    {
+        var name = MarkupViewpointRules.NormalizeName(input);
+        Assert.Equal(expected, name);
+        var markup = new MarkupSelectionRequest { Name = name, FolderPath = "MTR/Zone A" };
+        var section = new SectionBoxViewpointRequest { Name = name, FolderPath = markup.FolderPath };
+        Assert.Equal(expected, JsonSerializer.Deserialize<MarkupSelectionRequest>(JsonSerializer.Serialize(markup, JsonOptions), JsonOptions)!.Name);
+        Assert.Equal(expected, JsonSerializer.Deserialize<SectionBoxViewpointRequest>(JsonSerializer.Serialize(section, JsonOptions), JsonOptions)!.Name);
+        var twin = expected.Replace('/', ' ').Replace('\\', ' ').Replace("  ", " ");
+        if (twin == expected) return;
+        Assert.Equal(1, ViewpointUpdateRules.FindUniqueExactIndex(new[] { twin, name }, name, out var error));
+        Assert.Null(error);
+        Assert.Equal(-1, ViewpointUpdateRules.FindUniqueExactIndex(new[] { twin }, name, out error));
+        Assert.Equal(ErrorCodes.SavedViewpointNotFound, error);
+    }
+
+    [Theory]
+    [InlineData(false, 1, "Plan", "MTR", "SavedViewpoint")]
+    [InlineData(true, 0, "Plan", "MTR", "SavedViewpoint")]
+    [InlineData(true, 2, "Plan", "MTR", "SavedViewpoint")]
+    [InlineData(true, 1, "Renamed", "MTR", "SavedViewpoint")]
+    [InlineData(true, 1, "plan", "MTR", "SavedViewpoint")]
+    [InlineData(true, 1, "Plan", "Moved", "SavedViewpoint")]
+    [InlineData(true, 1, "Plan", "MTR", "FolderItem")]
+    [InlineData(true, 1, "Plan", "MTR", "SavedAnimation")]
+    public void ExplicitTarget_RejectsInvalidInputsEvenForPreview(bool overwrite, int clusters, string name, string folder, string type)
+    {
+        var preview = new MarkupSelectionRequest { Name = "Plan", FolderPath = "MTR", ItemId = "sv:0000", Apply = false };
+        var target = new SavedViewpointItemInfo { Name = name, ParentPath = folder, Type = type };
+        Assert.Equal(ErrorCodes.SchemaViolation,
+            MarkupViewpointRules.TargetError(overwrite, clusters, preview.Name, preview.FolderPath, target));
+    }
+
+    [Fact]
+    public void ExplicitTarget_MissingFailsAndDuplicateLabelsCanUseAnExactItem()
+    {
+        Assert.Equal(ErrorCodes.SavedViewpointNotFound, MarkupViewpointRules.TargetError(true, 1, "Plan", "MTR", null));
+        Assert.Equal(-1, ViewpointUpdateRules.FindUniqueExactIndex(new[] { "Plan", "PLAN" }, "Plan", out var error));
+        Assert.Equal(ErrorCodes.SavedItemAmbiguous, error);
+        var target = new SavedViewpointItemInfo { ItemId = "sv:0000.0001", Name = "Plan", ParentPath = "MTR", Type = "SavedViewpoint" };
+        Assert.Null(MarkupViewpointRules.TargetError(true, 1, "Plan", "MTR", target));
+    }
+
+    [Fact]
+    public void ExplicitTarget_PreflightsBeforeMutationAndBypassesNameResolutionAndAppend()
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryPaths.Root,
+            "NavisHelper", "Agent", "Services", "DocumentCommandService.Markup.cs"));
+        var validate = source.IndexOf("MarkupViewpointRules.TargetError(", StringComparison.Ordinal);
+        var preview = source.IndexOf("if (!apply)", StringComparison.Ordinal);
+        var camera = source.IndexOf("ApplyMarkupSelectionCamera(document", StringComparison.Ordinal);
+        Assert.True(validate >= 0 && preview > validate && camera > preview);
+        Assert.Contains("node.Info.ItemId, request.ItemId, StringComparison.Ordinal", source);
+        Assert.Contains("overwrite, targetNode?.Item as SavedViewpoint)", source);
+        Assert.Contains("targetNode == null && !currentViewWorldBoxes", source);
+        Assert.Contains("targetNode == null && currentViewWorldBoxes", source);
+        var direct = source.IndexOf("if (target != null)", StringComparison.Ordinal);
+        var resolve = source.IndexOf("ValidateMarkupFolder(", direct, StringComparison.Ordinal);
+        Assert.Contains("return UpdateMarkupViewpoint(document, target);", source[direct..resolve]);
+        Assert.DoesNotContain("AddCopy", source[direct..resolve]);
+        var update = source[source.IndexOf("private static SavedViewpointItemInfo UpdateMarkupViewpoint", StringComparison.Ordinal)..
+            source.IndexOf("private static void ValidateMarkupFolder", StringComparison.Ordinal)];
+        Assert.Contains("LcOpSavedViewsElement.TryUpdateViewCopy(document.State, savedViewpoint)", update);
+        Assert.Contains("StableId(savedViewpoint.Guid)", update);
+        Assert.DoesNotContain("BuildSavedViewpointNodes", update);
+        Assert.DoesNotContain("AddCopy", update);
+        Assert.DoesNotContain("savedViewpoint.DisplayName =", update);
+        Assert.Null(MarkupViewpointRules.StableId(Guid.Empty));
+        var guid = Guid.NewGuid();
+        Assert.Equal("sv-guid:" + guid.ToString("D"), MarkupViewpointRules.StableId(guid));
+        Assert.Contains("return MarkupViewpointRules.NormalizeName(name)", source);
+    }
+
+    [Theory]
+    [InlineData("public MarkupSelectionResponse MarkupSelection")]
+    [InlineData("public SectionBoxViewpointResponse SectionBoxViewpoint")]
+    public void BothSaveTools_ValidateOverwriteBeforePreviewAndReturnActualIdentity(string signature)
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryPaths.Root,
+            "NavisHelper", "Agent", "Services", "DocumentCommandService.Markup.cs"));
+        var start = source.IndexOf(signature, StringComparison.Ordinal);
+        var method = source[start..source.IndexOf("\n        }", start, StringComparison.Ordinal)];
+        var validation = method.IndexOf("ValidateOverwriteTargets(targetFolder, viewpointNames)", StringComparison.Ordinal);
+        var preview = method.IndexOf("if (!apply)", StringComparison.Ordinal);
+        Assert.True(validation >= 0 && preview > validation);
+        Assert.DoesNotContain("if (apply && overwrite", method[..preview]);
+        Assert.Contains("ValidateMarkupFolder(document.SavedViewpoints.RootItem, folderPath)", method[..preview]);
+        Assert.Contains("response.ItemId = saved.ItemId", method);
+        Assert.Contains("response.Path = response.Clusters[0].ViewpointPath = saved.Path", method);
+        var folder = source[source.IndexOf("private static void ValidateMarkupFolder", StringComparison.Ordinal)..
+            source.IndexOf("private static void ValidateOverwriteTargets", StringComparison.Ordinal)];
+        Assert.Contains("ViewpointUpdateRules.FindUniqueExactIndex", folder);
+        Assert.Contains("children[index] as FolderItem", folder);
     }
 
     [Fact]

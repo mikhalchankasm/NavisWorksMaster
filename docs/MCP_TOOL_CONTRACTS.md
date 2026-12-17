@@ -32,6 +32,15 @@ and ordered native line sequences matching NavisHelper rectangle and arrow geome
 unknown counts. SDKs without stored redline access also return unavailable.
 No view is activated and no model geometry is scanned.
 
+With `includeItemIds=true`, `itemId` is a positional, document-local tree address
+(for example `sv:0002.0005`), not a persistent GUID. Refresh the listing after
+insertion, deletion, reordering, moving or renaming saved items, and before an
+explicit `markup_selection` update. A reused position with the same label and
+parent path cannot be distinguished by the positional ID alone. When the SDK
+supplies a nonempty saved viewpoint GUID, `stableItemId` contains `sv-guid:<guid>`.
+Use it as the `itemId` input to `markup_selection` to follow a viewpoint across
+reordering in this document. Never assume persistence across copies or imports.
+
 ## create_search_set
 
 Optional `conditionGroups` contains OR groups, ANDed with each other and with `conditions`.
@@ -2815,6 +2824,25 @@ For Scenario Library exact replay: call `get_current_section_box` before authori
 
 Creates saved viewpoints with persistent `rectangle`, `target`, `arrow`, or `hatch` marks around hybrid groups of the current selection, as described in `docs/MTR_MARKUP_WORKFLOW.md`. These parameters extend that contract:
 
+Like `create_viewpoint`, `name` is a leaf label: only outer whitespace is trimmed;
+literal `/`, `\` and internal spaces are preserved. Only `folderPath` selects
+folders. Name-based overwrite matches exact sibling labels case-insensitively;
+ambiguous folders or labels fail with `saved_item_ambiguous`, including in preview.
+A label occupied by another item type fails with `schema_violation` on overwrite.
+Missing names may be created with `overwrite=true`; no sanitized twin is matched.
+
+Optional `itemId` (prefer `stableItemId` when available) selects one existing `SavedViewpoint` from a fresh
+`list_saved_viewpoints` listing (`includeItemIds=true`). Supply its exact `name`
+and `folderPath` (`parentPath` from the listing), `overwrite=true`, and a plan
+producing exactly one cluster. This permits duplicate labels. Missing/stale IDs
+fail with `saved_viewpoint_not_found`; wrong types, mismatching names/parents,
+missing overwrite or multiple clusters fail with `schema_violation`, even in
+preview. This mode never creates folders, appends a view or resolves by name.
+Apply uses the native update on that existing item to retain identity and stored
+appearance/visibility overrides while updating camera, sectioning and redlines.
+After a single view is saved, the response returns its actual `path`, `folderPath`,
+`name`, `itemId` and optional `stableItemId`. IDs are absent for preview or multiple clusters.
+
 | Parameter | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `worldBoxes` | array of `{min, max}` | `[]` | Optional explicit world boxes to mark in addition to the selection, for example a place a drawing says a pipe should occupy while the model has nothing there. Each `min`/`max` is an `{x, y, z}` point in raw global coordinates of the active document's native units, exactly like `find_items_by_bbox`; no local-origin, grid, rotation, or unit transform is applied. All six values of every box must be finite and each `min` component must not exceed its `max` component, otherwise `schema_violation`. |
@@ -2835,6 +2863,11 @@ Rules for `worldBoxes`:
 ## `section_box_viewpoint`
 
 Creates saved viewpoints with a section box around each selection cluster plus `boxOffsetMm` context. Optional persistent markup is projected after applying the camera and clipping box. Defaults to dry-run and never hides or isolates model items.
+
+Leaf-name, folder and overwrite rules match `markup_selection`, including literal
+slashes and rejection of ambiguous overwrite in preview. A single saved view
+returns its actual `path`, `folderPath`, `name` and positional `itemId`.
+Explicit `itemId` targeting is available only on `markup_selection`.
 
 Optional `boxFaceOffsetsMm` sets `top` (+Z), `bottom` (-Z), `north` (+Y), `south` (-Y), `east` (+X), and `west` (-X) independently in document axes. Null faces use `boxOffsetMm`; nonnegative values expand the cluster side in millimeters. A value of `-1` opens that face to the model extent (or the cluster extent if unavailable), plus `boxOffsetMm`, never inside the cluster. Other negative or nonfinite values fail with `schema_violation`, including on dry-run. The camera still fits the closed cluster box expanded by `boxOffsetMm`.
 
