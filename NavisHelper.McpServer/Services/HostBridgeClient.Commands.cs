@@ -10,6 +10,12 @@ namespace NavisHelper.McpServer.Services;
 
 internal sealed partial class HostBridgeClient
 {
+    public Task<CustomPropertiesSetResponse> CustomPropertiesSetAsync(
+        CustomPropertiesSetRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<CustomPropertiesSetResponse>(HostCommandNames.CustomPropertiesSet, request, cancellationToken, target, 180000);
+    }
+
     public Task<ViewpointAnimationExportResponse> ViewpointAnimationExportAsync(ViewpointAnimationExportRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<ViewpointAnimationExportResponse>(HostCommandNames.ViewpointAnimationExport, request, cancellationToken, target, 600000);
