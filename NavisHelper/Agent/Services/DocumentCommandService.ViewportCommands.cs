@@ -197,11 +197,16 @@ namespace NavisHelper.Agent.Services
                             ? (SavedViewpoint)captured.CreateCopy()
                             : new SavedViewpoint(current))
                         {
-                            // Runtime overrides carry visibility/materials, but not the active camera.
-                            CopyCapturedViewpointCamera(current, savedViewpoint.Viewpoint);
                             savedViewpoint.DisplayName = sanitizedName;
                             savedAppearanceOverrides = savedViewpoint.ContainsAppearanceOverrides;
                             SaveCapturedViewpoint(document, targetFolder, existing, savedViewpoint);
+                            // The override snapshot has no initialized camera. Use the native update
+                            // on the inserted record while temporary materials are still active.
+                            var inserted = ResolveViewpointUpdateTarget(document.SavedViewpoints.RootItem,
+                                normalizedFolderPath, sanitizedName, out targetFolder);
+                            // Replacing the active record can also activate the snapshot's default camera.
+                            if (existing != null) document.CurrentViewpoint.CopyFrom(current);
+                            document.SavedViewpoints.ReplaceFromCurrentView(inserted);
                         }
                     }
                     finally
@@ -247,46 +252,6 @@ namespace NavisHelper.Agent.Services
             if (!apply)
                 response.Warnings.Add("Dry-run only (apply=false): no saved viewpoint was changed; pass apply=true to save.");
             return response;
-        }
-
-        private static void CopyCapturedViewpointCamera(Viewpoint current, Viewpoint target)
-        {
-            target.Projection = current.Projection;
-            target.Position = current.Position;
-            target.Rotation = current.Rotation;
-            target.AspectRatio = current.AspectRatio;
-            if (current.HasFocalDistance)
-                target.FocalDistance = current.FocalDistance;
-            target.HorizontalScale = current.HorizontalScale;
-            target.ImageFit = current.ImageFit;
-            target.HeightField = current.HeightField;
-            if (current.HasFocalDistance)
-            {
-                target.RightOffsetAtFocalDistance = current.RightOffsetAtFocalDistance;
-                target.UpOffsetAtFocalDistance = current.UpOffsetAtFocalDistance;
-            }
-            target.RightOffsetFactor = current.RightOffsetFactor;
-            target.UpOffsetFactor = current.UpOffsetFactor;
-            // Keep near < far during assignment even when the two cameras have disjoint ranges.
-            target.NearDistance = Math.Min(target.NearDistance, current.NearDistance);
-            target.FarDistance = current.FarDistance;
-            target.NearDistance = current.NearDistance;
-            target.NearPlaneDistance = current.NearPlaneDistance;
-            target.FarPlaneDistance = current.FarPlaneDistance;
-            target.NearDistanceType = current.NearDistanceType;
-            target.FarDistanceType = current.FarDistanceType;
-            target.ApertureDiameter = current.ApertureDiameter;
-            target.ShutterSpeed = current.ShutterSpeed;
-            // Older SDKs do not expose clip planes on Viewpoint. Keep the captured state there.
-            var planes = typeof(Viewpoint).GetProperty("ClipPlanes");
-            if (planes != null && planes.CanRead && planes.CanWrite)
-                planes.SetValue(target, planes.GetValue(current, null), null);
-            if (current.HasRenderStyle)
-                target.RenderStyle = current.RenderStyle;
-            if (current.HasLighting)
-                target.Lighting = current.Lighting;
-            if (current.HasWorldUpVector)
-                target.WorldUpVector = current.WorldUpVector;
         }
 
         private static void SaveCapturedViewpoint(Document document, GroupItem targetFolder, SavedViewpoint existing, SavedViewpoint savedViewpoint)

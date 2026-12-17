@@ -49,26 +49,16 @@ public sealed class ViewpointCaptureRegressionTests
     }
 
     [Fact]
-    public void OverrideCapture_CopiesCameraAndSectionBeforeSavingAndRestoresHighlight()
+    public void OverrideCapture_UpdatesCameraAndSectionBeforeRestoringHighlight()
     {
         var source = Source;
         var capture = source.IndexOf("CaptureRuntimeOverrides()", StringComparison.Ordinal);
-        var copy = source.IndexOf("CopyCapturedViewpointCamera(", capture, StringComparison.Ordinal);
-        var save = source.IndexOf("SaveCapturedViewpoint(", copy, StringComparison.Ordinal);
-        Assert.True(capture >= 0 && copy > capture && save > copy);
-        // Assert the complete camera is transferred, including orthographic framing and off-axis offsets.
-        foreach (var property in new[]
-        {
-            "Position", "Rotation", "Projection", "HeightField", "AspectRatio", "FocalDistance",
-            "HorizontalScale", "ImageFit", "RightOffsetAtFocalDistance", "UpOffsetAtFocalDistance",
-            "RightOffsetFactor", "UpOffsetFactor", "NearDistanceType", "FarDistanceType", "NearDistance",
-            "FarDistance", "NearPlaneDistance", "FarPlaneDistance", "ApertureDiameter", "ShutterSpeed",
-        })
-            Assert.Contains("target." + property + " = current." + property, source, StringComparison.Ordinal);
-        Assert.Contains("planes.SetValue(target, planes.GetValue(current, null)", source, StringComparison.Ordinal);
+        var save = source.IndexOf("SaveCapturedViewpoint(", capture, StringComparison.Ordinal);
+        var update = source.IndexOf("ReplaceFromCurrentView(inserted)", save, StringComparison.Ordinal);
+        var reset = source.IndexOf("ResetTemporaryMaterials(highlightedItems)", update, StringComparison.Ordinal);
+        Assert.True(capture >= 0 && save > capture && update > save && reset > update);
         Assert.Contains("finally", source, StringComparison.Ordinal);
         Assert.Contains("ResetTemporaryMaterials(highlightedItems)", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("ReplaceFromCurrentView", source, StringComparison.Ordinal);
     }
 
     [Fact]
