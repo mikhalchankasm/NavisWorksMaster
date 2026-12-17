@@ -2372,6 +2372,32 @@ the getter and rejects the setter, including its dry-run form.
 Example: `set_view_display_settings` with
 `{"background":{"mode":"plain","colors":["#FFFFFF"]},"lighting":"headlight","renderStyle":"shaded","apply":false}`.
 
+## `create_viewpoint`
+
+Saves the current camera and section into Saved Viewpoints. `name` is required;
+`folderPath` defaults to the root. `apply=false` is the default and changes nothing.
+Creation can create missing folders on apply; an existing name remains a conflict.
+
+`saveAppearanceOverrides=true` captures current runtime visibility and materials.
+`highlightSelection=true` also captures overrides, including the selected items in
+`highlightColor` (RGB 0..1, default red), then clears the temporary highlight as before.
+Override capture retains the active camera, including projection, orthographic
+height, aspect ratio, orientation, offsets, and section planes.
+
+`updateExisting=true` explicitly replaces an existing viewpoint from current.
+Every folder segment and the final `name` must match exactly, case-insensitively,
+and uniquely among siblings. There is no global name fallback. Missing targets
+return `saved_viewpoint_not_found`; duplicate folders or names return
+`saved_item_ambiguous`; a wrong item type returns `schema_violation`.
+These checks also run in dry-run. Updates never create folders or append a view.
+Apply replaces the existing slot, preserving its GUID, display name, and comments.
+It uses the same override/highlight flags as creation and needs no redlines.
+Stored appearance and redlines are not merged into the replacement.
+The response distinguishes `created` from `updated`; both are null in dry-run.
+
+Example preview: `{"name":"Plan","folderPath":"Zone A","updateExisting":true,
+"saveAppearanceOverrides":true,"apply":false}`. Repeat with `apply=true` to update.
+
 ## `viewpoint_set_camera`
 
 Sets the active Navisworks camera from exact document-global coordinates without
@@ -2388,6 +2414,8 @@ selection, visibility, nor Section Box state.
 | `zoomTo` | object? | `null` | Orthographic only. Exactly one of `point` plus positive `pointHalfSize`, or a strict `boundingBox.min/max`, all in document units. The point or box center must equal `target`, preventing exact orientation from undoing Navisworks framing. It uses `Viewpoint.ZoomBox` without model traversal. |
 | `saveName` | string | `""` | Optional Saved Viewpoint name. Existing-name conflict follows `create_viewpoint` semantics and blocks apply before camera mutation. |
 | `saveFolderPath` | string | `""` | Optional Saved Viewpoints folder; requires `saveName`. Missing folders are created only on apply. |
+| `saveAppearanceOverrides` | bool | `false` | Capture runtime visibility/materials when saving, retaining the resulting active camera and section. |
+| `highlightSelection` / `highlightColor` | bool / RGB array | `false` / red | Save a temporary selection highlight through the shared `create_viewpoint` capture path. |
 | `apply` | bool | `false` | Apply the validated camera and optional save. |
 
 The host builds and validates the full plan before mutation. For apply it works
