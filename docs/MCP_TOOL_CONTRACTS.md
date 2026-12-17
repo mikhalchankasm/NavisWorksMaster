@@ -1114,6 +1114,7 @@ Inputs:
 | `openLatestRecentFile` | bool | `false` | When `filePath` is empty, open the latest existing recent file. |
 | `waitForHost` | bool | `true` | Wait for MCP host discovery. |
 | `waitTimeoutSeconds` | int | `90` | Host wait timeout, capped at `300`. |
+| `launchMode` | string | `"direct"` | `direct` preserves process launch and handoff behavior; explicit `desktop` uses the interactive Windows shell with no fallback. |
 
 Outputs:
 
@@ -1126,6 +1127,28 @@ Outputs:
 | `waitedForHost`, `hostReady`, `host` | scalar/object | `host.instanceId` should be used for follow-up tools when multiple hosts may exist. |
 | `outcome`, `failureReason` | scalar | `host_ready`, `process_exited`, `host_timeout`, `process_created`, or `attached_to_existing_host`. `process_created` is the immediate snapshot used when `waitForHost=false`; it does not claim later host readiness. `attached_to_existing_host` means no process was started -- see *Attaching* below. |
 | `startupElapsedMs`, `elapsedMs`, `elapsedHuman`, `message`, `warnings[]` | scalar/array | `startupElapsedMs` covers process creation and monitoring; legacy `elapsedMs` also includes request preparation such as version/file resolution. |
+
+#### Explicit desktop launch
+
+`start_navisworks(launchMode="desktop")` requires an explicit, fully qualified existing
+`.nwd/.nwf/.nwc` file and `waitForHost=true`. Recent-file selection alone is insufficient.
+The standard proven-document attach checks run first, restricted to the current Windows
+session and selected executable. Otherwise the desktop's `Shell.Application.ShellExecute`
+opens the selected Roamer executable with its installation directory as working directory
+and exactly one quoted file argument. Quotes and control characters in that argument are rejected.
+
+The shell must exist in the server's session. The bounded launch wait binds only one new
+matching Roamer PID, executable, session and start time. Success requires that PID to remain
+alive and its `host_status` to prove the full requested document path. No cross-PID handoff
+is accepted in desktop mode. Missing shell, cancellation, ambiguity or unproven identity
+fails closed; there is no automatic switch to direct launch. A timeout may leave Navisworks
+running; no process is closed. `processCreated` is true only after a matching PID is bound.
+The shell dispatch, PID binding and document checks share `waitTimeoutSeconds` (1–300 seconds),
+after the standard attach checks. Live desktop behavior requires L3 validation.
+
+For either launch mode, an observed process exit with `exitCode=2` at 25–35 seconds
+(inclusive, measured by `startupElapsedMs`) adds a warning to check Autodesk licensing
+agent logs for a possible timeout. This timing and exit code do not prove a licensing failure.
 
 #### Attaching instead of starting a second process
 

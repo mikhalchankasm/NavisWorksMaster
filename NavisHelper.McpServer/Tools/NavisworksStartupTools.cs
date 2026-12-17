@@ -31,6 +31,8 @@ internal sealed class NavisworksStartupTools : NavisworksToolBase
         [Description("Open the latest existing recent file from HKCU Recent File List when filePath is empty. Default is false.")] bool openLatestRecentFile = false,
         [Description("Wait until the NavisHelper in-process MCP host is discoverable after launch. Default is true.")] bool waitForHost = true,
         [Description("Seconds to wait for the NavisHelper MCP host discovery record. Default is 90, maximum is 300.")] int waitTimeoutSeconds = 90,
+        [Description("Launch method: direct (default), or desktop via the interactive Windows shell. Desktop requires an explicit existing full filePath and waitForHost=true; no fallback.")]
+        string launchMode = "direct",
         CancellationToken cancellationToken = default)
     {
         return _launchService.StartAsync(
@@ -39,7 +41,8 @@ internal sealed class NavisworksStartupTools : NavisworksToolBase
             openLatestRecentFile,
             waitForHost,
             waitTimeoutSeconds,
-            cancellationToken);
+            cancellationToken,
+            launchMode);
     }
 
     [McpServerTool]
