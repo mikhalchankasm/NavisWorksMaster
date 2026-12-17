@@ -596,9 +596,10 @@ namespace NavisHelper.Agent.Services
             if (request.TransparencyB.HasValue) items.UnionWith(preview.LastItemsB);
             if (items.Count == 0) return;
 
-            using (var targets = new ModelItemCollection(items))
+            using (var targets = new ModelItemCollection())
             using (var snapshot = document.SavedViewpoints.CaptureRuntimeOverrides())
             {
+                foreach (var item in items) targets.Add(item);
                 if (snapshot == null)
                     throw new AgentCommandException(ErrorCodes.CommandFailed, "Could not capture temporary materials before side transparency.");
                 var materials = snapshot.ContainsAppearanceOverrides
@@ -606,7 +607,7 @@ namespace NavisHelper.Agent.Services
                         (targets.IsSelected(material.Item) || targets.IsContained(material.Item))).ToList()
                     : new List<MaterialOverride>();
                 _priorSideMaterials = materials;
-                _sideTransparencyItems = new ModelItemCollection(items);
+                _sideTransparencyItems = new ModelItemCollection(targets);
             }
             if (request.TransparencyA.HasValue)
                 document.Models.OverrideTemporaryTransparency(preview.LastItemsA, request.TransparencyA.Value);
