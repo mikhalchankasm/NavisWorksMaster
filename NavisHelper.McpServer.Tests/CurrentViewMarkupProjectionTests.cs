@@ -6,6 +6,14 @@ namespace NavisHelper.McpServer.Tests;
 public sealed class CurrentViewMarkupProjectionTests
 {
     [Fact]
+    public void SkipPaddedCoordinatesBeyondNativePixelRange()
+    {
+        var box = Box(50, 50, 1, int.MaxValue, 100, 1);
+        Assert.Null(CurrentViewMarkupProjection.ProjectBox(box, p => p, 100, 100, 0.5, 2, out var warning));
+        Assert.Contains("coordinate range", warning);
+    }
+
+    [Fact]
     public void OffscreenDiamondDoesNotTouchViewportAndExactPointProjectsOnce()
     {
         int calls = 0;

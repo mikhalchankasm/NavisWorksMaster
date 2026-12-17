@@ -45,9 +45,9 @@ namespace NavisHelper.Agent.Contracts
             var radiusY = Math.Max((bottom - top) * (1 + padding) / 2, minimumRadiusPixels);
             var rect = new[] { centerX - radiusX, centerY - radiusY, centerX + radiusX, centerY + radiusY };
             foreach (var coordinate in rect)
-                if (!Finite(coordinate))
+                if (!Finite(coordinate) || coordinate < int.MinValue || coordinate > int.MaxValue)
                 {
-                    warning = "World box skipped: projected bounds were not finite.";
+                    warning = "World box skipped: projected bounds exceed the supported screen coordinate range.";
                     return null;
                 }
             if (centerX - radiusX * footprintScale < 0 || centerY - radiusY * footprintScale < 0
