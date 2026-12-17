@@ -9,6 +9,22 @@ namespace NavisHelper.McpServer.Tests
     public sealed class CustomPropertyWriterTests
     {
         [Fact]
+        public void LocalizedLabelsHaveStableAsciiNamesAndCannotAliasUserSuppliedNames()
+        {
+            var store = new FakeStore();
+            var writer = new CustomPropertyWriter<string>(store);
+            var plan = Plan(Row("a", "Монтаж", "Статус", "001"), Row("a", "Монтаж", "Номер", "007"));
+            Assert.True(writer.Apply(writer.Preview(plan)).Completed);
+            var values = store.Values["a"]["Монтаж"];
+            Assert.Equal("Статус", values[0].DisplayName);
+            Assert.NotEqual(values[0].InternalName, values[1].InternalName);
+            Assert.All(values, p => Assert.Matches("^NH_[0-9A-F]{64}$", p.InternalName));
+            Assert.Equal(1, writer.Preview(plan).UnchangedTabs);
+            foreach (var rows in new[] { new[] { "Статус", values[0].InternalName }, new[] { values[0].InternalName, "Статус" } })
+                Assert.False(writer.Preview(Plan(Row("a", "QA", rows[0], "x"), Row("a", "QA", rows[1], "y"))).CanApply);
+        }
+
+        [Fact]
         public void PreviewThenApplyPreservesOtherTabsInternalNamesOrderAndTypedValuesAndRepeatWritesNothing()
         {
             var store = new FakeStore();
