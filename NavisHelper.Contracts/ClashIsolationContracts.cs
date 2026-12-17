@@ -38,6 +38,7 @@ namespace NavisHelper.Agent.Contracts
         public bool Apply { get; set; }
         public bool Applied { get; set; }
         public string ResultHandle { get; set; }
+        public string ResultGuid { get; set; }
         public string TestHandle { get; set; }
         public string TestName { get; set; }
         public string ResultName { get; set; }

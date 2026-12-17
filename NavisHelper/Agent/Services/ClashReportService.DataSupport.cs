@@ -98,6 +98,7 @@ namespace NavisHelper.Agent.Services
                     var item2Names = includeItemNames ? GetClashItemNames(result.Selection2, result.Item2, 10) : new List<string>();
                     var summary = new ClashResultSummary
                     {
+                        ResultGuid = ClashResultGuidHelper.Read(() => result.Guid),
                         TestName = testName,
                         GroupPath = groupPath,
                         Name = result.DisplayName ?? string.Empty,

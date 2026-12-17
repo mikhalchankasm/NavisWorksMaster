@@ -158,6 +158,7 @@ namespace NavisHelper.Agent.Contracts
         public string Handle { get; set; }
         public string TestHandle { get; set; }
         public string ResultHandle { get; set; }
+        public string ResultGuid { get; set; }
         public string TestName { get; set; }
         public string GroupPath { get; set; }
         public string GroupHandle { get; set; }
@@ -182,6 +183,23 @@ namespace NavisHelper.Agent.Contracts
         public int CommentCount { get; set; }
         public bool CommentsTruncated { get; set; }
         public List<ClashCommentInfo> Comments { get; set; } = new List<ClashCommentInfo>();
+    }
+
+    public static class ClashResultGuidHelper
+    {
+        public static string Read(Func<Guid> readNativeGuid)
+        {
+            try
+            {
+                var guid = readNativeGuid();
+                return guid == Guid.Empty ? null : guid.ToString("D");
+            }
+            catch
+            {
+                // Native identity is optional; never substitute a generated identity.
+                return null;
+            }
+        }
     }
 
     public sealed class ClashCommentInfo

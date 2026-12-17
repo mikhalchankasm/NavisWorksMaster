@@ -1381,11 +1381,14 @@ Outputs:
 | `truncated` | bool | `true` when more result rows remain after this page. |
 | `warnings[]` | string[] | Non-fatal contract/offset warnings. |
 | `results[]` | array | Includes `resultHandle`, `groupHandle`, `clashPoint`, `distanceMm`, `groupPath`, `status`, `assignedTo`, short item names, `item1Root`/`item2Root`, `item1SourceFile`/`item2SourceFile`, optional `item1Path`/`item2Path` (when `includeItemPaths=true`), and `ignored`. |
+| `results[].resultGuid` | string, optional | Non-empty native `ClashResult.Guid` in hyphenated `D` format, including results inside groups. Omitted when unavailable or `Guid.Empty`; absence means unknown identity. No synthetic identity is supplied. |
 | `results[].comments[]` | array | `body`, `author`, `status`, `createdUtc` (ISO 8601 UTC); last 20 nonblank, non-marker comments in stored order. Bodies over 1000 characters become their first 999 characters plus `:`. Empty when comments are not requested. |
 | `results[].commentCount` | int | Total nonblank, non-marker comments before truncation; zero when comments are not requested. |
 | `results[].commentsTruncated` | bool | A count or body limit cut the returned comments; false when comments are not requested. |
 
 Ignored results are excluded by default. Pass `includeIgnored=true` to include results tagged by `clash_ignore_rules`.
+
+After moving or sorting tests, or grouping/ungrouping results, refresh `clash_list_tests` and re-list `clash_list_results` from `resultOffset=0`, following `nextResultOffset` until `hasMoreResults=false`. Within the same document, match a previously recorded non-empty `resultGuid` to a unique row in the refreshed listing and use that row's current `testHandle` and `resultHandle`. Include all relevant statuses and ignored rows and disable both dedupe options when a complete mapping is needed; filters and dedupe can hide rows. Missing or ambiguous matches remain unresolved. Handles retain their positional meaning; GUIDs are output metadata and are not accepted as command selectors. Identity continuity is not promised across reruns, duplicated results, imports, or documents.
 
 ## `clash_list_clusters`
 
@@ -2331,6 +2334,8 @@ Creates a transient interactive preview for one existing Clash Detective result 
 | `apply` | bool | `false` | Apply changes to the transient active view. |
 
 The response includes resolved test/result metadata, clash point and planned box in both dry-run and apply responses, effective settings, isolation counts/timing, screenshot outcome, and `canReset`. `imageWidth` and `imageHeight` report the written screenshot dimensions (0 when no screenshot was captured). Screenshot rendering uses the shared profile sizes, including `extra_high` at 3840x2160; the Image Export dialog's stored options are restored after capture.
+
+Both dry-run and apply responses include optional `resultGuid` with the same native-identity and omission rules as [`clash_list_results`](#clash_list_results). It identifies the resolved result, including a grouped result; it does not change how the input selectors resolve.
 
 Successful apply also returns distinct session `matchHandleA` and `matchHandleB` for the resolved live preview geometry on each side (including the preview's existing geometry expansion limit). An unavailable side has an empty match set. Dry-run creates no handles. Standard match-handle expiry and document-change rules apply. If sides share geometry, explicit B transparency takes precedence. Invalid transparencies are rejected before mutation. Per-side transparency uses temporary material overrides; the next apply and `clash_reset_isolation` restore the prior temporary materials on affected items. Autodesk runtime behavior awaits curator L3 with a test pair.
 
