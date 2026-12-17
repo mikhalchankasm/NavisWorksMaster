@@ -119,6 +119,7 @@ namespace NavisHelper.Agent.Services
             {
                 Apply = request.Apply == true,
                 ResultHandle = ClashHandleHelper.BuildResultHandle(testIndex, resultIndex),
+                ResultGuid = ClashResultGuidHelper.Read(() => result.Guid),
                 TestHandle = ClashHandleHelper.BuildTestHandle(testIndex),
                 TestName = test.DisplayName ?? string.Empty,
                 ResultName = result.DisplayName ?? string.Empty,
