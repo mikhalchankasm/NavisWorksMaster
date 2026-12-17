@@ -14,6 +14,35 @@ public sealed class MarkupSelectionContractTests
     };
 
     [Fact]
+    public void Response_RoundTripsBoundedProjectionReportWithStableFields()
+    {
+        var response = new MarkupSelectionResponse
+        {
+            WorldBoxProjections = new MarkupWorldBoxProjectionReport
+            {
+                ViewportWidth = 1600, ViewportHeight = 900, TotalCount = 101,
+                Entries = new List<MarkupWorldBoxProjection>
+                {
+                    new() { SourceIndex = 0, IsPoint = true, Status = "projected", OffFrame = false,
+                        CrossesFrame = false, PixelBounds = new double[] { 10.2, 20.3, 10.2, 20.3 },
+                        MarkPixelBounds = new double[] { 8, 18, 12, 22 },
+                        ArrowTailPixels = new double[] { 40, 20 }, ArrowTipPixels = new double[] { 12, 20 } },
+                },
+            },
+        };
+        var serialized = JsonSerializer.Serialize(response, JsonOptions);
+        using var json = JsonDocument.Parse(serialized);
+        var report = json.RootElement.GetProperty("world_box_projections");
+        Assert.Equal(1600, report.GetProperty("viewport_width").GetInt32());
+        Assert.Equal(900, report.GetProperty("viewport_height").GetInt32());
+        Assert.Equal(101, report.GetProperty("total_count").GetInt32());
+        Assert.True(report.GetProperty("truncated").GetBoolean());
+        var roundTrip = JsonSerializer.Deserialize<MarkupSelectionResponse>(serialized, JsonOptions).WorldBoxProjections;
+        Assert.Equal(response.WorldBoxProjections.Entries[0].ArrowTipPixels, roundTrip.Entries[0].ArrowTipPixels);
+        Assert.Null(roundTrip.Entries[0].SkippedReason);
+    }
+
+    [Fact]
     public void Request_UsesStableSnakeCasePayloadFields()
     {
         var request = new MarkupSelectionRequest

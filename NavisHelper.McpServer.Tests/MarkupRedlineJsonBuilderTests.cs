@@ -7,6 +7,40 @@ namespace NavisHelper.McpServer.Tests;
 public sealed class MarkupRedlineJsonBuilderTests
 {
     [Fact]
+    public void ArrowDiagnostics_MatchEmittedShaftAndPreserveRendering()
+    {
+        var rect = new MarkupRedlineRect { Left = -2, Top = 1, Right = 2, Bottom = -1 };
+        var entry = new MarkupWorldBoxProjection
+        {
+            MarkPixelBounds = new double[] { 380, 290, 420, 310 }, Status = "projected", CrossesFrame = false,
+        };
+        var options = new MarkupRedlineBuildOptions { ArrowLength = 3 };
+        var expected = MarkupRedlineJsonBuilder.Build("arrow", new[] { rect }, 1, 0, 0, 3, 0, 0, options);
+        var calls = 0;
+        options.ArrowCreated = (index, tailX, tailY, tipX, tipY) =>
+        {
+            Assert.Equal(0, index);
+            calls++;
+            CurrentViewMarkupProjection.RecordArrow(entry, rect, tailX, tailY, tipX, tipY, 800, 600);
+        };
+        var actual = MarkupRedlineJsonBuilder.Build("arrow", new[] { rect }, 1, 0, 0, 3, 0, 0, options);
+        Assert.Equal(expected, actual);
+        Assert.Equal(1, calls);
+        using var json = JsonDocument.Parse(actual);
+        var shaft = json.RootElement.GetProperty("Values")[0];
+        Assert.Equal(400 + shaft.GetProperty("Start")[0].GetDouble() * 10, entry.ArrowTailPixels[0], 8);
+        Assert.Equal(300 - shaft.GetProperty("Start")[1].GetDouble() * 10, entry.ArrowTailPixels[1], 8);
+        Assert.Equal(400 + shaft.GetProperty("End")[0].GetDouble() * 10, entry.ArrowTipPixels[0], 8);
+        Assert.Equal(300 - shaft.GetProperty("End")[1].GetDouble() * 10, entry.ArrowTipPixels[1], 8);
+        options.CameraHalfWidth = 1;
+        options.CameraHalfHeight = 1;
+        options.ArrowLength = 100;
+        MarkupRedlineJsonBuilder.Build("arrow", new[] { rect }, 1, 0, 0, 3, 0, 0, options, out var arrowCount);
+        Assert.Equal(0, arrowCount);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public void OrthographicProjection_TopViewPreservesWorldDelta()
     {
         double x;

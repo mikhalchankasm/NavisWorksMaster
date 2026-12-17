@@ -2834,10 +2834,36 @@ Rules for `worldBoxes`:
 - World boxes require `clusterBy=none` (an empty `clusterBy` without a positive legacy `clusterMaxDistanceMm` also resolves to `none`); any other effective clustering mode is a `schema_violation`. A plan with no selected items reports `clusterBy=none`.
 - With `autoTopView=false`, world boxes use the active view's official perspective/orthographic projection and pixel-to-redline conversion, including its actual aspect. Camera and sectioning are preserved; `fitToSelection` is ignored and reported as `false` (with a warning if requested). There is no camera fit before projection.
 - Zero extent on any or all axes is valid: `min=max` marks an exact world point. The projected corner envelope, padding and minimum pixel radius determine the mark; perspective boxes use the envelope center rather than the projected 3D center.
-- Current-view boxes wholly outside the frame or touching/crossing/behind the camera plane are skipped with warnings. Marks crossing the frame are retained at their original coordinates with a warning, never clamped into the frame. If no marks remain, the command fails with projection reasons instead of saving an empty viewpoint. Dry-run validates inputs but does not project or report frame visibility.
+- Current-view boxes wholly outside the frame or touching/crossing/behind the camera plane are skipped with warnings. Marks crossing the frame are retained at their original coordinates with a warning, never clamped into the frame. If no marks remain, apply fails with projection reasons instead of saving an empty viewpoint; preview still returns the projection report.
 - With `worldBoxes` present the selection may be empty: `selectedItemCount=0` is valid instead of `no_selection`. An empty selection produces exactly one viewpoint named `name`, marked only with the world boxes.
 - In top-view mode, camera fit with `fitMarginFactor` covers the union of the selection cluster bounds and all world boxes.
 - Box marks count in `markCount` and `soloMarkCount`; a box that cannot be projected into the active camera counts in `skippedItemCount`.
+
+With nonempty `worldBoxes` and `autoTopView=false`, preview and successful apply return
+`worldBoxProjections` (wire DTO: `world_box_projections`). Other modes leave it null.
+Preview computes the same geometry against the current camera without setting redlines,
+changing the camera/selection/sectioning, creating folders, or saving a viewpoint.
+Preview leaves the existing applied mark counts unset. Apply reports the geometry used
+to create the marks. Neither mode exports an image; visibility is geometric, without occlusion or section clipping.
+
+The report contains actual active `viewportWidth`/`viewportHeight` in pixels,
+`totalCount`, and `entries` for the first 100 inputs, including skipped inputs, in input order.
+`truncated=true` explicitly means later inputs are omitted from the report only; all inputs still render normally.
+Each entry has zero-based `sourceIndex`, `isPoint` (all three world extents zero), `status`,
+nullable `offFrame`/`crossesFrame`, `skippedReason`, `pixelBounds`, `markPixelBounds`,
+`arrowTailPixels`, and `arrowTipPixels` (snake_case on the wire).
+Pixel origin is the viewport's top-left, X increases right and Y down; units are viewport pixels,
+independent of model units or exported PNG dimensions. Bounds are `[left, top, right, bottom]`:
+`pixelBounds` is the finite projected corner envelope, even for wholly outside inputs;
+`markPixelBounds` includes padding/minimum radius and the integer rounding used by pixel-to-redline conversion.
+`offFrame=true` means the projected box misses the frame and is skipped. `crossesFrame` includes
+the rounded mark, target crosshair and emitted arrow strokes, without clamping.
+Statuses are `projected`, `crossing_frame`, `outside_frame`, `behind_or_camera_plane_crossing`,
+`projection_unavailable`, `coordinate_range`, or `conversion_unavailable`.
+Skipped entries carry a reason; unavailable coordinates/visibility remain null rather than estimated.
+Arrow endpoints are `[x,y]` converted from the actual emitted shaft; null means no arrow was emitted
+or its pixel conversion was unavailable. `markPixelBounds` describes the sizing envelope even for arrow-only style.
+Preview reports are camera/viewport snapshots; a later apply after either changes can differ.
 
 ## `section_box_viewpoint`
 

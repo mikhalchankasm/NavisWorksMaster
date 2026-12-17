@@ -5,6 +5,107 @@ namespace NavisHelper.McpServer.Tests;
 
 public sealed class CurrentViewMarkupProjectionTests
 {
+    [Theory]
+    [InlineData(1.75, false)]
+    [InlineData(1.25, true)]
+    public void FrameWarningTracksRoundedPixelFootprint(double x, bool expected)
+    {
+        var entry = new MarkupWorldBoxProjection();
+        CurrentViewMarkupProjection.ProjectBox(Box(x, 123, 1, x, 123, 1), p => p, 800, 600, 0, 2, out var warning, diagnostic: entry);
+        Assert.Equal(expected, entry.CrossesFrame);
+        Assert.Equal(expected, warning != null);
+    }
+
+    [Theory]
+    [InlineData(321.4, 321.4, 1, "projected", true, false, false)]
+    [InlineData(799, 803, 1, "crossing_frame", false, false, true)]
+    [InlineData(810, 820, 1, "outside_frame", false, true, false)]
+    [InlineData(20, 30, -1, "behind_or_camera_plane_crossing", false, null, null)]
+    public void Diagnostics_DistinguishPointPartialOutsideAndBehind(double x, double maxX, double z,
+        string status, bool point, bool? offFrame, bool? crossesFrame)
+    {
+        var entry = new MarkupWorldBoxProjection { SourceIndex = 7 };
+        var rect = CurrentViewMarkupProjection.ProjectBox(Box(x, 123, z, maxX, 123, z),
+            p => p, 800, 600, 0, 2, out _, diagnostic: entry);
+        Assert.Equal(7, entry.SourceIndex);
+        Assert.Equal(status, entry.Status);
+        Assert.Equal(point, entry.IsPoint);
+        Assert.Equal(offFrame, entry.OffFrame);
+        Assert.Equal(crossesFrame, entry.CrossesFrame);
+        Assert.Equal(rect == null, entry.SkippedReason != null);
+        if (z > 0)
+            Assert.Equal(new[] { x, 123, maxX, 123 }, entry.PixelBounds);
+        else
+            Assert.Null(entry.PixelBounds);
+        if (rect == null) Assert.Null(entry.MarkPixelBounds);
+        else Assert.Equal(Array.ConvertAll(rect, Math.Round), entry.MarkPixelBounds);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Diagnostics_UnavailableProjectionNeverReportsInventedCoordinates(bool nonFinite)
+    {
+        var entry = new MarkupWorldBoxProjection();
+        Assert.Null(CurrentViewMarkupProjection.ProjectBox(Box(20, 20, 1, 30, 30, 1),
+            p => nonFinite ? new SpatialPoint { X = double.NaN, Y = 10, Z = 1 } : null,
+            800, 600, 0, 2, out _, diagnostic: entry));
+        Assert.Equal("projection_unavailable", entry.Status);
+        Assert.NotNull(entry.SkippedReason);
+        Assert.Null(entry.PixelBounds);
+        Assert.Null(entry.MarkPixelBounds);
+        Assert.Null(entry.ArrowTipPixels);
+    }
+
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(103, true)]
+    public void Diagnostics_BoundEntriesInInputOrderIncludingSkippedInputs(int count, bool truncated)
+    {
+        var report = new MarkupWorldBoxProjectionReport { ViewportWidth = 800, ViewportHeight = 600, TotalCount = count };
+        for (var index = 0; index < count; index++)
+            CurrentViewMarkupProjection.ProjectBox(Box(100, 100, 1, 100, 100, 1),
+                p => index % 2 == 0 ? p : null, 800, 600, 0, 2, out _, diagnostic: report.Add(index));
+        Assert.Equal(100, report.Entries.Count);
+        Assert.Equal(truncated, report.Truncated);
+        Assert.Equal(Enumerable.Range(0, 100), report.Entries.Select(entry => entry.SourceIndex));
+        Assert.Equal("projection_unavailable", report.Entries[1].Status);
+        Assert.NotNull(report.Entries[2].MarkPixelBounds);
+    }
+
+    [Fact]
+    public void Diagnostics_ConvertNativeBoundsAndArrowEndpointsToTopLeftPixels()
+    {
+        var report = new MarkupWorldBoxProjectionReport { ViewportWidth = 800, ViewportHeight = 600, TotalCount = 2 };
+        var entry = report.Add(0);
+        report.Add(1);
+        entry.PixelBounds = new double[] { 10, 450, 30, 650 };
+        entry.MarkPixelBounds = new double[] { 8, 448, 32, 652 };
+        entry.ArrowTailPixels = new double[] { 100, 410 };
+        entry.ArrowTipPixels = new double[] { 30, 510 };
+        CurrentViewMarkupProjection.ToViewportPixels(report);
+        Assert.Equal(new double[] { 10, -50, 30, 150 }, entry.PixelBounds);
+        Assert.Equal(new double[] { 8, -52, 32, 152 }, entry.MarkPixelBounds);
+        Assert.Equal(new double[] { 100, 190 }, entry.ArrowTailPixels);
+        Assert.Equal(new double[] { 30, 90 }, entry.ArrowTipPixels);
+        Assert.Null(report.Entries[1].PixelBounds);
+    }
+
+    [Fact]
+    public void Diagnostics_CrossingIncludesActualArrowHeadBeyondShaftEndpoints()
+    {
+        var entry = new MarkupWorldBoxProjection
+        {
+            MarkPixelBounds = new double[] { 380, 290, 420, 310 }, CrossesFrame = false, Status = "projected",
+        };
+        CurrentViewMarkupProjection.RecordArrow(entry,
+            new MarkupRedlineRect { Left = -2, Top = 1, Right = 2, Bottom = -1 }, 39.9, 0.9, 39.9, -0.9, 800, 600);
+        Assert.InRange(entry.ArrowTailPixels[0], 0, 800);
+        Assert.InRange(entry.ArrowTipPixels[0], 0, 800);
+        Assert.True(entry.CrossesFrame);
+        Assert.Equal("crossing_frame", entry.Status);
+    }
+
     [Fact]
     public void SkipPaddedCoordinatesBeyondNativePixelRange()
     {

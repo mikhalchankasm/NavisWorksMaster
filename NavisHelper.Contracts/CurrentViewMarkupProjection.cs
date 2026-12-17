@@ -4,15 +4,41 @@ namespace NavisHelper.Agent.Contracts
 {
     public static class CurrentViewMarkupProjection
     {
+        // Navisworks projects upward from the bottom. Convert the completed report once,
+        // after arrow layout, without modifying the coordinates used to draw the redlines.
+        public static void ToViewportPixels(MarkupWorldBoxProjectionReport report)
+        {
+            if (report == null) return;
+            var height = report.ViewportHeight;
+            foreach (var entry in report.Entries)
+            {
+                FlipBounds(entry.PixelBounds, height);
+                FlipBounds(entry.MarkPixelBounds, height);
+                if (entry.ArrowTailPixels != null) entry.ArrowTailPixels[1] = height - entry.ArrowTailPixels[1];
+                if (entry.ArrowTipPixels != null) entry.ArrowTipPixels[1] = height - entry.ArrowTipPixels[1];
+            }
+        }
+
+        private static void FlipBounds(double[] bounds, int height)
+        {
+            if (bounds == null) return;
+            var bottom = bounds[1];
+            bounds[1] = height - bounds[3];
+            bounds[3] = height - bottom;
+        }
+
         // The host supplies official view projection: X/Y in pixels, Z is positive camera depth.
         // Return pixel bounds without clamping; clipping a marker would change its location.
         public static double[] ProjectBox(MarkupWorldBox box, Func<SpatialPoint, SpatialPoint> project,
-            int width, int height, double padding, int minimumRadiusPixels, out string warning, double footprintScale = 1)
+            int width, int height, double padding, int minimumRadiusPixels, out string warning, double footprintScale = 1,
+            MarkupWorldBoxProjection diagnostic = null)
         {
             SpatialSearchOptionsHelper.ValidateBounds(box == null ? null : box.Min, box == null ? null : box.Max);
             if (width <= 0 || height <= 0 || minimumRadiusPixels < 1 || minimumRadiusPixels > 200)
                 throw new ArgumentException("Active view dimensions must be positive; minScreenRadiusPixels must be from 1 to 200.");
             warning = null;
+            if (diagnostic != null)
+                diagnostic.IsPoint = box.Min.X == box.Max.X && box.Min.Y == box.Max.Y && box.Min.Z == box.Max.Z;
             var left = double.PositiveInfinity;
             var top = double.PositiveInfinity;
             var right = double.NegativeInfinity;
@@ -26,7 +52,8 @@ namespace NavisHelper.Agent.Contracts
                 if (p == null || !Finite(p.X) || !Finite(p.Y) || !Finite(p.Z) || p.Z <= 1e-9)
                 {
                     warning = "World box skipped: behind/crossing the camera plane or projection unavailable.";
-                    return null;
+                    return Skip(diagnostic, p != null && Finite(p.Z) && p.Z <= 1e-9
+                        ? "behind_or_camera_plane_crossing" : "projection_unavailable", warning);
                 }
                 points.Add(p);
                 left = Math.Min(left, p.X);
@@ -34,10 +61,12 @@ namespace NavisHelper.Agent.Contracts
                 right = Math.Max(right, p.X);
                 bottom = Math.Max(bottom, p.Y);
             }
+            if (diagnostic != null) diagnostic.PixelBounds = new[] { left, top, right, bottom };
             if (right < 0 || left > width || bottom < 0 || top > height || Separated(points, width, height))
             {
                 warning = "World box skipped: outside the active frame.";
-                return null;
+                if (diagnostic != null) { diagnostic.OffFrame = true; diagnostic.CrossesFrame = false; }
+                return Skip(diagnostic, "outside_frame", warning);
             }
             var centerX = (left + right) / 2;
             var centerY = (top + bottom) / 2;
@@ -48,12 +77,51 @@ namespace NavisHelper.Agent.Contracts
                 if (!Finite(coordinate) || coordinate < int.MinValue || coordinate > int.MaxValue)
                 {
                     warning = "World box skipped: projected bounds exceed the supported screen coordinate range.";
-                    return null;
+                    return Skip(diagnostic, "coordinate_range", warning);
                 }
-            if (centerX - radiusX * footprintScale < 0 || centerY - radiusY * footprintScale < 0
-                || centerX + radiusX * footprintScale > width || centerY + radiusY * footprintScale > height)
+            var rounded = Array.ConvertAll(rect, value => Math.Round(value));
+            var crosses = (rounded[0] + rounded[2]) / 2 - (rounded[2] - rounded[0]) / 2 * footprintScale < 0
+                || (rounded[1] + rounded[3]) / 2 - (rounded[3] - rounded[1]) / 2 * footprintScale < 0
+                || (rounded[0] + rounded[2]) / 2 + (rounded[2] - rounded[0]) / 2 * footprintScale > width
+                || (rounded[1] + rounded[3]) / 2 + (rounded[3] - rounded[1]) / 2 * footprintScale > height;
+            if (crosses)
                 warning = "World box mark crosses the active frame; coordinates were preserved without clamping.";
+            if (diagnostic != null)
+            {
+                diagnostic.MarkPixelBounds = rounded;
+                diagnostic.OffFrame = false;
+                diagnostic.CrossesFrame = crosses;
+                diagnostic.Status = crosses ? "crossing_frame" : "projected";
+            }
             return rect;
+        }
+
+        public static double[] Skip(MarkupWorldBoxProjection diagnostic, string status, string reason)
+        {
+            if (diagnostic != null) { diagnostic.Status = status; diagnostic.SkippedReason = reason; }
+            return null;
+        }
+
+        // Invert the same pixel-to-redline rectangle used for rendering, including integer rounding.
+        public static void RecordArrow(MarkupWorldBoxProjection diagnostic, MarkupRedlineRect rect,
+            double tailX, double tailY, double tipX, double tipY, int width, int height)
+        {
+            var pixels = diagnostic.MarkPixelBounds;
+            if (pixels == null || rect.Left == rect.Right || rect.Top == rect.Bottom) return;
+            Func<double, double, double[]> toPixels = (x, y) => new[]
+            {
+                pixels[0] + (x - rect.Left) / (rect.Right - rect.Left) * (pixels[2] - pixels[0]),
+                pixels[1] + (y - rect.Top) / (rect.Bottom - rect.Top) * (pixels[3] - pixels[1]),
+            };
+            var tail = toPixels(tailX, tailY);
+            var tip = toPixels(tipX, tipY);
+            if (!Array.TrueForAll(tail, Finite) || !Array.TrueForAll(tip, Finite)) return;
+            diagnostic.ArrowTailPixels = tail;
+            diagnostic.ArrowTipPixels = tip;
+            foreach (var line in ArrowLineGeometryHelper.Build(tailX, tailY, tipX, tipY))
+                foreach (var point in new[] { toPixels(line.StartX, line.StartY), toPixels(line.EndX, line.EndY) })
+                    if (point[0] < 0 || point[0] > width || point[1] < 0 || point[1] > height)
+                    { diagnostic.CrossesFrame = true; diagnostic.Status = "crossing_frame"; }
         }
 
         public static double CameraDepth(SpatialPoint point, SpatialPoint camera, double a, double b, double c, double d)
