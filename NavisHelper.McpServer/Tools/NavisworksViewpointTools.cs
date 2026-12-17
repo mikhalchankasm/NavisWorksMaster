@@ -29,6 +29,8 @@ internal sealed class NavisworksViewpointTools : NavisworksToolBase
     public Task<ListSavedViewpointsResponse> ListSavedViewpoints(
         [Description("Maximum saved viewpoint/folder records to return. Default is 200, maximum is 1000.")] int limit = 200,
         [Description("Include duplicate-safe itemId values for later saved_viewpoints_manage/reorder calls. Default is true.")] bool includeItemIds = true,
+        [Description("Include stored camera, clipping and markup counts; unavailable fields stay unknown. Audit pages contain at most 100 rows.")] bool includeAudit = false,
+        [Description("Zero-based tree row offset; use nextOffset for the next page. Default is 0.")] int offset = 0,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -37,6 +39,8 @@ internal sealed class NavisworksViewpointTools : NavisworksToolBase
         {
             Limit = limit,
             IncludeItemIds = includeItemIds,
+            IncludeAudit = includeAudit,
+            Offset = offset,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 
