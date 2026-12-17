@@ -18,6 +18,7 @@ namespace NavisHelper.Agent.Contracts
 
     public static class HostCommandNames
     {
+        public const string CustomPropertiesSet = "custom_properties_set";
         public const string FindItems = "find_items";
         public const string StartFindItems = "start_find_items";
         public const string FindItemsStatus = "find_items_status";

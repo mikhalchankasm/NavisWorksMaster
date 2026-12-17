@@ -567,6 +567,7 @@
     <Compile Include="Agent\Services\DocumentCommandService.Markup.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.DocumentSave.cs" />
     <Compile Include="Agent\Services\DocumentRefreshService.cs" />
+    <Compile Include="Agent\Services\CustomPropertiesSetBatch.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.MtrBatch.cs" />
     <Compile Include="Agent\Services\SelectionMarkupViewpointService.cs" />
     <Compile Include="Agent\Services\SelectionViewpointClusterService.cs" />

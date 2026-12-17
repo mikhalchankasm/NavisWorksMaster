@@ -3,6 +3,8 @@
   <!-- Shared between NavisHelper.McpServer.Tests (net10.0) and NavisHelper.PluginSharedCompileCheck (net48 / C# 7.3)
        so every plugin source file linked into unit tests is verified to compile as C# 7.3 in CI. -->
   <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\CustomPropertiesSetBatch.cs"
+             Link="HostServices\CustomPropertiesSetBatch.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\AutomationClearanceGuard.cs"
              Link="HostServices\AutomationClearanceGuard.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\InnerCylinderPair.cs"
