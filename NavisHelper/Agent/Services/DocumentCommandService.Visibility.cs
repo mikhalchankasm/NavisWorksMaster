@@ -343,6 +343,10 @@ namespace NavisHelper.Agent.Services
             var apply = request.Apply == true;
             var previewLimit = ClampVisibilityPreviewLimit(request.PreviewLimit);
 
+            var deadline = HostRequestDeadline.Current;
+            if (deadline != null && deadline.ShouldStop)
+                throw new AgentCommandException(deadline.IsCancelled ? ErrorCodes.OperationCancelled : ErrorCodes.RequestTimeout,
+                    "show_all stopped before the initial visibility search.");
             var selectionSnapshot = SnapshotSelection(document.CurrentSelection.SelectedItems);
             var hiddenItems = FindHiddenItems(document);
             var hiddenCount = hiddenItems.Count;
@@ -351,25 +355,12 @@ namespace NavisHelper.Agent.Services
                 rootSummaries.Add(GetRootItem(hiddenItem), hiddenItem);
             var rootSummaryResult = rootSummaries.Build();
 
-            if (apply && hiddenCount > 0)
-            {
-                document.Models.SetHidden(hiddenItems, false);
-            }
-
-            if (apply)
-            {
-                RestoreSelection(document, selectionSnapshot);
-
-                if (document.ActiveView != null)
-                    document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
-            }
-
             var response = new ShowAllResponse
             {
                 Apply = apply,
                 CurrentlyHiddenItemCount = hiddenCount,
                 WouldRevealItemCount = hiddenCount,
-                RevealedItemCount = apply ? (int?)hiddenCount : null,
+                RevealedItemCount = null,
                 AffectedRootCount = rootSummaryResult.TotalRootCount,
                 AffectedRootSummariesTruncated = rootSummaryResult.Truncated,
                 AffectedRootSummaries = rootSummaryResult.Summaries,
@@ -377,26 +368,36 @@ namespace NavisHelper.Agent.Services
                 AffectedItemsPreview = BuildVisibilityPreview(hiddenItems, previewLimit),
             };
 
-            // The original count describes the input to SetHidden. A second search
-            // can expose descendants that were hidden under another hidden node.
             if (apply)
             {
-                int? remaining = null;
                 try
                 {
-                    if (hiddenCount == 0)
-                        remaining = 0;
-                    else
-                    {
-                        using (var pending = FindHiddenItems(document))
-                            remaining = pending.Count;
-                    }
+                    response.RevealInPasses(hiddenItems.Cast<ModelItem>().ToList(),
+                        () =>
+                        {
+                            using (var pending = FindHiddenItems(document)) return pending.Cast<ModelItem>().ToList();
+                        },
+                        pending =>
+                        {
+                            using (var batch = new ModelItemCollection())
+                            {
+                                batch.AddRange(pending);
+                                if (HostRequestDeadline.Current.ShouldStop)
+                                    throw new OperationCanceledException("Visibility pass cancelled before SetHidden.");
+                                document.Models.SetHidden(batch, false);
+                            }
+                        });
                 }
-                catch (Exception ex)
+                finally
                 {
-                    NavisHelper.Core.Logger.Warn("show_all visibility verification failed: " + ex.Message);
+                    RestoreSelection(document, selectionSnapshot);
+                    try
+                    {
+                        if (document.ActiveView != null)
+                            document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
+                    }
+                    catch (Exception ex) { response.Warnings.Add("Could not request redraw: " + ex.Message); }
                 }
-                response.RecordRemaining(remaining);
             }
             return response;
         }
