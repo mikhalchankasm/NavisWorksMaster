@@ -37,7 +37,6 @@ NavisHelper.McpServer/Tools/NavisworksDocumentTools.cs=2:258
 NavisHelper.McpServer/Tools/NavisworksFbxLevelExportTools.cs=3:754
 NavisHelper.McpServer/Tools/NavisworksFindItemsJobTools.cs=2:356
 NavisHelper.McpServer/Tools/NavisworksHostTools.cs=7:345
-NavisHelper.McpServer/Tools/NavisworksItemAppearanceTools.cs=1:235
 NavisHelper.McpServer/Tools/NavisworksItemViewpointTools.cs=1:315
 NavisHelper.McpServer/Tools/NavisworksMarkupTools.cs=15:429
 NavisHelper.McpServer/Tools/NavisworksMatchHandleTools.cs=2:650

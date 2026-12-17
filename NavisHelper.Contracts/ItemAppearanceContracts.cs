@@ -43,8 +43,9 @@ namespace NavisHelper.Agent.Contracts
     public sealed class ResetAppearanceResponse
     {
         public bool Apply { get; set; }
-        public int ItemCount { get; set; }
-        public int OverriddenItemCount { get; set; }
+        public int TargetItemCount { get; set; }
+        public int? ItemCount { get; set; }
+        public int? OverriddenItemCount { get; set; }
         public int ResetItemCount { get; set; }
         public string Message { get; set; }
         public List<string> Warnings { get; set; } = new List<string>();
@@ -52,6 +53,43 @@ namespace NavisHelper.Agent.Contracts
 
     public static class ItemAppearanceRules
     {
+        public static ResetAppearanceResponse PrepareReset<T>(IEnumerable<T> targets, bool apply,
+            Func<T, IEnumerable<T>> expandGeometry, Func<T, bool> isOverridden, Action checkpoint, out List<T> geometry)
+        {
+            geometry = new List<T>();
+            var explicitTargets = new HashSet<T>();
+            foreach (var target in targets)
+            {
+                checkpoint();
+                explicitTargets.Add(target);
+            }
+            var response = new ResetAppearanceResponse
+            {
+                Apply = apply, TargetItemCount = explicitTargets.Count,
+                Message = "Reset appearance dry-run; only explicit targets resolved; geometry and override counts are unknown.",
+            };
+            if (!apply)
+                return response;
+            var seen = new HashSet<T>();
+            var overridden = 0;
+            foreach (var target in explicitTargets)
+            {
+                checkpoint();
+                foreach (var item in expandGeometry(target))
+                {
+                    checkpoint();
+                    if (!seen.Add(item)) continue;
+                    geometry.Add(item);
+                    if (isOverridden(item)) overridden++;
+                    checkpoint();
+                }
+            }
+            checkpoint();
+            response.ItemCount = geometry.Count;
+            response.OverriddenItemCount = overridden;
+            return response;
+        }
+
         public static int ToPercent(double transparency)
         {
             return (int)Math.Round(Math.Max(0, Math.Min(1, transparency)) * 100, MidpointRounding.AwayFromZero);

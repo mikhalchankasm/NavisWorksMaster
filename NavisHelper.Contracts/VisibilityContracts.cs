@@ -229,6 +229,47 @@ namespace NavisHelper.Agent.Contracts
         public int? RemainingHiddenCount { get; set; }
         public List<string> Warnings { get; set; } = new List<string>();
 
+        public void RevealInPasses<T>(IList<T> pending, Func<IList<T>> findHidden, Action<IList<T>> reveal)
+        {
+            var revealed = new HashSet<T>();
+            RevealedItemCount = 0;
+            using (HostRequestDeadline.BeginWithCap(10000))
+            {
+                for (var pass = 0; pass < 8 && pending.Count > 0; pass++)
+                {
+                    var previous = new HashSet<T>(pending);
+                    if (HostRequestDeadline.Current.ShouldStop)
+                    {
+                        Warnings.Add("show_all stopped on cancellation or time budget before the next visibility pass.");
+                        break;
+                    }
+                    try
+                    {
+                        reveal(pending);
+                        if (HostRequestDeadline.Current.ShouldStop)
+                            throw new InvalidOperationException("Cancellation or time budget reached after SetHidden.");
+                        pending = findHidden();
+                    }
+                    catch (Exception ex)
+                    {
+                        RevealedItemCount = null;
+                        Warnings.Add("show_all stopped after " + revealed.Count + " confirmed reveals. " + ex.Message);
+                        RecordRemaining(null);
+                        return;
+                    }
+                    previous.ExceptWith(pending);
+                    revealed.UnionWith(previous);
+                    RevealedItemCount = revealed.Count;
+                    if (previous.Count == 0 && pending.Count > 0)
+                    {
+                        Warnings.Add("show_all stopped because no hidden items were revealed.");
+                        break;
+                    }
+                }
+            }
+            RecordRemaining(pending.Count);
+        }
+
         public void RecordRemaining(int? remaining)
         {
             if (!Apply)
@@ -237,7 +278,7 @@ namespace NavisHelper.Agent.Contracts
             if (!remaining.HasValue)
                 Warnings.Add("Visibility could not be verified after show_all. Check show_all(apply=false) before retrying.");
             else if (remaining.Value > 0)
-                Warnings.Add("Hidden items remain after one visibility pass. Inspect show_all(apply=false) for the remaining roots.");
+                Warnings.Add("Hidden items remain after bounded visibility passes. Inspect show_all(apply=false) for the remaining roots.");
         }
 
         public int WouldRevealItemCount { get; set; }

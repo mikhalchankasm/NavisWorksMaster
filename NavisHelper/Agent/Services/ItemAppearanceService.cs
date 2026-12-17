@@ -33,21 +33,16 @@ namespace NavisHelper.Agent.Services
         public ResetAppearanceResponse Reset(Document document, ResetAppearanceRequest request, MatchSessionStore sessionStore)
         {
             request = request ?? new ResetAppearanceRequest();
-            var items = ResolveGeometry(document, request.MatchHandles, request.UseSelection, sessionStore);
-            var overridden = new ModelItemCollection();
-            foreach (var item in items)
-            {
-                var info = ReadAppearance(item);
-                if (info.ColorOverridden || info.TransparencyOverridden)
-                    overridden.Add(item);
-            }
-            var response = new ResetAppearanceResponse
-            {
-                Apply = request.Apply == true,
-                ItemCount = items.Count,
-                OverriddenItemCount = overridden.Count,
-                Message = "Reset appearance dry-run; nothing changed.",
-            };
+            List<ModelItem> items;
+            var response = ItemAppearanceRules.PrepareReset(
+                ResolveTargets(document, request.MatchHandles, request.UseSelection, sessionStore, CheckResetBudget), request.Apply == true,
+                target => ExpandGeometry(target, CheckResetBudget),
+                item =>
+                {
+                    var info = ReadAppearance(item);
+                    return info.ColorOverridden || info.TransparencyOverridden;
+                },
+                CheckResetBudget, out items);
             if (!response.Apply)
                 return response;
             if (items.Count == 0)
@@ -61,8 +56,10 @@ namespace NavisHelper.Agent.Services
             // byte would be missed, and resetting an item without an override changes nothing.
             var targets = new ModelItemCollection();
             targets.AddRange(items);
+            CheckResetBudget();
             using (var tx = document.BeginTransaction("NavisHelper reset appearance"))
             {
+                CheckResetBudget();
                 document.Models.ResetPermanentMaterials(targets);
                 tx.Commit();
             }
@@ -100,17 +97,51 @@ namespace NavisHelper.Agent.Services
         private static List<ModelItem> ResolveGeometry(Document document, IList<string> handles, bool? useSelection,
             MatchSessionStore sessionStore)
         {
+            return ResolveTargets(document, handles, useSelection, sessionStore, () => { })
+                .Distinct().ToList().SelectMany(target => ExpandGeometry(target, () => { })).Distinct().ToList();
+        }
+
+        private static IEnumerable<ModelItem> ExpandGeometry(ModelItem target, Action checkpoint)
+        {
+            if (target.HasGeometry)
+                yield return target;
+            else
+                foreach (var item in target.Descendants)
+                {
+                    checkpoint();
+                    if (item.HasGeometry) yield return item;
+                }
+        }
+
+        private static void CheckResetBudget()
+        {
+            var deadline = HostRequestDeadline.Current;
+            if (deadline != null && deadline.ShouldStop)
+                throw new AgentCommandException(deadline.IsCancelled ? ErrorCodes.OperationCancelled : ErrorCodes.RequestTimeout,
+                    "reset_appearance stopped before mutation during target/geometry/material preparation.");
+        }
+
+        private static IEnumerable<ModelItem> ResolveTargets(Document document, IList<string> handles, bool? useSelection,
+            MatchSessionStore sessionStore, Action checkpoint)
+        {
             var error = ItemAppearanceRules.DescribeTargetError(handles, useSelection);
             if (error != null)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, error);
 
-            var targets = new List<ModelItem>();
+            checkpoint();
             if (useSelection == true)
-                targets.AddRange(document.CurrentSelection.SelectedItems);
+            {
+                foreach (var item in document.CurrentSelection.SelectedItems)
+                {
+                    checkpoint();
+                    if (item != null) yield return item;
+                }
+            }
             else
             {
                 foreach (var handle in handles.Where(value => !string.IsNullOrWhiteSpace(value)))
                 {
+                    checkpoint();
                     IList<ModelItem> resolved;
                     string reason;
                     if (!sessionStore.TryGet(handle, out resolved, out reason) || resolved == null)
@@ -119,27 +150,13 @@ namespace NavisHelper.Agent.Services
                         throw new AgentCommandException(ErrorCodes.StaleMatchReference,
                             "matchHandle '" + handle + "' cannot be resolved (" + detail + "). Re-run find_items or pass useSelection=true to inspect the current selection.");
                     }
-                    targets.AddRange(resolved);
+                    foreach (var item in resolved)
+                    {
+                        checkpoint();
+                        if (item != null) yield return item;
+                    }
                 }
             }
-
-            var result = new List<ModelItem>();
-            var seen = new HashSet<ModelItem>();
-            foreach (var target in targets.Where(item => item != null).Distinct())
-            {
-                if (target.HasGeometry)
-                {
-                    if (seen.Add(target))
-                        result.Add(target);
-                }
-                else
-                {
-                    foreach (var item in target.Descendants)
-                        if (item.HasGeometry && seen.Add(item))
-                            result.Add(item);
-                }
-            }
-            return result;
         }
     }
 }

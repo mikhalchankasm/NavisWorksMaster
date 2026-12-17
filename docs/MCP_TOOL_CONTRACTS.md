@@ -1546,11 +1546,15 @@ case-insensitively and rounded transparency percentages, rather than recording p
 ## `show_all`
 
 `currentlyHiddenItemCount` and `wouldRevealItemCount` describe the initial search.
-`revealedItemCount` retains its original meaning, the number submitted to the visibility operation.
-With `apply=true`, inspect `remainingHiddenCount` for the result of one pass. Zero means clear.
-A positive count or a failed verification produces a warning. An absent or null count means
-unverified, including on dry runs and older hosts. Use `show_all(apply=false)` to inspect
-remaining roots before deciding whether to repeat the operation.
+Scope summaries and previews also describe that initial search. With `apply=true`, rechecks
+newly exposed hidden descendants in at most 8 passes and a cooperative 10-second budget,
+also bounded by the host deadline. Stops on cancellation or no revealed identities; an equal
+count with different items can still progress. Selection is restored even on failure.
+`revealedItemCount` counts distinct items confirmed revealed across all passes, or is null
+when verification stops after a mutation. `remainingHiddenCount=0` means verified clear;
+positive or unknown (null) remaining counts produce warnings. Dry-run counts remain null.
+Native `Search.FindAll` and `SetHidden` cannot be interrupted; cancellation/deadline checks
+run between calls. The initial search is also native. Nested behavior awaits curator L3.
 
 ## `selection_export_bounding_boxes`
 
@@ -1605,15 +1609,21 @@ is kept and a hide step hides its set. Native undo has not been checked live.
 
 ## `reset_appearance`
 
-Uses the same target modes, geometry expansion, and override comparisons as
-`item_appearance`. Optional `apply=false` previews counts and changes nothing.
+Uses the same explicit target modes as `item_appearance` (handles or selection, never both).
+Default `apply=false` resolves and deduplicates only those targets: `targetItemCount` is exact,
+`itemCount` and `overriddenItemCount` are unknown (null), and `resetItemCount=0`.
+It reads no descendants, geometry or materials. Apply retains the existing geometry expansion
+and rounded override comparisons, limited to those targets. Cancellation and the host deadline
+are checked during resolution, expansion, material reads and immediately before mutation;
+stopping preparation changes nothing. Native traversal/property access, `ResetPermanentMaterials`
+and transaction calls cannot be interrupted. This bounded preview awaits curator L3.
 With `apply=true`, resets permanent materials on every target geometry item, in one
 committed transaction (one Navisworks undo step), then requests a redraw. Every item
 is reset because `overriddenItemCount` compares values rounded for display and can
 miss a sub-percent override; an item without overrides is left as it was. Unlike `model_color_scheme` reset, it does not need a
 scheme captured by the current host session. It never saves the document.
 
-Returns `apply`, `itemCount`, `overriddenItemCount`, `resetItemCount`, `message`,
+Returns `apply`, `targetItemCount`, `itemCount`, `overriddenItemCount`, `resetItemCount`, `message`,
 and `warnings`. `resetItemCount` is zero for dry-run and otherwise counts the items
 reset (all target geometry items). Optional `instanceId=""` and `navisworksVersion=""` target the
 host. Requires an open document; belongs to `reports`. Reset of overridden items was
