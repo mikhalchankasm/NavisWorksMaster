@@ -285,8 +285,8 @@ namespace NavisHelper.Agent.Services
                 style.TargetCrosshair && style.MarkStyle == MarkupRedlineJsonBuilder.TargetStyle ? 1.7 : 1);
             if (warning != null) warnings.Add(warning);
             if (pixels == null) return null;
-            using (var first = LcOpRedline.ScreenToCameraSpace(view.Viewer, pixels[0], pixels[1]))
-            using (var opposite = LcOpRedline.ScreenToCameraSpace(view.Viewer, pixels[2], pixels[3]))
+            using (var first = LcOpRedline.ScreenToCameraSpace(view.Viewer, checked((int)Math.Round(pixels[0])), checked((int)Math.Round(pixels[1]))))
+            using (var opposite = LcOpRedline.ScreenToCameraSpace(view.Viewer, checked((int)Math.Round(pixels[2])), checked((int)Math.Round(pixels[3]))))
             {
                 if (IsFinite(first.X) && IsFinite(first.Y) && IsFinite(opposite.X) && IsFinite(opposite.Y))
                     return new[] { first.X, first.Y, opposite.X, opposite.Y };
