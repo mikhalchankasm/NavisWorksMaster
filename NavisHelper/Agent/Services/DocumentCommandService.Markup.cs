@@ -142,7 +142,16 @@ namespace NavisHelper.Agent.Services
 
             if (!apply)
             {
-                response.Warnings.Add("Dry-run did not change the active view or calculate projected frame geometry. Pass apply=true to create the markup viewpoint.");
+                if (currentViewWorldBoxes)
+                {
+                    var preview = SelectionMarkupViewpointService.BuildGeometry(clusterPlan.Clusters[0].Items,
+                        document.CurrentViewpoint.CreateCopy(), document.ActiveView, style, worldBoxes, true, minScreenRadiusPixels);
+                    response.WorldBoxProjections = preview.WorldBoxProjections;
+                    foreach (var warning in preview.Warnings) AddUniqueWarning(response.Warnings, warning);
+                    response.Warnings.Add("Dry-run projected current-view world boxes without changing the view or saving markup.");
+                }
+                else
+                    response.Warnings.Add("Dry-run did not change the active view or calculate projected frame geometry. Pass apply=true to create the markup viewpoint.");
                 if (nameConflict && !overwrite)
                     response.Warnings.Add("A viewpoint with the same name already exists in the target folder; apply=true will fail.");
                 else if (nameConflict)
@@ -174,6 +183,7 @@ namespace NavisHelper.Agent.Services
                 // Current-view world boxes use the unchanged viewer for exact API projection.
                 var geometry = SelectionMarkupViewpointService.BuildGeometry(cluster.Items,
                     document.CurrentViewpoint.CreateCopy(), document.ActiveView, style, worldBoxes, currentViewWorldBoxes, minScreenRadiusPixels);
+                response.WorldBoxProjections = geometry.WorldBoxProjections;
                 foreach (var warning in geometry.Warnings)
                     AddUniqueWarning(response.Warnings, warning);
                 if (geometry.MarkCount == 0)

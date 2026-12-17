@@ -54,6 +54,37 @@ namespace NavisHelper.Agent.Contracts
         public bool? Apply { get; set; }
     }
 
+    public sealed class MarkupWorldBoxProjection
+    {
+        public int SourceIndex { get; set; }
+        public bool IsPoint { get; set; }
+        public string Status { get; set; }
+        public bool? OffFrame { get; set; }
+        public bool? CrossesFrame { get; set; }
+        public string SkippedReason { get; set; }
+        public double[] PixelBounds { get; set; }
+        public double[] MarkPixelBounds { get; set; }
+        public double[] ArrowTailPixels { get; set; }
+        public double[] ArrowTipPixels { get; set; }
+    }
+
+    public sealed class MarkupWorldBoxProjectionReport
+    {
+        public int ViewportWidth { get; set; }
+        public int ViewportHeight { get; set; }
+        public int TotalCount { get; set; }
+        public bool Truncated => TotalCount > Entries.Count;
+        public List<MarkupWorldBoxProjection> Entries { get; set; } = new List<MarkupWorldBoxProjection>();
+
+        public MarkupWorldBoxProjection Add(int sourceIndex)
+        {
+            if (Entries.Count >= 100) return null;
+            var entry = new MarkupWorldBoxProjection { SourceIndex = sourceIndex };
+            Entries.Add(entry);
+            return entry;
+        }
+    }
+
     public sealed class MarkupSelectionResponse
     {
         public bool Apply { get; set; }
@@ -77,6 +108,7 @@ namespace NavisHelper.Agent.Contracts
         public int? EllipseCount { get; set; }
         public int? ArrowCount { get; set; }
         public int? SkippedItemCount { get; set; }
+        public MarkupWorldBoxProjectionReport WorldBoxProjections { get; set; }
         public bool NameConflict { get; set; }
         public bool Overwrite { get; set; }
         public bool FolderExists { get; set; }

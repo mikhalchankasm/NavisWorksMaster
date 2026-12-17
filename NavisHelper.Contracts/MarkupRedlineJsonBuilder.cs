@@ -76,10 +76,10 @@ namespace NavisHelper.Agent.Contracts
 
             if (string.Equals(normalizedStyle, ArrowStyle, StringComparison.Ordinal) || options.ArrowCallout)
             {
-                foreach (var rectangle in rectangleList)
+                for (var index = 0; index < rectangleList.Count; index++)
                     if (AddArrow(
                         values,
-                        rectangle,
+                        rectangleList[index],
                         rectangleList,
                         string.Equals(normalizedStyle, TargetStyle, StringComparison.Ordinal),
                         red,
@@ -88,7 +88,7 @@ namespace NavisHelper.Agent.Contracts
                         thickness,
                         arrowOffsetX,
                         arrowOffsetY,
-                        options))
+                        options, index))
                         arrowCount++;
             }
 
@@ -160,7 +160,7 @@ namespace NavisHelper.Agent.Contracts
             int thickness,
             double arrowOffsetX,
             double arrowOffsetY,
-            MarkupRedlineBuildOptions options)
+            MarkupRedlineBuildOptions options, int index)
         {
             var arrowLength = Math.Abs(options.ArrowLength);
             if (arrowLength < 1e-9)
@@ -226,6 +226,7 @@ namespace NavisHelper.Agent.Contracts
             if (best == null)
                 return false;
             AddArrowLines(values, best.TailX, best.TailY, best.TipX, best.TipY, red, green, blue, thickness);
+            options.ArrowCreated?.Invoke(index, best.TailX, best.TailY, best.TipX, best.TipY);
             return true;
         }
 
@@ -486,6 +487,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class MarkupRedlineBuildOptions
     {
+        public Action<int, double, double, double, double> ArrowCreated { get; set; }
         public double? HatchAngleDeg { get; set; }
         public double HatchSpacing { get; set; }
         public int? HatchLinesPerZone { get; set; }

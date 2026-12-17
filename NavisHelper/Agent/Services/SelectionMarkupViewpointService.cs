@@ -132,6 +132,12 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(style));
 
             var markRects = new List<double[]>();
+            var projections = currentViewWorldBoxes ? new MarkupWorldBoxProjectionReport
+            {
+                ViewportWidth = fallbackView.Width, ViewportHeight = fallbackView.Height,
+                TotalCount = worldBoxes == null ? 0 : worldBoxes.Count,
+            } : null;
+            var projectedMarks = new Dictionary<int, MarkupWorldBoxProjection>();
             var warnings = new List<string>();
             var skippedItemCount = 0;
             var minimumRadii = GetMinimumRadii(viewpoint, fallbackView, style);
@@ -183,8 +189,10 @@ namespace NavisHelper.Agent.Services
 
             // A world box names a place, not a group of items, so it is always its
             // own mark in the requested style and never enters the grouping above.
-            foreach (var worldBox in worldBoxes ?? new List<MarkupWorldBox>())
+            for (var sourceIndex = 0; sourceIndex < (worldBoxes == null ? 0 : worldBoxes.Count); sourceIndex++)
             {
+                var worldBox = worldBoxes[sourceIndex];
+                var diagnostic = projections?.Add(sourceIndex);
                 if (worldBox == null || worldBox.Min == null || worldBox.Max == null)
                 {
                     skippedItemCount++;
@@ -192,7 +200,7 @@ namespace NavisHelper.Agent.Services
                 }
 
                 var rect = currentViewWorldBoxes
-                    ? ProjectCurrentViewWorldBox(worldBox, viewpoint, fallbackView, style, minScreenRadiusPixels, warnings)
+                    ? ProjectCurrentViewWorldBox(worldBox, viewpoint, fallbackView, style, minScreenRadiusPixels, warnings, diagnostic)
                     : ProjectBounds(
                     new BoundingBox3D(
                         new Point3D(worldBox.Min.X, worldBox.Min.Y, worldBox.Min.Z),
@@ -207,6 +215,7 @@ namespace NavisHelper.Agent.Services
                     continue;
                 }
 
+                if (diagnostic != null) projectedMarks.Add(markRects.Count, diagnostic);
                 markRects.Add(rect);
                 soloMarkCount++;
             }
@@ -214,15 +223,13 @@ namespace NavisHelper.Agent.Services
             int arrowCount;
             var cameraFrame = ResolveCameraFrame(viewpoint, fallbackView, currentViewWorldBoxes);
             var cameraHeight = cameraFrame[1] * 2.0;
+            var redlineRects = markRects.Select(rect => new MarkupRedlineRect
+            {
+                Left = rect[0], Top = rect[1], Right = rect[2], Bottom = rect[3],
+            }).ToList();
             var redlinesJson = MarkupRedlineJsonBuilder.Build(
                 style.MarkStyle,
-                markRects.Select(rect => new MarkupRedlineRect
-                {
-                    Left = rect[0],
-                    Top = rect[1],
-                    Right = rect[2],
-                    Bottom = rect[3],
-                }),
+                redlineRects,
                 style.Red,
                 style.Green,
                 style.Blue,
@@ -231,6 +238,13 @@ namespace NavisHelper.Agent.Services
                 minimumRadii[1] * 5,
                 new MarkupRedlineBuildOptions
                 {
+                    ArrowCreated = (index, tailX, tailY, tipX, tipY) =>
+                    {
+                        MarkupWorldBoxProjection diagnostic;
+                        if (projectedMarks.TryGetValue(index, out diagnostic))
+                            CurrentViewMarkupProjection.RecordArrow(diagnostic, redlineRects[index], tailX, tailY, tipX, tipY,
+                                projections.ViewportWidth, projections.ViewportHeight);
+                    },
                     HatchAngleDeg = style.HatchAngleDeg,
                     HatchSpacing = ResolveHatchSpacing(viewpoint, fallbackView, style, minimumRadii),
                     HatchLinesPerZone = style.HatchLinesPerZone,
@@ -260,11 +274,13 @@ namespace NavisHelper.Agent.Services
                 SkippedItemCount = skippedItemCount,
                 RedlinesJson = redlinesJson,
                 Warnings = warnings,
+                WorldBoxProjections = projections,
             };
         }
 
         private static double[] ProjectCurrentViewWorldBox(MarkupWorldBox box, Viewpoint viewpoint,
-            Autodesk.Navisworks.Api.View view, SelectionMarkupStyle style, int radiusPixels, IList<string> warnings)
+            Autodesk.Navisworks.Api.View view, SelectionMarkupStyle style, int radiusPixels, IList<string> warnings,
+            MarkupWorldBoxProjection diagnostic)
         {
             if (view == null)
                 throw new AgentCommandException(ErrorCodes.NoActiveView, "There is no active view for world box projection.");
@@ -275,15 +291,16 @@ namespace NavisHelper.Agent.Services
             var pixels = CurrentViewMarkupProjection.ProjectBox(box, point =>
             {
                 var depth = CurrentViewMarkupProjection.CameraDepth(point, camera, rotation.A, rotation.B, rotation.C, rotation.D);
-                if (!IsFinite(depth) || depth <= 1e-9) return null;
+                if (!IsFinite(depth) || depth <= 1e-9)
+                    return new SpatialPoint { X = double.NaN, Y = double.NaN, Z = depth };
                 using (var world = new Point3D(point.X, point.Y, point.Z))
                 {
                     var projected = view.ProjectPoint(world, false, false);
                     return projected == null ? null : new SpatialPoint { X = projected.X, Y = projected.Y, Z = depth };
                 }
             }, view.Width, view.Height, style.PaddingFactor, radiusPixels, out warning,
-                style.TargetCrosshair && style.MarkStyle == MarkupRedlineJsonBuilder.TargetStyle ? 1.7 : 1);
-            if (warning != null) warnings.Add(warning);
+                style.TargetCrosshair && style.MarkStyle == MarkupRedlineJsonBuilder.TargetStyle ? 1.7 : 1, diagnostic);
+            if (warning != null && !warnings.Contains(warning)) warnings.Add(warning);
             if (pixels == null) return null;
             using (var first = LcOpRedline.ScreenToCameraSpace(view.Viewer, checked((int)Math.Round(pixels[0])), checked((int)Math.Round(pixels[1]))))
             using (var opposite = LcOpRedline.ScreenToCameraSpace(view.Viewer, checked((int)Math.Round(pixels[2])), checked((int)Math.Round(pixels[3]))))
@@ -292,6 +309,8 @@ namespace NavisHelper.Agent.Services
                     return new[] { first.X, first.Y, opposite.X, opposite.Y };
             }
             warnings.Add("World box skipped: pixel-to-redline conversion was not finite.");
+            CurrentViewMarkupProjection.Skip(diagnostic, "conversion_unavailable", warnings[warnings.Count - 1]);
+            if (diagnostic != null) diagnostic.MarkPixelBounds = null;
             return null;
         }
 
@@ -602,6 +621,7 @@ namespace NavisHelper.Agent.Services
 
     internal sealed class SelectionMarkupGeometry
     {
+        public MarkupWorldBoxProjectionReport WorldBoxProjections { get; set; }
         public List<string> Warnings { get; set; } = new List<string>();
         public string RedlinesJson { get; set; }
         public int MarkCount { get; set; }
