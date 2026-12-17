@@ -28,6 +28,7 @@ public sealed class MarkupSelectionContractTests
             Thickness = 3,
             PaddingFactor = 0.20,
             MinMarkSizeMm = 500,
+            MinScreenRadiusPixels = 2,
             MarkStyle = "target",
             ArrowCallout = true,
             ArrowLengthMm = 0,
@@ -53,6 +54,7 @@ public sealed class MarkupSelectionContractTests
         Assert.True(root.GetProperty("auto_top_view").GetBoolean());
         Assert.Equal(0.10, root.GetProperty("fit_margin_factor").GetDouble());
         Assert.Equal(500, root.GetProperty("min_mark_size_mm").GetDouble());
+        Assert.Equal(2, root.GetProperty("min_screen_radius_pixels").GetInt32());
         Assert.Equal("target", root.GetProperty("mark_style").GetString());
         Assert.True(root.GetProperty("arrow_callout").GetBoolean());
         Assert.Equal(0, root.GetProperty("arrow_length_mm").GetDouble());
@@ -118,6 +120,8 @@ public sealed class MarkupSelectionContractTests
         Assert.Equal(typeof(List<MarkupWorldBox>), parameter.ParameterType);
         Assert.True(parameter.IsOptional);
         Assert.Null(parameter.DefaultValue);
+        var radius = method.GetParameters().Single(item => item.Name == "minScreenRadiusPixels");
+        Assert.Equal(8, radius.DefaultValue);
     }
 
     [Fact]

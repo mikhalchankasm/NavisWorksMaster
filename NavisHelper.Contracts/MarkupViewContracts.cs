@@ -49,6 +49,7 @@ namespace NavisHelper.Agent.Contracts
         public double? MarkSoloMinSizeMm { get; set; }
         public double? MarkMergeGapMm { get; set; }
         public List<MarkupWorldBox> WorldBoxes { get; set; }
+        public int? MinScreenRadiusPixels { get; set; }
         public bool? Overwrite { get; set; }
         public bool? Apply { get; set; }
     }
