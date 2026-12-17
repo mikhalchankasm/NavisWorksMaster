@@ -48,6 +48,8 @@
              Link="Agent\Host\CloseNavisworksReplyDelivery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\Import\CsvAttributeReader.cs"
              Link="Core\Import\CsvAttributeReader.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\Import\CustomPropertyBatchPlanner.cs"
+             Link="Core\Import\CustomPropertyBatchPlanner.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\Localization\PreviewManagerUiOutcome.cs"
              Link="Localization\PreviewManagerUiOutcome.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Core\Localization\ClashViewpointErrorRecord.cs"

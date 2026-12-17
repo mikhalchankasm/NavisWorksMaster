@@ -666,6 +666,7 @@
     <Compile Include="Core\RalColors.cs" />
     <Compile Include="CsvAttributeLoader.cs" />
     <Compile Include="Core\Import\CsvAttributeReader.cs" />
+    <Compile Include="Core\Import\CustomPropertyBatchPlanner.cs" />
     <Compile Include="FilterNavisModels.cs" />
     <Compile Include="HideItems.cs" />
     <Compile Include="ColorsByName.cs" />
