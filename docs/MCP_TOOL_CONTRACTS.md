@@ -11,6 +11,28 @@ Field names below use the MCP/client-facing lower camel case convention. The C# 
 
 `mcp_diagnostics` and `mcp_health_check` expose `protocolVersion`, `mcpServerVersion`, and host `pluginVersion`. `protocolVersion` is the additive MCP-server to in-process-host wire contract version. Host status/health/discovery surfaces expose `hostLogFilePath` when the host plugin can compute the NavisHelper log path. If `mcpServerVersion` and `pluginVersion` differ, reinstall/update the NavisHelper bundle and MCP server from the same distribution package before running write tools.
 
+## `list_saved_viewpoints`
+
+`includeAudit=false` preserves the default tree listing (200 rows, maximum 1000).
+Set `includeAudit=true` for at most 100 rows with per-view `audit`; folders have no audit.
+`offset` defaults to 0 (negative values clamp to 0). Follow `nextOffset` until
+`truncated=false`; offsets count folders and views in the existing tree order.
+Audit/paged responses echo `offset`. Pages also stop at a conservative 512 KiB
+serialized row budget; `nextOffset` advances only over returned rows. A single oversized
+row fails explicitly. Keep the saved tree unchanged while paging.
+
+The audit reads only stored camera `position`, `projection`, `heightField`
+(orthographic vertical span in document units, perspective vertical angle in radians),
+`clippingEnabled` and `clippingMode`. Existing override flags remain on each row.
+Unreadable fields are null/omitted, never values from the current view.
+`markupStatus=available` means stored redline JSON was readable, including an empty
+collection with zero counts. `arrowCount` and `rectangleCount` count explicit storage
+primitives; `otherMarkupCount` includes lines and unknown types. Line groups are never
+guessed to be arrows or rectangles. Missing, malformed, or oversized (>512 KiB) stored
+JSON gives `markupStatus=unavailable` with unknown counts. The Manage 2027 managed API
+does not expose stored redlines, so its markup counts are unavailable. No view is
+activated and no model geometry is scanned. Runtime read-back remains an L3 check.
+
 ## create_search_set
 
 Optional `conditionGroups` contains OR groups, ANDed with each other and with `conditions`.

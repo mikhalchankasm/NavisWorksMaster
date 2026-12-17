@@ -28,6 +28,8 @@ namespace NavisHelper.Agent.Contracts
     {
         public int? Limit { get; set; }
         public bool? IncludeItemIds { get; set; }
+        public bool? IncludeAudit { get; set; }
+        public int? Offset { get; set; }
     }
 
     public sealed class ListSavedViewpointsResponse
@@ -35,6 +37,8 @@ namespace NavisHelper.Agent.Contracts
         public int TotalItemCount { get; set; }
         public int ReturnedItemCount { get; set; }
         public bool Truncated { get; set; }
+        public int? Offset { get; set; }
+        public int? NextOffset { get; set; }
         public List<SavedViewpointItemInfo> Items { get; set; } = new List<SavedViewpointItemInfo>();
     }
 
@@ -50,6 +54,20 @@ namespace NavisHelper.Agent.Contracts
         public int ChildCount { get; set; }
         public bool? ContainsVisibilityOverrides { get; set; }
         public bool? ContainsAppearanceOverrides { get; set; }
+        public SavedViewpointAuditInfo Audit { get; set; }
+    }
+
+    public sealed class SavedViewpointAuditInfo
+    {
+        public Point3Info Position { get; set; }
+        public string Projection { get; set; }
+        public double? HeightField { get; set; }
+        public bool? ClippingEnabled { get; set; }
+        public string ClippingMode { get; set; }
+        public string MarkupStatus { get; set; } = "unavailable";
+        public int? ArrowCount { get; set; }
+        public int? RectangleCount { get; set; }
+        public int? OtherMarkupCount { get; set; }
     }
 
     public sealed class SavedViewpointsExportRequest

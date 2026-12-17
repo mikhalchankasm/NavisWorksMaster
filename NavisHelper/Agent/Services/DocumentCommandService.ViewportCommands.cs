@@ -45,28 +45,14 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(document));
 
             request = request ?? new ListSavedViewpointsRequest();
-            var limit = ClampSavedViewpointsLimit(request.Limit);
-            var allItems = new List<SavedViewpointItemInfo>();
+            var nodes = new List<SavedViewpointNode>();
 
             if (document.SavedViewpoints != null && document.SavedViewpoints.RootItem != null)
             {
-                allItems = BuildSavedViewpointNodes(document.SavedViewpoints.RootItem)
-                    .Select(node => node.Info)
-                    .ToList();
+                nodes = BuildSavedViewpointNodes(document.SavedViewpoints.RootItem);
             }
-            if (request.IncludeItemIds == false)
-            {
-                foreach (var item in allItems)
-                    item.ItemId = null;
-            }
-
-            return new ListSavedViewpointsResponse
-            {
-                TotalItemCount = allItems.Count,
-                ReturnedItemCount = Math.Min(allItems.Count, limit),
-                Truncated = allItems.Count > limit,
-                Items = allItems.Take(limit).ToList(),
-            };
+            return SavedViewpointAuditReader.Page(nodes.Select(node => node.Info).ToList(), request,
+                index => SavedViewpointAuditReader.Read(nodes[index].Item));
         }
 
         public ActivateSavedViewpointResponse ActivateSavedViewpoint(Document document, ActivateSavedViewpointRequest request)
