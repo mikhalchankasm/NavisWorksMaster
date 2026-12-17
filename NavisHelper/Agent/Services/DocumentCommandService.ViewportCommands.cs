@@ -277,7 +277,10 @@ namespace NavisHelper.Agent.Services
             target.FarDistanceType = current.FarDistanceType;
             target.ApertureDiameter = current.ApertureDiameter;
             target.ShutterSpeed = current.ShutterSpeed;
-            target.ClipPlanes = current.ClipPlanes;
+            // Older SDKs do not expose clip planes on Viewpoint. Keep the captured state there.
+            var planes = typeof(Viewpoint).GetProperty("ClipPlanes");
+            if (planes != null && planes.CanRead && planes.CanWrite)
+                planes.SetValue(target, planes.GetValue(current, null), null);
             if (current.HasRenderStyle)
                 target.RenderStyle = current.RenderStyle;
             if (current.HasLighting)
