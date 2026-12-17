@@ -12,6 +12,7 @@ internal sealed class NavisworksLaunchService
     private readonly NavisworksProcessStartInfoFactory _startInfoFactory;
     private readonly INavisworksProcessLauncher _processLauncher;
     private readonly NavisworksStartupMonitor _startupMonitor;
+    private readonly NavisworksDesktopLaunch _desktopLaunch;
     private readonly Func<string, string> _roamerPathForVersion;
     // One attach-or-launch decision at a time, held through the startup wait, so a concurrent
     // start_navisworks attaches to the host the first one started instead of launching another.
@@ -30,7 +31,8 @@ internal sealed class NavisworksLaunchService
         McpCallLogger callLogger,
         NavisworksRecentFilesService recentFilesService,
         INavisworksProcessLauncher processLauncher,
-        Func<string, string> roamerPathForVersion = null)
+        Func<string, string> roamerPathForVersion = null,
+        NavisworksDesktopLaunch desktopLaunch = null)
     {
         _hostBridgeClient = hostBridgeClient;
         _callLogger = callLogger;
@@ -38,6 +40,7 @@ internal sealed class NavisworksLaunchService
         _startInfoFactory = new NavisworksProcessStartInfoFactory();
         _processLauncher = processLauncher ?? new SystemNavisworksProcessLauncher();
         _startupMonitor = new NavisworksStartupMonitor();
+        _desktopLaunch = desktopLaunch ?? new NavisworksDesktopLaunch(new WindowsDesktopShell());
         _roamerPathForVersion = roamerPathForVersion ?? GetRoamerPath;
     }
 
@@ -65,12 +68,14 @@ internal sealed class NavisworksLaunchService
         bool openLatestRecentFile,
         bool waitForHost,
         int waitTimeoutSeconds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string launchMode = "direct")
     {
         // Starting Navisworks costs roughly fifteen seconds and leaves a window open.
         // A request the caller has already abandoned buys neither, so nothing below
         // runs for one.
         cancellationToken.ThrowIfCancellationRequested();
+        var desktop = NavisworksDesktopLaunch.ValidateMode(launchMode, filePath, waitForHost);
 
         var stopwatch = Stopwatch.StartNew();
         var response = new StartNavisworksResponse
@@ -102,7 +107,10 @@ internal sealed class NavisworksLaunchService
         if (!string.IsNullOrWhiteSpace(effectiveFilePath))
         {
             effectiveFilePath = HiddenFileTransferRunner.ValidateTransferFilePath(
-                effectiveFilePath, "filePath", HiddenFileTransferRunner.SourceFileExtensions, requireExists: true);
+                effectiveFilePath, "filePath", HiddenFileTransferRunner.SourceFileExtensions,
+                requireExists: true, expandEnvironmentVariables: !desktop);
+            if (desktop)
+                NavisworksDesktopLaunch.FileArgument(effectiveFilePath);
         }
 
         var version = ResolveNavisworksVersion(navisworksVersion);
@@ -111,6 +119,8 @@ internal sealed class NavisworksLaunchService
         await _launchGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         using var launchGateLease = new GateLease(_launchGate);
         var hostsBefore = _hostBridgeClient.ListNavisworksHosts().Hosts;
+        if (desktop)
+            hostsBefore = _desktopLaunch.SameSessionHosts(hostsBefore, roamerPath).ToList();
 
         response.NavisworksVersion = version;
         response.RoamerPath = roamerPath;
@@ -128,10 +138,14 @@ internal sealed class NavisworksLaunchService
             NavisworksAttachPolicy.SelectAttachCandidates(hostsBefore, version, effectiveFilePath),
             effectiveFilePath,
             response,
-            (target, token) => _hostBridgeClient.HostStatusAsync(
-                new HostStatusRequest(),
-                token,
-                new HostTargetOptions { InstanceId = target.InstanceId }),
+            async (target, token) =>
+            {
+                var status = await _hostBridgeClient.HostStatusAsync(
+                    new HostStatusRequest(), token,
+                    new HostTargetOptions { InstanceId = target.InstanceId }).ConfigureAwait(false);
+                return desktop && !NavisworksDesktopLaunch.ProvesDocument(target, status, target.Pid, version, effectiveFilePath)
+                    ? null : status;
+            },
             cancellationToken).ConfigureAwait(false);
         if (attachTarget != null)
         {
@@ -157,6 +171,20 @@ internal sealed class NavisworksLaunchService
         // have spent cancelling; creating the process anyway would leave a Navisworks
         // window open for a request whose answer nobody reads.
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (desktop)
+        {
+            await _desktopLaunch.StartAsync(response,
+                () => _hostBridgeClient.ListNavisworksHosts().Hosts,
+                (host, token) => _hostBridgeClient.HostStatusAsync(new HostStatusRequest(), token,
+                    new HostTargetOptions { InstanceId = host.InstanceId }),
+                TimeSpan.FromSeconds(ClampWaitTimeoutSeconds(waitTimeoutSeconds)), cancellationToken).ConfigureAwait(false);
+            stopwatch.Stop();
+            response.ElapsedMs = stopwatch.ElapsedMilliseconds;
+            response.ElapsedHuman = ElapsedTimeFormatter.Format(response.ElapsedMs);
+            _callLogger.LogStartNavisworks(response, null);
+            return response;
+        }
 
         var startInfoBuild = _startInfoFactory.Create(roamerPath, effectiveFilePath);
 
@@ -229,6 +257,7 @@ internal sealed class NavisworksLaunchService
         startupStopwatch.Stop();
         stopwatch.Stop();
         response.StartupElapsedMs = startupStopwatch.ElapsedMilliseconds;
+        NavisworksDesktopLaunch.AddLicensingHint(response);
         response.ElapsedMs = stopwatch.ElapsedMilliseconds;
         response.ElapsedHuman = ElapsedTimeFormatter.Format(response.ElapsedMs);
         _callLogger.LogStartNavisworks(response, startInfoBuild.EnvironmentFacts);
