@@ -202,8 +202,13 @@ namespace NavisHelper.Agent.Services
                             SaveCapturedViewpoint(document, targetFolder, existing, savedViewpoint);
                             // The override snapshot has no initialized camera. Use the native update
                             // on the inserted record while temporary materials are still active.
-                            var inserted = ResolveViewpointUpdateTarget(document.SavedViewpoints.RootItem,
-                                normalizedFolderPath, sanitizedName, out targetFolder);
+                            // Refresh the folder after a tree rebuild using the same path rules as creation.
+                            int ignored;
+                            if (!TryResolveSavedViewpointFolder(document.SavedViewpoints, normalizedFolderPath, false,
+                                out targetFolder, out folderExists, out ignored) || !folderExists)
+                                throw new AgentCommandException(ErrorCodes.CommandFailed, "Saved viewpoint folder disappeared.");
+                            var inserted = targetFolder.Children.OfType<SavedViewpoint>().Single(item =>
+                                string.Equals(item.DisplayName, sanitizedName, StringComparison.OrdinalIgnoreCase));
                             // Replacing the active record can also activate the snapshot's default camera.
                             if (existing != null) document.CurrentViewpoint.CopyFrom(current);
                             document.SavedViewpoints.ReplaceFromCurrentView(inserted);

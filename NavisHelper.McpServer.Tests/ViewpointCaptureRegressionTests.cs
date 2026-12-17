@@ -57,6 +57,8 @@ public sealed class ViewpointCaptureRegressionTests
         var update = source.IndexOf("ReplaceFromCurrentView(inserted)", save, StringComparison.Ordinal);
         var reset = source.IndexOf("ResetTemporaryMaterials(highlightedItems)", update, StringComparison.Ordinal);
         Assert.True(capture >= 0 && save > capture && update > save && reset > update);
+        Assert.Contains("TryResolveSavedViewpointFolder(", source[save..update]);
+        Assert.DoesNotContain("ResolveViewpointUpdateTarget(", source[save..update]);
         Assert.Contains("finally", source, StringComparison.Ordinal);
         Assert.Contains("ResetTemporaryMaterials(highlightedItems)", source, StringComparison.Ordinal);
     }
