@@ -43,7 +43,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface has 149 tools and uses roughly 75,300 tokens. How much reaches the model, and how often,
+The full surface is 149 tools and uses roughly 75,300 tokens. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
