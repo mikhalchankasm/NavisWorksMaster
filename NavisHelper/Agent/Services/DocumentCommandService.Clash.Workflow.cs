@@ -820,6 +820,7 @@ namespace NavisHelper.Agent.Services
                         Status = workItem.Status ?? string.Empty,
                         DisciplinePair = workItem.TestName ?? string.Empty,
                         ResultHandle = BuildClashResultHandle(testIndex, resultIndex),
+                        ResultName = workItem.Result.DisplayName,
                         DistanceMm = Math.Round(DocUnitsToMm(workItem.Result.Distance), 3),
                         GlobalX = point.X,
                         GlobalY = point.Y,
