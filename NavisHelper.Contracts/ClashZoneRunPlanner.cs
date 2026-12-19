@@ -230,7 +230,7 @@ namespace NavisHelper.Agent.Contracts
             var record = new ClashZoneRunRecord {
                 RunId = run.RunId, TimeStamp = run.TimeStamp, DocumentPath = run.DocumentPath,
                 DocumentUnits = run.DocumentUnits, PluginVersion = run.PluginVersion, MarkerFile = run.MarkerFileName,
-                Tests = Sorted(run.Tests), Coverage = run.Coverage, Parameters = effective, RawClashCount = clashes.Count,
+                Tests = Sorted(run.Tests), Coverage = run.Coverage?.Snapshot(), Parameters = effective, RawClashCount = clashes.Count,
                 DrawnClashCount = rows.Count, ExcludedByStatusCount = clashes.Count - rows.Count,
                 NextTrackNumber = comparison.NextTrackNumber, PreviousRunId = previous == null ? null : previous.RunId,
                 Zones = zones, Disappeared = disappeared, Warnings = warnings,

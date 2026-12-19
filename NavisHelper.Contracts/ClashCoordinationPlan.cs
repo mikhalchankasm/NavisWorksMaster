@@ -7,10 +7,14 @@ namespace NavisHelper.Agent.Contracts
     // Absent in earlier v1 records. Unknown extraction coverage must stay distinct from a complete run.
     public sealed class ClashZoneCoverage
     {
+        // Parallel to the sorted, unique Tests list. A length mismatch disables identity matching.
         public IList<Guid> TestGuids { get; set; }
         public bool Truncated { get; set; }
         public int MissingPoints { get; set; }
         public bool IncludeIgnored { get; set; }
+
+        internal ClashZoneCoverage Snapshot() => new ClashZoneCoverage {
+            TestGuids = TestGuids?.ToList(), Truncated = Truncated, MissingPoints = MissingPoints, IncludeIgnored = IncludeIgnored };
     }
 
     /// <summary>Read-only triage of bounded zones. Ranking is a review order, never a severity or a diagnosis.</summary>
@@ -39,6 +43,13 @@ namespace NavisHelper.Agent.Contracts
 
         private static (string File, string Id) SideA(ClashZoneClashRecord c) => (c.SourceFileA, c.StableIdA);
         private static (string File, string Id) SideB(ClashZoneClashRecord c) => (c.SourceFileB, c.StableIdB);
+
+        private static ((string, string), (string, string)) Pair(ClashZoneClashRecord c)
+        {
+            int order = string.CompareOrdinal(c.SourceFileA, c.SourceFileB);
+            if (order == 0) order = string.CompareOrdinal(c.StableIdA, c.StableIdB);
+            return order <= 0 ? (SideA(c), SideB(c)) : (SideB(c), SideA(c));
+        }
 
         private static double HorizontalSpan(IEnumerable<ClashZoneClashRecord> rows) =>
             Math.Max(rows.Max(c => c.X) - rows.Min(c => c.X), rows.Max(c => c.Y) - rows.Min(c => c.Y));
@@ -77,7 +88,7 @@ namespace NavisHelper.Agent.Contracts
             var jobs = open.GroupBy(c => (c.ZoneId, c.AssignedTo)).Select(g => new {
                 Zone = zones[g.Key.ZoneId], g.Key.AssignedTo, Rows = g,
                 Recurrence = g.Max(c => Reliable(c) ? Math.Max(Count(SideA(c)), Count(SideB(c))) : 0),
-                Pairs = g.Where(Reliable).Select(c => (SideA(c), SideB(c))).Distinct().Count(),
+                Pairs = g.Where(Reliable).Select(Pair).Distinct().Count(),
                 Active = g.Count(c => !string.Equals(c.Status, "Reviewed", StringComparison.OrdinalIgnoreCase))
             }).OrderByDescending(j => j.Active > 0).ThenByDescending(j => j.Recurrence).ThenByDescending(j => j.Pairs)
                 .ThenBy(j => j.Zone.ZoneId, StringComparer.Ordinal).ThenBy(j => j.AssignedTo, StringComparer.Ordinal);
@@ -89,7 +100,7 @@ namespace NavisHelper.Agent.Contracts
                 var z = job.Zone;
                 var review = job.Recurrence > 0 ? "checkSharedItem" : job.Pairs == 0 ? "verifyIdentity" : "inspectZone";
                 plan.WorkPlan.Rows.Add(new object[] { rank, job.AssignedTo, review, z.ZoneId, z.TrackId, job.Rows.Count(),
-                    job.Recurrence, job.Pairs, job.Active, z.CenterX, z.CenterY, z.CenterZ,
+                    job.Recurrence, job.Pairs, job.Active, job.Rows.Average(c => c.X), job.Rows.Average(c => c.Y), job.Rows.Average(c => c.Z),
                     Math.Max(HorizontalSpan(job.Rows), job.Rows.Max(c => c.Z) - job.Rows.Min(c => c.Z)), run.RunId });
             }
             return plan;
@@ -114,9 +125,31 @@ namespace NavisHelper.Agent.Contracts
             var before = new HashSet<string>(previous.Tests ?? Array.Empty<string>(), StringComparer.Ordinal);
             var now = new HashSet<string>(current.Tests, StringComparer.Ordinal);
             var sourceChanged = !string.Equals(previous.DocumentPath, current.DocumentPath, StringComparison.OrdinalIgnoreCase);
-            var changed = !before.SetEquals(now) || current.Warnings.Count != 0 || sourceChanged ||
+            var changed = (unknown && !before.SetEquals(now)) || current.Warnings.Count != 0 || sourceChanged ||
                 (a != null && b != null && a.IncludeIgnored != b.IncludeIgnored);
-            var idsChanged = !unknown && !new HashSet<Guid>(a.TestGuids).SetEquals(b.TestGuids);
+            var idsKnown = !unknown;
+            var idsChanged = idsKnown && !new HashSet<Guid>(a.TestGuids).SetEquals(b.TestGuids);
+            var missing = new HashSet<string>(StringComparer.Ordinal);
+            if (!unknown)
+            {
+                var names = b.TestGuids.Zip(current.Tests, (id, name) => new { id, name }).ToDictionary(t => t.id, t => t.name);
+                for (int i = 0; i < a.TestGuids.Count; i++)
+                {
+                    var id = a.TestGuids[i];
+                    var oldName = previous.Tests[i];
+                    if (!names.TryGetValue(id, out var newName)) missing.Add(oldName);
+                    Add(id.ToString("D"), oldName, newName, newName == null ? "testMissing" : oldName == newName ? "selectedBoth" : "testRenamed");
+                    names.Remove(id);
+                }
+                foreach (var entry in names.OrderBy(t => t.Key)) Add(entry.Key.ToString("D"), null, entry.Value, "testAdded");
+            }
+            else
+            {
+                missing.UnionWith(before.Except(now));
+                foreach (var name in before.Union(now).OrderBy(n => n, StringComparer.Ordinal))
+                    Add(name, before.Contains(name), now.Contains(name),
+                        previous.Tests == null ? "unknown" : !now.Contains(name) ? "testNameMissing" : !before.Contains(name) ? "testNameAdded" : "nameInBoth");
+            }
             changed |= idsChanged;
             Add("testGuids", a?.TestGuids?.Count, b?.TestGuids?.Count, unknown ? "unknown" : idsChanged ? "changed" : "same");
             Add("documentPath", previous.DocumentPath, current.DocumentPath, sourceChanged ? "changed" :
@@ -128,9 +161,6 @@ namespace NavisHelper.Agent.Contracts
             Add("truncated", a?.Truncated, b?.Truncated, a?.Truncated == true || b?.Truncated == true ? "partial" : observed);
             Add("missingPoints", a?.MissingPoints, b?.MissingPoints, a?.MissingPoints > 0 || b?.MissingPoints > 0 ? "partial" : observed);
             foreach (var difference in current.Warnings) Add(difference, null, null, "changed");
-            foreach (var name in before.Union(now).OrderBy(n => n, StringComparer.Ordinal))
-                Add(name, before.Contains(name), now.Contains(name),
-                    previous.Tests == null ? "unknown" : !now.Contains(name) ? "testMissing" : !before.Contains(name) ? "testAdded" : "selectedBoth");
 
             var state = partial ? "partial" : changed ? "scopeChanged" : unknown ? "unknown" : "sameRecordedScope";
             if (partial || changed || unknown || current.Disappeared.Count > 0)
@@ -143,7 +173,7 @@ namespace NavisHelper.Agent.Contracts
             for (var i = 0; i < current.Disappeared.Count; i++)
             {
                 var tests = current.Disappeared[i].Tests;
-                var reason = tests.Count == 0 ? "unknown" : tests.Any(t => !now.Contains(t)) ? "testMissing" :
+                var reason = tests.Count == 0 ? "unknown" : tests.Any(missing.Contains) ? (idsKnown ? "testMissing" : "testNameMissing") :
                     state == "sameRecordedScope" ? "verifyResult" : state;
                 gone.Rows[i] = gone.Rows[i].Concat(new object[] { reason }).ToArray();
             }

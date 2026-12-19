@@ -213,7 +213,9 @@ namespace NavisHelper.Agent.Services
                 matched = tests;
             var extraction = new ClashZoneExtraction {
                 MatchedTestCount = matched.Count, TestNames = matched.Select(t => t.DisplayName ?? string.Empty).ToList() };
-            extraction.Coverage.TestGuids = matched.Select(t => t.Guid).OrderBy(id => id).ToList();
+            // Align GUIDs with the ordinal name order in the run record. Duplicate names make coverage ambiguous.
+            extraction.Coverage.TestGuids = matched.OrderBy(t => t.DisplayName, StringComparer.Ordinal)
+                .ThenBy(t => t.Guid).Select(t => t.Guid).ToList();
             extraction.Coverage.IncludeIgnored = request.IncludeIgnored == true;
             var maximum = ClashZoneExportPolicy.ClampMaxResults(request.MaxResults);
             var missingPointCount = 0;
