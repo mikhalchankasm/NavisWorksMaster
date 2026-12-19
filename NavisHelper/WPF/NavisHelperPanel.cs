@@ -89,7 +89,8 @@ namespace NavisHelper.WPF
 
         private TabItem _colorsTab;
         private TabItem _viewsTab;
-        private TabItem _settingsTab;
+        private ScrollViewer _settingsContent;
+        private Window _settingsWindow;
         private readonly SelectionGatingController _selectionGating;
         private readonly PanelLocalizationBindings _panelLocalizationBindings;
         private bool _isDisposed;
@@ -381,6 +382,8 @@ namespace NavisHelper.WPF
         {
             var manual = WrapInScroll(CreateToolsContent());
             var ai = CreateAIColorsContent();
+            var mode = BindPanelText(new TextBlock { FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 0, 0, 4) },
+                "Panel_Colors_Mode");
 
             RadioButton[] segmentButtons;
             var content = UiTheme.Segmented(
@@ -389,7 +392,7 @@ namespace NavisHelper.WPF
                 _panelUiSettings.ColorsSegment,
                 idx => { _panelUiSettings.ColorsSegment = idx; _panelUiSettings.Save(); },
                 out _selectColorsSegment,
-                out segmentButtons);
+                out segmentButtons, showSelectionMark: true);
             _panelLocalizationBindings.BindContent(
                 segmentButtons[0],
                 "Panel_Colors_Segment_Manual");
@@ -397,9 +400,13 @@ namespace NavisHelper.WPF
                 segmentButtons[1],
                 "Panel_Colors_Segment_Ai");
 
+            var layout = new DockPanel();
+            DockPanel.SetDock(mode, Dock.Top);
+            layout.Children.Add(mode);
+            layout.Children.Add(content);
             _colorsTab = new TabItem
             {
-                Content = WithTabPadding(content)
+                Content = WithTabPadding(layout)
             };
             _panelLocalizationBindings.BindHeader(_colorsTab, "Panel_Tab_Colors");
             return _colorsTab;
@@ -439,7 +446,7 @@ namespace NavisHelper.WPF
             return _viewsTab;
         }
 
-        private TabItem CreateSettingsTab()
+        private void InitializeSettings()
         {
             _settingsTabBuilder = new NavisHelperSettingsTabBuilder(
                 (resourceKey, color, arguments) =>
@@ -447,12 +454,60 @@ namespace NavisHelper.WPF
                 OpenFileInShell,
                 GetModelLogPath,
                 OpenDevScriptsMenu,
-                ExecutePlugin,
                 Dispatcher,
                 _panelLocalizationBindings);
-            _settingsTab = _settingsTabBuilder.Build();
+            _settingsContent = _settingsTabBuilder.Build();
             _modelCombo = _settingsTabBuilder.ModelCombo;
-            return _settingsTab;
+        }
+
+        private void ShowSettings()
+        {
+            if (_isDisposed || _isTornDown) return;
+            if (_settingsWindow != null)
+            {
+                if (_settingsWindow.WindowState == WindowState.Minimized)
+                    _settingsWindow.WindowState = WindowState.Normal;
+                _settingsWindow.Activate();
+                return;
+            }
+
+            var window = new Window
+            {
+                Width = 460, MinWidth = 320, Height = Math.Min(620, SystemParameters.WorkArea.Height * 0.85),
+                MinHeight = 240, FontSize = _mainTabControl.FontSize, Background = UiTheme.PanelBg,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+                Owner = Window.GetWindow(this)
+            };
+            if (window.Owner == null)
+            {
+                var handle = Process.GetCurrentProcess().MainWindowHandle;
+                if (handle != IntPtr.Zero) new System.Windows.Interop.WindowInteropHelper(window).Owner = handle;
+            }
+            UiTheme.InstallImplicitControlStyles(window);
+            _panelLocalizationBindings.BindAction(window, "Settings.Title",
+                () => window.Title = PanelUi("Panel_Settings_WindowTitle"));
+            // Keep the controls and pending AI operations owned by the panel across window closes.
+            window.Content = _settingsContent;
+            _settingsWindow = window;
+            void DetachSettings()
+            {
+                if (!ReferenceEquals(_settingsWindow, window)) return;
+                _panelLocalizationBindings.UnbindAction(window, "Settings.Title");
+                window.Content = null;
+                _settingsWindow = null;
+            }
+            window.Closed += (sender, args) => DetachSettings();
+            try
+            {
+                System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(window);
+                window.Show();
+            }
+            catch (Exception ex)
+            {
+                DetachSettings();
+                PanelCleanupGuard.Run(window.Close, "close failed settings window", "PanelUI");
+                SetGlobalStatusResource("Panel_Common_Error_Format", UiTheme.Error, ex.Message);
+            }
         }
 
         private static Border WithTabPadding(UIElement content)
@@ -527,12 +582,12 @@ namespace NavisHelper.WPF
             _mainTabControl.Items.Add(CreateImportTab());
             _mainTabControl.Items.Add(CreateColorsTab());
             _mainTabControl.Items.Add(CreateClashTab());
-            _mainTabControl.Items.Add(CreateSettingsTab());
             _mainTabControl.Items.Add(CreateRecentObjectsTab());
+            InitializeSettings();
             var tabKeys = new[]
             {
                 "Panel_Tab_Views", "Panel_Tab_Export", "Panel_Tab_Import", "Panel_Tab_Colors",
-                "Panel_Tab_Clashes", "Panel_Tab_Settings", "Panel_Tab_RecentObjects"
+                "Panel_Tab_Clashes", "Panel_Tab_RecentObjects"
             };
             for (var i = 0; i < tabKeys.Length; i++)
                 ((TabItem)_mainTabControl.Items[i]).Tag = tabKeys[i];
@@ -620,6 +675,7 @@ namespace NavisHelper.WPF
 
             _isTornDown = true;
             _commandBar?.CloseStatus();
+            PanelCleanupGuard.Run(() => _settingsWindow?.Close(), "close settings window", "PanelUI");
             _clashDocumentGeneration++;
             try { AIColorOperationCoordinator.Current.CancelCurrent(); }
             catch (Exception ex) { Logger.Warn("Failed to cancel AI color operation during teardown: " + ex.Message, "AI"); }
@@ -908,11 +964,7 @@ namespace NavisHelper.WPF
             RegisterPaletteCommand("ClashPlane", ToggleSelectionPlane);
             RegisterPaletteCommand("ClashExportBcf", ExportSelectedClashesToBcf);
 
-            RegisterPaletteCommand("Settings", () =>
-            {
-                if (_mainTabControl != null && _settingsTab != null)
-                    _mainTabControl.SelectedItem = _settingsTab;
-            });
+            RegisterPaletteCommand("Settings", ShowSettings);
             RegisterPaletteCommand("OpenLog", () => OpenFileInShell(GetModelLogPath()));
             RegisterPaletteCommand("DevScripts", OpenDevScriptsMenu);
             RegisterPaletteCommand("About", () => ExecutePlugin("AboutNavisHelper.CBC"));

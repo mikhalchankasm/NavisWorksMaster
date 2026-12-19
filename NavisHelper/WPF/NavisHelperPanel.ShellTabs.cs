@@ -105,6 +105,7 @@ namespace NavisHelper.WPF
                 button.Style = UiTheme.ButtonStyle(ButtonKind.Markup);
             _commandBar = new PanelCommandBar(_panelLocalizationBindings, row,
                 new[] { resetSection }.Concat(extraCommands).Concat(new[] { CreateClearLiveMarkingsButton() }),
+                ShowSettings, () => ExecutePlugin("AboutNavisHelper.CBC"),
                 ShowPanelCommandHandler.ShowMode, _panelUiSettings.MiniButtonSize,
                 size => { _panelUiSettings.MiniButtonSize = size; _panelUiSettings.Save(); });
             return _commandBar.Element;
@@ -124,10 +125,10 @@ namespace NavisHelper.WPF
             // === Верхняя часть (фиксированная) ===
             var topStack = new StackPanel();
 
-            // Модель и ключ настраиваются на вкладке «⚙ Настройки» (SettingsTab.cs)
             var settingsHint = new TextBlock
             {
                 FontSize = 10,
+                TextWrapping = TextWrapping.Wrap,
                 Foreground = new SolidColorBrush(WpfColor.FromRgb(120, 120, 120)),
                 Margin = new Thickness(0, 0, 0, 6)
             };

@@ -444,17 +444,28 @@ namespace NavisHelper.WPF
             boxModeGroup.Margin = new Thickness(0, 0, 10, 2);
             sectionBoxRow.Children.Add(boxModeGroup);
 
-            var offsetBlock = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 2) };
-            offsetBlock.Children.Add(BindPanelText(
-                new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), FontSize = 11, Foreground = Brushes.DimGray },
-                "Panel_Offset"));
-            var offsetSliderBlock = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
+            StackPanel SliderSection(WrapPanel options, Slider slider, string labelKey, string formatKey)
+            {
+                var label = BindPanelText(new TextBlock { Foreground = UiTheme.TextSecondary, Margin = new Thickness(0, 0, 5, 0) }, labelKey);
+                System.Windows.Automation.AutomationProperties.SetLabeledBy(slider, label);
+                var value = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = UiTheme.Accent };
+                _panelLocalizationBindings.BindFormattedText(value, formatKey, () => new object[] { (int)slider.Value });
+                slider.ValueChanged += (sender, args) => value.Text = UiLocalizationService.Current.Format(formatKey, (int)slider.Value);
+                var caption = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+                caption.Children.Add(label);
+                caption.Children.Add(value);
+                var section = new StackPanel();
+                section.Children.Add(options);
+                section.Children.Add(caption);
+                section.Children.Add(slider);
+                return section;
+            }
+
             _clashOffsetSlider = new Slider
             {
                 Minimum = 0,
                 Maximum = 10000,
                 Value = 1000,
-                Width = 135,
                 TickFrequency = 250,
                 IsSnapToTickEnabled = true,
                 TickPlacement = System.Windows.Controls.Primitives.TickPlacement.BottomRight,
@@ -462,29 +473,9 @@ namespace NavisHelper.WPF
                 AutoToolTipPlacement = System.Windows.Controls.Primitives.AutoToolTipPlacement.TopLeft,
                 AutoToolTipPrecision = 0
             };
-            var offsetLabel = new TextBlock
-            {
-                Text = UiLocalizationService.Current.Format(
-                    "Panel_Common_Millimetres_Format",
-                    1000),
-                MinWidth = 60,
-                TextAlignment = TextAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center,
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold
-            };
-            _clashOffsetSlider.ValueChanged += (s, ev) =>
-            {
-                offsetLabel.Text = UiLocalizationService.Current.Format(
-                    "Panel_Common_Millimetres_Format",
-                    (int)_clashOffsetSlider.Value);
-                ScheduleClashPreviewRefresh();
-            };
-            offsetSliderBlock.Children.Add(_clashOffsetSlider);
-            offsetBlock.Children.Add(offsetSliderBlock);
-            offsetBlock.Children.Add(offsetLabel);
-            sectionBoxRow.Children.Add(offsetBlock);
-            settings.Children.Add(PanelSectionCard("Panel_SectionBox", sectionBoxRow));
+            _clashOffsetSlider.ValueChanged += (s, ev) => ScheduleClashPreviewRefresh();
+            settings.Children.Add(PanelSectionCard("Panel_SectionBox",
+                SliderSection(sectionBoxRow, _clashOffsetSlider, "Panel_Offset", "Panel_Common_Millimetres_Format")));
 
             var contextTransparencyRow = new WrapPanel();
             _clashContextTrans = new CheckBox
@@ -500,17 +491,11 @@ namespace NavisHelper.WPF
                 _clashContextTrans,
                 "Panel_Clash_Transparency_Description");
             contextTransparencyRow.Children.Add(_clashContextTrans);
-            var transBlock = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 2) };
-            transBlock.Children.Add(BindPanelText(
-                new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), FontSize = 11, Foreground = Brushes.DimGray },
-                "Panel_Level"));
-            var transSliderBlock = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
             _clashTransSlider = new Slider
             {
                 Minimum = 0,
                 Maximum = 100,
                 Value = 70,
-                Width = 150,
                 TickFrequency = 10,
                 IsSnapToTickEnabled = true,
                 TickPlacement = System.Windows.Controls.Primitives.TickPlacement.BottomRight,
@@ -521,21 +506,8 @@ namespace NavisHelper.WPF
             _panelLocalizationBindings.BindToolTip(
                 _clashTransSlider,
                 "Panel_Clash_Transparency_ToolTip");
-            var transLabel = new TextBlock { Text = "70%", MinWidth = 40, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, FontSize = 11, FontWeight = FontWeights.SemiBold };
-            _clashTransSlider.ValueChanged += (s, ev) => transLabel.Text = $"{(int)_clashTransSlider.Value}%";
-            transSliderBlock.Children.Add(_clashTransSlider);
-            transSliderBlock.Children.Add(new TextBlock
-            {
-                Text = "0             50            100",
-                Foreground = Brushes.Gray,
-                FontSize = 9,
-                Margin = new Thickness(4, -3, 0, 0),
-                TextAlignment = TextAlignment.Center
-            });
-            transBlock.Children.Add(transSliderBlock);
-            transBlock.Children.Add(transLabel);
-            contextTransparencyRow.Children.Add(transBlock);
-            settings.Children.Add(PanelSectionCard("Panel_ViewingTransparency", contextTransparencyRow));
+            settings.Children.Add(PanelSectionCard("Panel_ViewingTransparency",
+                SliderSection(contextTransparencyRow, _clashTransSlider, "Panel_Level", "Panel_Surroundings_Percent_Format")));
 
             var viewpointOptionsRow = new WrapPanel();
             _clashDualViewpoints = new CheckBox

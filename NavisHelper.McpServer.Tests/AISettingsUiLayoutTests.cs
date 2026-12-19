@@ -12,7 +12,7 @@ public sealed class AISettingsUiLayoutTests
         var source = SettingsBuilderSource();
         var build = MethodBody(
             source,
-            "public TabItem Build()",
+            "public ScrollViewer Build()",
             "private UIElement BuildLanguageSettingsSection()");
 
         var ai = build.IndexOf(
@@ -24,22 +24,42 @@ public sealed class AISettingsUiLayoutTests
         var language = build.IndexOf(
             "\"SettingsLanguageSectionTitle\"",
             StringComparison.Ordinal);
-        var about = build.IndexOf(
-            "\"Settings_About_Section\"",
-            StringComparison.Ordinal);
-
-        Assert.True(
-            ai >= 0 && service > ai && language > service && about > language);
+        Assert.True(ai >= 0 && service > ai && language > service);
+        Assert.DoesNotContain("Settings_About_Section", build);
     }
 
     [Fact]
-    public void SettingsTab_HasOneVersionAndNoFooterDuplicate()
+    public void PanelSettings_PreviousSelectionFallsBackToViews()
     {
-        var source = SettingsBuilderSource();
+        var source = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "WPF", "NavisHelperPanel.cs"));
+        var keys = MethodBody(source, "var tabKeys = new[]", "var selectedKey =");
+        var tabs = System.Text.RegularExpressions.Regex.Matches(keys, @"Panel_Tab_\w+")
+            .Select(match => match.Value).ToArray();
+        Assert.DoesNotContain("Panel_Tab_Settings", tabs);
+        Assert.Equal("Panel_Tab_Views", NavisHelper.Core.PanelTabSelection.Resolve("Panel_Tab_Settings", null, tabs));
+        Assert.Equal("Panel_Tab_Views", NavisHelper.Core.PanelTabSelection.Resolve(null, 4, tabs));
+        Assert.Equal("Panel_Tab_RecentObjects", NavisHelper.Core.PanelTabSelection.Resolve("Panel_Tab_RecentObjects", null, tabs));
+    }
 
-        Assert.Equal(
-            1,
-            source.Split("NavisHelper.AppVersion.VersionString").Length - 1);
+    [Fact]
+    public void PanelSettingsAndAbout_AreSharedCommandsOutsideTheTabs()
+    {
+        string Source(string file) => File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "WPF", file));
+        var panel = Source("NavisHelperPanel.cs");
+        var bar = Source("PanelCommandBar.cs");
+        var settings = MethodBody(panel, "private void ShowSettings()", "private static Border WithTabPadding");
+        Assert.DoesNotContain("Panel_Tab_Settings", panel);
+        Assert.Contains("RegisterPaletteCommand(\"Settings\", ShowSettings)", panel);
+        Assert.Contains("window.Show();", settings);
+        Assert.DoesNotContain("ShowDialog", settings);
+        Assert.Contains("_settingsWindow.Activate()", settings);
+        Assert.Contains("_settingsWindow?.Close()", panel);
+        Assert.Contains("DockPanel.SetDock(button, Dock.Right)", bar);
+        Assert.Contains("_settings, _about", bar);
+        Assert.Contains("AboutNavisHelper.CBC", Source("NavisHelperPanel.ShellTabs.cs"));
+        Assert.DoesNotContain("AboutNavisHelper.CBC", SettingsBuilderSource());
+        Assert.Equal(1, File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "AboutDialog.cs"))
+            .Split("AppVersion.VersionString").Length - 1);
     }
 
     [Theory]
@@ -290,10 +310,7 @@ public sealed class AISettingsUiLayoutTests
     public void DevScripts_AreUnderCollapsedLocalizedExpander()
     {
         var source = SettingsBuilderSource();
-        var service = MethodBody(
-            source,
-            "private UIElement BuildServiceSection()",
-            "private UIElement BuildAboutSection()");
+        var service = source.Substring(source.IndexOf("private UIElement BuildServiceSection()", StringComparison.Ordinal));
 
         Assert.Contains("new Expander", service);
         Assert.Contains("IsExpanded = false", service);

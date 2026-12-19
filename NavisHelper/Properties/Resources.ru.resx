@@ -250,7 +250,7 @@ Windows шифрует ключ для вашей учётной записи. �
     <value>Окраска</value>
   </data>
   <data name="Panel_Colors_Segment_Manual" xml:space="preserve">
-    <value>Ручная</value>
+    <value>Вручную</value>
   </data>
   <data name="Panel_Colors_ByName_Action" xml:space="preserve">
     <value>Цвета по имени</value>
@@ -728,7 +728,7 @@ Windows шифрует ключ для вашей учётной записи. �
     <value>Сохранить выбранную схему и отправить выделенные объекты в AI для подбора цветов</value>
   </data>
   <data name="Panel_Views_SaveList_Action" xml:space="preserve">
-    <value>Сохранить список VP</value>
+    <value>Сохранить список ТО</value>
   </data>
   <data name="Panel_SectionBox" xml:space="preserve">
     <value>Section Box</value>
@@ -783,7 +783,7 @@ Windows шифрует ключ для вашей учётной записи. �
     <value>Сортировать все сохранённые точки обзора по имени (алфавитный порядок)</value>
   </data>
   <data name="Panel_Views_Sort_Action" xml:space="preserve">
-    <value>Сортировать VP</value>
+    <value>Сортировать ТО</value>
   </data>
   <data name="Panel_St" xml:space="preserve">
     <value>Ст.</value>
@@ -809,8 +809,8 @@ Windows шифрует ключ для вашей учётной записи. �
   <data name="Panel_Tab_Export" xml:space="preserve">
     <value>Экспорт</value>
   </data>
-  <data name="Panel_Tab_Settings" xml:space="preserve">
-    <value>⚙ Настройки</value>
+  <data name="Panel_Settings_WindowTitle" xml:space="preserve">
+    <value>Настройки NavisHelper</value>
   </data>
   <data name="Panel_Tab_Views" xml:space="preserve">
     <value>Виды</value>
@@ -853,7 +853,7 @@ Windows шифрует ключ для вашей учётной записи. �
     <value>Метки создаются по текущему выделению модели. Таблица хранит именованные группы только в текущей сессии: выберите группу, чтобы восстановить её объекты в модели.</value>
   </data>
   <data name="Panel_Colors_Ai_ReadyHint" xml:space="preserve">
-    <value>Модель и API-ключ — на вкладке «⚙ Настройки»</value>
+    <value>Модель и API-ключ можно настроить кнопкой с шестерёнкой вверху панели.</value>
   </data>
   <data name="Panel_Thinking" xml:space="preserve">
     <value>Thinking</value>
@@ -2110,7 +2110,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
     <value>Настройки</value>
   </data>
   <data name="Panel_CommandPalette_Settings_Description" xml:space="preserve">
-    <value>Открыть вкладку «⚙ Настройки»</value>
+    <value>Открыть окно настроек</value>
   </data>
   <data name="Panel_CommandPalette_OpenLog_Title" xml:space="preserve">
     <value>Открыть лог</value>
@@ -2406,7 +2406,8 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_CopyFailed_Format" xml:space="preserve"><value>Не удалось скопировать строки: {0}</value></data>
   <data name="Panel_Clash_AutoFitApplied" xml:space="preserve"><value>Ширина столбцов подогнана под текст (используйте нижний скролл)</value></data>
   <data name="Panel_Clash_AutoFitReset" xml:space="preserve"><value>Возвращена компактная ширина столбцов</value></data>
-  <data name="Panel_Colors_Segment_Ai" xml:space="preserve"><value>ИИ-агент</value></data>
+  <data name="Panel_Colors_Segment_Ai" xml:space="preserve"><value>С ИИ-агентом</value></data>
+  <data name="Panel_Colors_Mode" xml:space="preserve"><value>Режим раскраски</value></data>
   <data name="Panel_ClearFilter_ToolTip" xml:space="preserve"><value>Очистить фильтр</value></data>
   <data name="Panel_Clash_TestCount_Format" xml:space="preserve"><value>Тестов: {0} (выделено: {1})</value></data>
   <data name="Panel_Clash_TestCountFiltered_Format" xml:space="preserve"><value>Тестов: {0} из {1} (выделено: {2})</value></data>
@@ -2514,12 +2515,12 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Colors_Ai_NoSelection" xml:space="preserve"><value>Перед AI-раскраской выберите объекты модели.</value></data>
   <data name="Panel_Colors_Ai_NoColorableObjects" xml:space="preserve"><value>В выборке нет объектов, цвет которых можно изменить.</value></data>
   <data name="Panel_Colors_Ai_NoObjectNames" xml:space="preserve"><value>В выборке не найдены подходящие имена объектов.</value></data>
-  <data name="Panel_Colors_Ai_KeyRequired" xml:space="preserve"><value>Перед AI-раскраской подключите OpenRouter на вкладке «Настройки».</value></data>
+  <data name="Panel_Colors_Ai_KeyRequired" xml:space="preserve"><value>Перед раскраской с ИИ подключите OpenRouter в настройках.</value></data>
   <data name="Panel_Colors_Ai_InvalidResponse" xml:space="preserve"><value>OpenRouter вернул неполный или некорректный ответ с цветами. Локальный fallback не применялся.</value></data>
   <data name="Panel_Colors_Ai_ResponseTooLarge" xml:space="preserve"><value>Ответ OpenRouter превысил допустимый размер и отброшен. Цвета не применялись.</value></data>
   <data name="Panel_Colors_Ai_RequestFailed" xml:space="preserve"><value>Запрос AI-раскраски к OpenRouter завершился ошибкой. Локальный fallback не применялся. Проверьте подключение и журнал.</value></data>
   <data name="Panel_Colors_Ai_NavisworksError" xml:space="preserve"><value>Navisworks не удалось применить результат AI-раскраски.</value></data>
-  <data name="Panel_Colors_Ai_InvalidModelId" xml:space="preserve"><value>На вкладке «Настройки» выберите полный ID модели OpenRouter в формате provider/model.</value></data>
+  <data name="Panel_Colors_Ai_InvalidModelId" xml:space="preserve"><value>В настройках выберите полный ID модели OpenRouter в формате provider/model.</value></data>
   <data name="Panel_Colors_Ai_LocalPalette_Action" xml:space="preserve"><value>Применить локальную палитру</value></data>
   <data name="Panel_Colors_Ai_LocalPalette_ToolTip" xml:space="preserve"><value>Применить выбранную палитру локально без отправки данных в OpenRouter</value></data>
   <data name="Panel_Colors_Ai_DataNotice" xml:space="preserve"><value>При раскраске через OpenRouter туда передаются отображаемые имена выделенных объектов.</value></data>
@@ -2563,7 +2564,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Settings_Ai_Model_Ready" xml:space="preserve"><value>Выбранная модель поддерживает structured output и готова к работе.</value></data>
   <data name="Settings_Ai_Status_WorkerInternalFailure" xml:space="preserve"><value>Внутренняя ошибка worker OpenRouter.</value></data>
   <data name="Panel_Colors_Ai_CatalogUnavailable" xml:space="preserve"><value>Каталог моделей OpenRouter недоступен. Платный запрос раскраски не отправлялся.</value></data>
-  <data name="Panel_Colors_Ai_ModelNotSelected" xml:space="preserve"><value>Выберите совместимую модель на вкладке «Настройки». Платный запрос раскраски не отправлялся.</value></data>
+  <data name="Panel_Colors_Ai_ModelNotSelected" xml:space="preserve"><value>Выберите совместимую модель в настройках. Платный запрос раскраски не отправлялся.</value></data>
   <data name="Panel_Colors_Ai_ModelIncompatible" xml:space="preserve"><value>Выбранная модель не поддерживает structured output. Платный запрос раскраски не отправлялся.</value></data>
   <data name="Panel_Colors_Ai_TooManyObjects" xml:space="preserve"><value>В выделении больше 200 уникальных имён объектов. Уменьшите выделение; платный запрос не отправлялся.</value></data>
   <data name="Panel_Colors_Ai_InsufficientOutputBudget" xml:space="preserve"><value>Подтверждённый лимит ответа provider недостаточен для полного структурированного набора цветов. Платный запрос не отправлялся.</value></data>

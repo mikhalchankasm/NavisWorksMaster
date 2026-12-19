@@ -56,8 +56,7 @@ namespace NavisHelper.WPF
     }
 
     /// <summary>
-    /// Builds the standalone Settings tab without expanding NavisHelperPanel's
-    /// compatibility partial surface.
+    /// Builds the settings content shared across modeless window instances.
     /// </summary>
     internal sealed class NavisHelperSettingsTabBuilder : IDisposable
     {
@@ -65,7 +64,6 @@ namespace NavisHelper.WPF
         private readonly Action<string> _openFile;
         private readonly Func<string> _getLogPath;
         private readonly Action _openDevScripts;
-        private readonly Action<string> _executePlugin;
         private readonly Dispatcher _dispatcher;
         private readonly UiLocalizationService _localization;
         private readonly PanelLocalizationBindings _bindings;
@@ -98,7 +96,6 @@ namespace NavisHelper.WPF
             Action<string> openFile,
             Func<string> getLogPath,
             Action openDevScripts,
-            Action<string> executePlugin,
             Dispatcher dispatcher,
             PanelLocalizationBindings bindings)
         {
@@ -107,7 +104,6 @@ namespace NavisHelper.WPF
             _openFile = openFile ?? throw new ArgumentNullException(nameof(openFile));
             _getLogPath = getLogPath ?? throw new ArgumentNullException(nameof(getLogPath));
             _openDevScripts = openDevScripts ?? throw new ArgumentNullException(nameof(openDevScripts));
-            _executePlugin = executePlugin ?? throw new ArgumentNullException(nameof(executePlugin));
             _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
             _bindings = bindings ?? throw new ArgumentNullException(nameof(bindings));
             _localization = UiLocalizationService.Current;
@@ -139,7 +135,7 @@ namespace NavisHelper.WPF
             _protectedModeSection?.Dispose();
         }
 
-        public TabItem Build()
+        public ScrollViewer Build()
         {
             var stack = new StackPanel { Margin = new Thickness(8) };
             stack.Children.Add(BuildLocalizedSection("AI", BuildAiSettingsSection()));
@@ -152,21 +148,12 @@ namespace NavisHelper.WPF
             stack.Children.Add(BuildLocalizedSection(
                 "SettingsLanguageSectionTitle",
                 BuildLanguageSettingsSection()));
-            stack.Children.Add(BuildLocalizedSection(
-                "Settings_About_Section",
-                BuildAboutSection()));
-
-            var tab = new TabItem
+            return new ScrollViewer
             {
-                Content = new ScrollViewer
-                {
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                    Content = stack
-                }
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = stack
             };
-            _bindings.BindHeader(tab, "Panel_Tab_Settings");
-            return tab;
         }
 
         private UIElement BuildLanguageSettingsSection()
@@ -1143,32 +1130,5 @@ namespace NavisHelper.WPF
             stack.Children.Add(developers);
             return stack;
         }
-
-        private UIElement BuildAboutSection()
-        {
-            var stack = new StackPanel();
-            stack.Children.Add(new TextBlock
-            {
-                Text = $"NavisHelper {NavisHelper.AppVersion.VersionString}",
-                FontSize = UiTheme.FontBody,
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 0, 0, 2)
-            });
-            stack.Children.Add(new TextBlock
-            {
-                Text = NavisHelper.AppVersion.Copyright,
-                FontSize = UiTheme.FontCaption,
-                Foreground = UiTheme.TextMuted,
-                Margin = new Thickness(0, 0, 0, 6)
-            });
-            var moreButton = LocalizedToolButton(
-                "Panel_More",
-                "Settings_About_Open_ToolTip",
-                () => _executePlugin("AboutNavisHelper.CBC"));
-            moreButton.HorizontalAlignment = HorizontalAlignment.Left;
-            stack.Children.Add(moreButton);
-            return stack;
-        }
-
     }
 }
