@@ -7,6 +7,7 @@ namespace NavisHelper.Agent.Contracts
 {
     public sealed class ClashZoneRawClash
     {
+        public string AssignedTo { get; set; }
         public string ResultGuid { get; set; }
         public string ClashName { get; set; }
         public string TestName { get; set; }
@@ -31,6 +32,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ClashZoneRunInfo
     {
+        public ClashZoneCoverage Coverage { get; set; }
         public string RunId { get; set; }
         public string TimeStamp { get; set; }
         public string DocumentPath { get; set; }
@@ -91,6 +93,11 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ClashZoneClashRecord
     {
+        public string AssignedTo { get; set; }
+        public string SourceFileA { get; set; }
+        public string SourceFileB { get; set; }
+        public bool WeakAssociation { get; set; }
+        public int? WorkRank { get; set; }
         public string ResultGuid { get; set; }
         public string ClashName { get; set; }
         public string TestName { get; set; }
@@ -109,6 +116,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ClashZoneRunRecord
     {
+        public ClashZoneCoverage Coverage { get; set; }
         public int SchemaVersion { get; set; } = 1;
         public string RunId { get; set; }
         public string TimeStamp { get; set; }
@@ -193,6 +201,8 @@ namespace NavisHelper.Agent.Contracts
                 var group = zone.Points.Select(p => members[p]).ToList();
                 zones.Add(ZoneRecord(zone, group));
                 drawn.AddRange(group.Select(c => new ClashZoneClashRecord {
+                    AssignedTo = c.AssignedTo?.Trim() ?? string.Empty, SourceFileA = c.SourceFileA,
+                    SourceFileB = c.SourceFileB, WeakAssociation = c.WeakAssociation,
                     ResultGuid = c.ResultGuid, ClashName = c.ClashName, TestName = c.TestName, Status = c.Status,
                     ZoneId = zone.ZoneId, X = c.X, Y = c.Y, Z = c.Z, DistanceMm = c.DistanceMm,
                     ItemPathA = c.ItemPathA, ItemPathB = c.ItemPathB, StableIdA = c.StableIdA,
@@ -220,13 +230,27 @@ namespace NavisHelper.Agent.Contracts
             var record = new ClashZoneRunRecord {
                 RunId = run.RunId, TimeStamp = run.TimeStamp, DocumentPath = run.DocumentPath,
                 DocumentUnits = run.DocumentUnits, PluginVersion = run.PluginVersion, MarkerFile = run.MarkerFileName,
-                Tests = Sorted(run.Tests), Parameters = effective, RawClashCount = clashes.Count,
+                Tests = Sorted(run.Tests), Coverage = run.Coverage, Parameters = effective, RawClashCount = clashes.Count,
                 DrawnClashCount = rows.Count, ExcludedByStatusCount = clashes.Count - rows.Count,
                 NextTrackNumber = comparison.NextTrackNumber, PreviousRunId = previous == null ? null : previous.RunId,
                 Zones = zones, Disappeared = disappeared, Warnings = warnings,
                 Clashes = drawn.OrderBy(c => c.ZoneId, StringComparer.Ordinal).ThenBy(c => c.ResultGuid, StringComparer.Ordinal).ToList() };
-            return new ClashZoneRunPlan { Record = record, Markers = Markers(record, points), Workbook = Workbook(record),
+            var coordination = ClashCoordinationPlan.Build(record);
+            var plan = new ClashZoneRunPlan { Record = record, Markers = Markers(record, points), Workbook = Workbook(record),
                 ComparisonWorkbook = previous == null ? null : ComparisonWorkbook(record, comparison) };
+            plan.Workbook.Add(coordination.WorkPlan);
+            plan.Workbook.Add(coordination.Patterns);
+            var info = plan.Workbook.Single(s => s.Name == "Run");
+            info.FitColumnWidths = true;
+            info.Rows.Add(new object[] { "workOrder", "New/Active first, then recurring peers, then distinct pairs" });
+            info.Rows.Add(new object[] { "workLink", "Match WorkPlan.rank to Clashes.workRank within this run" });
+            info.Rows.Add(new object[] { "patternEvidence", "3+ zones and 3+ peers, spread above epsMm. Verify in model." });
+            info.Rows.Add(new object[] { "elevationCheck", "Z range <= epsMm and horizontal span >= 3 x epsMm" });
+            info.Rows.Add(new object[] { "resultsTruncated", run.Coverage?.Truncated });
+            info.Rows.Add(new object[] { "missingPoints", run.Coverage?.MissingPoints });
+            info.Rows.Add(new object[] { "includeIgnored", run.Coverage?.IncludeIgnored });
+            if (previous != null) ClashCoordinationPlan.CompareCoverage(plan, previous);
+            return plan;
         }
 
         private sealed class Member
@@ -251,7 +275,7 @@ namespace NavisHelper.Agent.Contracts
             var fields = new[] { c.ResultGuid, c.TestName, c.ClashName, c.Status, c.AssociationKeyA, c.AssociationKeyB,
                 c.AssociationNameA, c.AssociationNameB, c.ItemPathA, c.ItemPathB, c.StableIdA, c.StableIdB,
                 c.SourceFileA, c.SourceFileB, c.CreatedTime, c.DistanceMm?.ToString("R", CultureInfo.InvariantCulture),
-                c.WeakAssociation ? "1" : "0" };
+                c.WeakAssociation ? "1" : "0", c.AssignedTo };
             return string.Concat(fields.Select(s => s == null ? "-1:" : s.Length.ToString(CultureInfo.InvariantCulture) + ":" + s));
         }
 
@@ -366,9 +390,11 @@ namespace NavisHelper.Agent.Contracts
             return new List<XlsxSheet> {
                 Sheet("Run", "key,value", keys.Select((k, i) => (IList<object>)new object[] { k, values[i] })),
                 ZoneSheet("Zones", r.Zones),
-                Sheet("Clashes", "resultGuid,clashName,testName,status,zoneId,x,y,z,distanceMm,itemPathA,itemPathB,stableIdA,stableIdB,createdTime",
+                Sheet("Clashes", "resultGuid,clashName,testName,status,zoneId,x,y,z,distanceMm,itemPathA,itemPathB,stableIdA,stableIdB,createdTime," +
+                    "workRank,assignedTo,sourceFileA,sourceFileB,weakAssociation,runId",
                     r.Clashes.Select(c => (IList<object>)new object[] { c.ResultGuid, c.ClashName, c.TestName, c.Status,
-                        c.ZoneId, c.X, c.Y, c.Z, c.DistanceMm, c.ItemPathA, c.ItemPathB, c.StableIdA, c.StableIdB, c.CreatedTime })) };
+                        c.ZoneId, c.X, c.Y, c.Z, c.DistanceMm, c.ItemPathA, c.ItemPathB, c.StableIdA, c.StableIdB, c.CreatedTime,
+                        c.WorkRank, c.AssignedTo, c.SourceFileA, c.SourceFileB, c.WeakAssociation, r.RunId })) };
         }
 
         private static XlsxSheet ZoneSheet(string name, IEnumerable<ClashZoneRecord> zones) => Sheet(name,

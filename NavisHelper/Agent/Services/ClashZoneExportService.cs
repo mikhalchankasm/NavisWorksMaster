@@ -50,7 +50,7 @@ namespace NavisHelper.Agent.Services
                 var extraction = _commandService.CollectClashZoneRows(document, request);
                 var plan = ClashZoneRunPlanner.Plan(extraction.Rows, new ClashZoneRunInfo {
                     RunId = runId, TimeStamp = now.ToString("o", CultureInfo.InvariantCulture),
-                    DocumentPath = document.FileName, DocumentUnits = document.Units.ToString(),
+                    DocumentPath = document.FileName, DocumentUnits = document.Units.ToString(), Coverage = extraction.Coverage,
                     PluginVersion = typeof(ClashZoneExportService).Assembly.GetName().Version.ToString(), Tests = extraction.TestNames
                 }, options, previous);
                 var response = new ClashZoneExportResponse {

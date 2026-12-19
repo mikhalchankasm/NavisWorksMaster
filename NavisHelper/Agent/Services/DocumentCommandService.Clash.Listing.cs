@@ -16,6 +16,7 @@ namespace NavisHelper.Agent.Services
         public List<ClashZoneRawClash> Rows = new List<ClashZoneRawClash>();
         public int MatchedTestCount;
         public bool ResultsTruncated;
+        public ClashZoneCoverage Coverage = new ClashZoneCoverage();
         public List<string> TestNames = new List<string>();
         public List<string> Warnings = new List<string>();
     }
@@ -212,6 +213,8 @@ namespace NavisHelper.Agent.Services
                 matched = tests;
             var extraction = new ClashZoneExtraction {
                 MatchedTestCount = matched.Count, TestNames = matched.Select(t => t.DisplayName ?? string.Empty).ToList() };
+            extraction.Coverage.TestGuids = matched.Select(t => t.Guid).OrderBy(id => id).ToList();
+            extraction.Coverage.IncludeIgnored = request.IncludeIgnored == true;
             var maximum = ClashZoneExportPolicy.ClampMaxResults(request.MaxResults);
             var missingPointCount = 0;
             var examined = 0;
@@ -246,7 +249,7 @@ namespace NavisHelper.Agent.Services
                         return created is DateTime time ? time.ToString("o", CultureInfo.InvariantCulture) : null;
                     });
                     extraction.Rows.Add(new ClashZoneRawClash {
-                        ResultGuid = result.Guid.ToString("D"), ClashName = workItem.ResultName,
+                        ResultGuid = result.Guid.ToString("D"), ClashName = workItem.ResultName, AssignedTo = workItem.AssignedTo,
                         TestName = test.DisplayName ?? string.Empty, Status = workItem.Status,
                         X = DocUnitsToMm(row.ClashPoint.X), Y = DocUnitsToMm(row.ClashPoint.Y), Z = DocUnitsToMm(row.ClashPoint.Z),
                         DistanceMm = DocUnitsToMm(result.Distance), CreatedTime = string.IsNullOrEmpty(createdTime) ? null : createdTime,
@@ -259,6 +262,8 @@ namespace NavisHelper.Agent.Services
                 }
                 if (extraction.ResultsTruncated) break;
             }
+            extraction.Coverage.Truncated = extraction.ResultsTruncated;
+            extraction.Coverage.MissingPoints = missingPointCount;
             if (missingPointCount > 0)
                 extraction.Warnings.Add("Skipped " + missingPointCount.ToString(CultureInfo.InvariantCulture) + " clash results without a clash point.");
             if (extraction.ResultsTruncated)

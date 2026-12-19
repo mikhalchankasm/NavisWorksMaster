@@ -125,7 +125,7 @@ public sealed class ClashZoneRunPlannerTests
         Assert.Equal(3, second.Markers.Markers.Count);
 
         Assert.NotNull(second.ComparisonWorkbook);
-        Assert.Equal(new[] { "Summary", "Matches", "New", "Disappeared" }, second.ComparisonWorkbook.Select(s => s.Name));
+        Assert.Equal(new[] { "Summary", "Matches", "New", "Disappeared", "Coverage" }, second.ComparisonWorkbook.Select(s => s.Name));
         Assert.Null(first.ComparisonWorkbook);
     }
 
@@ -152,7 +152,7 @@ public sealed class ClashZoneRunPlannerTests
             Clash("g2", "PIPE-1", "BEAM-7", 200, 0, 0),
         }, Run("run-1"), null, null);
 
-        Assert.Equal(new[] { "Run", "Zones", "Clashes" }, plan.Workbook.Select(s => s.Name));
+        Assert.Equal(new[] { "Run", "Zones", "Clashes", "WorkPlan", "Patterns" }, plan.Workbook.Select(s => s.Name));
         var zones = plan.Workbook[1];
         Assert.Equal("zoneId", zones.Columns[0]);
         var radiusColumn = zones.Columns.IndexOf("radiusMm");
@@ -226,6 +226,118 @@ public sealed class ClashZoneRunPlannerTests
         var b = JsonConvert.SerializeObject(ClashZoneRunPlanner.Plan(new List<ClashZoneRawClash> { second, first }, Run("run-1"), null, null).Record);
 
         Assert.Equal(a, b);
+    }
+
+    [Fact]
+    public void Coordination_ChainCreatesBoundedWorkWithEveryResultLinkedOnce()
+    {
+        var chain = Enumerable.Range(0, 21).Select(i => Clash("g" + i, "pipe", "beam", i * 350, 0, 0)).ToList();
+        chain[0].AssignedTo = "Team 1";
+        var plan = ClashZoneRunPlanner.Plan(chain, Run("chain"), new ClashZoneRunOptions { EpsMm = 400 }, null);
+        Assert.Equal(2, plan.Record.Zones.Count);
+        Assert.All(plan.Record.Zones, z => Assert.True(z.MaxX - z.MinX <= 6000));
+        var work = Table(plan.Workbook, "WorkPlan");
+        Assert.Equal(3, work.Count);
+        var rows = Table(plan.Workbook, "Clashes");
+        Assert.Equal(21, rows.Select(c => c["resultGuid"]).Distinct().Count());
+        Assert.All(rows, c =>
+        {
+            var job = Assert.Single(work, w => Equals(w["rank"], c["workRank"]));
+            Assert.Equal(job["zoneId"], c["zoneId"]);
+            Assert.Equal(job["assignedTo"], c["assignedTo"]);
+            Assert.Equal("pipes.rvm", c["sourceFileA"]);
+        });
+        Assert.Empty(Table(plan.Workbook, "Patterns"));
+    }
+
+    [Fact]
+    public void Coordination_RecurrenceNeedsDistinctCounterpartsAndReliableSourceIds()
+    {
+        var rows = Enumerable.Range(0, 4).Select(i => Clash("g" + i, "pipe", "beam" + i, i * 5000, 0, 0)).ToList();
+        rows[3].SourceFileA = "different.rvm";
+        rows.Add(Clash("g4", "pipe", "other", 30000, 0, 0, "Resolved"));
+        rows.Add(Clash("g5", "pipe", "beam1", 5000, 0, 0));
+        var options = new ClashZoneRunOptions { Statuses = new[] { "New", "Resolved" } };
+        ClashZoneRunPlan Plan() => ClashZoneRunPlanner.Plan(rows, Run("repeat"), options, null);
+        var plan = Plan();
+        var pattern = Assert.Single(Table(plan.Workbook, "Patterns"));
+        Assert.Equal(3, pattern["distinctPeers"]);
+        Assert.Equal(3, pattern["zones"]);
+        Assert.Equal("checkCommonElevation", pattern["review"]);
+        Assert.Equal(10000.0, pattern["xySpanMm"]);
+        Assert.Equal("id-pipe", pattern["itemId"]);
+        Assert.Equal(4, Table(plan.Workbook, "WorkPlan").Count);
+        Assert.Equal(3, Table(plan.Workbook, "WorkPlan")[0]["maxRecurringPeers"]);
+        Assert.Null(Table(plan.Workbook, "Clashes").Single(r => Equals("g4", r["resultGuid"]))["workRank"]);
+        rows.Reverse();
+        Assert.Equal(JsonConvert.SerializeObject(plan.Workbook), JsonConvert.SerializeObject(Plan().Workbook));
+        var row = rows.Single(c => c.ResultGuid == "g0");
+        row.WeakAssociation = true;
+        Assert.Empty(Table(Plan().Workbook, "Patterns"));
+        row.WeakAssociation = false;
+        row.StableIdA = row.ItemPathA;
+        Assert.Empty(Table(Plan().Workbook, "Patterns"));
+    }
+
+    [Fact]
+    public void Coordination_MissingTestAndPartialRunDoNotProveResolution()
+    {
+        var prior = Run("before");
+        prior.Tests.Add("omitted");
+        var clash = Clash("a", "pipe", "beam", 0, 0, 0);
+        clash.TestName = "omitted";
+        var previous = RoundTrip(ClashZoneRunPlanner.Plan(new[] { clash }, prior, null, null).Record);
+        var current = Run("now");
+        current.Coverage = new ClashZoneCoverage { Truncated = true };
+        var plan = ClashZoneRunPlanner.Plan(new List<ClashZoneRawClash>(), current, null, previous);
+        var checks = Table(plan.ComparisonWorkbook, "Coverage");
+        Assert.Contains(checks, c => Equals(c["check"], "omitted") && Equals(c["state"], "testMissing"));
+        Assert.Contains(checks, c => Equals(c["state"], "partial"));
+        Assert.Contains(checks, c => Equals(c["state"], "unknown"));
+        Assert.Equal("testMissing", Assert.Single(Table(plan.ComparisonWorkbook, "Disappeared"))["review"]);
+        Assert.Contains(plan.Record.Warnings, w => w.Contains("resolution"));
+        Assert.Empty(Table(plan.Workbook, "WorkPlan"));
+        using var stream = new MemoryStream();
+        XlsxWorkbookWriter.Write(stream, plan.ComparisonWorkbook);
+        Assert.True(stream.Length > 0);
+    }
+
+    [Fact]
+    public void Coordination_SameNamesDoNotHideReplacedTestsOrFilterChanges()
+    {
+        var run = Run("before");
+        run.Coverage = new ClashZoneCoverage { TestGuids = new[] { Guid.Parse("fc99de00-f822-4380-8de0-553a3ea0bb91") } };
+        var previous = RoundTrip(ClashZoneRunPlanner.Plan(new[] { Clash("g", "a", "b", 0, 0, 0) }, run, null, null).Record);
+        run.RunId = "after";
+        ClashZoneRunPlan Compare() => ClashZoneRunPlanner.Plan(Array.Empty<ClashZoneRawClash>(), run, null, previous);
+        string Review() => (string)Assert.Single(Table(Compare().ComparisonWorkbook, "Disappeared"))["review"];
+        Assert.Equal("verifyResult", Review());
+        run.Coverage.IncludeIgnored = true;
+        Assert.Equal("scopeChanged", Review());
+        run.Coverage.IncludeIgnored = false;
+        run.Coverage.TestGuids = new[] { Guid.Parse("7e637c55-32e4-4cd0-b08c-7151d6749437") };
+        Assert.Equal("scopeChanged", Review());
+        run.Coverage.MissingPoints = 2;
+        Assert.Equal("partial", Review());
+        run.Coverage = null;
+        Assert.Equal("unknown", Review());
+    }
+
+    [Fact]
+    public void Coordination_NearCoincidentPointsAreNotIndependentEvidence()
+    {
+        var rows = Enumerable.Range(0, 3).Select(i => Clash("g" + i, "pipe", "beam" + i, i, 0, i)).ToList();
+        ClashZoneRunPlan Plan() => ClashZoneRunPlanner.Plan(rows, Run("sample"), new ClashZoneRunOptions { Mode = "points" }, null);
+        Assert.Empty(Table(Plan().Workbook, "Patterns"));
+        rows[2].Z = 2000;
+        Assert.Equal("checkSharedItem", Assert.Single(Table(Plan().Workbook, "Patterns"))["review"]);
+    }
+
+    private static List<Dictionary<string, object>> Table(IList<XlsxSheet> sheets, string name)
+    {
+        var sheet = Assert.Single(sheets, s => s.Name == name);
+        Assert.All(sheet.Rows, row => Assert.Equal(sheet.Columns.Count, row.Count));
+        return sheet.Rows.Select(row => sheet.Columns.Zip(row).ToDictionary(p => p.First, p => p.Second)).ToList();
     }
 
     private static ClashZoneRunRecord RoundTrip(ClashZoneRunRecord record)
