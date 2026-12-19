@@ -23,7 +23,8 @@ namespace NavisHelper.WPF
         /// <summary>Необратимое (удалить/сбросить/изолировать) — красный текст и рамка.</summary>
         Destructive,
         Section,
-        Markup
+        Markup,
+        Settings
     }
 
     /// <summary>
@@ -142,6 +143,7 @@ namespace NavisHelper.WPF
         private static Style _neutralButtonStyle;
         private static Style _sectionButtonStyle;
         private static Style _markupButtonStyle;
+        private static Style _settingsButtonStyle;
         private static Style _primaryButtonStyle;
         private static Style _destructiveButtonStyle;
         private static Style _textBoxStyle;
@@ -171,6 +173,10 @@ namespace NavisHelper.WPF
                     return _markupButtonStyle ?? (_markupButtonStyle = BuildFlatButtonStyle(
                         BusyBg, Rgb(255, 237, 177), Rgb(249, 222, 129),
                         Rgb(100, 71, 8), TableSelectionBorder, Rgb(100, 71, 8)));
+                case ButtonKind.Settings:
+                    return _settingsButtonStyle ?? (_settingsButtonStyle = BuildFlatButtonStyle(
+                        Rgb(241, 237, 249), Rgb(230, 222, 245), Rgb(218, 206, 238),
+                        Rgb(101, 78, 139), Rgb(202, 190, 222), GroupNavigation));
                 case ButtonKind.Destructive:
                     return _destructiveButtonStyle ?? (_destructiveButtonStyle = BuildFlatButtonStyle(
                         NeutralBtnBg, DestructiveHoverBg, DestructivePressedBg, DestructiveText, DestructiveBorder, DestructiveText));
@@ -447,7 +453,7 @@ namespace NavisHelper.WPF
             return style;
         }
 
-        private static Style BuildSegmentedTrackRadioStyle()
+        private static Style BuildSegmentedTrackRadioStyle(bool showSelectionMark)
         {
             var template = new ControlTemplate(typeof(RadioButton));
             var border = new FrameworkElementFactory(typeof(WpfBorder), "Bd");
@@ -462,7 +468,22 @@ namespace NavisHelper.WPF
             content.SetValue(ContentPresenter.MarginProperty,
                 new TemplateBindingExtension(Control.PaddingProperty));
             content.SetValue(ContentPresenter.RecognizesAccessKeyProperty, true);
-            border.AppendChild(content);
+            if (showSelectionMark)
+            {
+                var row = new FrameworkElementFactory(typeof(StackPanel));
+                row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+                row.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+                var check = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path), "Check");
+                check.SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M1,6 L5,10 12,2"));
+                check.SetValue(System.Windows.Shapes.Shape.StrokeProperty, AccentText);
+                check.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 2.0);
+                check.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+                check.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+                row.AppendChild(check);
+                row.AppendChild(content);
+                border.AppendChild(row);
+            }
+            else border.AppendChild(content);
             template.VisualTree = border;
 
             var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
@@ -470,6 +491,8 @@ namespace NavisHelper.WPF
             template.Triggers.Add(hover);
 
             var selected = new Trigger { Property = ToggleButton.IsCheckedProperty, Value = true };
+            if (showSelectionMark)
+                selected.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Visible, "Check"));
             selected.Setters.Add(new Setter(WpfBorder.BackgroundProperty, Accent, "Bd"));
             selected.Setters.Add(new Setter(Control.ForegroundProperty, AccentText));
             selected.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.SemiBold));
@@ -670,7 +693,8 @@ namespace NavisHelper.WPF
             int initialIndex,
             Action<int> onChanged,
             out Action<int> selectSegment,
-            out RadioButton[] segmentButtons)
+            out RadioButton[] segmentButtons,
+            bool showSelectionMark = false)
         {
             if (headers == null || contents == null || headers.Length != contents.Length || headers.Length == 0)
                 throw new ArgumentException("Segmented headers and contents must be non-empty and have equal lengths.");
@@ -693,7 +717,7 @@ namespace NavisHelper.WPF
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(2),
                 Margin = new Thickness(0, 0, 0, Gap + 2),
-                HorizontalAlignment = HorizontalAlignment.Left,
+                HorizontalAlignment = showSelectionMark ? HorizontalAlignment.Stretch : HorizontalAlignment.Left,
                 Child = trackPanel
             };
             Grid.SetRow(switcherTrack, 0);
@@ -703,7 +727,7 @@ namespace NavisHelper.WPF
             var radios = new RadioButton[headers.Length];
             segmentButtons = radios;
             var suppress = false;
-            var trackRadioStyle = BuildSegmentedTrackRadioStyle();
+            var trackRadioStyle = BuildSegmentedTrackRadioStyle(showSelectionMark);
 
             for (int i = 0; i < headers.Length; i++)
             {
@@ -718,9 +742,9 @@ namespace NavisHelper.WPF
                     Content = headers[i],
                     GroupName = groupName,
                     FontSize = FontBody,
-                    MinWidth = 104,
+                    MinWidth = showSelectionMark ? 0 : 104,
                     MinHeight = 26,
-                    Padding = new Thickness(14, 4, 14, 4),
+                    Padding = showSelectionMark ? new Thickness(5, 5, 5, 5) : new Thickness(14, 4, 14, 4),
                     Margin = new Thickness(1, 0, 1, 0),
                     Cursor = Cursors.Hand,
                     IsChecked = i == initialIndex,

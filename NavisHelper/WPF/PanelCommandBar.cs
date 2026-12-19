@@ -18,6 +18,8 @@ namespace NavisHelper.WPF
         private readonly Button[] _commands;
         private readonly int _fullCommandCount;
         private readonly Button _mode;
+        private readonly Button _settings;
+        private readonly Button _about;
         private readonly Button _sizes;
         private readonly Button _more;
         private readonly ToolTip _status;
@@ -25,8 +27,8 @@ namespace NavisHelper.WPF
         private int _size;
         private bool _compact;
 
-        internal PanelCommandBar(PanelLocalizationBindings bindings, WrapPanel row, IEnumerable<Button> extras, Action<bool> changeMode,
-            int initialSize, Action<int> saveSize)
+        internal PanelCommandBar(PanelLocalizationBindings bindings, WrapPanel row, IEnumerable<Button> extras,
+            Action showSettings, Action showAbout, Action<bool> changeMode, int initialSize, Action<int> saveSize)
         {
             _size = initialSize == 16 || initialSize == 48 ? initialSize : 32;
             _bindings = bindings;
@@ -38,6 +40,12 @@ namespace NavisHelper.WPF
             _mode = ViewIconButton.Create(bindings, "M2,3 H18 V15 H2 Z M2,8 H18 M6,5.5 H6.5 M9,5.5 H9.5 M12,5.5 H12.5",
                 "Panel_CommandBar_Mini", null, () => changeMode(!_compact), 28);
             bindings.BindAction(_mode, "CommandBar.Mode", UpdateModeLabel);
+            _settings = ViewIconButton.Create(bindings,
+                "M8.5,1 H11.5 L12,3.3 13.5,4 15.5,2.8 17.6,5 16.4,7 17,8.5 19,9 V12 L16.8,12.5 16.2,14 17.4,16 15.3,18.1 13.3,16.9 12,17.5 11.5,20 " +
+                "H8.5 L8,17.5 6.7,16.9 4.7,18.1 2.6,16 3.8,14 3.2,12.5 1,12 V9 L3,8.5 3.6,7 2.4,5 4.5,2.8 6.5,4 8,3.3 Z M7,10.5 A3,3 0 1 1 13,10.5 A3,3 0 1 1 7,10.5",
+                "Panel_CommandPalette_Settings_Title", "Panel_CommandPalette_Settings_Description", showSettings, 28, ButtonKind.Settings);
+            _about = ViewIconButton.Create(bindings, "M2,10 A8,8 0 1 1 18,10 A8,8 0 1 1 2,10 M10,6 V6.3 M8.5,9 H10 V14 M8.5,14 H11.5",
+                "Settings_About_Section", "Settings_About_Open_ToolTip", showAbout, 28);
 
             _sizes = new Button { Width = 36, Padding = new Thickness(0), Style = UiTheme.ButtonStyle(ButtonKind.Neutral) };
             bindings.BindToolTip(_sizes, "Panel_CommandBar_Size");
@@ -70,7 +78,7 @@ namespace NavisHelper.WPF
                 _more.ContextMenu.Items.Add(item);
             }
             var layout = new DockPanel();
-            foreach (var button in new[] { _mode, _sizes, _more })
+            foreach (var button in new[] { _mode, _settings, _about, _sizes, _more })
             {
                 button.Margin = new Thickness(0);
                 DockPanel.SetDock(button, Dock.Right);
@@ -126,7 +134,7 @@ namespace NavisHelper.WPF
 
         private void UpdateLayout()
         {
-            _mode.Height = _sizes.Height = _more.Height = _compact ? Math.Max(22, _size) : 27;
+            _settings.Height = _about.Height = _mode.Height = _sizes.Height = _more.Height = _compact ? Math.Max(22, _size) : 27;
             _sizes.Visibility = _compact ? Visibility.Visible : Visibility.Collapsed;
             _sizes.Content = _size.ToString();
             UpdateSizeName();
@@ -149,7 +157,12 @@ namespace NavisHelper.WPF
 
         private void UpdateOverflow()
         {
-            double free = Element.ActualWidth - Element.Padding.Left - Element.Padding.Right - _mode.Width - _sizes.Width;
+            double available = Element.ActualWidth - Element.Padding.Left - Element.Padding.Right;
+            // Leave room for all five fixed controls even at Mini's minimum width of 140.
+            bool narrow = _compact && available < 144;
+            _settings.Width = _about.Width = _mode.Width = narrow ? 24 : 28;
+            _sizes.Width = narrow ? 32 : 36;
+            double free = available - _mode.Width - _settings.Width - _about.Width - _sizes.Width;
             bool overflow = _compact && free < _commands.Length * (_size + Gap);
             int visible = _compact
                 ? Math.Max(0, (int)((free - (overflow ? _more.Width : 0)) / (_size + Gap)))

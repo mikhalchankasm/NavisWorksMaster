@@ -44,11 +44,17 @@ namespace NavisHelper.WPF
             var content = new StackPanel { Margin = new Thickness(4, 2, 4, 1) };
             content.Children.Add(sliderRow);
             content.Children.Add(actions);
-            Element = new Expander { IsExpanded = false, Content = content, Margin = new Thickness(0, 2, 0, 7), FontSize = 11 };
-            bindings.BindHeader(Element, "Panel_Surroundings_Title");
+            var header = new TextBlock { FontWeight = FontWeights.SemiBold, Foreground = UiTheme.GroupExport };
+            bindings.BindText(header, "Panel_Surroundings_Title");
+            Element = new Border
+            {
+                BorderBrush = UiTheme.SplitterHover, BorderThickness = new Thickness(1), Background = UiTheme.TableFooterBg,
+                Margin = new Thickness(0, 2, 0, 7), Padding = new Thickness(5, 3, 5, 3), CornerRadius = new CornerRadius(4),
+                Child = new Expander { IsExpanded = false, Header = header, Content = content, FontSize = UiTheme.FontBody }
+            };
         }
 
-        internal Expander Element { get; }
+        internal Border Element { get; }
 
         internal void ResetIfDocumentChanged(Document document, HashSet<ModelItem> roots)
         {

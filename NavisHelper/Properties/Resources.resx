@@ -250,7 +250,7 @@ Moves one level up the model tree (Ctrl+Q).</value>
     <value>Coloring</value>
   </data>
   <data name="Panel_Colors_Segment_Manual" xml:space="preserve">
-    <value>Manual</value>
+    <value>Manually</value>
   </data>
   <data name="Panel_Colors_ByName_Action" xml:space="preserve">
     <value>Colors By Name</value>
@@ -809,8 +809,8 @@ Keeps only geometric objects on the lowest level.</value>
   <data name="Panel_Tab_Export" xml:space="preserve">
     <value>Export</value>
   </data>
-  <data name="Panel_Tab_Settings" xml:space="preserve">
-    <value>⚙ Settings</value>
+  <data name="Panel_Settings_WindowTitle" xml:space="preserve">
+    <value>NavisHelper Settings</value>
   </data>
   <data name="Panel_Tab_Views" xml:space="preserve">
     <value>Views</value>
@@ -853,7 +853,7 @@ Keeps only geometric objects on the lowest level.</value>
     <value>The markers are created for the current model selection. The table stores named groups only for the current session: select a group to restore its objects in the model.</value>
   </data>
   <data name="Panel_Colors_Ai_ReadyHint" xml:space="preserve">
-    <value>The model and API key are configured on the “⚙ Settings” tab</value>
+    <value>Use the gear button at the top of the panel to set the model and API key.</value>
   </data>
   <data name="Panel_Thinking" xml:space="preserve">
     <value>Thinking</value>
@@ -2110,7 +2110,7 @@ Waiting for a response…
     <value>Settings</value>
   </data>
   <data name="Panel_CommandPalette_Settings_Description" xml:space="preserve">
-    <value>Open the Settings tab</value>
+    <value>Open the settings window</value>
   </data>
   <data name="Panel_CommandPalette_OpenLog_Title" xml:space="preserve">
     <value>Open log</value>
@@ -2406,7 +2406,8 @@ Cancel — stop without importing.</value></data>
   <data name="Panel_Clash_CopyFailed_Format" xml:space="preserve"><value>Failed to copy rows: {0}</value></data>
   <data name="Panel_Clash_AutoFitApplied" xml:space="preserve"><value>Column widths fitted to content (use bottom scrollbar to view full text)</value></data>
   <data name="Panel_Clash_AutoFitReset" xml:space="preserve"><value>Compact column widths restored</value></data>
-  <data name="Panel_Colors_Segment_Ai" xml:space="preserve"><value>AI Agent</value></data>
+  <data name="Panel_Colors_Segment_Ai" xml:space="preserve"><value>With AI agent</value></data>
+  <data name="Panel_Colors_Mode" xml:space="preserve"><value>Coloring mode</value></data>
   <data name="Panel_ClearFilter_ToolTip" xml:space="preserve"><value>Clear filter</value></data>
   <data name="Panel_Clash_TestCount_Format" xml:space="preserve"><value>Tests: {0} (selected: {1})</value></data>
   <data name="Panel_Clash_TestCountFiltered_Format" xml:space="preserve"><value>Tests: {0} of {1} (selected: {2})</value></data>
@@ -2514,12 +2515,12 @@ Cancel — stop without importing.</value></data>
   <data name="Panel_Colors_Ai_NoSelection" xml:space="preserve"><value>Select model objects before running AI coloring.</value></data>
   <data name="Panel_Colors_Ai_NoColorableObjects" xml:space="preserve"><value>The selection contains no objects that can be colored.</value></data>
   <data name="Panel_Colors_Ai_NoObjectNames" xml:space="preserve"><value>No usable object names were found in the selection.</value></data>
-  <data name="Panel_Colors_Ai_KeyRequired" xml:space="preserve"><value>Connect OpenRouter on the Settings tab before running AI coloring.</value></data>
+  <data name="Panel_Colors_Ai_KeyRequired" xml:space="preserve"><value>Connect OpenRouter in Settings before running AI coloring.</value></data>
   <data name="Panel_Colors_Ai_InvalidResponse" xml:space="preserve"><value>OpenRouter returned an incomplete or invalid color response. No local fallback was applied.</value></data>
   <data name="Panel_Colors_Ai_ResponseTooLarge" xml:space="preserve"><value>The OpenRouter response exceeded the size limit and was discarded. No colors were applied.</value></data>
   <data name="Panel_Colors_Ai_RequestFailed" xml:space="preserve"><value>The OpenRouter color request failed. No local fallback was applied. Check the connection and log.</value></data>
   <data name="Panel_Colors_Ai_NavisworksError" xml:space="preserve"><value>Navisworks could not apply the AI coloring result.</value></data>
-  <data name="Panel_Colors_Ai_InvalidModelId" xml:space="preserve"><value>Choose a full OpenRouter model ID in provider/model format on the Settings tab.</value></data>
+  <data name="Panel_Colors_Ai_InvalidModelId" xml:space="preserve"><value>Choose a full OpenRouter model ID in provider/model format in Settings.</value></data>
   <data name="Panel_Colors_Ai_LocalPalette_Action" xml:space="preserve"><value>Apply local palette</value></data>
   <data name="Panel_Colors_Ai_LocalPalette_ToolTip" xml:space="preserve"><value>Apply the selected palette locally without sending data to OpenRouter</value></data>
   <data name="Panel_Colors_Ai_DataNotice" xml:space="preserve"><value>OpenRouter coloring sends the display names of the selected objects to OpenRouter.</value></data>
@@ -2563,7 +2564,7 @@ Unique names: {2}</value></data>
   <data name="Settings_Ai_Model_Ready" xml:space="preserve"><value>The selected model supports structured outputs and is ready.</value></data>
   <data name="Settings_Ai_Status_WorkerInternalFailure" xml:space="preserve"><value>The OpenRouter worker encountered an internal failure.</value></data>
   <data name="Panel_Colors_Ai_CatalogUnavailable" xml:space="preserve"><value>The OpenRouter model catalog is unavailable. No paid color request was sent.</value></data>
-  <data name="Panel_Colors_Ai_ModelNotSelected" xml:space="preserve"><value>Choose a compatible model on the Settings tab. No paid color request was sent.</value></data>
+  <data name="Panel_Colors_Ai_ModelNotSelected" xml:space="preserve"><value>Choose a compatible model in Settings. No paid color request was sent.</value></data>
   <data name="Panel_Colors_Ai_ModelIncompatible" xml:space="preserve"><value>The selected model does not support structured outputs. No paid color request was sent.</value></data>
   <data name="Panel_Colors_Ai_TooManyObjects" xml:space="preserve"><value>The selection contains more than 200 unique object names. Reduce the selection; no paid color request was sent.</value></data>
   <data name="Panel_Colors_Ai_InsufficientOutputBudget" xml:space="preserve"><value>The confirmed provider output limit cannot fit the complete structured color response. No paid request was sent.</value></data>
