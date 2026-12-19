@@ -414,6 +414,7 @@ a new truncation flag appears on a contract without being documented.
 | `itemsTruncated`, `resultsTruncated`, `rowsTruncated` | `selection_property_report`, `selection_export_properties`, clash listings and reports | fewer rows than exist. `selection_export_properties` writes a file, so a truncated export is a report short of rows |
 | `itemsTruncated` | `selection_export_bounding_boxes` | selected items remain after this file's rows (`maxItems` or the request deadline); call again with `offset=nextOffset` and another `outputPath` |
 | `propertiesTruncated` | `item_properties_by_handle`, `selection_property_report`, `selection_export_properties`, `model_color_scheme` item facts | fewer properties per item than the item has |
+| `Coverage.Truncated` | `clash_zones_export` (`ClashZoneCoverage` in zones.json) | the raw scan hit maxResults. Comparison with either run truncated has partial coverage |
 | `commentsTruncated` | `clash_list_results` result summaries | fewer comments returned than `commentCount`, or a returned comment body was shortened |
 | `testsTruncated` | `clash_pair_tests_create`, `clash_run_batch`, `clash_run_resume`, `clash_run_status`, `cancel_clash_run`, `clash_manage_tests` | per-test rows exceed `maxTestRows`; `totalTestRowCount` and operation counters cover all tests |
 | `valuesTruncated` | `selection_distinct_property_values` | fewer distinct values than exist, so the set is not the full domain |
@@ -504,7 +505,7 @@ contract cannot skip that description.
 | `ScanTruncated` | `FindDuplicateGeometryResponse` |
 | `TestsTruncated` | `ClashManageTestsResponse`, `ClashPairTestsCreateResponse`, `ClashRunBatchResponse` |
 | `TraversalTruncated` | `FindItemsByBboxResponse`, `IsolateByBoxResponse` |
-| `Truncated` | `BuildMtrViewpointsResponse`, `ClashCommentSelectionResult`, `ClashGenerateReportResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashListResultsResponse`, `ClashListTestsResponse`, `ClashRenumberResultsResponse`, `ClashRootMatrixResponse`, `ClashSaveViewpointsResponse`, `ClashTestsSnapshotExportResponse`, `ExporterPluginOptions`, `GetItemTextureMappingResponse`, `ItemAppearanceResponse`, `ItemViewpointsResponse`, `ListItemChildrenResponse`, `ListRootItemsResponse`, `ListSavedViewpointsResponse`, `ListSelectionSetsResponse`, `SavedViewpointsImportResponse`, `SavedViewpointsSnapshotExportResponse`, `SelectedItemsAncestryResponse`, `SelectedItemsPreviewResponse`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionSetsBuildViewpointsResponse`, `SelectionSetsSnapshotExportResponse`, `VisibilityRootSummaryResult` |
+| `Truncated` | `BuildMtrViewpointsResponse`, `ClashCommentSelectionResult`, `ClashGenerateReportResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashListResultsResponse`, `ClashListTestsResponse`, `ClashRenumberResultsResponse`, `ClashRootMatrixResponse`, `ClashSaveViewpointsResponse`, `ClashTestsSnapshotExportResponse`, `ClashZoneCoverage`, `ExporterPluginOptions`, `GetItemTextureMappingResponse`, `ItemAppearanceResponse`, `ItemViewpointsResponse`, `ListItemChildrenResponse`, `ListRootItemsResponse`, `ListSavedViewpointsResponse`, `ListSelectionSetsResponse`, `SavedViewpointsImportResponse`, `SavedViewpointsSnapshotExportResponse`, `SelectedItemsAncestryResponse`, `SelectedItemsPreviewResponse`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionSetsBuildViewpointsResponse`, `SelectionSetsSnapshotExportResponse`, `VisibilityRootSummaryResult` |
 | `ValuesTruncated` | `SelectionDistinctPropertyValuesResponse` |
 
 <!-- END GENERATED TRUNCATION FLAG INVENTORY -->
@@ -1972,6 +1973,17 @@ The run folder contains UTF-8 `zones.json`, `zones.xlsx`, and ASCII `zones.ifc`
 with semi-transparent spheres in millimetres. A previous run adds
 `clash_zones_compare_<previousRunId>_<runId>.xlsx` and tracks new, persisting,
 moved and disappeared zones. No markers are appended to the document.
+
+In `zones.xlsx`, join `WorkPlan.rank` to `Clashes.workRank` within a run. Each work
+item covers one zone and one recorded assignee. Only New, Active and Reviewed
+results enter the plan. `Patterns` suggests checks for a shared item observed
+with at least three different peers across at least three zones. Verify the
+geometry before acting. IDs may be local to the source file.
+
+The comparison workbook adds `Coverage`. Check for changed test GUIDs, selection,
+filters, missing points and truncation before interpreting changes. Older
+`zones.json` files without `Coverage` provide names only. A missing name can be
+a rename. A disappeared zone never establishes resolution.
 
 `ClashZoneExportResponse` includes `runId`, `previousRunId`, `runDirectory`, `mode`,
 `applied`, `matchedTestCount`, `rawClashCount`, `drawnClashCount`, `excludedByStatusCount`,
