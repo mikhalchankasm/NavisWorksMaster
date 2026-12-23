@@ -103,6 +103,9 @@ public sealed class NativeActionTests
     [InlineData("Точки привязки", "set_view_display_settings", "snapPoints")]
     [InlineData("Текст", "set_view_display_settings", "text")]
     [InlineData("От точки к точке", "measure_points", "operation=distance")]
+    [InlineData("От точки до нескольких точек", "measure_points", "operation=many")]
+    [InlineData("Указать линию", "measure_points", "operation=path")]
+    [InlineData("Суммировать", "measure_points", "operation=pairs")]
     [InlineData("Угол", "measure_points", "operation=angle")]
     [InlineData("Площадь", "measure_points", "operation=area")]
     [InlineData("Переместить", "transform_items", "operation=translate")]
@@ -119,6 +122,19 @@ public sealed class NativeActionTests
         var filtered = Assert.Single(Find(label, "all", true), x => x.Tool == tool);
         Assert.Equal(tool == "measure_points" ? "available" : "read_only", filtered.Status);
         if (label == "Масштаб") Assert.Equal(new[] { "transform_items", "zoom_to_selection" }, Find(label).Select(item => item.Tool));
+    }
+
+    [Theory]
+    [InlineData("Преобразования", "transform_items", "operation=transforms")]
+    [InlineData("Ссылки", "item_hyperlinks", "operation=hyperlinks")]
+    public void UnqualifiedRibbonNounsOfferAlternativesToDocumentReset(string label, string alternative, string reset)
+    {
+        var matches = Find(label);
+        Assert.Contains(matches, item => item.Tool == alternative);
+        var entry = Assert.Single(matches, item => item.Tool == "reset_item_overrides");
+        Assert.Contains(reset, entry.Parameters);
+        Assert.Contains("scope=document", entry.Parameters);
+        Assert.Contains("apply=false", entry.Parameters);
     }
 
     [Fact]

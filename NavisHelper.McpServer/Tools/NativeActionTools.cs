@@ -40,9 +40,10 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Edit links", "редактировать ссылки|изменить ссылку|edit hyperlink", "item_hyperlinks",
             "operation=edit, matchHandle, index, expectedName, expectedUrl, name and url required, apply=false"),
         new("Point to point", "от точки к точке|расстояние между точками|измерить расстояние между точками", "measure_points", "operation=distance, points required (coordinates only)"),
-        new("Point to many", "от точки к нескольким точкам|point to multiple points", "measure_points", "operation=many, points required (coordinates only)"),
-        new("Point line", "цепочка точек|длина ломаной|point string", "measure_points", "operation=path, points required (coordinates only)"),
-        new("Accumulate", "суммарное расстояние|сумма отрезков", "measure_points", "operation=pairs, points required (coordinates only)"),
+        new("Point to many", "от точки до нескольких точек|от точки к нескольким точкам|point to multiple points",
+            "measure_points", "operation=many, points required (coordinates only)"),
+        new("Point line", "указать линию|цепочка точек|длина ломаной|point string", "measure_points", "operation=path, points required (coordinates only)"),
+        new("Accumulate", "суммировать|суммарное расстояние|сумма отрезков", "measure_points", "operation=pairs, points required (coordinates only)"),
         new("Measure angle", "угол|измерить угол|angle", "measure_points", "operation=angle, points required (vertex second, coordinates only)"),
         new("Measure area", "площадь|измерить площадь|area", "measure_points", "operation=area, points required (planar coordinates only)"),
         new("Show all", "показать все|покажи все|unhide all|снять скрытие|сними скрытие|сбросить изоляцию|reset isolation", "show_all", "apply=false"),
@@ -119,6 +120,11 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         if (text is "сбросить раскраску" or "сбросить все цвета" or "сбросить внешний вид" or "reset colors"
             or "appearance" or "reset appearance" or "reset transparency" or "сбросить прозрачность" or "сброс внешнего вида" or "сбросить цвет")
             matches = Entries.Where(e => e.Tool == "reset_appearance").ToList();
+
+        if (text is "преобразования" or "transforms")
+            matches = Entries.Where(e => e.Tool == "transform_items" || e.Action == "Reset all transforms").ToList();
+        if (text is "ссылки" or "links")
+            matches = Entries.Where(e => e.Tool == "item_hyperlinks" || e.Action == "Reset all hyperlinks").ToList();
 
         return matches.Select(e =>
         {
