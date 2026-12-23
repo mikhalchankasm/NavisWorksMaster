@@ -40,6 +40,23 @@ namespace NavisHelper.Agent.Services
             }
 
             var mode = SelectItemsRules.NormalizeMode(request.Mode);
+            if (mode == SelectItemsModes.All || mode == SelectItemsModes.Invert)
+            {
+                if (HostRequestDeadline.Current?.ShouldStop == true)
+                    throw new OperationCanceledException();
+                var selection = document.CurrentSelection;
+                return SelectItemsRules.ApplyDocumentMode(request, selection.SelectAll, () =>
+                {
+                    using (var inverse = new ModelItemCollection(selection.SelectedItems))
+                    {
+                        inverse.Invert(document);
+                        if (HostRequestDeadline.Current?.ShouldStop == true)
+                            throw new OperationCanceledException();
+                        selection.CopyFrom(inverse);
+                    }
+                }, () => selection.SelectedItems.Count);
+            }
+
             var response = new SelectItemsResponse { Mode = mode };
             var itemsToSelect = new List<ModelItem>();
             // Keyed by ModelItem, whose Equals compares the underlying native object.

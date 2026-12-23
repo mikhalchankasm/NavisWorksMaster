@@ -8,6 +8,8 @@ namespace NavisHelper.Agent.Contracts
         public const string Replace = "replace";
         public const string Add = "add";
         public const string Remove = "remove";
+        public const string All = "all";
+        public const string Invert = "invert";
     }
 
     public static class VisibilityScopes
@@ -64,20 +66,45 @@ namespace NavisHelper.Agent.Contracts
 
     public static class SelectItemsRules
     {
+        private const string ModeError = "mode must be 'replace', 'add', 'remove', 'all', or 'invert'.";
+
+        private static string ParseMode(string mode)
+        {
+            var value = string.IsNullOrWhiteSpace(mode) ? SelectItemsModes.Replace : mode.Trim().ToLowerInvariant();
+            switch (value)
+            {
+                case SelectItemsModes.Replace:
+                case SelectItemsModes.Add:
+                case SelectItemsModes.Remove:
+                case SelectItemsModes.All:
+                case SelectItemsModes.Invert:
+                    return value;
+                default:
+                    return null;
+            }
+        }
+
         public static string NormalizeMode(string mode)
         {
-            if (string.IsNullOrWhiteSpace(mode))
-                return SelectItemsModes.Replace;
+            return ParseMode(mode) ?? throw new ArgumentException(ModeError, nameof(mode));
+        }
 
-            var normalized = mode.Trim().ToLowerInvariant();
-            if (normalized == SelectItemsModes.Replace ||
-                normalized == SelectItemsModes.Add ||
-                normalized == SelectItemsModes.Remove)
-            {
-                return normalized;
-            }
+        public static SelectItemsResponse ApplyDocumentMode(SelectItemsRequest request, Action selectAll, Action invert, Func<int> count)
+        {
+            var error = DescribeError(request);
+            if (error != null)
+                throw new ArgumentException(error, nameof(request));
 
-            throw new ArgumentException("mode must be 'replace', 'add', or 'remove'.", nameof(mode));
+            var mode = NormalizeMode(request.Mode);
+            if (mode == SelectItemsModes.All)
+                selectAll();
+            else if (mode == SelectItemsModes.Invert)
+                invert();
+            else
+                throw new ArgumentException("Expected a document selection mode.", nameof(request));
+
+            var total = count();
+            return new SelectItemsResponse { Mode = mode, SelectedItemCount = total, TotalSelectedItemCount = total };
         }
 
         public static string DescribeError(SelectItemsRequest request)
@@ -85,15 +112,14 @@ namespace NavisHelper.Agent.Contracts
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
 
-            if (!string.IsNullOrWhiteSpace(request.Mode))
+            var mode = ParseMode(request.Mode);
+            if (mode == null)
+                return ModeError;
+            if (mode == SelectItemsModes.All || mode == SelectItemsModes.Invert)
             {
-                var normalized = request.Mode.Trim().ToLowerInvariant();
-                if (normalized != SelectItemsModes.Replace &&
-                    normalized != SelectItemsModes.Add &&
-                    normalized != SelectItemsModes.Remove)
-                {
-                    return "mode must be 'replace', 'add', or 'remove'.";
-                }
+                return request.Clear || request.MatchHandles?.Count > 0
+                    ? "Document selection modes take no matchHandles or clear=true."
+                    : null;
             }
 
             var hasHandles = request.MatchHandles != null &&
