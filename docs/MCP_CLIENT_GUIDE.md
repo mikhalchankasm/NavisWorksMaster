@@ -216,6 +216,13 @@ For top-level appended model filenames or source nodes, prefer:
 4. `selected_items_preview`
 5. `zoom_to_selection`, `fit_all`, or dry-run visibility tools
 
+To search **inside** a displayed file, use `find_items(scope="under_named_node", scopeNodeName="Area.rvm", query="Ramp", comparison="contains")`. Both `find_items` and `start_find_items` prefer exact model filenames at depth 0 or 1. Use the printed `scopeNodePath` for a deeper namesake or a generic container such as `SITE`.
+
+For a large NWD, especially when the filename comes from Source File or the host predates 2.38.1.0, use two calls on the same host and document:
+
+1. Call `find_root_items_by_name(names=["Area.rvm"], modelFilesOnly=true)`. Keep the default depth so appended files inside the NWD are included.
+2. Check that the match has `itemCount=1` and verify the preview. Pass its `matchHandle` as `scopeHandle` in `find_items(scope="under_handle", scopeHandle=handle, query="Ramp", comparison="contains")`. A multi-item handle searches every matched subtree.
+
 Use generic `find_items` only for property/category searches. Prefer display `category` + `property` names with `dataType`; treat `categoryInternal` / `propertyInternal` as optional fallback fields. Hard limit is exactly one logical query/search per call; run multiple targets as separate sequential calls and check `host_status` before retrying after `request_timeout`.
 
 Navisworks search conditions do not support parentheses, and AND binds more strongly than OR. Therefore `A OR B OR C AND D` means `A OR B OR (C AND D)`. To express `(A OR B OR C) AND D`, distribute the shared condition: `(A AND D) OR (B AND D) OR (C AND D)`. Use the per-condition `logicalOperator` flags to encode those branches; do not rely on `combineOperator=any` as a grouping mechanism.
@@ -589,6 +596,8 @@ Use `list_selection_sets` before modifying sets or folders. Its `itemId` is dupl
 - `fileVersion`, a year from `2015` to `2027`, writes the format of that Navisworks version. For example, a `"2018"` file opens in Navisworks 2016 and later; a file saved in the 2027 format does not open in 2026.
 
 The response reports `published`, `texturesEmbedded` and `fileVersion`. Automation scripts, for example a nightly NWF to NWD conversion, get the same through the plugin's add-in: `ExecuteAddInPlugin("PublishNwd.CBC", @"D:\out\model.nwd", "embedTextures", "version=2018")`. It returns `0` on success and `1` on error, without dialogs.
+
+**External batch builds.** In one Navisworks 2026 installation, `FiletoolsTaskRunner.exe /lang en-US` returned exit code 0 without producing an NWD. Running without `/lang` and with a UTF-16 input list worked there. Check that each run creates a fresh, nonempty output before accepting it. This observation concerns the external runner only.
 
 ## Write Safety
 
