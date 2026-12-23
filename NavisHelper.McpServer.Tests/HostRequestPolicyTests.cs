@@ -83,6 +83,102 @@ public sealed class RequiredItemsTests
     }
 }
 
+public sealed class ModelFilesTests
+{
+    private readonly ModelFilesCommand _command = new();
+    private readonly ModelFilesRequest _request = new()
+    {
+        Operation = "append",
+        Paths = new() { Path.GetFullPath("one.nwc"), Path.GetFullPath("two.nwc") },
+    };
+    private int _models = 1;
+    private int _clears;
+    private readonly List<string> _calls = new();
+
+    private ModelFilesResponse Run(string version = "1", bool stop = false, bool ok = true, bool fail = false)
+    {
+        bool Import(string mode, string[] paths)
+        {
+            _calls.Add(mode);
+            _models += paths.Length;
+            if (fail) throw new IOException();
+            return ok;
+        }
+        return _command.Run(_request, "document", () => _models, p => p.EndsWith("two.nwc") ? version : "1",
+            () => stop, paths => Import("append", paths), paths => Import("merge", paths), () => ++_clears);
+    }
+
+    private void Preview()
+    {
+        var result = Run();
+        Assert.Equal("preview", result.Status);
+        Assert.Empty(_calls);
+        _request.PreviewId = result.PreviewId;
+        _request.Apply = true;
+    }
+
+    [Theory]
+    [InlineData("append")]
+    [InlineData("merge")]
+    public void AppliesOneBatchOnce(string operation)
+    {
+        _request.Operation = operation;
+        Preview();
+        var result = Run();
+        Assert.Equal("completed", result.Status);
+        Assert.Equal(1, result.ModelCountBefore);
+        Assert.Equal(3, result.ModelCountAfter);
+        Assert.Equal(_request.Paths, result.Paths);
+        Assert.Throws<ArgumentException>(() => Run());
+        Assert.Equal(operation, Assert.Single(_calls));
+        Assert.Equal(1, _clears);
+    }
+
+    [Fact]
+    public void RejectsMissingRelativeRepeatedAndUnknownInputs()
+    {
+        Assert.Throws<ArgumentException>(() => Run(version: null));
+        _request.Operation = "other";
+        Assert.Throws<ArgumentException>(() => Run());
+        _request.Operation = "merge";
+        _request.Paths[1] = "relative.nwc";
+        Assert.Throws<ArgumentException>(() => Run());
+        _request.Paths[1] = _request.Paths[0].ToUpperInvariant();
+        Assert.Throws<ArgumentException>(() => Run());
+        Assert.Empty(_calls);
+    }
+
+    [Fact]
+    public void BlocksStaleBatchesAndCancellation()
+    {
+        Preview();
+        Assert.Throws<ArgumentException>(() => Run(version: "2"));
+        Assert.Throws<ArgumentException>(() => Run(version: null));
+        Assert.Throws<OperationCanceledException>(() => Run(stop: true));
+        _request.Operation = "merge";
+        Assert.Throws<ArgumentException>(() => Run());
+        _request.Operation = "append";
+        _command.Invalidate();
+        Assert.Throws<ArgumentException>(() => Run());
+        Assert.Empty(_calls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NoRetriesOrRollbackClaims(bool fail)
+    {
+        Preview();
+        var result = Run(ok: false, fail: fail);
+        Assert.Equal("uncertain", result.Status);
+        Assert.NotNull(result.Warning);
+        Assert.Equal(3, result.ModelCountAfter);
+        Assert.Equal(1, _clears);
+        Assert.Throws<ArgumentException>(() => Run());
+        Assert.Single(_calls);
+    }
+}
+
 public sealed class HostRequestPolicyTests
 {
     public static TheoryData<string, HostRequestGateBypassKind, bool> KnownCommands => new()
@@ -141,7 +237,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(132, commands.Length);
+        Assert.Equal(133, commands.Length);
         Assert.Equal(
             new[]
             {

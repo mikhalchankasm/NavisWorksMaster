@@ -25,9 +25,37 @@ using Newtonsoft.Json.Serialization;
 
 namespace NavisHelper.Agent.Host
 {
+    internal sealed class ModelFilesService
+    {
+        private readonly ModelFilesCommand _command = new ModelFilesCommand();
+
+        public void Invalidate() => _command.Invalidate();
+
+        public ModelFilesResponse Execute(Document document, ModelFilesRequest request, Action invalidate)
+        {
+            try
+            {
+                return _command.Run(request, document.FileName ?? string.Empty, () => document.Models.Count(),
+                    path =>
+                    {
+                        var file = new System.IO.FileInfo(path);
+                        return file.Exists ? file.Length + "/" + file.LastWriteTimeUtc.Ticks : null;
+                    },
+                    () => HostRequestDeadline.Current?.ShouldStop == true,
+                    paths => document.TryAppendFiles(paths), paths => document.TryMergeFiles(paths), invalidate);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message);
+            }
+        }
+    }
+
+
     internal sealed partial class AgentHostService : IDisposable
     {
 
+        private readonly ModelFilesService _modelFiles = new ModelFilesService();
         private DocumentModels _trackedReportModels;
 
         private HostStatusResponse BuildHostStatus(Document document)
@@ -175,6 +203,7 @@ namespace NavisHelper.Agent.Host
 
         private void OnActiveDocumentChanging(object sender, EventArgs e)
         {
+            _modelFiles.Invalidate();
             _lastKnownModelCount = 0;
             _lastKnownRootItemCount = 0;
             _clashIsolationService.ResetForDocumentChange(Autodesk.Navisworks.Api.Application.ActiveDocument);
@@ -190,6 +219,7 @@ namespace NavisHelper.Agent.Host
 
         private void OnActiveDocumentChanged(object sender, EventArgs e)
         {
+            _modelFiles.Invalidate();
             _lastKnownModelCount = 0;
             _lastKnownRootItemCount = 0;
             var document = Autodesk.Navisworks.Api.Application.ActiveDocument;
@@ -206,6 +236,7 @@ namespace NavisHelper.Agent.Host
 
         private void OnTrackedDocumentFileNameChanged(object sender, EventArgs e)
         {
+            _modelFiles.Invalidate();
             _lastKnownModelCount = 0;
             _lastKnownRootItemCount = 0;
             var document = Autodesk.Navisworks.Api.Application.ActiveDocument;
@@ -266,6 +297,7 @@ namespace NavisHelper.Agent.Host
 
         private void OnReportModelsChanged(object sender, EventArgs e)
         {
+            _modelFiles.Invalidate();
             // Saving an FBX export's staging NWD also raises this event without changing the loaded model.
             if (!_fbxLevelExportJobService.IsPublishingCopy)
             {

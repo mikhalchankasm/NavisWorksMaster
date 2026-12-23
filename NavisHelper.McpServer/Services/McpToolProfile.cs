@@ -220,6 +220,7 @@ internal static class McpToolProfile
 
             ["lifecycle"] = new[]
             {
+                "model_files",
                 "cancel_fbx_export",
                 "close_navisworks",
                 "datasmith_export_status",
