@@ -344,6 +344,50 @@ public sealed class DocumentActionTests
     }
 }
 
+public sealed class SelectionResolutionTests
+{
+    [Theory]
+    [InlineData("file", "Model")]
+    [InlineData("layer", "Layer")]
+    [InlineData("first_object", "FirstObject")]
+    [InlineData("last_unique", "LastUnique")]
+    [InlineData("last_object", "LastComposite")]
+    [InlineData("geometry", "Geometry")]
+    public void ConfirmsSettingByNativeReadback(string mode, string native)
+    {
+        string current = "Custom";
+        var request = new SelectionResolutionRequest { Mode = mode };
+        SelectionResolutionResponse Run() => SelectionResolutionCommand.Run(request, () => current, v => current = v, () => false);
+        Assert.Equal("preview", Run().Status);
+        Assert.Equal("Custom", current);
+        request.Apply = true;
+        var result = Run();
+        Assert.Equal("confirmed", result.Status);
+        Assert.Equal("other:Custom", result.Before);
+        Assert.Equal(mode, result.Effective);
+        Assert.Equal(native, current);
+        request.Apply = false;
+        request.Mode = "get";
+        Assert.Equal(mode, Run().Effective);
+    }
+
+    [Fact]
+    public void RequiresReadbackAndRejectsInvalidCommands()
+    {
+        var request = new SelectionResolutionRequest { Mode = "layer", Apply = true };
+        int calls = 0;
+        SelectionResolutionResponse Run(bool stop = false) => SelectionResolutionCommand.Run(request, () => "Geometry", _ => ++calls, () => stop);
+        Assert.Throws<OperationCanceledException>(() => Run(true));
+        Assert.Equal("mismatch", Run().Status);
+        Assert.Equal("uncertain", SelectionResolutionCommand.Run(request, () => "Geometry", _ => throw new IOException(), () => false).Status);
+        request.Mode = "get";
+        Assert.Throws<ArgumentException>(() => Run());
+        request.Mode = "Custom";
+        Assert.Throws<ArgumentException>(() => Run());
+        Assert.Equal(1, calls);
+    }
+}
+
 public sealed class HostRequestPolicyTests
 {
     public static TheoryData<string, HostRequestGateBypassKind, bool> KnownCommands => new()
@@ -402,7 +446,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(135, commands.Length);
+        Assert.Equal(136, commands.Length);
         Assert.Equal(
             new[]
             {

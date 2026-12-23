@@ -573,6 +573,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<DocumentActionRequest>,
             (document, request) => RunDocumentAction(document, request));
 
+        router.Register<SelectionResolutionRequest>(
+            HostCommandNames.SelectionResolution,
+            true,
+            DeserializePayload<SelectionResolutionRequest>,
+            (document, request) => SelectionResolutionService.Execute(request));
+
         router.Register<ShowAllRequest>(
             HostCommandNames.ShowAll,
             true,

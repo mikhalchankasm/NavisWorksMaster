@@ -308,6 +308,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `selection_export_bounding_boxes` | Files | Yes | Yes | Yes |
 | `selection_export_properties` | Files | Yes | Yes | Yes |
 | `selection_property_report` | None | Yes | Yes | No |
+| `selection_resolution` | Host | Yes | Yes | Yes |
 | `selection_sets_apply_appearance` | Document | Yes | Yes | Yes |
 | `selection_sets_build_viewpoints` | View, Document | Yes | Yes | Yes |
 | `selection_sets_manage` | Document | Yes | Yes | Yes |
@@ -588,6 +589,15 @@ changes. Check documentBefore, historyEntry and path before repeating with
 to the tracked document, transactions or history invalidate the preview. The open
 path is checked by file metadata, without locking the input or its dependencies. Status is preview,
 completed or uncertain. Native calls may block or prompt. Never retry blindly.
+
+## `selection_resolution`
+
+The setting affects future picks in the host, without replacing current selection.
+Use `mode=get` to read, or preview file, layer, first_object, last_unique, last_object,
+or geometry. Apply only after confirming the host and mode. The result reports requested,
+before, effective and status (current, preview, confirmed, mismatch or uncertain).
+Unrecognized native values appear as `other:<name>` and cannot be set.
+Check effective before continuing. Re-read after an uncertain outcome.
 
 ## `find_items`
 
