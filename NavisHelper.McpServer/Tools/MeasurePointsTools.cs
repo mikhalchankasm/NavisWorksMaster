@@ -12,7 +12,13 @@ internal sealed class MeasurePointsTools
         public static Point operator -(Point a, Point b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
         public static Point operator +(Point a, Point b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
         public double Dot(Point b) => X * b.X + Y * b.Y + Z * b.Z;
-        public Point Cross(Point b) => new(Y * b.Z - Z * b.Y, Z * b.X - X * b.Z, X * b.Y - Y * b.X);
+        private static double Minor(double a, double b, double c, double d)
+        {
+            double cd = c * d;
+            return Math.FusedMultiplyAdd(a, b, -cd) + Math.FusedMultiplyAdd(-c, d, cd);
+        }
+
+        public Point Cross(Point b) => new(Minor(Y,b.Z,Z,b.Y), Minor(Z,b.X,X,b.Z), Minor(X,b.Y,Y,b.X));
         public double Length => Math.Sqrt(Dot(this));
     }
 
@@ -36,22 +42,21 @@ internal sealed class MeasurePointsTools
         if (axis is not ("" or "x" or "y" or "z") || (axis != "" && operation is "angle" or "area"))
             throw new ArgumentException("Only length measurements support x, y or z projection.");
 
-        // Use a local origin before converting units, including for surveys far from world zero.
-        var p = points.Select(v => new Point((v[0] - points[0][0]) * factor,
-            (v[1] - points[0][1]) * factor, (v[2] - points[0][2]) * factor)).ToArray();
+        var p = points.Select(v => new Point(v[0], v[1], v[2])).ToArray();
         if (operation == "angle" && p.Length == 3)
         {
             var a = p[0] - p[1];
             var b = p[2] - p[1];
-            if (a.Length < 1e-9 || b.Length < 1e-9) throw new ArgumentException("Angle requires two nonzero rays.");
+            if (a.Length * factor < 1e-9 || b.Length * factor < 1e-9) throw new ArgumentException("Angle requires two nonzero rays.");
             var degrees = Math.Atan2(a.Cross(b).Length, a.Dot(b)) * 180 / Math.PI;
             return new Result(operation, "degrees", [degrees], null);
         }
-        if (operation == "area") return new Result(operation, "mm2", [Area(p)], null);
+        if (operation == "area") return new Result(operation, "mm2", [Area(p.Select(v => v - p[0]).ToArray(), factor)], null);
 
         double Length(int i, int j)
         {
-            var d = p[j] - p[i];
+            var diff = p[j] - p[i];
+            var d = new Point(diff.X * factor, diff.Y * factor, diff.Z * factor);
             return axis switch { "x" => Math.Abs(d.X), "y" => Math.Abs(d.Y), "z" => Math.Abs(d.Z), _ => d.Length };
         }
         double[] values = operation switch
@@ -65,7 +70,7 @@ internal sealed class MeasurePointsTools
         return new Result(operation, "mm", values, operation == "many" ? null : values.Sum());
     }
 
-    private static double Area(Point[] vertices)
+    private static double Area(Point[] vertices, double factor)
     {
         var p = vertices[0] == vertices[^1] ? vertices[..^1] : vertices;
         if (p.Length < 3 || p.Distinct().Count() != p.Length)
@@ -73,7 +78,7 @@ internal sealed class MeasurePointsTools
         var normal = new Point();
         for (int i = 0; i < p.Length; i++) normal += p[i].Cross(p[(i + 1) % p.Length]);
         var length = normal.Length;
-        if (length < 1e-12 || p.Any(v => Math.Abs(v.Dot(normal)) > 1e-6 * length))
+        if (length * factor * factor < 1e-12 || p.Any(v => Math.Abs(v.Dot(normal)) * factor > 1e-6 * length))
             throw new ArgumentException("Area requires a nondegenerate polygon planar within 1e-6 mm.");
         for (int i = 0; i < p.Length; i++)
         {
@@ -91,7 +96,7 @@ internal sealed class MeasurePointsTools
                     throw new ArgumentException("Polygon must not intersect itself.");
             }
         }
-        return length / 2;
+        return length * factor * factor / 2;
     }
 
     private static bool Touches(Point a, Point b, Point c, Point d, Point normal)

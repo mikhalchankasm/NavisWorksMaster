@@ -20,6 +20,15 @@ public sealed class MeasurePointsTests
     }
 
     [Fact]
+    public void PreservesLocalPrecisionAndChecksTopologyBeforeUnitConversion()
+    {
+        var pairs = _tools.MeasurePoints("pairs", [[1e15,0,0], [1e15,1,0], [0,0,0], [0.05,0,0]]);
+        Assert.Equal(new[] { 1d, 0.05 }, pairs.Values);
+        Assert.Equal(0.5, _tools.MeasurePoints("area", [[0,0,0],[100000000,99999999,0],[100000001,100000000,0]]).Values.Single());
+        Assert.Throws<ArgumentException>(() => _tools.MeasurePoints("area", [[0,0,0],[9,3,0],[9,9,0],[3,1,0],[0,9,0]], "in"));
+    }
+
+    [Fact]
     public void ComputesClosedVerticalAreaAndTranslatedArea()
     {
         double[][] points = [[1,0,0], [1,2,0], [1,2,3], [1,0,3], [1,0,0]];
