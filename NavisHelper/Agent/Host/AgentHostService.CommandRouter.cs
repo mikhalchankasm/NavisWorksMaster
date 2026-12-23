@@ -168,7 +168,7 @@ namespace NavisHelper.Agent.Host
             HostCommandNames.ResetAppearance,
             true,
             DeserializePayload<ResetAppearanceRequest>,
-            (document, request) => _itemAppearanceService.Reset(document, request, _matchSessionStore));
+            (document, request) => _itemAppearanceService.Reset(document, request, _matchSessionStore, _clashIsolationService));
 
         router.Register<ModelColorSchemeRequest>(
             HostCommandNames.ModelColorScheme,

@@ -37,12 +37,15 @@ namespace NavisHelper.Agent.Contracts
     {
         public List<string> MatchHandles { get; set; } = new List<string>();
         public bool? UseSelection { get; set; }
+        public bool? ResetAllTemporary { get; set; }
         public bool? Apply { get; set; }
     }
 
     public sealed class ResetAppearanceResponse
     {
         public bool Apply { get; set; }
+        public bool ResetAllTemporary { get; set; }
+        public bool TemporaryResetApplied { get; set; }
         public int TargetItemCount { get; set; }
         public int? ItemCount { get; set; }
         public int? OverriddenItemCount { get; set; }
@@ -53,6 +56,47 @@ namespace NavisHelper.Agent.Contracts
 
     public static class ItemAppearanceRules
     {
+        public static string TemporaryTargetError(IList<string> handles, bool? useSelection)
+        {
+            return useSelection == true || (handles != null && handles.Count > 0)
+                ? "resetAllTemporary applies to the entire document. Omit matchHandles and useSelection."
+                : null;
+        }
+
+        public static ResetAppearanceResponse ResetTemporary(ResetAppearanceRequest request, bool hasActiveIsolation,
+            Action checkpoint, Action resetAll)
+        {
+            if (request?.ResetAllTemporary != true)
+                throw new ArgumentException("Temporary reset requires resetAllTemporary=true.");
+            var error = TemporaryTargetError(request.MatchHandles, request.UseSelection);
+            if (error != null)
+                throw new ArgumentException(error);
+
+            var response = new ResetAppearanceResponse
+            {
+                Apply = request.Apply == true,
+                ResetAllTemporary = true,
+                Message = "Dry-run only. No temporary materials changed.",
+            };
+            response.Warnings.Add("This reset clears temporary colours and transparency across the entire document, " +
+                "including effects from saved viewpoints and other tools' previews. Reactivating a viewpoint can restore its effects.");
+            if (hasActiveIsolation)
+            {
+                const string blocked = "Temporary reset is blocked during MCP clash isolation. Finish it with clash_reset_isolation first.";
+                if (response.Apply)
+                    throw new InvalidOperationException(blocked);
+                response.Warnings.Add(blocked);
+            }
+            if (!response.Apply)
+                return response;
+
+            checkpoint();
+            resetAll();
+            response.TemporaryResetApplied = true;
+            response.Message = "Temporary material reset completed. Permanent materials and saved viewpoints were left unchanged.";
+            return response;
+        }
+
         public static ResetAppearanceResponse PrepareReset<T>(IEnumerable<T> targets, bool apply,
             Func<T, IEnumerable<T>> expandGeometry, Func<T, bool> isOverridden, Action checkpoint, out List<T> geometry)
         {

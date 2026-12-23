@@ -406,7 +406,7 @@ namespace NavisHelper.Agent.Services
             _preview = new ClashPreviewManager();
         }
 
-        private bool HasActiveIsolationFor(Document document)
+        internal bool HasActiveIsolationFor(Document document)
         {
             return _hasActiveIsolation &&
                    _documentIdentity != null &&

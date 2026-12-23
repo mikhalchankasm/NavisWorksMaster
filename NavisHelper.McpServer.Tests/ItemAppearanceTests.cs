@@ -108,8 +108,71 @@ public sealed class ItemAppearanceTests
         Assert.Equal(ToolEffects.Document, resetMethod.GetCustomAttribute<ToolCapabilitiesAttribute>()!.Effects);
         var schema = JsonNode.Parse(reset.ProtocolTool.InputSchema.GetRawText())!;
         Assert.False(schema["properties"]!["apply"]!["default"]!.GetValue<bool>());
+        Assert.False(schema["properties"]!["resetAllTemporary"]!["default"]!.GetValue<bool>());
+        Assert.Contains("resetAllTemporary", reset.ProtocolTool.Description ?? "", StringComparison.Ordinal);
         Assert.Contains("model_color_scheme", reset.ProtocolTool.Description ?? "", StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TemporaryResetRequiresExplicitApplyAndNeverCountsGeometry(bool? apply)
+    {
+        var calls = new List<string>();
+        var request = new ResetAppearanceRequest { ResetAllTemporary = true, Apply = apply };
+        var result = ItemAppearanceRules.ResetTemporary(request, false,
+            () => calls.Add("checkpoint"), () => calls.Add("reset"));
+        Assert.True(result.ResetAllTemporary);
+        Assert.Equal(apply == true, result.TemporaryResetApplied);
+        Assert.Null(result.ItemCount);
+        Assert.Null(result.OverriddenItemCount);
+        Assert.Equal(0, result.TargetItemCount);
+        Assert.Equal(0, result.ResetItemCount);
+        Assert.Contains(result.Warnings, w => w.Contains("entire document", StringComparison.Ordinal));
+        Assert.Contains(result.Warnings, w => w.Contains("saved viewpoints", StringComparison.Ordinal));
+        Assert.Equal(apply == true ? new[] { "checkpoint", "reset" } : Array.Empty<string>(), calls);
+    }
+
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "handle")]
+    [InlineData(false, " ")]
+    public void MixedTargetsCannotTriggerAGlobalWrite(bool selection, string? handle)
+    {
+        var request = new ResetAppearanceRequest
+        {
+            ResetAllTemporary = true, Apply = true, UseSelection = selection,
+            MatchHandles = handle == null ? null : new List<string> { handle },
+        };
+        Assert.NotNull(ItemAppearanceRules.TemporaryTargetError(request.MatchHandles, selection));
+        Assert.Throws<ArgumentException>(() => ItemAppearanceRules.ResetTemporary(request, false, () => { }, FailWrite));
+    }
+
+    [Fact]
+    public void TemporaryResetRefusesImplicitScopeAndActiveIsolation()
+    {
+        var request = new ResetAppearanceRequest { Apply = true };
+        Assert.Throws<ArgumentException>(() => ItemAppearanceRules.ResetTemporary(request, false, () => { }, FailWrite));
+        request.ResetAllTemporary = true;
+        var blocked = Assert.Throws<InvalidOperationException>(() => ItemAppearanceRules.ResetTemporary(request, true, () => { }, FailWrite));
+        Assert.Contains("clash_reset_isolation", blocked.Message, StringComparison.Ordinal);
+        request.Apply = false;
+        var preview = ItemAppearanceRules.ResetTemporary(request, true, () => { }, FailWrite);
+        Assert.Contains(preview.Warnings, w => w.Contains("clash_reset_isolation", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CancellationAndNativeErrorsNeverReportTemporaryResetSuccess()
+    {
+        var request = new ResetAppearanceRequest { ResetAllTemporary = true, Apply = true };
+        Assert.Throws<OperationCanceledException>(() => ItemAppearanceRules.ResetTemporary(
+            request, false, () => throw new OperationCanceledException(), FailWrite));
+        Assert.Throws<IOException>(() => ItemAppearanceRules.ResetTemporary(
+            request, false, () => { }, () => throw new IOException()));
+    }
+
+    private static void FailWrite() => throw new Exception("unexpected native reset");
 
     [Fact]
     public void ResetPreviewResolvesExplicitTargetsWithoutGeometryOrMaterials()
