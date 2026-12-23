@@ -102,6 +102,23 @@ internal sealed class NavisworksVisibilityTools : NavisworksToolBase
     }
 
     [McpServerTool]
+    [Description("Set or clear Required for all instances of selected items during navigation, or reset all Required flags in the document. Preserves hidden state. Dry-run by default.")]
+    [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
+    public Task<RequiredItemsResponse> RequiredItems(
+        [Description("set or clear targets the current selection. reset_all affects the entire document regardless of selection.")] string operation,
+        [Description("False previews scope. True applies the operation to the current state.")] bool apply = false,
+        [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
+        [Description("Optional Navisworks version when exactly one host matches.")] string navisworksVersion = "",
+        CancellationToken cancellationToken = default)
+    {
+        return _hostBridgeClient.RequiredItemsAsync(new RequiredItemsRequest
+        {
+            Operation = operation,
+            Apply = apply,
+        }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
+    }
+
+    [McpServerTool]
     [Description("Shows all currently hidden Navisworks items, rechecking newly exposed nested nodes in up to 8 passes and 10 seconds. " +
         "Stops on no progress, cancellation or budget; native calls cannot be interrupted. Preserves selection. " +
         "Dry-run returns affected root/source-file scope summaries before applying. Check revealedItemCount, remainingHiddenCount and warnings after apply.")]
