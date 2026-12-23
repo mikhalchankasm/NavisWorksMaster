@@ -44,12 +44,14 @@ namespace NavisHelper.Agent.Contracts
             if (!request.Apply && !string.IsNullOrEmpty(request.PreviewId))
                 throw new ArgumentException("Use previewId only with apply=true.");
 
+            if (request.Apply && (_id == null || request.PreviewId != _id || DateTime.UtcNow >= _expires))
+                throw new ArgumentException("Missing or expired preview. Preview the batch again.");
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var files = new List<string>();
             int before = modelCount();
             var snapshot = new List<string> { document, operation, before.ToString() };
             var identities = new HashSet<string>();
-            if (!string.IsNullOrWhiteSpace(document) && Path.IsPathRooted(document))
+            if (IsAbsoluteFile(document))
             {
                 var active = inspect(document);
                 if (active != null) identities.Add(active.Split('/')[0]);
@@ -126,9 +128,6 @@ namespace NavisHelper.Agent.Contracts
             if (Path.DirectorySeparatorChar == '/')
                 return value.StartsWith("/", StringComparison.Ordinal);
             var path = value.Replace('/', '\\');
-            if (path.StartsWith(@"\\", StringComparison.Ordinal))
-                return !path.StartsWith(@"\\?\", StringComparison.Ordinal) && !path.StartsWith(@"\\.\", StringComparison.Ordinal)
-                    && path.IndexOf(':') < 0 && path.Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries).Length >= 3;
             return char.IsLetter(path[0]) && path[1] == ':' && path[2] == '\\' && path.IndexOf(':', 2) < 0;
         }
     }
