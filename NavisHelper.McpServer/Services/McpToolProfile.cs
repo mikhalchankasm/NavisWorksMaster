@@ -36,6 +36,7 @@ internal static class McpToolProfile
         "list_navisworks_hosts",
         "mcp_diagnostics",
         "mcp_error_contract",
+        "find_navisworks_action",
         "mcp_health_check",
         "mcp_recent_calls",
         "mcp_task_timer_finish",

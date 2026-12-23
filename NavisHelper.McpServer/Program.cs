@@ -41,6 +41,7 @@ builder.Services
     .WithTools<NavisworksDocumentTools>()
     .WithTools<NavisworksSaveJobTools>()
     .WithTools<NavisworksFbxLevelExportTools>()
+    .WithTools<NativeActionTools>()
     .WithTools<NavisworksHostTools>()
     .WithTools<NavisworksMarkupTools>()
     .WithTools<NavisworksMatchHandleTools>()

@@ -241,6 +241,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `find_items` | None | Yes | Yes | No |
 | `find_items_by_bbox` | None | Yes | Yes | No |
 | `find_items_status` | None | Yes | No | No |
+| `find_navisworks_action` | None | No | No | No |
 | `find_root_items_by_name` | None | Yes | Yes | No |
 | `fit_all` | View | Yes | Yes | No |
 | `focus_on_selection` | View | Yes | Yes | No |
@@ -533,6 +534,14 @@ An empty targeted selection returns `no_selection`. Invalid operations fail befo
 `apply` defaults to false. The result includes normalized `operation`, `scope` (selection or document),
 `apply` and `selectedItemCount` (input selection size, never a changed-item count). No descendant walk.
 The native write can only be cancelled before it starts. No visibility reset or file save.
+
+## `find_navisworks_action`
+
+Pass a short Russian or English action name in `query` (1–256 characters). The returned array
+contains candidate actions, tool names, profile groups, availability and parameter hints.
+`available` means advertised on this server. It does not guarantee host version, selection or document readiness.
+`read_only` and `profile_excluded` omit hints. `not_implemented` is a known action without a binding.
+An empty array means unknown. Multiple hits require disambiguation. No tool is invoked and no hidden schema is exposed.
 
 ## `find_items`
 
