@@ -118,7 +118,7 @@ public sealed class NativeActionTests
         Assert.Equal("available", result.Status);
         var filtered = Assert.Single(Find(label, "all", true), x => x.Tool == tool);
         Assert.Equal(tool == "measure_points" ? "available" : "read_only", filtered.Status);
-        if (label == "Масштаб") Assert.Equal(2, Find(label).Length);
+        if (label == "Масштаб") Assert.Equal(new[] { "transform_items", "zoom_to_selection" }, Find(label).Select(item => item.Tool));
     }
 
     [Fact]
