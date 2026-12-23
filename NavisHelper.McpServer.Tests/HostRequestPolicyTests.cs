@@ -263,6 +263,8 @@ public sealed class DocumentActionTests
 
     private void Preview()
     {
+        _request.Apply = false;
+        _request.PreviewId = "";
         var result = Run();
         Assert.Equal("preview", result.Status);
         Assert.Empty(_calls);
@@ -302,12 +304,19 @@ public sealed class DocumentActionTests
     {
         Preview();
         Assert.Throws<ArgumentException>(() => Run(doc: "second"));
+        Assert.Throws<ArgumentException>(() => Run());
+        Preview();
         Assert.Throws<ArgumentException>(() => Run(undo: "move"));
+        Assert.Throws<ArgumentException>(() => Run());
+        Preview();
         Assert.Throws<ArgumentException>(() => Run(undo: ""));
+        Preview();
         Assert.Throws<OperationCanceledException>(() => Run(stop: true));
+        Preview();
         _request.Operation = "redo";
         Assert.Throws<ArgumentException>(() => Run());
         _request.Operation = "undo";
+        Preview();
         _command.Invalidate();
         Assert.Throws<ArgumentException>(() => Run());
         Assert.Empty(_calls);

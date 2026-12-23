@@ -586,7 +586,7 @@ normalized absolute drive `path` (no UNC). New clears the document. Both new and
 changes. Check documentBefore, historyEntry and path before repeating with
 `apply=true` and the latest single-use host previewId within two minutes. Changes
 to the tracked document, transactions or history invalidate the preview. The open
-path is checked by file metadata, without locking dependencies. Status is preview,
+path is checked by file metadata, without locking the input or its dependencies. Status is preview,
 completed or uncertain. Native calls may block or prompt. Never retry blindly.
 
 ## `find_items`

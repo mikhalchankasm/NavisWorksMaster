@@ -39,6 +39,13 @@ namespace NavisHelper.Agent.Contracts
                 throw new ArgumentException("Choose undo, redo, new or open.");
             if (!request.Apply && !string.IsNullOrEmpty(request.PreviewId))
                 throw new ArgumentException("Supply previewId only for apply.");
+            var id = _id;
+            if (request.Apply)
+            {
+                if (id == null || request.PreviewId != id)
+                    throw new ArgumentException("Provide the latest previewId.");
+                Invalidate();
+            }
             if (stop()) throw new OperationCanceledException();
             if (modified && (op == "new" || op == "open"))
                 throw new ArgumentException("Unsaved work. Save the document before replacing it.");
@@ -74,9 +81,8 @@ namespace NavisHelper.Agent.Contracts
                 result.PreviewId = _id = Guid.NewGuid().ToString("N");
                 return result;
             }
-            if (_id == null || request.PreviewId != _id || DateTime.UtcNow >= _expires || !_snapshot.SequenceEqual(snapshot))
+            if (DateTime.UtcNow >= _expires || !_snapshot.SequenceEqual(snapshot))
                 throw new ArgumentException("Preview missing, consumed, expired or stale. Preview the action again.");
-            Invalidate();
             try
             {
                 bool ok;
