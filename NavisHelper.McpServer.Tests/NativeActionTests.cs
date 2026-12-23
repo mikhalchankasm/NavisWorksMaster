@@ -95,6 +95,32 @@ public sealed class NativeActionTests
         Assert.Equal(7, NativeActionTools.Entries.Count(e => e.Tool == "selection_resolution"));
     }
 
+    [Theory]
+    [InlineData("Сравнение", "compare_items", "leftHandle")]
+    [InlineData("Поверхности", "set_view_display_settings", "triangles")]
+    [InlineData("Линии", "set_view_display_settings", "lines")]
+    [InlineData("Точки", "set_view_display_settings", "points")]
+    [InlineData("Точки привязки", "set_view_display_settings", "snapPoints")]
+    [InlineData("Текст", "set_view_display_settings", "text")]
+    [InlineData("От точки к точке", "measure_points", "operation=distance")]
+    [InlineData("Угол", "measure_points", "operation=angle")]
+    [InlineData("Площадь", "measure_points", "operation=area")]
+    [InlineData("Переместить", "transform_items", "operation=translate")]
+    [InlineData("Поворот", "transform_items", "operation=rotate")]
+    [InlineData("Масштаб", "transform_items", "operation=scale")]
+    [InlineData("Выполнить привязку элемента", "transform_items", "operation=snap")]
+    [InlineData("Добавить ссылку", "item_hyperlinks", "operation=add")]
+    [InlineData("Редактировать ссылки", "item_hyperlinks", "operation=edit")]
+    public void WaveTwoLabelsHaveScopedHints(string label, string tool, string hint)
+    {
+        var result = Assert.Single(Find(label), x => x.Tool == tool);
+        Assert.Contains(hint, result.Parameters);
+        Assert.Equal("available", result.Status);
+        var filtered = Assert.Single(Find(label, "all", true), x => x.Tool == tool);
+        Assert.Equal(tool == "measure_points" ? "available" : "read_only", filtered.Status);
+        if (label == "Масштаб") Assert.Equal(2, Find(label).Length);
+    }
+
     [Fact]
     public void MappedToolsAreRegistered()
     {
