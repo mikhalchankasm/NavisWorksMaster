@@ -531,6 +531,7 @@ public sealed class CompareItemsTests
     [Fact]
     public void RejectsAmbiguousOrStaleScopesAndOptions()
     {
+        Assert.False(HostCommandEffects.RequiresApproval(HostCommandNames.CompareItems));
         Assert.Equal(new[] { "geometry", "properties" }, CompareItemsCommand.Validate(_request));
         Assert.Throws<ArgumentException>(() => CompareItemsCommand.Resolve<string>(null!));
         Assert.Throws<ArgumentException>(() => CompareItemsCommand.Resolve(new[] { "a", "b" }));
