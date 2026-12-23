@@ -13,6 +13,25 @@ internal sealed class NavisworksDocumentTools : NavisworksToolBase
     }
 
     [McpServerTool]
+    [Description("Preview a batch, then append or merge it into the active document. On timeout or uncertain outcome inspect models before retrying. Does not save.")]
+    [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
+    public Task<ModelFilesResponse> ModelFiles(
+        [Description("append or merge, using the respective native file command.")] string operation,
+        [Description("One to 64 distinct absolute drive paths in order. UNC paths are not accepted.")] List<string> paths,
+        [Description("Required for apply. Single-use ID from the latest matching preview on this host, valid up to five minutes.")] string previewId = "",
+        [Description("False previews. True applies the requested change.")] bool apply = false,
+        [Description("Optional explicit Navisworks host instance ID.")] string instanceId = "",
+        [Description("Optional Navisworks version when exactly one host matches.")] string navisworksVersion = "",
+        CancellationToken cancellationToken = default)
+    {
+        return _hostBridgeClient.ModelFilesAsync(new ModelFilesRequest
+        {
+            Operation = operation, Paths = paths, PreviewId = previewId,
+            Apply = apply,
+        }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
+    }
+
+    [McpServerTool]
     [Description("Saves the active Navisworks document to its current path. This writes model changes immediately and runs on the Navisworks UI thread.")]
     [ToolCapabilities(ToolEffects.Document | ToolEffects.Files, RequiresHost = true, RequiresDocument = true)]
     public Task<SaveDocumentResponse> SaveDocument(

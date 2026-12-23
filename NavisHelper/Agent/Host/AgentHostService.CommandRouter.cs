@@ -546,6 +546,21 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<RequiredItemsRequest>,
             (document, request) => RequiredItemsService.Execute(document, request));
 
+        router.Register<ModelFilesRequest>(
+            HostCommandNames.ModelFiles,
+            true,
+            DeserializePayload<ModelFilesRequest>,
+            (document, request) =>
+            {
+                if (request.Apply && CollectActiveJobs().Count > 0)
+                    throw new AgentCommandException(ErrorCodes.HostBusy, "Wait for background jobs to finish.");
+                return _modelFiles.Execute(document, request, () =>
+                {
+                    try { _matchSessionStore.Clear(); }
+                    finally { _searchService.InvalidateRootSearchIndex(); }
+                });
+            });
+
         router.Register<ShowAllRequest>(
             HostCommandNames.ShowAll,
             true,

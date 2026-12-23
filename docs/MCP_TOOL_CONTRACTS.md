@@ -275,6 +275,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `mcp_task_timer_start` | LocalState | No | No | No |
 | `measure_min_distance` | None | Yes | Yes | No |
 | `model_color_scheme` | Document, LocalState | Yes | Yes | Yes |
+| `model_files` | Document | Yes | Yes | Yes |
 | `open_latest_navisworks_file` | Host | No | No | No |
 | `refresh_document` | Document | Yes | Yes | No |
 | `required_items` | Document | Yes | Yes | Yes |
@@ -555,6 +556,18 @@ contains candidate actions, tool names, profile groups, availability and paramet
 `available` means advertised on this server. It does not guarantee host version, selection or document readiness.
 `read_only` and `profile_excluded` omit hints. `not_implemented` is a known action without a binding.
 An empty array means unknown. Multiple hits require disambiguation. No tool is invoked and no hidden schema is exposed.
+
+## `model_files`
+
+Use `operation=append` or `merge` with 1–64 distinct absolute drive `paths` (no UNC). Preview by default.
+Repeat with the latest single-use host `previewId` and `apply=true` within five minutes.
+The document, ordered paths, lengths and last-write times must still match. Metadata
+checks do not lock inputs against concurrent edits or verify contents, reader
+compatibility or dependencies. File identity is checked for accessible files.
+The after count is unavailable when native readback fails.
+Returns operation, paths, document path, before/after model counts and status
+(`preview`, `completed`, or `uncertain` with warning). One native batch, no save or
+rollback. A reader may prompt or create caches. Native loading cannot be interrupted.
 
 ## `find_items`
 

@@ -41,6 +41,10 @@ also require `apply=true` to write the file or move the camera.
 4. Call `active_model_context` before searching a large model or when the user gives root-level appended file names such as `.rvm`, `.dwg`, `.nwd`, or similar source nodes.
 5. If multiple Navisworks windows are open, call `list_navisworks_hosts` and pass `instanceId` to every following tool.
 
+Use `model_files` for Append and Merge. Review the ordered batch and document,
+then pass its preview ID on the same host. After partial failure or timeout inspect
+loaded models before any further action. Refresh match handles after import.
+
 ## Starting Navisworks
 
 Use `list_recent_navisworks_files` to inspect the current Windows user's recent `.nwd/.nwf/.nwc` files from `HKCU\Software\Autodesk\Navisworks Manage\<version>\Recent File List`.
@@ -63,7 +67,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 151 tools and uses roughly 75,300 tokens. How much reaches the model, and how often,
+The full surface is 152 tools and uses roughly 75,300 tokens. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -84,7 +88,7 @@ including the full surface measured on 2026-12-17 with #981 over #982.
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 151 | 254.2 KB | ~75,300 |
+| unset, or `all` | 152 | 254.2 KB | ~75,300 |
 | `core,clash` | 91 | 120.8 KB | ~35,800 |
 | `core` | 55 | 55.3 KB | **~16,400** |
 

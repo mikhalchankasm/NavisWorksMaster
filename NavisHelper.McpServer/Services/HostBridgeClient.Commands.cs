@@ -532,6 +532,11 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<RequiredItemsResponse>(HostCommandNames.RequiredItems, request, cancellationToken, target);
     }
 
+    public Task<ModelFilesResponse> ModelFilesAsync(ModelFilesRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<ModelFilesResponse>(HostCommandNames.ModelFiles, request, cancellationToken, target, 300000);
+    }
+
     public Task<ShowAllResponse> ShowAllAsync(ShowAllRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<ShowAllResponse>(HostCommandNames.ShowAll, request, cancellationToken, target);

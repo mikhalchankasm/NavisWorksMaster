@@ -25,9 +25,50 @@ using Newtonsoft.Json.Serialization;
 
 namespace NavisHelper.Agent.Host
 {
+    internal sealed class ModelFilesService
+    {
+        private readonly ModelFilesCommand _command = new ModelFilesCommand();
+
+        public void Invalidate() => _command.Invalidate();
+
+        // BY_HANDLE_FILE_INFORMATION contains 13 consecutive DWORD fields.
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle handle,
+            [System.Runtime.InteropServices.Out] uint[] fields);
+
+        private static string Inspect(string path)
+        {
+            if (!File.Exists(path)) return null;
+            using (var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                var info = new uint[13];
+                if (!GetFileInformationByHandle(file.SafeFileHandle, info))
+                    throw new ArgumentException("Cannot inspect file identity.");
+                return info[7] + ":" + info[11] + ":" + info[12] + "/" + info[8] + ":" + info[9] + "/" + info[5] + ":" + info[6];
+            }
+        }
+
+        public ModelFilesResponse Execute(Document document, ModelFilesRequest request, Action invalidate)
+        {
+            try
+            {
+                return _command.Run(request, document.FileName ?? string.Empty, () => document.Models.Count(),
+                    Inspect,
+                    () => HostRequestDeadline.Current?.ShouldStop == true,
+                    paths => document.TryAppendFiles(paths), paths => document.TryMergeFiles(paths), invalidate);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message);
+            }
+        }
+    }
+
+
     internal sealed partial class AgentHostService : IDisposable
     {
 
+        private readonly ModelFilesService _modelFiles = new ModelFilesService();
         private DocumentModels _trackedReportModels;
 
         private HostStatusResponse BuildHostStatus(Document document)
@@ -175,6 +216,7 @@ namespace NavisHelper.Agent.Host
 
         private void OnActiveDocumentChanging(object sender, EventArgs e)
         {
+            _modelFiles.Invalidate();
             _lastKnownModelCount = 0;
             _lastKnownRootItemCount = 0;
             _clashIsolationService.ResetForDocumentChange(Autodesk.Navisworks.Api.Application.ActiveDocument);
@@ -190,6 +232,7 @@ namespace NavisHelper.Agent.Host
 
         private void OnActiveDocumentChanged(object sender, EventArgs e)
         {
+            _modelFiles.Invalidate();
             _lastKnownModelCount = 0;
             _lastKnownRootItemCount = 0;
             var document = Autodesk.Navisworks.Api.Application.ActiveDocument;
@@ -206,6 +249,7 @@ namespace NavisHelper.Agent.Host
 
         private void OnTrackedDocumentFileNameChanged(object sender, EventArgs e)
         {
+            _modelFiles.Invalidate();
             _lastKnownModelCount = 0;
             _lastKnownRootItemCount = 0;
             var document = Autodesk.Navisworks.Api.Application.ActiveDocument;
@@ -271,6 +315,7 @@ namespace NavisHelper.Agent.Host
             {
                 _measureMinDistanceService.ResetCapture();
                 _commandService.FailRunningClashReport("The loaded model collection changed.");
+                _modelFiles.Invalidate();
             }
         }
 
