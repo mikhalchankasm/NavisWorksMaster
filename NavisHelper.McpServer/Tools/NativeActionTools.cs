@@ -27,7 +27,25 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Line visibility", "линии|lines", "set_view_display_settings", "primitives={lines: boolean}, apply=false"),
         new("Point visibility", "точки|points", "set_view_display_settings", "primitives={points: boolean}, apply=false"),
         new("Snap point visibility", "точки привязки|snap points", "set_view_display_settings", "primitives={snapPoints: boolean}, apply=false"),
-        new("Text visibility", "отображение текста|text visibility", "set_view_display_settings", "primitives={text: boolean}, apply=false"),
+        new("Text visibility", "текст|отображение текста|text visibility", "set_view_display_settings", "primitives={text: boolean}, apply=false"),
+        new("Compare items", "сравнение|сравнить|сравнить объекты|compare", "compare_items", "leftHandle and rightHandle required, apply=false"),
+        new("Translate items", "переместить|переместить объекты|move object|translate", "transform_items", "operation=translate, values required (offset mm), apply=false"),
+        new("Rotate items", "поворот|поворот объекта|повернуть объект|rotate", "transform_items", "operation=rotate, values, axis and pivotMm required, apply=false"),
+        new("Scale items", "масштаб|масштаб объекта|масштабировать|scale", "transform_items", "operation=scale, values and pivotMm required, apply=false"),
+        new("Zoom to selection", "масштаб|масштаб по выделению|приблизить выделение", "zoom_to_selection", "immediate camera zoom"),
+        new("Snap item", "выполнить привязку элемента|привязка элемента|object snap", "transform_items",
+            "operation=snap, pivotMm and values required (explicit anchors, no interactive picking), apply=false"),
+        new("List links", "ссылки объекта|гиперссылки объекта|list hyperlinks", "item_hyperlinks", "operation=list, matchHandle required"),
+        new("Add link", "добавить ссылку|добавить гиперссылку|add hyperlink", "item_hyperlinks", "operation=add, matchHandle, name and url required, apply=false"),
+        new("Edit links", "редактировать ссылки|изменить ссылку|edit hyperlink", "item_hyperlinks",
+            "operation=edit, matchHandle, index, expectedName, expectedUrl, name and url required, apply=false"),
+        new("Point to point", "от точки к точке|расстояние между точками|измерить расстояние между точками", "measure_points", "operation=distance, points required (coordinates only)"),
+        new("Point to many", "от точки до нескольких точек|от точки к нескольким точкам|point to multiple points",
+            "measure_points", "operation=many, points required (coordinates only)"),
+        new("Point line", "указать линию|цепочка точек|длина ломаной|point string", "measure_points", "operation=path, points required (coordinates only)"),
+        new("Accumulate", "суммировать|суммарное расстояние|сумма отрезков", "measure_points", "operation=pairs, points required (coordinates only)"),
+        new("Measure angle", "угол|измерить угол|angle", "measure_points", "operation=angle, points required (vertex second, coordinates only)"),
+        new("Measure area", "площадь|измерить площадь|area", "measure_points", "operation=area, points required (planar coordinates only)"),
         new("Show all", "показать все|покажи все|unhide all|снять скрытие|сними скрытие|сбросить изоляцию|reset isolation", "show_all", "apply=false"),
         new("Reset required flags", "сделать все необязательными|сделай все необязательными|make all unrequired|clear all required",
             "required_items", "operation=reset_all, apply=false (document)"),
@@ -102,6 +120,11 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         if (text is "сбросить раскраску" or "сбросить все цвета" or "сбросить внешний вид" or "reset colors"
             or "appearance" or "reset appearance" or "reset transparency" or "сбросить прозрачность" or "сброс внешнего вида" or "сбросить цвет")
             matches = Entries.Where(e => e.Tool == "reset_appearance").ToList();
+
+        if (text is "преобразования" or "transforms")
+            matches = Entries.Where(e => e.Tool == "transform_items" || e.Action == "Reset all transforms").ToList();
+        if (text is "ссылки" or "links")
+            matches = Entries.Where(e => e.Tool == "item_hyperlinks" || e.Action == "Reset all hyperlinks").ToList();
 
         return matches.Select(e =>
         {

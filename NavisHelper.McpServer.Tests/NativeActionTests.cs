@@ -67,6 +67,11 @@ public sealed class NativeActionTests
     [Theory]
     [InlineData("Сбросить постоянную окраску всей модели", "reset_appearance", "resetAllPermanent=true")]
     [InlineData("Добавить файл", "model_files", "operation=append")]
+    [InlineData("Добавить", "model_files", "operation=append")]
+    [InlineData("Объединить", "model_files", "operation=merge")]
+    [InlineData("Выбрать все экземпляры", "select_items", "mode=instances")]
+    [InlineData("Сброс преобразования", "reset_item_overrides", "operation=transforms")]
+    [InlineData("Сбросить ссылки", "reset_item_overrides", "operation=hyperlinks")]
     [InlineData("Merge", "model_files", "operation=merge")]
     [InlineData("Отменить", "document_action", "operation=undo")]
     [InlineData("Redo", "document_action", "operation=redo")]
@@ -93,6 +98,48 @@ public sealed class NativeActionTests
         Assert.Equal(new[] { "section_box", "section_planes" }, Find("создать сечение").Select(a => a.Tool));
         Assert.Equal("profile_excluded", Assert.Single(Find("Append", "core")).Status);
         Assert.Equal(7, NativeActionTools.Entries.Count(e => e.Tool == "selection_resolution"));
+    }
+
+    [Theory]
+    [InlineData("Сравнение", "compare_items", "leftHandle")]
+    [InlineData("Поверхности", "set_view_display_settings", "triangles")]
+    [InlineData("Линии", "set_view_display_settings", "lines")]
+    [InlineData("Точки", "set_view_display_settings", "points")]
+    [InlineData("Точки привязки", "set_view_display_settings", "snapPoints")]
+    [InlineData("Текст", "set_view_display_settings", "text")]
+    [InlineData("От точки к точке", "measure_points", "operation=distance")]
+    [InlineData("От точки до нескольких точек", "measure_points", "operation=many")]
+    [InlineData("Указать линию", "measure_points", "operation=path")]
+    [InlineData("Суммировать", "measure_points", "operation=pairs")]
+    [InlineData("Угол", "measure_points", "operation=angle")]
+    [InlineData("Площадь", "measure_points", "operation=area")]
+    [InlineData("Переместить", "transform_items", "operation=translate")]
+    [InlineData("Поворот", "transform_items", "operation=rotate")]
+    [InlineData("Масштаб", "transform_items", "operation=scale")]
+    [InlineData("Выполнить привязку элемента", "transform_items", "operation=snap")]
+    [InlineData("Добавить ссылку", "item_hyperlinks", "operation=add")]
+    [InlineData("Редактировать ссылки", "item_hyperlinks", "operation=edit")]
+    public void WaveTwoLabelsHaveScopedHints(string label, string tool, string hint)
+    {
+        var result = Assert.Single(Find(label), x => x.Tool == tool);
+        Assert.Contains(hint, result.Parameters);
+        Assert.Equal("available", result.Status);
+        var filtered = Assert.Single(Find(label, "all", true), x => x.Tool == tool);
+        Assert.Equal(tool == "measure_points" ? "available" : "read_only", filtered.Status);
+        if (label == "Масштаб") Assert.Equal(new[] { "transform_items", "zoom_to_selection" }, Find(label).Select(item => item.Tool));
+    }
+
+    [Theory]
+    [InlineData("Преобразования", "transform_items", "operation=transforms")]
+    [InlineData("Ссылки", "item_hyperlinks", "operation=hyperlinks")]
+    public void UnqualifiedRibbonNounsOfferAlternativesToDocumentReset(string label, string alternative, string reset)
+    {
+        var matches = Find(label);
+        Assert.Contains(matches, item => item.Tool == alternative);
+        var entry = Assert.Single(matches, item => item.Tool == "reset_item_overrides");
+        Assert.Contains(reset, entry.Parameters);
+        Assert.Contains("scope=document", entry.Parameters);
+        Assert.Contains("apply=false", entry.Parameters);
     }
 
     [Fact]
