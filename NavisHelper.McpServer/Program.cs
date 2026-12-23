@@ -50,6 +50,7 @@ builder.Services
     .WithTools<NavisworksSelectionSetTools>()
     .WithTools<NavisworksPathSelectionTools>()
     .WithTools<NavisworksSelectionTools>()
+    .WithTools<TransformItemsTools>()
     .WithTools<NavisworksSubtreeDumpTools>()
     .WithTools<NavisworksViewNavigationTools>()
     .WithTools<NavisworksViewpointCameraTools>()
