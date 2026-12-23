@@ -55,6 +55,7 @@ internal static class McpToolProfile
 
             ["query"] = new[]
             {
+                "measure_points",
                 "active_model_context",
                 "cancel_find_items",
                 "cancel_subtree_names_dump",

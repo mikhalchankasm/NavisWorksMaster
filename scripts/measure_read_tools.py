@@ -164,6 +164,7 @@ SIZE_PLAN = [
         ("item_properties_by_handle", {"matchHandles": ["$ROOT_HANDLE"]}, "itemLimit propertyLimit includeInternalNames"),
         ("last_operation_status", {}, ""),
         ("list_item_children", {"parentPath": "$PATH_2"}, "limit includeHidden"),
+        ("measure_points", {"operation": "distance", "points": [[0, 0, 0], [1, 0, 0]]}, ""),
         ("find_navisworks_action", {"query": "reset"}, ""),
         ("list_navisworks_hosts", {}, ""),
         ("list_recent_navisworks_files", {}, "limit"),
