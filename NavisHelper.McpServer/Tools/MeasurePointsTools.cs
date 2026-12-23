@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Numerics;
 using ModelContextProtocol.Server;
 
 namespace NavisHelper.McpServer.Tools;
@@ -51,7 +52,7 @@ internal sealed class MeasurePointsTools
             var degrees = Math.Atan2(a.Cross(b).Length, a.Dot(b)) * 180 / Math.PI;
             return new Result(operation, "degrees", [degrees], null);
         }
-        if (operation == "area") return new Result(operation, "mm2", [Area(p.Select(v => v - p[0]).ToArray(), factor)], null);
+        if (operation == "area") return new Result(operation, "mm2", [Area(p, factor)], null);
 
         double Length(int i, int j)
         {
@@ -70,22 +71,49 @@ internal sealed class MeasurePointsTools
         return new Result(operation, "mm", values, operation == "many" ? null : values.Sum());
     }
 
+    // A common binary scale represents every input double exactly. Subtracting a distant
+    // origin in double precision can lose short edges and change intersection signs.
+    private readonly record struct Vertex(BigInteger X, BigInteger Y, BigInteger Z)
+    {
+        public static Vertex operator -(Vertex a, Vertex b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        public static Vertex operator +(Vertex a, Vertex b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+        public BigInteger Dot(Vertex b) => X * b.X + Y * b.Y + Z * b.Z;
+        public Vertex Cross(Vertex b) => new(Y * b.Z - Z * b.Y, Z * b.X - X * b.Z, X * b.Y - Y * b.X);
+    }
+
+    private static double ScaledMagnitude(BigInteger n, int power)
+    {
+        var magnitude = BigInteger.Abs(n);
+        int shift = Math.Max(0, (int)magnitude.GetBitLength() - 900);
+        return Math.ScaleB((double)(magnitude >> shift), power + shift);
+    }
+
     private static double Area(Point[] vertices, double factor)
     {
-        var p = vertices[0] == vertices[^1] ? vertices[..^1] : vertices;
-        if (p.Length < 3 || p.Distinct().Count() != p.Length)
+        var raw = vertices[0] == vertices[^1] ? vertices[..^1] : vertices;
+        if (raw.Length < 3 || raw.Distinct().Count() != raw.Length)
             throw new ArgumentException("Use at least three distinct vertices without repetition.");
-        var normal = new Point();
+        static int Power(double value) => value == 0 ? 0 : Math.Max(-1074, Math.ILogB(Math.Abs(value)) - 52);
+        int power = raw.Min(v => Math.Min(Power(v.X), Math.Min(Power(v.Y), Power(v.Z))));
+        BigInteger Exact(double value)
+        {
+            int e = Power(value);
+            return new BigInteger(Math.ScaleB(value, -e)) << (e - power);
+        }
+        var p = raw.Select(v => new Vertex(Exact(v.X), Exact(v.Y), Exact(v.Z))).ToArray();
+        var normal = new Vertex();
         for (int i = 0; i < p.Length; i++) normal += p[i].Cross(p[(i + 1) % p.Length]);
-        var length = normal.Length;
-        if (length * factor * factor < 1e-12 || p.Any(v => Math.Abs(v.Dot(normal)) * factor > 1e-6 * length))
+        double Component(BigInteger value) => ScaledMagnitude(value, power * 2);
+        double length = new Point(Component(normal.X), Component(normal.Y), Component(normal.Z)).Length;
+        if (length * factor * factor < 1e-12 ||
+            p.Any(v => ScaledMagnitude((v - p[0]).Dot(normal), power * 3) * factor > 1e-6 * length))
             throw new ArgumentException("Area requires a nondegenerate polygon planar within 1e-6 mm.");
         for (int i = 0; i < p.Length; i++)
         {
             var a = p[i];
             var b = p[(i + 1) % p.Length];
             var next = p[(i + 2) % p.Length] - b;
-            if ((b - a).Cross(next).Length == 0 && (b - a).Dot(next) < 0)
+            if ((b - a).Cross(next) == default && (b - a).Dot(next) < 0)
                 throw new ArgumentException("Adjacent polygon edges overlap.");
             for (int j = i + 2; j < p.Length; j++)
             {
@@ -99,14 +127,14 @@ internal sealed class MeasurePointsTools
         return length * factor * factor / 2;
     }
 
-    private static bool Touches(Point a, Point b, Point c, Point d, Point normal)
+    private static bool Touches(Vertex a, Vertex b, Vertex c, Vertex d, Vertex normal)
     {
-        int Side(Point v) => Math.Sign((b - a).Cross(v - a).Dot(normal));
+        int Side(Vertex v) => (b - a).Cross(v - a).Dot(normal).Sign;
         int x = Side(c), y = Side(d);
         if (x == 0 && y == 0)
         {
-            double u = (b - a).Dot(c - a), v = (b - a).Dot(d - a);
-            return Math.Max(u, v) >= 0 && Math.Min(u, v) <= (b - a).Dot(b - a);
+            BigInteger u = (b - a).Dot(c - a), v = (b - a).Dot(d - a);
+            return BigInteger.Max(u, v) >= 0 && BigInteger.Min(u, v) <= (b - a).Dot(b - a);
         }
         return x * y <= 0;
     }

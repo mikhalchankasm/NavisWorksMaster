@@ -8,6 +8,28 @@ public sealed class MeasurePointsTests
     private readonly MeasurePointsTools _tools = new();
 
     [Fact]
+    public void AreaDoesNotDependOnStartVertexOrExtremeCoordinateSpread()
+    {
+        double[][] triangle = [[1e15,1e15,0],[0,0,0],[0.1,0,0]];
+        Assert.Equal(5e13, _tools.MeasurePoints("area", triangle).Values.Single(), 0.01);
+        double[][] tilted = [[0,0,0],[1e11,1e11,1e11],[0,1,6]];
+        Assert.Equal(Math.Sqrt(62) * 5e10, _tools.MeasurePoints("area", tilted).Values.Single(), 0.001);
+        double[][] nearZero = [[double.Epsilon,0,0],[1e15,0,0],[0,1,0]];
+        Assert.Equal(5e14, _tools.MeasurePoints("area", nearZero).Values.Single(), 0.1);
+    }
+
+    [Fact]
+    public void NonAdjacentVertexOnDiagonalIsAlwaysRejected()
+    {
+        double[][] polygon = [[-0.4,10,0],[0,0,0],[10,10,0],[10,20,0],[1,1,0]];
+        for (var i = 0; i < polygon.Length; i++)
+        {
+            Assert.Throws<ArgumentException>(() => _tools.MeasurePoints("area", polygon));
+            polygon = [..polygon[1..], polygon[0]];
+        }
+    }
+
+    [Fact]
     public void SeparateDistanceModesAndProjection()
     {
         double[][] p = [[0,0,0], [3,4,0], [3,4,12]];
