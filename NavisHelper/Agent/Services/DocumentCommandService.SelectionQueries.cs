@@ -11,6 +11,81 @@ using NavisHelper.Agent.Session;
 
 namespace NavisHelper.Agent.Services
 {
+    internal static class SimilarSelectionService
+    {
+        internal static SelectItemsResponse Select(Document document, SelectItemsRequest request)
+        {
+            using (HostRequestDeadline.BeginWithCap(SimilarSelectionRules.MaxDurationMs))
+                return Expand(document, request);
+        }
+
+        private static SelectItemsResponse Expand(Document document, SelectItemsRequest request)
+        {
+            var owned = new List<ModelItem>();
+            try
+            {
+                var mode = SelectItemsRules.NormalizeMode(request.Mode);
+                return SimilarSelectionRules.Apply(request, document.CurrentSelection.SelectedItems,
+                    seed => Own(seed.Instances, owned),
+                    seed => mode == SelectItemsModes.SameName ? seed.DisplayName : seed.ClassDisplayName,
+                    key => Find(document, mode, key, owned),
+                    items =>
+                    {
+                        using (var replacement = new ModelItemCollection())
+                        {
+                            replacement.AddRange(items);
+                            if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
+                            document.CurrentSelection.CopyFrom(replacement);
+                        }
+                    }, () => document.CurrentSelection.SelectedItems.Count);
+            }
+            catch (SimilarSelectionException ex)
+            {
+                throw new AgentCommandException(ex.ErrorCode, ex.Message);
+            }
+            finally
+            {
+                // Keep every fresh native result wrapper alive through CopyFrom, then release it.
+                int failures = 0;
+                foreach (var item in owned)
+                {
+                    try { item.Dispose(); }
+                    catch (Exception) { failures++; }
+                }
+                if (failures > 0)
+                    NavisHelper.Core.Logger.Warn("Could not release native selection items: " + failures, "AgentHost");
+            }
+        }
+
+        private static IEnumerable<ModelItem> Find(Document document, string mode, string key, List<ModelItem> owned)
+        {
+            using (var search = new Search())
+            using (var property = SearchCondition.HasPropertyByName(PropertyCategoryNames.Item,
+                mode == SelectItemsModes.SameName ? DataPropertyNames.ItemName : DataPropertyNames.ItemType))
+            using (var value = VariantData.FromDisplayString(key))
+            using (var condition = property.EqualValue(value))
+            {
+                search.Selection.SelectAll();
+                search.Locations = SearchLocations.DescendantsAndSelf;
+                search.PruneBelowMatch = false;
+                search.SearchConditions.Add(condition);
+                // Incremental native search avoids allocating every hit or a managed hierarchy walk.
+                if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
+                foreach (var item in Own(search.FindIncremental(document, false), owned)) yield return item;
+            }
+        }
+
+        private static IEnumerable<ModelItem> Own(IEnumerable<ModelItem> source, List<ModelItem> owned)
+        {
+            if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
+            foreach (var item in source)
+            {
+                if (item != null) owned.Add(item);
+                yield return item;
+            }
+        }
+    }
+
     internal sealed partial class DocumentCommandService
     {
         public SelectItemsResponse SelectItems(Document document, SelectItemsRequest request, MatchSessionStore sessionStore)
@@ -28,6 +103,9 @@ namespace NavisHelper.Agent.Services
                     (mode == SelectItemsModes.Replace || mode == SelectItemsModes.Add || mode == SelectItemsModes.Remove);
                 throw new AgentCommandException(isEmptyHandles ? ErrorCodes.EmptyMatchHandles : ErrorCodes.SchemaViolation, error);
             }
+
+            if (SimilarSelectionRules.IsSimilarMode(mode))
+                return SimilarSelectionService.Select(document, request);
 
             if (request.Clear)
             {
