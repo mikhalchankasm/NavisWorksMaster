@@ -15,6 +15,12 @@ namespace NavisHelper.Agent.Services
     {
         internal static SelectItemsResponse Select(Document document, SelectItemsRequest request)
         {
+            using (HostRequestDeadline.BeginWithCap(SimilarSelectionRules.MaxDurationMs))
+                return Expand(document, request);
+        }
+
+        private static SelectItemsResponse Expand(Document document, SelectItemsRequest request)
+        {
             var owned = new List<ModelItem>();
             try
             {
@@ -60,12 +66,14 @@ namespace NavisHelper.Agent.Services
                 search.PruneBelowMatch = false;
                 search.SearchConditions.Add(condition);
                 // Incremental native search avoids allocating every hit or a managed hierarchy walk.
+                if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
                 foreach (var item in Own(search.FindIncremental(document, false), owned)) yield return item;
             }
         }
 
         private static IEnumerable<ModelItem> Own(IEnumerable<ModelItem> source, List<ModelItem> owned)
         {
+            if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
             foreach (var item in source)
             {
                 if (item != null) owned.Add(item);
