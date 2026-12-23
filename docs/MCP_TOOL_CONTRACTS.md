@@ -531,7 +531,7 @@ Scope inputs:
 | `scope` | `whole_model` | `whole_model`, `current_selection`, `under_handle`, or `under_named_node`. |
 | `scopeHandle` | empty | Runtime match handle for `under_handle`; never persist it in a scenario. |
 | `scopeNodePath` | empty | Fast exact tree path for `under_named_node`. Pass the `path` a tool printed, verbatim — the segment separator is `" / "` and node names may themselves contain `/`. |
-| `scopeNodeName` | empty | Exact display-name fallback. It may need a bounded model traversal; prefer path/handle. |
+| `scopeNodeName` | empty | Exact case-insensitive display name when `scopeNodePath` is empty. For a bare filename with a known model extension, a unique depth-0 or depth-1 match takes precedence over deeper namesakes. Two distinct matches across these levels are ambiguous. Other names and shallow misses use the full tree within the same 10-second budget. |
 | `matchDepth` | `all` | `first` returns the shallowest match on each branch and prunes that item's descendants; `all` preserves legacy behavior, which is pruned on `whole_model` and unpruned when scoped — see *Pruning* below. |
 | `countOnly` | `false` | Returns counts, depth histogram, and sample model values without creating a handle or preview. |
 | `preflight` | `false` | Returns the interpreted request and clarification questions without running a search. |

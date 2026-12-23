@@ -431,22 +431,23 @@ namespace NavisHelper.Agent.Services
 
         private static List<ModelItem> FindNamedScopeNodes(Document document, string name)
         {
-            var result = new List<ModelItem>();
-            var started = Stopwatch.StartNew();
             if (document?.Models == null)
-                return result;
-            foreach (ModelItem item in document.Models.RootItemDescendantsAndSelf)
-            {
-                if (started.ElapsedMilliseconds > 10000)
-                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Resolving scopeNodeName exceeded 10 seconds. Use scopeNodePath or scopeHandle.");
-                if (item != null && string.Equals(item.DisplayName, name, StringComparison.OrdinalIgnoreCase))
+                return new List<ModelItem>();
+
+            var started = Stopwatch.StartNew();
+            return FindItemsNamedScope.Resolve(
+                name,
+                document.Models.Cast<Model>().Select(model => model?.RootItem),
+                root => root.Children.Cast<ModelItem>(),
+                item => item.DisplayName,
+                () => document.Models.RootItemDescendantsAndSelf.Cast<ModelItem>(),
+                () =>
                 {
-                    result.Add(item);
-                    if (result.Count > 1)
-                        break;
-                }
-            }
-            return result;
+                    if (started.ElapsedMilliseconds > 10000)
+                        throw new AgentCommandException(ErrorCodes.CommandFailed,
+                            "Resolving scopeNodeName exceeded 10 seconds. Use scopeNodePath or, for model files, " +
+                            "find_root_items_by_name(modelFilesOnly=true) then scope=under_handle with scopeHandle.");
+                });
         }
 
         private static List<ModelItem> RemoveNestedScopeRoots(IEnumerable<ModelItem> candidates)

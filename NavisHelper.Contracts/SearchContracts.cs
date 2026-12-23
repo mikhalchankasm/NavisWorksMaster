@@ -294,7 +294,7 @@ namespace NavisHelper.Agent.Contracts
             return HasKnownModelExtension(displayName);
         }
 
-        private static bool HasKnownModelExtension(string value)
+        internal static bool HasKnownModelExtension(string value)
         {
             if (string.IsNullOrWhiteSpace(value))
                 return false;

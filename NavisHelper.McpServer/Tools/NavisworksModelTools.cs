@@ -25,7 +25,9 @@ internal sealed class NavisworksModelTools : NavisworksToolBase
         [Description("Maximum preview rows per logical match.")] int previewLimit = 10,
         [Description("Search scope: whole_model (legacy default), current_selection, under_handle, or under_named_node.")] string scope = "",
         [Description("Match handle whose item(s) are subtree roots for scope=under_handle. Runtime-only; never persist it in a scenario.")] string scopeHandle = "",
-        [Description("Exact displayed container-node name for scope=under_named_node. Prefer scopeNodePath or scopeHandle on large models.")] string scopeNodeName = "",
+        [Description("Exact displayed container-node name for scope=under_named_node. " +
+            "Model filenames prefer depth 0/1 over deeper matches. Prefer scopeNodePath or scopeHandle on large models. " +
+            "For files use find_root_items_by_name(modelFilesOnly=true) then scope=under_handle.")] string scopeNodeName = "",
         [Description("Exact model-tree path for scope=under_named_node. This is the fast deterministic named-scope option.")] string scopeNodePath = "",
         [Description("Match traversal: all (legacy default) or first. first returns the shallowest match on each branch and prunes its descendants.")] string matchDepth = "",
         [Description("Return counts, depthHistogram, and sample values without creating a match handle or preview array.")] bool countOnly = false,

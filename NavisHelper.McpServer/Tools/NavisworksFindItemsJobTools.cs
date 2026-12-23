@@ -25,7 +25,8 @@ internal sealed class NavisworksFindItemsJobTools : NavisworksToolBase
         [Description("Maximum preview rows per logical match.")] int previewLimit = 10,
         [Description("Search scope: whole_model, current_selection, under_handle, or under_named_node.")] string scope = "",
         [Description("Match handle for scope=under_handle.")] string scopeHandle = "",
-        [Description("Exact container-node name for scope=under_named_node.")] string scopeNodeName = "",
+        [Description("Exact container-node name for scope=under_named_node. Model filenames prefer depth 0/1 over deeper matches. " +
+            "For files use find_root_items_by_name(modelFilesOnly=true) then scope=under_handle.")] string scopeNodeName = "",
         [Description("Exact model-tree path for scope=under_named_node.")] string scopeNodePath = "",
         [Description("Match traversal: all or first.")] string matchDepth = "",
         [Description("Return counts, depthHistogram, and sample values without creating match handles.")] bool countOnly = false,
