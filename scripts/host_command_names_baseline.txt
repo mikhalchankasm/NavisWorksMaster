@@ -108,6 +108,7 @@ document_action
 selection_resolution
 transform_items
 item_hyperlinks
+compare_items
 show_all
 create_selection_set
 create_selection_set_from_paths

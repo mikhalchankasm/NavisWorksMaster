@@ -119,6 +119,7 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.SelectionResolution, true },
                 { HostCommandNames.TransformItems, true },
                 { HostCommandNames.ItemHyperlinks, true },
+                { HostCommandNames.CompareItems, true },
                 { HostCommandNames.ShowAll, false },
                 { HostCommandNames.CreateSelectionSet, true },
                 { HostCommandNames.CreateSelectionSetFromPaths, true },
