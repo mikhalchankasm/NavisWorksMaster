@@ -15,6 +15,8 @@ Review the scope and repeat with `apply=true` on the same host and unchanged sel
 Use the active input schema in `tools/list`. Unknown top-level arguments stop execution
 and the error lists accepted names. `list_root_items` takes `limit`, while
 `list_item_children` accepts `parentPath`. `select_items` changes selection immediately.
+For the entire model use `select_items(mode="all")`. To invert the current selection use
+`select_items(mode="invert")`. Omit handles and clear for both. Use `clear=true` alone to deselect.
 Preview `section_box` with `operation="set"` or `"clear"` and `apply=false`. Set
 `apply=true` to perform the change. `capture_current_view` and `viewpoint_set_camera`
 also require `apply=true` to write the file or move the camera.

@@ -117,6 +117,43 @@ public sealed class SelectionErgonomicsTests
         Assert.Equal(expected, SelectItemsRules.NormalizeMode(input));
     }
 
+    [Theory]
+    [InlineData(" ALL ", "all", 3)]
+    [InlineData("Invert", "invert", 0)]
+    [InlineData("invert", "invert", 2)]
+    public void DocumentSelectionUsesOneNativeOperationAndReportsFinalCount(string input, string expected, int count)
+    {
+        var calls = new List<string>();
+        var response = SelectItemsRules.ApplyDocumentMode(new SelectItemsRequest { Mode = input, MatchHandles = null },
+            () => calls.Add("all"), () => calls.Add("invert"), () => { calls.Add("count"); return count; });
+        Assert.Equal(new[] { expected, "count" }, calls);
+        Assert.Equal(expected, response.Mode);
+        Assert.Equal(count, response.SelectedItemCount);
+        Assert.Equal(count, response.TotalSelectedItemCount);
+        Assert.Empty(response.Results);
+        Assert.Equal(0, response.SelectedHandleCount);
+        Assert.False(response.Partial);
+        ToolSchema("SelectItems", out var description);
+        Assert.Contains("mode='" + expected + "'", description);
+    }
+
+    [Theory]
+    [InlineData("all", true, null)]
+    [InlineData("invert", true, null)]
+    [InlineData("all", false, "h")]
+    [InlineData("invert", false, "h")]
+    [InlineData("invert", false, " ")]
+    [InlineData("invalid", false, null)]
+    public void InvalidDocumentSelectionCannotWrite(string mode, bool clear, string handle)
+    {
+        var request = new SelectItemsRequest { Mode = mode, Clear = clear };
+        if (handle != null) request.MatchHandles.Add(handle);
+        Assert.NotNull(SelectItemsRules.DescribeError(request));
+        int writes = 0;
+        Assert.Throws<ArgumentException>(() => SelectItemsRules.ApplyDocumentMode(request, () => writes++, () => writes++, () => 0));
+        Assert.Equal(0, writes);
+    }
+
     [Fact]
     public void SelectItemsModeRejectsInvalidValue()
     {
