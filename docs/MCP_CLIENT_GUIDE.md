@@ -54,7 +54,9 @@ For New or Open preserve unsaved work. After applying, refresh the model context
 handles. A timeout or uncertain status requires reinspection before further action.
 
 Use `selection_resolution` for subsequent picks. Record the previous value before
-a temporary change. Confirm readback after setting and restoring the resolution.
+a temporary change. If the previous value begins with `other:`, avoid a temporary
+change because this tool cannot restore that value. Confirm readback after setting
+and restoring the resolution.
 
 ## Starting Navisworks
 
