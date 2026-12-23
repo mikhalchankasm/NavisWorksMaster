@@ -21,15 +21,11 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(request));
             if (sessionStore == null)
                 throw new ArgumentNullException(nameof(sessionStore));
-            var error = SelectItemsRules.DescribeError(request);
+            var error = SelectItemsRules.DescribeError(request, out var mode);
             if (error != null)
             {
                 var isEmptyHandles = !request.Clear &&
-                    (request.MatchHandles == null || !request.MatchHandles.Exists(h => !string.IsNullOrWhiteSpace(h))) &&
-                    (string.IsNullOrWhiteSpace(request.Mode) ||
-                     string.Equals(request.Mode.Trim(), SelectItemsModes.Replace, StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(request.Mode.Trim(), SelectItemsModes.Add, StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(request.Mode.Trim(), SelectItemsModes.Remove, StringComparison.OrdinalIgnoreCase));
+                    (mode == SelectItemsModes.Replace || mode == SelectItemsModes.Add || mode == SelectItemsModes.Remove);
                 throw new AgentCommandException(isEmptyHandles ? ErrorCodes.EmptyMatchHandles : ErrorCodes.SchemaViolation, error);
             }
 
@@ -39,7 +35,6 @@ namespace NavisHelper.Agent.Services
                 return new SelectItemsResponse { Cleared = true, Mode = SelectItemsModes.Replace, TotalSelectedItemCount = 0 };
             }
 
-            var mode = SelectItemsRules.NormalizeMode(request.Mode);
             if (mode == SelectItemsModes.All || mode == SelectItemsModes.Invert)
             {
                 if (HostRequestDeadline.Current?.ShouldStop == true)

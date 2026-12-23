@@ -91,11 +91,10 @@ namespace NavisHelper.Agent.Contracts
 
         public static SelectItemsResponse ApplyDocumentMode(SelectItemsRequest request, Action selectAll, Action invert, Func<int> count)
         {
-            var error = DescribeError(request);
+            var error = DescribeError(request, out var mode);
             if (error != null)
                 throw new ArgumentException(error, nameof(request));
 
-            var mode = NormalizeMode(request.Mode);
             if (mode == SelectItemsModes.All)
                 selectAll();
             else if (mode == SelectItemsModes.Invert)
@@ -109,10 +108,15 @@ namespace NavisHelper.Agent.Contracts
 
         public static string DescribeError(SelectItemsRequest request)
         {
+            return DescribeError(request, out _);
+        }
+
+        public static string DescribeError(SelectItemsRequest request, out string mode)
+        {
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
 
-            var mode = ParseMode(request.Mode);
+            mode = ParseMode(request.Mode);
             if (mode == null)
                 return ModeError;
             if (mode == SelectItemsModes.All || mode == SelectItemsModes.Invert)
