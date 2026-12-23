@@ -104,9 +104,9 @@ responses (decimal KB, estimated tokens at 3.375 bytes per token).
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 159 | 271.3 KB | ~80,400 |
-| `core,clash` | 97 | 153.4 KB | ~45,500 |
-| `core` | 61 | 79.6 KB | **~23,600** |
+| unset, or `all` | 159 | 271.4 KB | ~80,400 |
+| `core,clash` | 97 | 153.5 KB | ~45,500 |
+| `core` | 61 | 79.7 KB | **~23,600** |
 
 Sets: `meta`, `query`, `selection`, `view`, `sets`, `viewpoints`, `markup`,
 `sections`, `reports`, `clash`, `scenarios`, `lifecycle`. The alias `core`
