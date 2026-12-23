@@ -6,6 +6,47 @@ using NavisHelper.Agent.Contracts;
 
 namespace NavisHelper.Agent.Services
 {
+    internal static class TransformItemsService
+    {
+        public static TransformItemsResponse Execute(Document document, TransformItemsRequest request)
+        {
+            bool Stop() => HostRequestDeadline.Current?.ShouldStop == true;
+            TransformItemsResponse plan;
+            List<ModelItem> roots;
+            try
+            {
+                plan = TransformItemsCommand.Plan(request);
+                roots = TransformItemsCommand.Roots(document.CurrentSelection.SelectedItems, item => item.Parent, Stop, plan);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message);
+            }
+            var factor = UnitConversion.ScaleFactor(Units.Millimeters, document.Units);
+            var m = plan.Linear;
+            var t = plan.TranslationMm;
+            if (factor <= 0 || t.Any(v => double.IsInfinity(v * factor) || double.IsNaN(v * factor)))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Invalid translation in document units.");
+            TransformItemsCommand.Execute(plan, request.Apply, Stop,
+                write =>
+                {
+                    using (var tx = document.BeginTransaction("NavisHelper MCP transform_items"))
+                    {
+                        write();
+                        tx.Commit();
+                    }
+                },
+                () =>
+                {
+                    using (var matrix = new Matrix3(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]))
+                    using (var translation = new Vector3D(t[0] * factor, t[1] * factor, t[2] * factor))
+                    using (var transform = new Transform3D(matrix, translation))
+                        document.Models.OverridePermanentTransform(roots, transform, false);
+                });
+            return plan;
+        }
+    }
+
     internal static class ResetItemOverridesService
     {
         internal static ResetItemOverridesResponse Execute(Document document, ResetItemOverridesRequest request)

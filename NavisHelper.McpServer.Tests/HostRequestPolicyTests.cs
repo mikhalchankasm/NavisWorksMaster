@@ -388,6 +388,61 @@ public sealed class SelectionResolutionTests
     }
 }
 
+public sealed class TransformItemsTests
+{
+    [Theory]
+    [InlineData("translate", 2, 3, 4, 2, 3, 4)]
+    [InlineData("scale", 1, 1, 1, 0, 0, 0)]
+    [InlineData("scale", 2, 3, 4, -10, -40, -90)]
+    public void MillimetreOffsetsPreservePivot(string op, double a, double b, double c, double x, double y, double z)
+    {
+        var plan = TransformItemsCommand.Plan(new()
+        {
+            Operation = op, Values = new[] { a,b,c }, PivotMm = op == "scale" ? new double[] { 10,20,30 } : null
+        });
+        Assert.Equal(new[] { x,y,z }, plan.TranslationMm);
+    }
+
+    [Theory]
+    [InlineData("x", 0, 50, 10)]
+    [InlineData("y", -20, 0, 40)]
+    [InlineData("z", 30, 10, 0)]
+    public void RightHandRotationAroundWorldPivot(string axis, double x, double y, double z)
+    {
+        var plan = TransformItemsCommand.Plan(new() { Operation = "rotate", Axis = axis, Values = [90], PivotMm = [10,20,30] });
+        Assert.Equal(x, plan.TranslationMm[0], 9);
+        Assert.Equal(y, plan.TranslationMm[1], 9);
+        Assert.Equal(z, plan.TranslationMm[2], 9);
+    }
+
+    [Fact]
+    public void RejectsInvalidAxesAndNonfiniteInputs()
+    {
+        Assert.Throws<ArgumentException>(() => TransformItemsCommand.Plan(new() { Operation = "rotate", Axis = "all", Values = [1], PivotMm = [1,2,3] }));
+        Assert.Throws<ArgumentException>(() => TransformItemsCommand.Plan(new() { Operation = "translate", Values = [1,2,double.NaN] }));
+        Assert.Throws<ArgumentException>(() => TransformItemsCommand.Plan(new() { Operation = "scale", Values = [1,0,1], PivotMm = [0,0,0] }));
+        Assert.Throws<ArgumentException>(() => TransformItemsCommand.Plan(new() { Operation = "scale", Values = [1,2,3] }));
+    }
+
+    [Fact]
+    public void ParentAndChildMoveOnceAndLateCancellationDoesNotCommit()
+    {
+        var plan = TransformItemsCommand.Plan(new() { Operation = "translate", Values = [1000,0,0] });
+        var roots = TransformItemsCommand.Roots(new[] { "root", "child", "child" }, s => s == "root" ? null! : "root", () => false, plan);
+        Assert.Equal("root", Assert.Single(roots));
+        bool attempted = false, committed = false;
+        void Tx(Action write) { write(); committed = true; }
+        void Run(bool apply) => TransformItemsCommand.Execute(plan, apply, () => attempted, Tx, () => attempted = true);
+        Run(false);
+        Assert.False(attempted);
+        Assert.Throws<OperationCanceledException>(() => Run(true));
+        Assert.False(committed);
+        Assert.False(plan.Applied);
+        Assert.Throws<IOException>(() => TransformItemsCommand.Execute(plan, true, () => false, _ => throw new IOException(), () => { }));
+        Assert.False(plan.Applied);
+    }
+}
+
 public sealed class HostRequestPolicyTests
 {
     public static TheoryData<string, HostRequestGateBypassKind, bool> KnownCommands => new()
@@ -446,7 +501,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(136, commands.Length);
+        Assert.Equal(137, commands.Length);
         Assert.Equal(
             new[]
             {

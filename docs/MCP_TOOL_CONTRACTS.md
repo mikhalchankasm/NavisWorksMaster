@@ -326,6 +326,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `transfer_project_data` | Document, Host | Yes | Yes | Yes |
 | `transfer_saved_viewpoints` | Document, Files, Host | Yes | Yes | Yes |
 | `transfer_selection_sets` | Document, Files, Host | Yes | Yes | Yes |
+| `transform_items` | Document | Yes | Yes | Yes |
 | `unhide_selected` | View | Yes | Yes | Yes |
 | `viewpoint_animation` | View, Document | Yes | Yes | Yes |
 | `viewpoint_animation_export` | View, Files | Yes | Yes | Yes |
@@ -602,6 +603,16 @@ or geometry. Apply only after confirming the host and mode. The result reports r
 before, effective and status (current, preview, confirmed, mismatch or uncertain).
 Unrecognized native values appear as `other:<name>` and cannot be set.
 Check effective before continuing. Re-read after an uncertain outcome.
+
+## `transform_items`
+
+Preview an incremental world transform on 1–5000 selected items. Descendants of
+selected ancestors are excluded. Translate uses `values=[dx,dy,dz]` in millimetres.
+Rotate takes one angle in degrees in `values` and world `axis=x|y|z` (right hand).
+Scale takes three positive factors. Rotate and scale require `pivotMm=[x,y,z]`.
+The response includes selectedCount, targetCount, row-major linear matrix and
+translationMm. Apply targets the current selection in a single transaction.
+Do not replay after timeout. Check the model first. No file is saved.
 
 ## `find_items`
 

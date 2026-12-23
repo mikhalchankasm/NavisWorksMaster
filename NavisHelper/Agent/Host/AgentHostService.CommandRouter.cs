@@ -579,6 +579,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<SelectionResolutionRequest>,
             (document, request) => SelectionResolutionService.Execute(request));
 
+        router.Register<TransformItemsRequest>(
+            HostCommandNames.TransformItems,
+            true,
+            DeserializePayload<TransformItemsRequest>,
+            (document, request) => TransformItemsService.Execute(document, request));
+
         router.Register<ShowAllRequest>(
             HostCommandNames.ShowAll,
             true,
