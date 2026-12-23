@@ -43,6 +43,11 @@ public sealed class NativeActionTests
     public void UnknownAndAmbiguousQueriesDoNotChooseOneAction()
     {
         Assert.Empty(Find("unmapped action"));
+        Assert.Empty(Find("Reset camera"));
+        Assert.Empty(Find("refreshing page"));
+        Assert.Empty(Find("blink"));
+        Assert.Equal("Set required", Assert.Single(Find("Set required")).Action);
+        Assert.Equal("Clear selection", Assert.Single(Find("Deselect all")).Action);
         Assert.True(Find("сбросить всё").Length > 1);
         Assert.Throws<ArgumentException>(() => Find(" "));
         Assert.Throws<ArgumentException>(() => Find(new string('x', 257)));
