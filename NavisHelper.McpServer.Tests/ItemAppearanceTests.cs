@@ -130,6 +130,7 @@ public sealed class ItemAppearanceTests
         Assert.Equal(0, result.TargetItemCount);
         Assert.Equal(0, result.ResetItemCount);
         Assert.Contains(result.Warnings, w => w.Contains("entire document", StringComparison.Ordinal));
+        Assert.Contains(result.Warnings, w => w.Contains("saved viewpoints", StringComparison.Ordinal));
         Assert.Equal(apply == true ? new[] { "checkpoint", "reset" } : Array.Empty<string>(), calls);
     }
 

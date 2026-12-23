@@ -78,7 +78,8 @@ namespace NavisHelper.Agent.Contracts
                 ResetAllTemporary = true,
                 Message = "Dry-run only. No temporary materials changed.",
             };
-            response.Warnings.Add("This reset clears temporary colours and transparency from every source across the entire document, including other previews.");
+            response.Warnings.Add("This reset clears temporary colours and transparency across the entire document, " +
+                "including effects from saved viewpoints and other tools' previews. Reactivating a viewpoint can restore its effects.");
             if (hasActiveIsolation)
             {
                 const string blocked = "Temporary reset is blocked during MCP clash isolation. Finish it with clash_reset_isolation first.";
