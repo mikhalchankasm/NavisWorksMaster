@@ -6,6 +6,32 @@ using NavisHelper.Agent.Contracts;
 
 namespace NavisHelper.Agent.Services
 {
+    internal static class ResetItemOverridesService
+    {
+        internal static ResetItemOverridesResponse Execute(Document document, ResetItemOverridesRequest request)
+        {
+            var selection = document.CurrentSelection.SelectedItems;
+            try
+            {
+                return ResetItemOverridesCommand.Run(request, selection.Count, () => HostRequestDeadline.Current?.ShouldStop == true,
+                    write =>
+                    {
+                        using (var transaction = document.BeginTransaction("NavisHelper MCP reset_item_overrides"))
+                        {
+                            write();
+                            transaction.Commit();
+                        }
+                    },
+                    document.Models.ResetAllPermanentTransforms, () => document.Models.ResetPermanentTransform(selection),
+                    document.Hyperlinks.ResetAllHyperlinks, i => document.Hyperlinks.ResetHyperlinks(selection[i]));
+            }
+            catch (ResetItemValidationException ex)
+            {
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message);
+            }
+        }
+    }
+
     internal static class RequiredItemsService
     {
         public static RequiredItemsResponse Execute(Document document, RequiredItemsRequest request)

@@ -192,6 +192,61 @@ public sealed class ModelFilesTests
     }
 }
 
+public sealed class ResetItemOverridesTests
+{
+    private readonly List<string> _writes = new();
+    private bool _committed;
+
+    private ResetItemOverridesResponse Run(string operation, string scope, bool apply, int count = 2, int stopAfter = -1)
+    {
+        return ResetItemOverridesCommand.Run(new() { Operation = operation, Scope = scope, Apply = apply },
+            count, () => _writes.Count == stopAfter,
+            write => { write(); _committed = true; },
+            () => _writes.Add("all transforms"), () => _writes.Add("selected transforms"),
+            () => _writes.Add("all links"), i => _writes.Add("link" + i));
+    }
+
+    [Theory]
+    [InlineData("transforms", "document", "all transforms")]
+    [InlineData("transforms", "selection", "selected transforms")]
+    [InlineData("hyperlinks", "document", "all links")]
+    [InlineData("hyperlinks", "selection", "link0,link1")]
+    public void PreviewAndApplyTargetOneLayer(string operation, string scope, string expected)
+    {
+        var preview = Run(operation, scope, false);
+        Assert.False(preview.Applied);
+        Assert.Equal(scope == "selection" ? (int?)2 : null, preview.SelectionCount);
+        Assert.Empty(_writes);
+        Assert.False(_committed);
+        Assert.True(Run(operation, scope, true).Applied);
+        Assert.Equal(expected, string.Join(",", _writes));
+        Assert.True(_committed);
+    }
+
+    [Theory]
+    [InlineData("transforms", "", 1)]
+    [InlineData("transforms", "selection", 0)]
+    [InlineData("hyperlinks", "selection", 5001)]
+    [InlineData("materials", "document", 10)]
+    public void InvalidScopeNeverExpandsToDocument(string operation, string scope, int count)
+    {
+        Assert.Throws<ResetItemValidationException>(() => Run(operation, scope, true, count));
+        Assert.Empty(_writes);
+        Assert.False(_committed);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void CancellationPreventsCommit(int limit)
+    {
+        Assert.Throws<OperationCanceledException>(() => Run("hyperlinks", "selection", true, stopAfter: limit));
+        Assert.Equal(limit, _writes.Count);
+        Assert.False(_committed);
+    }
+}
+
 public sealed class HostRequestPolicyTests
 {
     public static TheoryData<string, HostRequestGateBypassKind, bool> KnownCommands => new()
@@ -250,7 +305,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(133, commands.Length);
+        Assert.Equal(134, commands.Length);
         Assert.Equal(
             new[]
             {

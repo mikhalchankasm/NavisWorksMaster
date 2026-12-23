@@ -13,6 +13,24 @@ internal sealed class NavisworksVisibilityTools : NavisworksToolBase
     }
 
     [McpServerTool]
+    [Description("Reset permanent item transforms or restore original hyperlinks. Preview scope first. Apply targets the current selection or entire document.")]
+    [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
+    public Task<ResetItemOverridesResponse> ResetItemOverrides(
+        [Description("transforms or hyperlinks. Does not reset materials or visibility.")] string operation,
+        [Description("selection or document. Both are explicit.")] string scope,
+        [Description("False previews. True applies the requested change.")] bool apply = false,
+        [Description("Optional explicit Navisworks host instance ID.")] string instanceId = "",
+        [Description("Optional Navisworks version when exactly one host matches.")] string navisworksVersion = "",
+        CancellationToken cancellationToken = default)
+    {
+        return _hostBridgeClient.ResetItemOverridesAsync(new ResetItemOverridesRequest
+        {
+            Operation = operation, Scope = scope,
+            Apply = apply,
+        }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
+    }
+
+    [McpServerTool]
     [Description("Hides every item except the current Navisworks selection. Dry-run returns affected root/source-file scope summaries before applying.")]
     [ToolCapabilities(ToolEffects.View, RequiresHost = true, RequiresDocument = true)]
     public Task<HideUnselectedResponse> HideUnselected(

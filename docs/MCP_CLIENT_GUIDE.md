@@ -45,6 +45,10 @@ Use `model_files` for Append and Merge. Review the ordered batch and document,
 then pass its preview ID on the same host. After partial failure or timeout inspect
 loaded models before any further action. Refresh match handles after import.
 
+For transforms or links use `reset_item_overrides`. Confirm the scope, target host
+and selection before applying. A preview does not freeze the current selection.
+Never expand selection scope to document when a selection is empty or too large.
+
 ## Starting Navisworks
 
 Use `list_recent_navisworks_files` to inspect the current Windows user's recent `.nwd/.nwf/.nwc` files from `HKCU\Software\Autodesk\Navisworks Manage\<version>\Recent File List`.
@@ -67,7 +71,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 152 tools and uses roughly 75,300 tokens. How much reaches the model, and how often,
+The full surface is 153 tools and uses roughly 75,300 tokens. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -88,9 +92,9 @@ including the full surface measured on 2026-12-17 with #981 over #982.
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 152 | 254.2 KB | ~75,300 |
-| `core,clash` | 91 | 120.8 KB | ~35,800 |
-| `core` | 55 | 55.3 KB | **~16,400** |
+| unset, or `all` | 153 | 254.2 KB | ~75,300 |
+| `core,clash` | 92 | 120.8 KB | ~35,800 |
+| `core` | 56 | 55.3 KB | **~16,400** |
 
 Sets: `meta`, `query`, `selection`, `view`, `sets`, `viewpoints`, `markup`,
 `sections`, `reports`, `clash`, `scenarios`, `lifecycle`. The alias `core`

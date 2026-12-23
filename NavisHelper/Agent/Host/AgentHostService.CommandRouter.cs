@@ -561,6 +561,12 @@ namespace NavisHelper.Agent.Host
                 });
             });
 
+        router.Register<ResetItemOverridesRequest>(
+            HostCommandNames.ResetItemOverrides,
+            true,
+            DeserializePayload<ResetItemOverridesRequest>,
+            (document, request) => ResetItemOverridesService.Execute(document, request));
+
         router.Register<ShowAllRequest>(
             HostCommandNames.ShowAll,
             true,
