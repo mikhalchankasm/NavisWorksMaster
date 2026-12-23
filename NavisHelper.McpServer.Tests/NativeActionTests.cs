@@ -104,6 +104,9 @@ public sealed class NativeActionTests
             Assert.Contains(entry.Tool, methods.Keys);
             var tool = ModelContextProtocol.Server.McpServerTool.Create(methods[entry.Tool], _ => throw new InvalidOperationException());
             var properties = tool.ProtocolTool.InputSchema.GetProperty("properties");
+            if (entry.Parameters.Contains("box or min/max"))
+                foreach (var name in new[] { "box", "min", "max" })
+                    Assert.True(properties.TryGetProperty(name, out _), entry.Action + " " + name);
             foreach (System.Text.RegularExpressions.Match hint in System.Text.RegularExpressions.Regex.Matches(
                 entry.Parameters, @"\b([a-zA-Z]+)(?:=| required)"))
                 Assert.True(properties.TryGetProperty(hint.Groups[1].Value, out _), entry.Action + " " + hint.Value);

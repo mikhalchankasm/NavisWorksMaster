@@ -94,7 +94,8 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
             e.Labels.Contains(text)).ToList();
         if (text is "сброс" or "сбросить" or "сбрось" or "сбросить все" or "сбрось все" or "reset" or "reset all")
             matches.AddRange(Entries.Where(e => e.Action.StartsWith("Reset ") || e.Action is "Show all" or "Clear section"));
-        if (text is "сбросить раскраску" or "сбросить все цвета" or "сбросить внешний вид" or "reset colors" or "appearance" or "reset appearance" or "reset transparency" or "сбросить прозрачность" or "сброс внешнего вида" or "сбросить цвет")
+        if (text is "сбросить раскраску" or "сбросить все цвета" or "сбросить внешний вид" or "reset colors"
+            or "appearance" or "reset appearance" or "reset transparency" or "сбросить прозрачность" or "сброс внешнего вида" or "сбросить цвет")
             matches = Entries.Where(e => e.Tool == "reset_appearance").ToList();
 
         return matches.Select(e =>
