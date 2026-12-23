@@ -18,11 +18,13 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
             "reset_appearance", "resetAllTemporary=true, apply=false (entire document, preserves permanent materials)"),
         new("Reset permanent appearance", "permanent appearance|reset permanent appearance keep temporary appearance|сбросить постоянную окраску|сброс внешнего вида выбранных",
             "reset_appearance", "useSelection=true, apply=false (selected permanent overrides)"),
-        new("Show all", "показать все|покажи все|unhide all|снять скрытие", "show_all", "apply=false"),
-        new("Reset required flags", "сделать все необязательными|сделать всех необязательными|make all unrequired|clear all required", "required_items", "operation=reset_all, apply=false (document)"),
+        new("Show all", "показать все|покажи все|unhide all|снять скрытие|сними скрытие|сбросить изоляцию|reset isolation", "show_all", "apply=false"),
+        new("Reset required flags", "сделать все необязательными|сделай все необязательными|make all unrequired|clear all required",
+            "required_items", "operation=reset_all, apply=false (document)"),
         new("Set required", "обязательный|сделать обязательными|назначить обязательность", "required_items", "operation=set, apply=false (selection)"),
         new("Clear required", "снять обязательность|сделать выбранные необязательными|make selected items unrequired|unrequired", "required_items", "operation=clear, apply=false (selection)"),
-        new("Reset clash isolation", "сбросить изоляцию коллизии|сбросить изоляцию|clear clash isolation", "clash_reset_isolation", "apply=false"),
+        new("Reset clash isolation", "сбросить изоляцию коллизии|сбросить изоляцию|reset isolation|clear clash isolation", "clash_reset_isolation", "apply=false"),
+        new("Set section box", "create section box|создать сечение|включить сечение|section box", "section_box", "operation=set, box or min/max required, apply=false"),
         new("Clear section", "отключить сечение|снять сечение|убрать сечение|clear section box|disable sectioning", "section_box", "operation=clear, apply=false"),
         new("Clear selection", "сними выделение|снять выделение|очистить выделение|deselect all|deselect", "select_items", "clear=true (immediate)"),
         new("Select all", "выдели все|выделить все|выбрать все", "select_items", "mode=all (immediate)"),
@@ -56,7 +58,7 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
 
         // Only match entire normalized labels. A single noun in a longer request cannot establish scope or intent.
         var matches = Entries.Where(e => e.Action.Equals(text, StringComparison.OrdinalIgnoreCase) ||
-            e.Aliases.Split('|').Contains(text) || e.Tool?.Replace('_', ' ') == text).ToList();
+            e.Aliases.Split('|').Contains(text)).ToList();
         if (text is "сброс" or "сбросить" or "сбрось" or "сбросить все" or "сбрось все" or "reset" or "reset all")
             matches.AddRange(Entries.Where(e => e.Action.StartsWith("Reset ") || e.Action is "Show all" or "Clear section"));
         if (text is "appearance" or "reset appearance" or "reset transparency" or "сбросить прозрачность" or "сброс внешнего вида" or "сбросить цвет")
