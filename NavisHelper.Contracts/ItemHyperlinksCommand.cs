@@ -62,7 +62,7 @@ namespace NavisHelper.Agent.Contracts
         {
             if (string.IsNullOrWhiteSpace(request?.MatchHandle) || before == null || before.Count > 100)
                 throw new ArgumentException("Use a handle resolving to one item with at most 100 links.");
-            if (before.Any(link => UnsafeAddress(link.Url)))
+            if (before.Any(item => UnsafeAddress(item.Url)))
                 throw new ArgumentException("Item contains an unsupported or sensitive URL. Link details withheld.");
             var response = new ItemHyperlinksResponse { Before = before, Proposed = new List<ItemLink>(before) };
             bool edit = request.Operation == "edit";
