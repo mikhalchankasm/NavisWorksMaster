@@ -19,7 +19,7 @@ namespace NavisHelper.Agent.Contracts
         public string DocumentPath { get; set; }
         public string[] Paths { get; set; }
         public int ModelCountBefore { get; set; }
-        public int ModelCountAfter { get; set; }
+        public int? ModelCountAfter { get; set; }
         public string PreviewId { get; set; }
         public string Status { get; set; }
         public string Warning { get; set; }
@@ -48,6 +48,12 @@ namespace NavisHelper.Agent.Contracts
             var files = new List<string>();
             int before = modelCount();
             var snapshot = new List<string> { document, operation, before.ToString() };
+            var identities = new HashSet<string>();
+            if (!string.IsNullOrWhiteSpace(document) && Path.IsPathRooted(document))
+            {
+                var active = inspect(document);
+                if (active != null) identities.Add(active.Split('/')[0]);
+            }
             foreach (var value in request.Paths)
             {
                 if (stop()) throw new OperationCanceledException();
@@ -58,6 +64,8 @@ namespace NavisHelper.Agent.Contracts
                 var version = inspect(path);
                 if (string.IsNullOrEmpty(version))
                     throw new ArgumentException("File is missing or inaccessible: " + path);
+                if (!identities.Add(version.Split('/')[0]))
+                    throw new ArgumentException("Cannot import aliases of the active file or repeated files.");
                 files.Add(path);
                 snapshot.Add(path);
                 snapshot.Add(version);
@@ -76,6 +84,12 @@ namespace NavisHelper.Agent.Contracts
                 return response;
             }
 
+            for (int i = 0; i < files.Count; i++)
+            {
+                if (stop()) throw new OperationCanceledException();
+                if (inspect(files[i]) != snapshot[4 + i * 2])
+                    throw new ArgumentException("An input changed during validation.");
+            }
             if (_id == null || request.PreviewId != _id || DateTime.UtcNow >= _expires || !_snapshot.SequenceEqual(snapshot))
                 throw new ArgumentException("Preview missing, consumed, expired or stale. Preview the batch again.");
             if (stop()) throw new OperationCanceledException();
@@ -91,9 +105,15 @@ namespace NavisHelper.Agent.Contracts
             }
             finally
             {
-                invalidate();
+                try { invalidate(); }
+                catch (Exception) { response.Status = "uncertain"; }
             }
-            response.ModelCountAfter = modelCount();
+            try { response.ModelCountAfter = modelCount(); }
+            catch (Exception)
+            {
+                response.Status = "uncertain";
+                response.ModelCountAfter = null;
+            }
             if (response.Status == "uncertain")
                 response.Warning = "The batch may have partially changed the document. Inspect loaded models before retrying.";
             return response;

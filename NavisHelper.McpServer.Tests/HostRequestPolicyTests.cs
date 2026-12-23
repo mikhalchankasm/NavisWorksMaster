@@ -104,8 +104,18 @@ public sealed class ModelFilesTests
             if (fail) throw new IOException();
             return ok;
         }
-        return _command.Run(_request, "document", () => _models, p => p.EndsWith("two.nwc") ? version : "1",
+        return _command.Run(_request, "document", () => _models, p => p.EndsWith("two.nwc") ? version : "first/1",
             () => stop, paths => Import("append", paths), paths => Import("merge", paths), () => ++_clears);
+    }
+
+    [Fact]
+    public void CacheFailureAfterNativeWorkPreservesUncertainOutcome()
+    {
+        Preview();
+        var response = _command.Run(_request, "document", () => 1, p => p.EndsWith("two.nwc") ? "1" : "first/1",
+            () => false, _ => true, _ => false, () => throw new IOException());
+        Assert.Equal("uncertain", response.Status);
+        Assert.NotNull(response.Warning);
     }
 
     private void Preview()
@@ -138,6 +148,7 @@ public sealed class ModelFilesTests
     public void RejectsMissingRelativeRepeatedAndUnknownInputs()
     {
         Assert.Throws<ArgumentException>(() => Run(version: null));
+        Assert.Throws<ArgumentException>(() => Run(version: "first/1"));
         _request.Operation = "other";
         Assert.Throws<ArgumentException>(() => Run());
         _request.Operation = "merge";

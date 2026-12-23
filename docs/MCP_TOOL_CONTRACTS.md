@@ -549,7 +549,9 @@ An empty array means unknown. Multiple hits require disambiguation. No tool is i
 Use `operation=append` or `merge` with 1–64 distinct absolute `paths`. Preview by default.
 Repeat with the latest single-use host `previewId` and `apply=true` within five minutes.
 The document, ordered paths, lengths and last-write times must still match. Metadata
-checks do not verify file contents, reader compatibility or referenced dependencies.
+checks do not lock inputs against concurrent edits or verify contents, reader
+compatibility or dependencies. File identity is checked for accessible files.
+The after count is unavailable when native readback fails.
 Returns operation, paths, document path, before/after model counts and status
 (`preview`, `completed`, or `uncertain` with warning). One native batch, no save or
 rollback. A reader may prompt or create caches. Native loading cannot be interrupted.

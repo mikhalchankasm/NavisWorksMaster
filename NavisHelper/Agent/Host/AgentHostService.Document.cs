@@ -31,16 +31,29 @@ namespace NavisHelper.Agent.Host
 
         public void Invalidate() => _command.Invalidate();
 
+        // BY_HANDLE_FILE_INFORMATION contains 13 consecutive DWORD fields.
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle handle,
+            [System.Runtime.InteropServices.Out] uint[] fields);
+
+        private static string Inspect(string path)
+        {
+            if (!File.Exists(path)) return null;
+            using (var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                var info = new uint[13];
+                if (!GetFileInformationByHandle(file.SafeFileHandle, info))
+                    throw new ArgumentException("Cannot inspect file identity.");
+                return info[7] + ":" + info[11] + ":" + info[12] + "/" + file.Length + "/" + info[5] + ":" + info[6];
+            }
+        }
+
         public ModelFilesResponse Execute(Document document, ModelFilesRequest request, Action invalidate)
         {
             try
             {
                 return _command.Run(request, document.FileName ?? string.Empty, () => document.Models.Count(),
-                    path =>
-                    {
-                        var file = new System.IO.FileInfo(path);
-                        return file.Exists ? file.Length + "/" + file.LastWriteTimeUtc.Ticks : null;
-                    },
+                    Inspect,
                     () => HostRequestDeadline.Current?.ShouldStop == true,
                     paths => document.TryAppendFiles(paths), paths => document.TryMergeFiles(paths), invalidate);
             }
@@ -297,10 +310,10 @@ namespace NavisHelper.Agent.Host
 
         private void OnReportModelsChanged(object sender, EventArgs e)
         {
-            _modelFiles.Invalidate();
             // Saving an FBX export's staging NWD also raises this event without changing the loaded model.
             if (!_fbxLevelExportJobService.IsPublishingCopy)
             {
+                _modelFiles.Invalidate();
                 _measureMinDistanceService.ResetCapture();
                 _commandService.FailRunningClashReport("The loaded model collection changed.");
             }
