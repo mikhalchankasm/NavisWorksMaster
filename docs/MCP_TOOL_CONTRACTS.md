@@ -280,6 +280,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `refresh_document` | Document | Yes | Yes | No |
 | `required_items` | Document | Yes | Yes | Yes |
 | `reset_appearance` | Document | Yes | Yes | Yes |
+| `reset_item_overrides` | Document | Yes | Yes | Yes |
 | `resolve_scenario` | None | No | No | No |
 | `reveal_selected` | View | Yes | Yes | Yes |
 | `save_document` | Document, Files | Yes | Yes | No |
@@ -568,6 +569,14 @@ The after count is unavailable when native readback fails.
 Returns operation, paths, document path, before/after model counts and status
 (`preview`, `completed`, or `uncertain` with warning). One native batch, no save or
 rollback. A reader may prompt or create caches. Native loading cannot be interrupted.
+
+## `reset_item_overrides`
+
+Choose one `operation` (`transforms` resets permanent item transforms, `hyperlinks`
+restores original links) and an explicit `scope` (`selection` or `document`).
+Returns operation, scope, selection count for selection scope, and applied flag.
+Preview checks scope only. Apply uses the current target in one transaction.
+Empty selection is rejected. Selected hyperlink reset is limited to 5000 items.
 
 ## `find_items`
 
