@@ -164,6 +164,7 @@ SIZE_PLAN = [
         ("item_properties_by_handle", {"matchHandles": ["$ROOT_HANDLE"]}, "itemLimit propertyLimit includeInternalNames"),
         ("last_operation_status", {}, ""),
         ("list_item_children", {"parentPath": "$PATH_2"}, "limit includeHidden"),
+        ("find_navisworks_action", {"query": "reset"}, ""),
         ("list_navisworks_hosts", {}, ""),
         ("list_recent_navisworks_files", {}, "limit"),
         ("list_root_items", {}, "limit includeAliases"),
