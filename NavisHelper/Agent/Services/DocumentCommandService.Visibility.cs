@@ -6,6 +6,37 @@ using NavisHelper.Agent.Contracts;
 
 namespace NavisHelper.Agent.Services
 {
+    internal static class RequiredItemsService
+    {
+        public static RequiredItemsResponse Execute(Document document, RequiredItemsRequest request)
+        {
+            var selection = document.CurrentSelection.SelectedItems;
+            var count = selection.Count;
+
+            void Apply(Action write)
+            {
+                using (var transaction = document.BeginTransaction("NavisHelper MCP required_items"))
+                {
+                    if (HostRequestDeadline.Current?.ShouldStop == true)
+                        throw new OperationCanceledException();
+                    write();
+                    transaction.Commit();
+                }
+            }
+
+            try
+            {
+                return RequiredItemsCommand.Execute(request, count, () => HostRequestDeadline.Current?.ShouldStop == true,
+                    required => Apply(() => document.Models.SetRequired(selection, required)),
+                    () => Apply(document.Models.ResetAllRequired));
+            }
+            catch (RequiredItemsValidationException ex)
+            {
+                throw new AgentCommandException(ex.Code, ex.Message);
+            }
+        }
+    }
+
     internal sealed partial class DocumentCommandService
     {
         public HideUnselectedResponse HideUnselected(Document document, HideUnselectedRequest request)

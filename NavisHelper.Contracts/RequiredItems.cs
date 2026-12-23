@@ -16,6 +16,16 @@ namespace NavisHelper.Agent.Contracts
         public bool Apply { get; set; }
     }
 
+    public sealed class RequiredItemsValidationException : Exception
+    {
+        public string Code { get; }
+
+        internal RequiredItemsValidationException(string code, string message) : base(message)
+        {
+            Code = code;
+        }
+    }
+
     public static class RequiredItemsCommand
     {
         public static RequiredItemsResponse Execute(RequiredItemsRequest request, int selectedCount,
@@ -23,10 +33,10 @@ namespace NavisHelper.Agent.Contracts
         {
             var operation = request?.Operation?.Trim().ToLowerInvariant();
             if (operation != "set" && operation != "clear" && operation != "reset_all")
-                throw new ArgumentException("operation must be set, clear or reset_all.", nameof(request));
+                throw new RequiredItemsValidationException(ErrorCodes.SchemaViolation, "operation must be set, clear or reset_all.");
             bool global = operation == "reset_all";
             if (!global && selectedCount == 0)
-                throw new InvalidOperationException("There is no active selection.");
+                throw new RequiredItemsValidationException(ErrorCodes.NoSelection, "There is no active selection.");
 
             var response = new RequiredItemsResponse
             {
