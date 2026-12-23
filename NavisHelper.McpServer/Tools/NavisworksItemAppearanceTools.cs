@@ -26,6 +26,7 @@ internal sealed class NavisworksItemAppearanceTools : NavisworksToolBase
         "as one undo step. Unlike model_color_scheme reset it works on any items. Dry-run by default. " +
         "Dry-run resolves only handles/selection: targetItemCount is exact; geometry itemCount and overriddenItemCount are unknown. " +
         "Apply expands target geometry and checks cancellation/deadline before mutation; native API calls cannot be interrupted. " +
+        "resetAllPermanent=true resets all permanent overrides document-wide. " +
         "Alternatively resetAllTemporary=true clears temporary colours and transparency from ALL sources across the document. Omit targets and preview first.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<ResetAppearanceResponse> ResetAppearance(
@@ -34,18 +35,21 @@ internal sealed class NavisworksItemAppearanceTools : NavisworksToolBase
         [Description("False previews explicit target counts without changing the document or reading descendants/materials. True resets overrides. Default false.")] bool apply = false,
         [Description("Clear all temporary materials document-wide, including saved viewpoint and preview effects. " +
             "Preserves permanent materials. No matchHandles or useSelection=true. Requires apply=true to mutate.")] bool resetAllTemporary = false,
+        [Description("Reset permanent colour and transparency document-wide. Exclusive with all other targets. Preview before apply.")] bool resetAllPermanent = false,
         [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
         [Description("Optional Navisworks version, when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
     {
         // Reject mixed requests before forwarding to older hosts that ignore unknown flags.
-        var error = resetAllTemporary ? ItemAppearanceRules.TemporaryTargetError(matchHandles, useSelection) : null;
+        var error = resetAllPermanent ? ItemAppearanceRules.PermanentTargetError(matchHandles, useSelection, resetAllTemporary)
+            : resetAllTemporary ? ItemAppearanceRules.TemporaryTargetError(matchHandles, useSelection) : null;
         if (error != null)
             throw new InvalidOperationException(ErrorCodes.SchemaViolation + ": " + error);
 
         return _hostBridgeClient.ResetAppearanceAsync(new ResetAppearanceRequest
         {
             MatchHandles = matchHandles, UseSelection = useSelection, Apply = apply, ResetAllTemporary = resetAllTemporary,
+            ResetAllPermanent = resetAllPermanent,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 }

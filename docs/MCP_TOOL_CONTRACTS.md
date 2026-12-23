@@ -1774,6 +1774,12 @@ Example: `custom_properties_set(rows=[{"key":"001","tab":"QA","property":"Code",
 
 ## `reset_appearance`
 
+**Permanent overrides across the document.** Use `resetAllPermanent=true` only on
+an explicit whole-document request. Omit handles, selection and temporary reset.
+Preview reports scope without counting geometry. Applying resets permanent colour
+and transparency in one transaction. Check `permanentResetApplied` for success.
+MCP clash isolation blocks apply. Temporary overrides may still mask original colours.
+
 **Temporary materials across the document.** With `resetAllTemporary=true`, omit
 `matchHandles` and leave `useSelection=false`. A nonempty handle list or an active
 selection target is rejected. Default `apply=false` previews the scope and warns
