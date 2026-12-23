@@ -557,6 +557,11 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<TransformItemsResponse>(HostCommandNames.TransformItems, request, cancellationToken, target);
     }
 
+    public Task<ItemHyperlinksResponse> ItemHyperlinksAsync(ItemHyperlinksRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<ItemHyperlinksResponse>(HostCommandNames.ItemHyperlinks, request, cancellationToken, target);
+    }
+
     public Task<ShowAllResponse> ShowAllAsync(ShowAllRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<ShowAllResponse>(HostCommandNames.ShowAll, request, cancellationToken, target);

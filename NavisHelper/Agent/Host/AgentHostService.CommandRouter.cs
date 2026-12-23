@@ -585,6 +585,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<TransformItemsRequest>,
             (document, request) => TransformItemsRoute.Execute(document, request));
 
+        router.Register<ItemHyperlinksRequest>(
+            HostCommandNames.ItemHyperlinks,
+            true,
+            DeserializePayload<ItemHyperlinksRequest>,
+            (document, request) => ItemHyperlinksRoute.Execute(document, request, _matchSessionStore));
+
         router.Register<ShowAllRequest>(
             HostCommandNames.ShowAll,
             true,
@@ -822,6 +828,59 @@ namespace NavisHelper.Agent.Host
                         document.Models.OverridePermanentTransform(roots, transform, false);
                 });
             return plan;
+        }
+    }
+
+    internal static class ItemHyperlinksRoute
+    {
+        public static ItemHyperlinksResponse Execute(Document document, ItemHyperlinksRequest request, NavisHelper.Agent.Session.MatchSessionStore store)
+        {
+            if (string.IsNullOrWhiteSpace(request?.MatchHandle) ||
+                !store.TryGet(request.MatchHandle, out var items, out var reason) || !ItemHyperlinksCommand.IsSingleTarget(items))
+                throw new AgentCommandException(ErrorCodes.StaleMatchReference, "Supply one current handle resolving to exactly one item.");
+            var item = items[0];
+
+            System.Collections.Generic.List<ItemLink> Snapshot(HyperlinkCollection links)
+            {
+                if (links == null) return new System.Collections.Generic.List<ItemLink>();
+                if (links.Count > 100) throw new AgentCommandException(ErrorCodes.TooHeavy, "Too many links on this item.");
+                return links.Select(link => new ItemLink { Name = link.Name, Url = link.URL }).ToList();
+            }
+
+            System.Collections.Generic.List<ItemLink> Read()
+            {
+                using (var links = document.Hyperlinks.GetHyperlinks(item))
+                    return Snapshot(links);
+            }
+
+            var before = Read();
+            ItemHyperlinksResponse result;
+            try { result = ItemHyperlinksCommand.Plan(request, before); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+            if (!request.Apply) return result;
+
+            ItemHyperlinksCommand.CheckDeadline(HostRequestDeadline.Current?.ShouldStop == true);
+            using (var tx = document.BeginTransaction("NavisHelper MCP item_hyperlinks"))
+            using (var original = document.Hyperlinks.GetHyperlinks(item))
+            using (var copy = original == null ? new HyperlinkCollection() : new HyperlinkCollection(original))
+            using (var replacement = new Hyperlink(request.Name, request.Url))
+            {
+                ItemHyperlinksCommand.Verify(before, Snapshot(original));
+                if (request.Operation == "edit")
+                {
+                    copy.RemoveAt(request.Index);
+                    copy.Insert(request.Index, replacement);
+                }
+                else copy.Add(replacement);
+                ItemHyperlinksCommand.CheckDeadline(HostRequestDeadline.Current?.ShouldStop == true);
+                document.Hyperlinks.SetHyperlinks(item, copy);
+                result.After = Read();
+                ItemHyperlinksCommand.Verify(result.Proposed, result.After);
+                ItemHyperlinksCommand.CheckDeadline(HostRequestDeadline.Current?.ShouldStop == true);
+                tx.Commit();
+            }
+            result.Applied = true;
+            return result;
         }
     }
 

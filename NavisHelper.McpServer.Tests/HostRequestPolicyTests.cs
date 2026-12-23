@@ -443,6 +443,87 @@ public sealed class TransformItemsTests
     }
 }
 
+public sealed class ItemHyperlinkTests
+{
+    private readonly List<ItemLink> _before = new()
+    {
+        new() { Name = "a", Url = "https://example.invalid/a" },
+        new() { Name = "b", Url = "https://example.invalid/b" }
+    };
+    private readonly ItemHyperlinksRequest _request = new()
+    {
+        Operation = "add", MatchHandle = "one", Name = "c", Url = "https://example.invalid/c"
+    };
+
+    [Fact]
+    public void AddAndEditPreserveUnrelatedLinksAndVerifyReadback()
+    {
+        var add = ItemHyperlinksCommand.Plan(_request, _before);
+        Assert.False(add.Applied);
+        Assert.Equal(3, add.Proposed.Count);
+        Assert.Equal(2, _before.Count);
+        _request.Operation = "edit";
+        _request.Index = 0;
+        _request.ExpectedName = "a";
+        _request.ExpectedUrl = _before[0].Url;
+        var edit = ItemHyperlinksCommand.Plan(_request, _before);
+        Assert.Equal("c", edit.Proposed[0].Name);
+        Assert.Equal("a", _before[0].Name);
+        Assert.Equal("b", edit.Proposed[1].Name);
+        ItemHyperlinksCommand.Verify(edit.Proposed, edit.Proposed);
+        Assert.Throws<InvalidOperationException>(() => ItemHyperlinksCommand.Verify(edit.Proposed, _before));
+        _request.Index = 1;
+        Assert.Throws<ArgumentException>(() => ItemHyperlinksCommand.Plan(_request, _before));
+    }
+
+    [Theory]
+    [InlineData("javascript:void(0)")]
+    [InlineData("https://EXAMPLE.invalid:443/a")]
+    [InlineData("https://example.invalid/a")]
+    [InlineData("relative")]
+    public void InvalidOrDuplicateUrlsFail(string url)
+    {
+        _request.Url = url;
+        Assert.Throws<ArgumentException>(() => ItemHyperlinksCommand.Plan(_request, _before));
+    }
+
+    [Theory]
+    [InlineData("https://person@example.invalid/")]
+    [InlineData("https://person:secret@example.invalid:bad/a")]
+    [InlineData("https://example.invalid/a?access%5ftoken=person")]
+    [InlineData("https://example.invalid/a#api_key=person")]
+    public void WithholdsSensitiveLinks(string address)
+    {
+        _request.Url = address;
+        Assert.Throws<ArgumentException>(() => ItemHyperlinksCommand.Plan(_request, _before));
+        _before[0].Url = address;
+        _request.Operation = "list";
+        _request.Name = _request.Url = "";
+        var error = Assert.Throws<ArgumentException>(() => ItemHyperlinksCommand.Plan(_request, _before));
+        Assert.DoesNotContain("person", error.Message);
+    }
+
+    [Fact]
+    public void RejectsCancellation()
+    {
+        ItemHyperlinksCommand.CheckDeadline(false);
+        Assert.Throws<OperationCanceledException>(() => ItemHyperlinksCommand.CheckDeadline(true));
+    }
+
+    [Fact]
+    public void RejectsMissingOrAmbiguousTargets()
+    {
+        Assert.False(ItemHyperlinksCommand.IsSingleTarget(Array.Empty<object>()));
+        Assert.False(ItemHyperlinksCommand.IsSingleTarget(new object[] { new(), new() }));
+        Assert.True(ItemHyperlinksCommand.IsSingleTarget(new object[] { new() }));
+        _request.Name = "A";
+        Assert.Throws<ArgumentException>(() => ItemHyperlinksCommand.Plan(_request, _before));
+        _request.MatchHandle = "";
+        _request.Name = "other";
+        Assert.Throws<ArgumentException>(() => ItemHyperlinksCommand.Plan(_request, _before));
+    }
+}
+
 public sealed class HostRequestPolicyTests
 {
     public static TheoryData<string, HostRequestGateBypassKind, bool> KnownCommands => new()
@@ -501,7 +582,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(137, commands.Length);
+        Assert.Equal(138, commands.Length);
         Assert.Equal(
             new[]
             {

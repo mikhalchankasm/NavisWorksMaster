@@ -107,6 +107,7 @@ reset_item_overrides
 document_action
 selection_resolution
 transform_items
+item_hyperlinks
 show_all
 create_selection_set
 create_selection_set_from_paths
