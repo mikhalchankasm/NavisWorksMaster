@@ -50,7 +50,9 @@ internal sealed class MeasurePointsTools
                 throw new ArgumentException("A finite XYZ direction is required.");
             double max = referenceDirection.Max(v => Math.Abs(v));
             if (max == 0) throw new ArgumentException("A nonzero direction is required.");
-            reference = new Point(referenceDirection[0] / max, referenceDirection[1] / max, referenceDirection[2] / max);
+            int shift = -Math.ILogB(max);
+            double Scale(int i) => Math.ScaleB(referenceDirection[i], shift);
+            reference = new Point(Scale(0), Scale(1), Scale(2));
         }
         else if (referenceDirection != null) throw new ArgumentException("Unexpected reference direction.");
 

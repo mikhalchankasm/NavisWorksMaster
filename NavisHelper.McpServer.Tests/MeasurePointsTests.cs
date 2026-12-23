@@ -65,6 +65,9 @@ public sealed class MeasurePointsTests
     {
         double[][] points = [[0,0,0],[3,4,12]];
         Assert.Equal(5, _tools.MeasurePoints("distance", points, "mm", "parallel", [3,4,0]).Values.Single(), 10);
+        double[][] remote = [[0,0,0],[1e15,1.4e14,0]];
+        Assert.Equal(0d, _tools.MeasurePoints("distance", remote, "mm", "perpendicular", [50,7,0]).Values.Single());
+        Assert.Equal(3d, _tools.MeasurePoints("distance", points, "mm", "parallel", [double.Epsilon,0,0]).Values.Single());
         Assert.Equal(12, _tools.MeasurePoints("distance", points, "mm", "perpendicular", [3,4,0]).Values.Single(), 10);
         Assert.Throws<ArgumentException>(() => _tools.MeasurePoints("distance", points, "mm", "parallel", [0,0,0]));
         Assert.Throws<ArgumentException>(() => _tools.MeasurePoints("angle", [[0,0,0],[0,1,0],[1,1,0]], "mm", "parallel", [1,0,0]));
