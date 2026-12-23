@@ -551,6 +551,8 @@ public sealed class CompareItemsTests
         int calls = 0;
         int Select() { calls++; return 4; }
         Assert.Null(CompareItemsCommand.Select(false, 4, () => false, Select));
+        Assert.Null(CompareItemsCommand.Select(false, 2L * int.MaxValue, () => false, Select));
+        Assert.Throws<ArgumentException>(() => CompareItemsCommand.Select(true, 2L * int.MaxValue, () => false, Select));
         Assert.Throws<ArgumentException>(() => CompareItemsCommand.Select(true, 0, () => false, Select));
         Assert.Throws<ArgumentException>(() => CompareItemsCommand.Select(true, 5001, () => false, Select));
         Assert.Throws<OperationCanceledException>(() => CompareItemsCommand.Select(true, 4, () => true, Select));

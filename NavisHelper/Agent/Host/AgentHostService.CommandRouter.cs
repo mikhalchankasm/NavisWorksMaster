@@ -938,18 +938,25 @@ namespace NavisHelper.Agent.Host
 
                 using (var a = engine.Result1)
                 using (var b = engine.Result2)
+                using (var matchedA = a.Matched)
+                using (var matchedB = b.Matched)
+                using (var differentA = a.Differences)
+                using (var differentB = b.Differences)
+                using (var unmatchedA = a.Unmatched)
+                using (var unmatchedB = b.Unmatched)
                 {
                     var result = new CompareItemsResponse
                     {
                         Criteria = criteria, MatchBy = request.MatchBy,
-                        Matched = new[] { a.Matched.Count, b.Matched.Count },
-                        Different = new[] { a.Differences.Count, b.Differences.Count },
-                        Unmatched = new[] { a.Unmatched.Count, b.Unmatched.Count }
+                        Matched = new[] { matchedA.Count, matchedB.Count },
+                        Different = new[] { differentA.Count, differentB.Count },
+                        Unmatched = new[] { unmatchedA.Count, unmatchedB.Count }
                     };
-                    using (var first = request.Select == "different" ? a.Differences : a.Unmatched)
-                    using (var second = request.Select == "different" ? b.Differences : b.Unmatched)
+                    var first = request.Select == "different" ? differentA : unmatchedA;
+                    var second = request.Select == "different" ? differentB : unmatchedB;
+                    try
                     {
-                        result.Selected = CompareItemsCommand.Select(request.Apply, checked(first.Count + second.Count), Stop, () =>
+                        result.Selected = CompareItemsCommand.Select(request.Apply, (long)first.Count + second.Count, Stop, () =>
                         {
                             using (var items = new ModelItemCollection(first))
                             {
@@ -960,6 +967,7 @@ namespace NavisHelper.Agent.Host
                             return document.CurrentSelection.SelectedItems.Count;
                         });
                     }
+                    catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
                     return result;
                 }
             }

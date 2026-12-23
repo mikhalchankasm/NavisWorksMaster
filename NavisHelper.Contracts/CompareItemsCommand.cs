@@ -52,7 +52,7 @@ namespace NavisHelper.Agent.Contracts
             return values[0];
         }
 
-        public static int? Select(bool apply, int count, Func<bool> stop, Func<int> replace)
+        public static int? Select(bool apply, long count, Func<bool> stop, Func<int> replace)
         {
             if (stop()) throw new OperationCanceledException();
             if (!apply) return null;
