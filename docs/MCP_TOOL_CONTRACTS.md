@@ -558,6 +558,10 @@ Pass a short Russian or English action name in `query` (1–256 characters). The
 contains candidate actions, tool names, profile groups, availability and parameter hints.
 `available` means advertised on this server. It does not guarantee host version, selection or document readiness.
 `read_only` and `profile_excluded` omit hints. `not_implemented` is a known action without a binding.
+Examples include Append and Merge (`model_files`), Undo and Redo (`document_action`),
+Reset transforms and Reset links (`reset_item_overrides`), Select instances
+(`select_items`) and Selection resolution (`selection_resolution`).
+Hints are descriptive text. Check required parameters and scope in the active schema.
 An empty array means unknown. Multiple hits require disambiguation. No tool is invoked and no hidden schema is exposed.
 
 ## `model_files`

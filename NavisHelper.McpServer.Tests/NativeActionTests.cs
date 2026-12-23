@@ -52,7 +52,7 @@ public sealed class NativeActionTests
         Assert.Empty(Find("do not reset temporary appearance"));
         Assert.Contains("operation=clear", Assert.Single(Find("Make selected items unrequired")).Parameters);
         Assert.Contains("useSelection", Assert.Single(Find("Reset permanent appearance, keep temporary appearance")).Parameters);
-        Assert.Equal(2, Find("Reset transparency").Length);
+        Assert.Equal(3, Find("Reset transparency").Length);
         Assert.Empty(Find("refreshing page"));
         Assert.Empty(Find("blink"));
         Assert.Equal("Set required", Assert.Single(Find("Set required")).Action);
@@ -64,11 +64,52 @@ public sealed class NativeActionTests
         Assert.Equal("required_items", Assert.Single(Find("Сделать все необязательными")).Tool);
     }
 
+    [Theory]
+    [InlineData("Сбросить постоянную окраску всей модели", "reset_appearance", "resetAllPermanent=true")]
+    [InlineData("Добавить файл", "model_files", "operation=append")]
+    [InlineData("Merge", "model_files", "operation=merge")]
+    [InlineData("Отменить", "document_action", "operation=undo")]
+    [InlineData("Redo", "document_action", "operation=redo")]
+    [InlineData("Открыть файл", "document_action", "operation=open")]
+    [InlineData("New", "document_action", "operation=new")]
+    [InlineData("Сбросить все ссылки", "reset_item_overrides", "scope=document")]
+    [InlineData("Сбросить преобразования", "reset_item_overrides", "choose scope")]
+    [InlineData("Выбрать экземпляры", "select_items", "mode=instances")]
+    [InlineData("С тем же именем", "select_items", "mode=same_name")]
+    [InlineData("Same type", "select_items", "mode=same_type")]
+    [InlineData("Последний уникальный", "selection_resolution", "mode=last_unique")]
+    public void NativeLabelsRouteToSpecificOperations(string label, string tool, string hint)
+    {
+        var result = Assert.Single(Find(label));
+        Assert.Equal("available", result.Status);
+        Assert.Equal(tool, result.Tool);
+        Assert.Contains(hint, result.Parameters);
+        Assert.Equal("read_only", Assert.Single(Find(label, "all", true)).Status);
+    }
+
+    [Fact]
+    public void GenericSectionOffersBothToolsAndCoreDoesNotAdvertiseImport()
+    {
+        Assert.Equal(new[] { "section_box", "section_planes" }, Find("создать сечение").Select(a => a.Tool));
+        Assert.Equal("profile_excluded", Assert.Single(Find("Append", "core")).Status);
+        Assert.Equal(7, NativeActionTools.Entries.Count(e => e.Tool == "selection_resolution"));
+    }
+
     [Fact]
     public void MappedToolsAreRegistered()
     {
-        var names = McpReadOnlyMode.RegisteredToolMethods().Select(McpReadOnlyMode.ToolName).ToHashSet();
+        var methods = McpReadOnlyMode.RegisteredToolMethods().ToDictionary(McpReadOnlyMode.ToolName);
         foreach (var entry in NativeActionTools.Entries.Where(e => e.Tool != null))
-            Assert.Contains(entry.Tool, names);
+        {
+            Assert.Contains(entry.Tool, methods.Keys);
+            var tool = ModelContextProtocol.Server.McpServerTool.Create(methods[entry.Tool], _ => throw new InvalidOperationException());
+            var properties = tool.ProtocolTool.InputSchema.GetProperty("properties");
+            if (entry.Parameters.Contains("box or min/max"))
+                foreach (var name in new[] { "box", "min", "max" })
+                    Assert.True(properties.TryGetProperty(name, out _), entry.Action + " " + name);
+            foreach (System.Text.RegularExpressions.Match hint in System.Text.RegularExpressions.Regex.Matches(
+                entry.Parameters, @"\b([a-zA-Z]+)(?:=| required)"))
+                Assert.True(properties.TryGetProperty(hint.Groups[1].Value, out _), entry.Action + " " + hint.Value);
+        }
     }
 }

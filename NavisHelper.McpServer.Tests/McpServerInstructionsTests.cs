@@ -19,7 +19,7 @@ public sealed class McpServerInstructionsTests
 
         Assert.False(string.IsNullOrWhiteSpace(instructions));
         Assert.InRange(instructions.Length, 300, 1500);
-        foreach (var required in new[] { "`active_model_context`", "`list_navisworks_hosts`", "`save_document`", McpToolCatalogResources.CatalogUri })
+        foreach (var required in new[] { "`active_model_context`", "`find_navisworks_action`", "`list_navisworks_hosts`", "`save_document`", McpToolCatalogResources.CatalogUri })
             Assert.Contains(required, instructions, StringComparison.Ordinal);
         // Tool schemas carry these two host-selection parameters without a description;
         // the guide explains them once.
