@@ -101,7 +101,7 @@ public sealed class SimilarSelectionTests
     }
 
     [Fact]
-    public void DiscoveryKeepsExistingToolCountAndSelectionProfile()
+    public void DiscoveryExposesModesOnTheSelectionTool()
     {
         var methods = McpReadOnlyMode.RegisteredToolMethods().ToArray();
         var method = Assert.Single(methods, m => m.Name == "SelectItems");

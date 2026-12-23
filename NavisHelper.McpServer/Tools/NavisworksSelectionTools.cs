@@ -110,7 +110,7 @@ internal sealed class NavisworksSelectionTools : NavisworksToolBase
         "'add', or 'remove' (deselect handles from the current selection). Pass clear=true without matchHandles to clear the current selection. " +
         "Alternatively use mode='all' or mode='invert' without matchHandles or clear=true. Selection changes immediately. " +
         "Use mode='instances' for native instances, mode='same_name' for native Item Name, or mode='same_type' for native Item Type " +
-        "based on the current selection, without handles or clear. Expansion is bounded and failures preserve selection.")]
+        "based on the current selection, without handles or clear. Expansion limits and input errors stop before replacement.")]
     [ToolCapabilities(ToolEffects.View, RequiresHost = true, RequiresDocument = true)]
     public Task<SelectItemsResponse> SelectItems(
         [Description("Opaque match handles returned by find_items.")] List<string> matchHandles = null,

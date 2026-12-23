@@ -349,7 +349,8 @@ Missing/blank native values fail with `schema_violation`. Items are deduplicated
 Expansion is limited to 256 seeds, 50000 visited candidates (including duplicates), and 10 seconds
 or the host deadline, whichever is earlier. Overflow fails with `too_heavy`; cancellation and
 deadline checks run between native steps and immediately before replacement. Individual native
-steps cannot be interrupted. Invalid input, overflow, and cancellation preserve selection.
+steps cannot be interrupted. Invalid input, overflow, and observed cancellation stop before replacement.
+If native replacement or count readback fails, inspect the current selection.
 Both count fields report the actual final selection; handle results are empty. Live parity awaits L3.
 
 ## Read-only mode

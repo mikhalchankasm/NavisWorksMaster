@@ -53,6 +53,7 @@ namespace NavisHelper.Agent.Contracts
                     else
                     {
                         var key = value(seed);
+                        Check();
                         if (string.IsNullOrWhiteSpace(key))
                             throw new SimilarSelectionException(ErrorCodes.SchemaViolation, "Selected item has no native Name or Type value.");
                         if (!keys.Add(key)) continue;

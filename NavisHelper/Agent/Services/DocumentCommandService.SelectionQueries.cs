@@ -25,8 +25,9 @@ namespace NavisHelper.Agent.Services
                     key => Find(document, mode, key, owned),
                     items =>
                     {
-                        using (var replacement = new ModelItemCollection(items))
+                        using (var replacement = new ModelItemCollection())
                         {
+                            replacement.AddRange(items);
                             if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
                             document.CurrentSelection.CopyFrom(replacement);
                         }
