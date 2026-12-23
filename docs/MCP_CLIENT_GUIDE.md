@@ -12,6 +12,12 @@ Review the scope and repeat with `apply=true` on the same host and unchanged sel
 
 ## First Calls
 
+Before suggesting a manual ribbon step, try `find_navisworks_action(query="сбросить временную окраску")`
+or the English action label. This read-only lookup stays in the meta group even under a narrow profile.
+Resolve ambiguous alternatives with the user. Check the active schema and host compatibility before a call.
+If excluded, report the required group or read-only restriction. Never bypass it.
+
+
 Use the active input schema in `tools/list`. Unknown top-level arguments stop execution
 and the error lists accepted names. `list_root_items` takes `limit`, while
 `list_item_children` accepts `parentPath`. `select_items` changes selection immediately.
@@ -49,7 +55,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 150 tools and uses roughly 75,300 tokens. How much reaches the model, and how often,
+The full surface is 151 tools and uses roughly 75,300 tokens. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -70,9 +76,9 @@ including the full surface measured on 2026-12-17 with #981 over #982.
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 150 | 254.2 KB | ~75,300 |
-| `core,clash` | 90 | 120.8 KB | ~35,800 |
-| `core` | 54 | 55.3 KB | **~16,400** |
+| unset, or `all` | 151 | 254.2 KB | ~75,300 |
+| `core,clash` | 91 | 120.8 KB | ~35,800 |
+| `core` | 55 | 55.3 KB | **~16,400** |
 
 Sets: `meta`, `query`, `selection`, `view`, `sets`, `viewpoints`, `markup`,
 `sections`, `reports`, `clash`, `scenarios`, `lifecycle`. The alias `core`
