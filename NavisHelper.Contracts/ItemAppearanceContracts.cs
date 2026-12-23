@@ -110,7 +110,7 @@ namespace NavisHelper.Agent.Contracts
             Action checkpoint, Action resetAll)
         {
             if (request?.ResetAllTemporary != true || request.ResetAllPermanent == true)
-                throw new ArgumentException("Temporary reset requires resetAllTemporary=true.");
+                throw new ArgumentException("Temporary reset requires resetAllTemporary=true and resetAllPermanent=false.");
             var error = TemporaryTargetError(request.MatchHandles, request.UseSelection);
             if (error != null)
                 throw new ArgumentException(error);

@@ -158,7 +158,7 @@ public sealed class ItemAppearanceTests
         Assert.True(preview.ResetAllPermanent);
         Assert.False(preview.PermanentResetApplied);
         Assert.Null(preview.ItemCount);
-        Assert.NotEmpty(preview.Warnings);
+        Assert.Contains(preview.Warnings, warning => warning.Contains("clash_reset_isolation"));
         request.Apply = true;
         Assert.Throws<InvalidOperationException>(() => ItemAppearanceRules.ResetPermanent(request, true, FailWrite, FailWrite));
         Assert.Throws<OperationCanceledException>(() => ItemAppearanceRules.ResetPermanent(request, false,
