@@ -13,6 +13,23 @@ internal sealed class NavisworksSelectionTools : NavisworksToolBase
     }
 
     [McpServerTool]
+    [Description("Read or change the host selection resolution for future picks. Preview by default. Does not change the current selection. Check effective after apply.")]
+    [ToolCapabilities(ToolEffects.Host, RequiresHost = true, RequiresDocument = true)]
+    public Task<SelectionResolutionResponse> SelectionResolution(
+        [Description("get, file, layer, first_object, last_unique, last_object or geometry.")] string mode,
+        [Description("False previews. True applies the requested change.")] bool apply = false,
+        [Description("Optional explicit Navisworks host instance ID.")] string instanceId = "",
+        [Description("Optional Navisworks version when exactly one host matches.")] string navisworksVersion = "",
+        CancellationToken cancellationToken = default)
+    {
+        return _hostBridgeClient.SelectionResolutionAsync(new SelectionResolutionRequest
+        {
+            Mode = mode,
+            Apply = apply,
+        }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
+    }
+
+    [McpServerTool]
     [Description("Returns read-only status of the current Navisworks selection: selected item count and optional combined bounding box. Use before visibility or view operations to verify what is selected.")]
     [ToolCapabilities(ToolEffects.None, RequiresHost = true, RequiresDocument = true)]
     public Task<SelectionStatusResponse> SelectionStatus(

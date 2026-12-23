@@ -86,6 +86,24 @@ namespace NavisHelper.Agent.Services
         }
     }
 
+    internal static class SelectionResolutionService
+    {
+        public static SelectionResolutionResponse Execute(SelectionResolutionRequest request)
+        {
+            try
+            {
+                return SelectionResolutionCommand.Run(request,
+                    () => Autodesk.Navisworks.Api.Interop.LcOpSelectProps.GetPickResolution().ToString(),
+                    value => Autodesk.Navisworks.Api.Interop.LcOpSelectProps.SetPickResolution((SelectionBehavior)Enum.Parse(typeof(SelectionBehavior), value)),
+                    () => HostRequestDeadline.Current?.ShouldStop == true);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message);
+            }
+        }
+    }
+
     internal sealed partial class DocumentCommandService
     {
         public SelectItemsResponse SelectItems(Document document, SelectItemsRequest request, MatchSessionStore sessionStore)
