@@ -32,17 +32,38 @@ namespace NavisHelper.Agent.Contracts
 
     public static class ItemHyperlinksCommand
     {
-        private static bool ContainsCredentials(ItemLink item)
+        public static bool IsSingleTarget<T>(IList<T> items) where T : class =>
+            items != null && items.Count == 1 && items[0] != null;
+
+        public static void CheckDeadline(bool expired)
         {
-            return Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.UserInfo);
+            if (expired) throw new OperationCanceledException();
+        }
+
+        private static bool UnsafeAddress(string address)
+        {
+            if (string.IsNullOrWhiteSpace(address) || address.Length > 2048 || address.Any(char.IsControl))
+                return true;
+            if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || !string.IsNullOrEmpty(uri.UserInfo))
+                return true;
+            var parameters = Uri.UnescapeDataString(uri.Query + uri.Fragment);
+            foreach (var field in parameters.Split('?', '&', '#', ';'))
+            {
+                var key = field.Split('=')[0].Trim().Replace("_", "").Replace("-", "").ToLowerInvariant();
+                if (key.EndsWith("token", StringComparison.Ordinal) || key.EndsWith("signature", StringComparison.Ordinal) ||
+                    key == "sig" || key == "auth" || key == "password" || key == "pwd" || key == "apikey" ||
+                    key == "key" || key == "clientsecret" || key == "secret" || key == "authorization")
+                    return true;
+            }
+            return false;
         }
 
         public static ItemHyperlinksResponse Plan(ItemHyperlinksRequest request, List<ItemLink> before)
         {
             if (string.IsNullOrWhiteSpace(request?.MatchHandle) || before == null || before.Count > 100)
                 throw new ArgumentException("Use a handle resolving to one item with at most 100 links.");
-            if (before.Any(ContainsCredentials))
-                throw new ArgumentException("Item contains a link with embedded credentials. Link details withheld.");
+            if (before.Any(link => UnsafeAddress(link.Url)))
+                throw new ArgumentException("Item contains an unsupported or sensitive URL. Link details withheld.");
             var response = new ItemHyperlinksResponse { Before = before, Proposed = new List<ItemLink>(before) };
             bool edit = request.Operation == "edit";
             if (!edit && (request.Index != -1 || !string.IsNullOrEmpty(request.ExpectedName) || !string.IsNullOrEmpty(request.ExpectedUrl)))
@@ -58,7 +79,7 @@ namespace NavisHelper.Agent.Contracts
             if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > 256 || request.Name.Any(char.IsControl))
                 throw new ArgumentException("Supply a link name up to 256 characters.");
             var address = request.Url;
-            if (string.IsNullOrWhiteSpace(address) || address.Length > 2048 || address.Any(char.IsControl) ||
+            if (UnsafeAddress(address) ||
                 !Uri.TryCreate(address, UriKind.Absolute, out var uri) || !uri.IsWellFormedOriginalString() ||
                 (uri.Scheme != "https" && uri.Scheme != "http" && uri.Scheme != "file") || !string.IsNullOrEmpty(uri.UserInfo))
                 throw new ArgumentException("Supply a well-formed absolute HTTP, HTTPS or file URI without credentials.");

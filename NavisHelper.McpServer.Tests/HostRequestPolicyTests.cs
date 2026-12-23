@@ -487,17 +487,35 @@ public sealed class ItemHyperlinkTests
         Assert.Throws<ArgumentException>(() => ItemHyperlinksCommand.Plan(_request, _before));
     }
 
-    [Fact]
-    public void WithholdsLinksWithEmbeddedUserInfo()
+    [Theory]
+    [InlineData("https://person@example.invalid/")]
+    [InlineData("https://person:secret@example.invalid:bad/a")]
+    [InlineData("https://example.invalid/a?access%5ftoken=person")]
+    [InlineData("https://example.invalid/a#api_key=person")]
+    public void WithholdsSensitiveLinks(string address)
     {
-        _before[0].Url = "https://person@example.invalid/";
+        _request.Url = address;
+        Assert.Throws<ArgumentException>(() => ItemHyperlinksCommand.Plan(_request, _before));
+        _before[0].Url = address;
+        _request.Operation = "list";
+        _request.Name = _request.Url = "";
         var error = Assert.Throws<ArgumentException>(() => ItemHyperlinksCommand.Plan(_request, _before));
         Assert.DoesNotContain("person", error.Message);
     }
 
     [Fact]
+    public void RejectsCancellation()
+    {
+        ItemHyperlinksCommand.CheckDeadline(false);
+        Assert.Throws<OperationCanceledException>(() => ItemHyperlinksCommand.CheckDeadline(true));
+    }
+
+    [Fact]
     public void RejectsMissingOrAmbiguousTargets()
     {
+        Assert.False(ItemHyperlinksCommand.IsSingleTarget(Array.Empty<object>()));
+        Assert.False(ItemHyperlinksCommand.IsSingleTarget(new object[] { new(), new() }));
+        Assert.True(ItemHyperlinksCommand.IsSingleTarget(new object[] { new() }));
         _request.Name = "A";
         Assert.Throws<ArgumentException>(() => ItemHyperlinksCommand.Plan(_request, _before));
         _request.MatchHandle = "";

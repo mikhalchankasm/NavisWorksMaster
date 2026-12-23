@@ -836,7 +836,7 @@ namespace NavisHelper.Agent.Host
         public static ItemHyperlinksResponse Execute(Document document, ItemHyperlinksRequest request, NavisHelper.Agent.Session.MatchSessionStore store)
         {
             if (string.IsNullOrWhiteSpace(request?.MatchHandle) ||
-                !store.TryGet(request.MatchHandle, out var items, out var reason) || items == null || items.Count != 1 || items[0] == null)
+                !store.TryGet(request.MatchHandle, out var items, out var reason) || !ItemHyperlinksCommand.IsSingleTarget(items))
                 throw new AgentCommandException(ErrorCodes.StaleMatchReference, "Supply one current handle resolving to exactly one item.");
             var item = items[0];
 
@@ -859,7 +859,7 @@ namespace NavisHelper.Agent.Host
             catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
             if (!request.Apply) return result;
 
-            if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
+            ItemHyperlinksCommand.CheckDeadline(HostRequestDeadline.Current?.ShouldStop == true);
             using (var tx = document.BeginTransaction("NavisHelper MCP item_hyperlinks"))
             using (var original = document.Hyperlinks.GetHyperlinks(item))
             using (var copy = original == null ? new HyperlinkCollection() : new HyperlinkCollection(original))
@@ -872,11 +872,11 @@ namespace NavisHelper.Agent.Host
                     copy.Insert(request.Index, replacement);
                 }
                 else copy.Add(replacement);
-                if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
+                ItemHyperlinksCommand.CheckDeadline(HostRequestDeadline.Current?.ShouldStop == true);
                 document.Hyperlinks.SetHyperlinks(item, copy);
                 result.After = Read();
                 ItemHyperlinksCommand.Verify(result.Proposed, result.After);
-                if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
+                ItemHyperlinksCommand.CheckDeadline(HostRequestDeadline.Current?.ShouldStop == true);
                 tx.Commit();
             }
             result.Applied = true;
