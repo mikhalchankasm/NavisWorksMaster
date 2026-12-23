@@ -5,6 +5,35 @@ using NavisHelper.Agent.Contracts;
 
 namespace NavisHelper.Agent.Services
 {
+    internal static class PrimitiveVisibilityService
+    {
+        private static readonly string[] Commands =
+        {
+            "RoamerGUI_OM_PRIMITIVE_TRIANGLES", "RoamerGUI_OM_PRIMITIVE_LINES", "RoamerGUI_OM_PRIMITIVE_POINTS",
+            "RoamerGUI_OM_PRIMITIVE_SNAP_POINTS", "RoamerGUI_OM_PRIMITIVE_TEXT"
+        };
+
+        public static bool? Read(int index)
+        {
+            try
+            {
+                var item = Autodesk.Windows.ComponentManager.Ribbon?.FindItem(Commands[index], true) as Autodesk.Windows.RibbonCommandItem;
+                if (item == null || item.Id != Commands[index] || !item.IsEnabled) return null;
+                return item.IsChecked;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        public static void Toggle(int index)
+        {
+            Autodesk.Navisworks.Api.Interop.LcRmFrameworkInterface.ExecuteCommand(Commands[index],
+                Autodesk.Navisworks.Api.Interop.LcUCIPExecutionContext.eTOOLBAR);
+        }
+    }
+
     internal sealed class ViewDisplaySettingsService
     {
         private const string BackgroundWarning = "The public SDK does not expose full background mode/color readback. " +
@@ -17,6 +46,7 @@ namespace NavisHelper.Agent.Services
             {
                 var state = new ViewDisplaySettingsState
                 {
+                    Primitives = PrimitiveVisibility.Read(PrimitiveVisibilityService.Read),
                     Lighting = LightingName(view.Lighting),
                     RenderStyle = RenderName(view.RenderStyle),
                     SupportsHorizon = document.ActiveSheetType == SheetType.Sheet3D && view.Projection == ViewpointProjection.Perspective,
@@ -36,6 +66,26 @@ namespace NavisHelper.Agent.Services
             catch (ArgumentException exception) { throw new AgentCommandException(ErrorCodes.SchemaViolation, exception.Message); }
             var response = new ViewDisplaySettingsResponse { Apply = plan.Apply == true, Requested = plan, Before = before };
             response.Warnings.Add(BackgroundWarning);
+            if (plan.Primitives != null)
+            {
+                try
+                {
+                    plan.Primitives.Execute(response.Apply, PrimitiveVisibilityService.Read, PrimitiveVisibilityService.Toggle,
+                        () => HostRequestDeadline.Current?.ShouldStop == true);
+                    if (response.Apply)
+                    {
+                        response.After = Read(document);
+                        response.Applied = plan.Primitives.Matches(response.After.Primitives);
+                        if (!response.Applied) response.Warnings.Add("Final primitive control readback differs from the request.");
+                    }
+                }
+                catch (Exception ex) when (!(ex is OperationCanceledException))
+                {
+                    throw new AgentCommandException(ErrorCodes.CommandFailed, ex.Message +
+                        (response.Apply ? " Changes may be partial. Read the current view before retrying." : " No changes applied."));
+                }
+                return response;
+            }
             if (!response.Apply)
                 return response;
 

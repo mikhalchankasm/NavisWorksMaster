@@ -88,6 +88,47 @@ public sealed class ViewDisplaySettingsTests
     }
 
     [Fact]
+    public void PrimitiveVisibilityValidatesAllTargetsBeforeAnyWrite()
+    {
+        var changes = new PrimitiveVisibility { Triangles = false, Text = true };
+        var request = new ViewDisplaySettingsRequest { Primitives = changes };
+        var plan = ViewDisplaySettingsValidation.Validate(request, false);
+        changes.Text = null;
+        Assert.True(plan.Primitives.Text);
+        Assert.Throws<InvalidOperationException>(() => plan.Primitives.Execute(true, i => i < 4 ? true : null,
+            _ => throw new Exception("write"), () => false));
+        request.Lighting = "none";
+        Assert.Throws<ArgumentException>(() => ViewDisplaySettingsValidation.Validate(request, false));
+        Assert.Throws<ArgumentException>(() => ViewDisplaySettingsValidation.Validate(new() { Primitives = new() }, false));
+    }
+
+    [Fact]
+    public void PrimitiveVisibilityDoesNotRetoggleSatisfiedFlags()
+    {
+        var state = new[] { true, true, false, true, false };
+        var desired = new PrimitiveVisibility { Lines = false, Points = true, Text = false };
+        var writes = new List<int>();
+        void Run(bool apply) => desired.Execute(apply, i => state[i], i => { state[i] = !state[i]; writes.Add(i); }, () => false);
+        Run(false);
+        Assert.Empty(writes);
+        Run(true);
+        Run(true);
+        Assert.Equal(new[] { 1, 2 }, writes);
+        Assert.True(desired.Matches(PrimitiveVisibility.Read(i => state[i])));
+        Assert.Equal(new[] { true, false, true, true, false }, state);
+    }
+
+    [Fact]
+    public void PrimitiveVisibilityStopsOnMismatchOrDeadline()
+    {
+        var desired = new PrimitiveVisibility { Triangles = false, SnapPoints = false };
+        var calls = 0;
+        Assert.Throws<OperationCanceledException>(() => desired.Execute(true, _ => true, _ => ++calls, () => true));
+        Assert.Throws<InvalidOperationException>(() => desired.Execute(true, _ => true, _ => ++calls, () => false));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public void CombinedPlanValidatesAllFields()
     {
         var request = new ViewDisplaySettingsRequest { Lighting = "headlight", RenderStyle = "wireframe",
@@ -113,6 +154,7 @@ public sealed class ViewDisplaySettingsTests
         {
             var schema = tools.Single(tool => tool.Name == "set_view_display_settings").ProtocolTool.InputSchema;
             Assert.False(schema.GetProperty("properties").GetProperty("apply").GetProperty("default").GetBoolean());
+            Assert.True(schema.GetProperty("properties").GetProperty("primitives").GetProperty("properties").TryGetProperty("snapPoints", out _));
             var background = schema.GetProperty("properties").GetProperty("background").GetProperty("properties");
             Assert.Contains(background.GetProperty("mode").GetProperty("type").EnumerateArray(), type => type.GetString() == "string");
             var colors = background.GetProperty("colors");

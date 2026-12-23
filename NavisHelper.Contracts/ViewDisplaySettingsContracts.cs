@@ -12,6 +12,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ViewDisplaySettingsRequest
     {
+        public PrimitiveVisibility Primitives { get; set; }
         public ViewBackgroundSettings Background { get; set; }
         public string Lighting { get; set; }
         public string RenderStyle { get; set; }
@@ -20,6 +21,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ViewDisplaySettingsState
     {
+        public PrimitiveVisibility Primitives { get; set; }
         public string Lighting { get; set; }
         public string RenderStyle { get; set; }
         public bool SupportsHorizon { get; set; }
@@ -39,6 +41,58 @@ namespace NavisHelper.Agent.Contracts
         public List<string> Warnings { get; set; } = new List<string>();
     }
 
+    public sealed class PrimitiveVisibility
+    {
+        public bool? Triangles { get; set; }
+        public bool? Lines { get; set; }
+        public bool? Points { get; set; }
+        public bool? SnapPoints { get; set; }
+        public bool? Text { get; set; }
+
+        public PrimitiveVisibility Copy() => (PrimitiveVisibility)MemberwiseClone();
+
+        private bool?[] Flags() => new[] { Triangles, Lines, Points, SnapPoints, Text };
+        public bool HasTarget() => Array.Exists(Flags(), value => value.HasValue);
+
+        public static PrimitiveVisibility Read(Func<int, bool?> read) => new PrimitiveVisibility
+        {
+            Triangles = read(0), Lines = read(1), Points = read(2), SnapPoints = read(3), Text = read(4)
+        };
+
+        public void Execute(bool apply, Func<int, bool?> read, Action<int> toggle, Func<bool> stop)
+        {
+            var desired = Flags();
+            for (int i = 0; i < desired.Length; i++)
+            {
+                if (stop()) throw new OperationCanceledException();
+                if (desired[i].HasValue && !read(i).HasValue)
+                    throw new InvalidOperationException("Requested primitive control is unavailable.");
+            }
+            if (!apply) return;
+            for (int i = 0; i < desired.Length; i++)
+            {
+                if (!desired[i].HasValue) continue;
+                if (stop()) throw new OperationCanceledException();
+                var current = read(i);
+                if (!current.HasValue) throw new InvalidOperationException("Primitive control became unavailable.");
+                if (current == desired[i]) continue;
+                if (stop()) throw new OperationCanceledException();
+                toggle(i);
+                if (read(i) != desired[i])
+                    throw new InvalidOperationException("Native primitive control did not confirm the requested state.");
+            }
+        }
+
+        public bool Matches(PrimitiveVisibility actual)
+        {
+            var desired = Flags();
+            var observed = actual.Flags();
+            for (int i = 0; i < desired.Length; i++)
+                if (desired[i].HasValue && desired[i] != observed[i]) return false;
+            return true;
+        }
+    }
+
     public static class ViewDisplaySettingsValidation
     {
         public static ViewDisplaySettingsRequest Validate(ViewDisplaySettingsRequest request, bool supportsHorizon)
@@ -51,6 +105,15 @@ namespace NavisHelper.Agent.Contracts
                 Lighting = Normalize(request.Lighting, "lighting", "none", "scene_lights", "headlight", "full_lights"),
                 RenderStyle = Normalize(request.RenderStyle, "renderStyle", "full_render", "preview", "shaded", "wireframe", "hidden_line"),
             };
+            if (request.Primitives != null)
+            {
+                if (request.Background != null || request.Lighting != null || request.RenderStyle != null)
+                    throw new ArgumentException("Set primitives in a separate request.");
+                if (!request.Primitives.HasTarget())
+                    throw new ArgumentException("Specify at least one primitive visibility flag.");
+                result.Primitives = request.Primitives.Copy();
+                return result;
+            }
             if (request.Background != null)
             {
                 var mode = Normalize(request.Background.Mode, "background.mode", "plain", "graduated", "horizon");
