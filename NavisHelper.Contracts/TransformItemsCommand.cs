@@ -36,7 +36,7 @@ namespace NavisHelper.Agent.Contracts
             var values = request.Values;
             var pivot = request.PivotMm;
             if (!Valid(values, op == "rotate" ? 1 : 3))
-                throw new ArgumentException("Use three finite values for translate or scale, one angle in degrees for rotate.");
+                throw new ArgumentException("Use three finite values for translate, snap or scale, one angle in degrees for rotate.");
             if (op != "rotate" && op != "snap" && !string.IsNullOrEmpty(request.Axis))
                 throw new ArgumentException("Only rotate and snap accept axis.");
             if (op == "translate" ? pivot != null : !Valid(pivot, 3))
