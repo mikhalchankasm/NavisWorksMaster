@@ -340,6 +340,18 @@ Both act immediately and reject nonempty `matchHandles` or `clear=true`. Counts 
 and `totalSelectedItemCount` describe the resulting native selection, including zero, without expanding
 the hierarchy. `results` is empty and `selectedHandleCount` is zero.
 
+`mode="instances"`, `"same_name"`, and `"same_type"` replace the selection using the current
+selection as seeds. They reject empty selection (`no_selection`), any handles (including blank
+entries), and `clear=true` (`schema_violation`). Instances use native `ModelItem.Instances`,
+including each seed itself; same_name and same_type match exact native Item Name and Type
+values with incremental native search across the document, without pruning below matches.
+Missing/blank native values fail with `schema_violation`. Items are deduplicated by native identity.
+Expansion is limited to 256 seeds, 50000 visited candidates (including duplicates), and 10 seconds
+or the host deadline, whichever is earlier. Overflow fails with `too_heavy`; cancellation and
+deadline checks run between native steps and immediately before replacement. Individual native
+steps cannot be interrupted. Invalid input, overflow, and cancellation preserve selection.
+Both count fields report the actual final selection; handle results are empty. Live parity awaits L3.
+
 ## Read-only mode
 
 Start the MCP server with `--read-only`, or set `NAVISHELPER_MCP_READ_ONLY=1` (also accepts `true`, case-insensitive). Only tools with `ToolCapabilities` effects `None` appear in `tools/list`. Calls to other tools, including remembered names and dry-runs, are refused before reaching a host with `read_only_mode`. Check `mcp_health_check.readOnlyMode` to see whether the mode is on. The mode is strict: tools that only change view state (selection, camera, visibility) carry the `View` effect and are hidden too, so a read-only session can query and report but not select or navigate.

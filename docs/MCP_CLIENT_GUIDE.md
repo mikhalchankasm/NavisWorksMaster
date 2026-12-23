@@ -17,6 +17,10 @@ and the error lists accepted names. `list_root_items` takes `limit`, while
 `list_item_children` accepts `parentPath`. `select_items` changes selection immediately.
 For the entire model use `select_items(mode="all")`. To invert the current selection use
 `select_items(mode="invert")`. Omit handles and clear for both. Use `clear=true` alone to deselect.
+To expand the current selection, use `mode="instances"` (native instances), `"same_name"`
+(exact Item Name), or `"same_type"` (exact Item Type), omitting handles and clear.
+Select seeds first. Expansion replaces selection only after discovery succeeds; narrow the
+seed selection if it exceeds 256 items or discovery visits more than 50000 candidates.
 Preview `section_box` with `operation="set"` or `"clear"` and `apply=false`. Set
 `apply=true` to perform the change. `capture_current_view` and `viewpoint_set_camera`
 also require `apply=true` to write the file or move the camera.

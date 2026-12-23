@@ -108,13 +108,16 @@ internal sealed class NavisworksSelectionTools : NavisworksToolBase
     [McpServerTool]
     [Description("Selects or deselects previously matched Navisworks items by opaque match handles. Supports mode='replace' (default), " +
         "'add', or 'remove' (deselect handles from the current selection). Pass clear=true without matchHandles to clear the current selection. " +
-        "Alternatively use mode='all' or mode='invert' without matchHandles or clear=true. Selection changes immediately.")]
+        "Alternatively use mode='all' or mode='invert' without matchHandles or clear=true. Selection changes immediately. " +
+        "Use mode='instances' for native instances, mode='same_name' for native Item Name, or mode='same_type' for native Item Type " +
+        "based on the current selection, without handles or clear. Expansion is bounded and failures preserve selection.")]
     [ToolCapabilities(ToolEffects.View, RequiresHost = true, RequiresDocument = true)]
     public Task<SelectItemsResponse> SelectItems(
         [Description("Opaque match handles returned by find_items.")] List<string> matchHandles = null,
         [Description("True clears the current selection; pass no matchHandles. Default is false.")] bool clear = false,
         [Description("Selection update mode: 'replace' (default), 'add' (append to current selection), or 'remove' (deselect from current selection). " +
-            "Without handles or clear: all selects everything, invert selects the complement.")] string mode = "replace",
+            "Without handles or clear: all selects everything, invert selects the complement. " +
+            "instances, same_name, same_type replace selection with related items from the current selection.")] string mode = "replace",
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)

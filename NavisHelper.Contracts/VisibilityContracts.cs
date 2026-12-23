@@ -10,6 +10,9 @@ namespace NavisHelper.Agent.Contracts
         public const string Remove = "remove";
         public const string All = "all";
         public const string Invert = "invert";
+        public const string Instances = "instances";
+        public const string SameName = "same_name";
+        public const string SameType = "same_type";
     }
 
     public static class VisibilityScopes
@@ -66,7 +69,7 @@ namespace NavisHelper.Agent.Contracts
 
     public static class SelectItemsRules
     {
-        private const string ModeError = "mode must be 'replace', 'add', 'remove', 'all', or 'invert'.";
+        private const string ModeError = "mode must be 'replace', 'add', 'remove', 'all', 'invert', 'instances', 'same_name', or 'same_type'.";
 
         private static string ParseMode(string mode)
         {
@@ -78,6 +81,9 @@ namespace NavisHelper.Agent.Contracts
                 case SelectItemsModes.Remove:
                 case SelectItemsModes.All:
                 case SelectItemsModes.Invert:
+                case SelectItemsModes.Instances:
+                case SelectItemsModes.SameName:
+                case SelectItemsModes.SameType:
                     return value;
                 default:
                     return null;
@@ -119,7 +125,7 @@ namespace NavisHelper.Agent.Contracts
             mode = ParseMode(request.Mode);
             if (mode == null)
                 return ModeError;
-            if (mode == SelectItemsModes.All || mode == SelectItemsModes.Invert)
+            if (mode == SelectItemsModes.All || mode == SelectItemsModes.Invert || SimilarSelectionRules.IsSimilarMode(mode))
             {
                 return request.Clear || request.MatchHandles?.Count > 0
                     ? "Document selection modes take no matchHandles or clear=true."
