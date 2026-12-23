@@ -30,7 +30,8 @@ internal sealed class MeasurePointsTools
         [Description("distance, many (from first), path, pairs (independent segments), angle (vertex second), area (simple planar polygon).")] string operation,
         [Description("Two to 256 ordered world points [x,y,z]. Polygon closure is automatic.")] double[][] points,
         [Description("Input units mm, cm, m, in, ft.")] string units = "mm",
-        [Description("Optional x, y or z projection for lengths only.")] string axis = "")
+        [Description("Optional x, y, z, parallel or perpendicular projection for lengths only.")] string axis = "",
+        [Description("Nonzero direction [x,y,z] for parallel or perpendicular projection only.")] double[] referenceDirection = null)
     {
         var factor = units switch
         {
@@ -40,8 +41,18 @@ internal sealed class MeasurePointsTools
         if (points is not { Length: >= 2 and <= 256 } ||
             points.Any(p => p is not { Length: 3 } || p.Any(v => !double.IsFinite(v) || Math.Abs(v * factor) > 1e15)))
             throw new ArgumentException("Use 2 to 256 finite XYZ points within 1e15 mm of the origin.");
-        if (axis is not ("" or "x" or "y" or "z") || (axis != "" && operation is "angle" or "area"))
-            throw new ArgumentException("Only length measurements support x, y or z projection.");
+        if (axis is not ("" or "x" or "y" or "z" or "parallel" or "perpendicular") || (axis != "" && operation is "angle" or "area"))
+            throw new ArgumentException("Use a supported projection only for length measurements.");
+        var reference = new Point();
+        if (axis is "parallel" or "perpendicular")
+        {
+            if (referenceDirection is not { Length: 3 } || referenceDirection.Any(d => !double.IsFinite(d)))
+                throw new ArgumentException("A finite XYZ direction is required.");
+            double max = referenceDirection.Max(v => Math.Abs(v));
+            if (max == 0) throw new ArgumentException("A nonzero direction is required.");
+            reference = new Point(referenceDirection[0] / max, referenceDirection[1] / max, referenceDirection[2] / max);
+        }
+        else if (referenceDirection != null) throw new ArgumentException("Unexpected reference direction.");
 
         var p = points.Select(v => new Point(v[0], v[1], v[2])).ToArray();
         if (operation == "angle" && p.Length == 3)
@@ -58,6 +69,8 @@ internal sealed class MeasurePointsTools
         {
             var diff = p[j] - p[i];
             var d = new Point(diff.X * factor, diff.Y * factor, diff.Z * factor);
+            if (axis == "parallel") return Math.Abs(d.Dot(reference)) / reference.Length;
+            if (axis == "perpendicular") return d.Cross(reference).Length / reference.Length;
             return axis switch { "x" => Math.Abs(d.X), "y" => Math.Abs(d.Y), "z" => Math.Abs(d.Z), _ => d.Length };
         }
         double[] values = operation switch

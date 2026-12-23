@@ -31,21 +31,31 @@ namespace NavisHelper.Agent.Contracts
         public static TransformItemsResponse Plan(TransformItemsRequest request)
         {
             var op = request?.Operation?.Trim().ToLowerInvariant();
-            if (op != "translate" && op != "scale" && op != "rotate")
-                throw new ArgumentException("Expected translate, rotate or scale.");
+            if (op != "translate" && op != "scale" && op != "rotate" && op != "snap")
+                throw new ArgumentException("Expected translate, rotate, scale or snap.");
             var values = request.Values;
             var pivot = request.PivotMm;
             if (!Valid(values, op == "rotate" ? 1 : 3))
                 throw new ArgumentException("Use three finite values for translate or scale, one angle in degrees for rotate.");
-            if (op != "rotate" && !string.IsNullOrEmpty(request.Axis))
-                throw new ArgumentException("Only rotate accepts axis.");
+            if (op != "rotate" && op != "snap" && !string.IsNullOrEmpty(request.Axis))
+                throw new ArgumentException("Only rotate and snap accept axis.");
             if (op == "translate" ? pivot != null : !Valid(pivot, 3))
-                throw new ArgumentException("Provide a world pivot in millimetres only for rotate or scale.");
+                throw new ArgumentException("Provide a world pivot in millimetres only for rotate, scale or snap.");
 
             var m = new double[] { 1,0,0, 0,1,0, 0,0,1 };
             var delta = new double[3];
             if (op == "translate")
                 values.CopyTo(delta, 0);
+            else if (op == "snap")
+            {
+                var axis = request.Axis?.ToLowerInvariant();
+                if (!string.IsNullOrEmpty(axis) && axis != "x" && axis != "y" && axis != "z")
+                    throw new ArgumentException("Snap accepts x, y, z or no lock.");
+                for (int i = 0; i < 3; i++)
+                    if (string.IsNullOrEmpty(axis) || "xyz"[i] == axis[0])
+                        delta[i] = values[i] - pivot[i];
+                if (!Valid(delta, 3)) throw new ArgumentException("Snap offset overflow.");
+            }
             else
             {
                 if (op == "scale")

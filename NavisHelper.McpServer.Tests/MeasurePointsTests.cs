@@ -61,6 +61,32 @@ public sealed class MeasurePointsTests
     }
 
     [Fact]
+    public void MeasurementLockProjectsAgainstExplicitReference()
+    {
+        double[][] points = [[0,0,0],[3,4,12]];
+        Assert.Equal(5, _tools.MeasurePoints("distance", points, "mm", "parallel", [3,4,0]).Values.Single(), 10);
+        Assert.Equal(12, _tools.MeasurePoints("distance", points, "mm", "perpendicular", [3,4,0]).Values.Single(), 10);
+        Assert.Throws<ArgumentException>(() => _tools.MeasurePoints("distance", points, "mm", "parallel", [0,0,0]));
+        Assert.Throws<ArgumentException>(() => _tools.MeasurePoints("angle", points, "mm", "parallel", [1,0,0]));
+    }
+
+    [Theory]
+    [InlineData("", 7, -2, 2)]
+    [InlineData("x", 7, 0, 0)]
+    [InlineData("y", 0, -2, 0)]
+    [InlineData("z", 0, 0, 2)]
+    public void ObjectSnapUsesWorldOffsetAndOptionalAxis(string axis, double x, double y, double z)
+    {
+        var request = new NavisHelper.Agent.Contracts.TransformItemsRequest
+        {
+            Operation = "snap", Axis = axis, PivotMm = [3, 4, 0], Values = [10, 2, 2]
+        };
+        Assert.Equal(new[] { x,y,z }, NavisHelper.Agent.Contracts.TransformItemsCommand.Plan(request).TranslationMm);
+        request.Axis = "invalid";
+        Assert.Throws<ArgumentException>(() => NavisHelper.Agent.Contracts.TransformItemsCommand.Plan(request));
+    }
+
+    [Fact]
     public void RejectsInvalidGeometry()
     {
         Assert.Throws<ArgumentException>(() => _tools.MeasurePoints("angle", [[0,0,0],[0,0,0],[2,0,0]]));
