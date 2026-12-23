@@ -122,6 +122,7 @@ namespace NavisHelper.Agent.Contracts
         public const string RequiredItems = "required_items";
         public const string ModelFiles = "model_files";
         public const string ResetItemOverrides = "reset_item_overrides";
+        public const string DocumentAction = "document_action";
         public const string ShowAll = "show_all";
         public const string CreateSelectionSet = "create_selection_set";
         public const string CreateSelectionSetFromPaths = "create_selection_set_from_paths";

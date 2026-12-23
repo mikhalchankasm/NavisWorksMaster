@@ -567,6 +567,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<ResetItemOverridesRequest>,
             (document, request) => ResetItemOverridesService.Execute(document, request));
 
+        router.Register<DocumentActionRequest>(
+            HostCommandNames.DocumentAction,
+            true,
+            DeserializePayload<DocumentActionRequest>,
+            (document, request) => RunDocumentAction(document, request));
+
         router.Register<ShowAllRequest>(
             HostCommandNames.ShowAll,
             true,

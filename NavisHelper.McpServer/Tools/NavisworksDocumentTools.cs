@@ -13,6 +13,25 @@ internal sealed class NavisworksDocumentTools : NavisworksToolBase
     }
 
     [McpServerTool]
+    [Description("Preview and confirm one undo, redo, new or open. New and open refuse unsaved changes. Inspect history before retrying on timeout.")]
+    [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
+    public Task<DocumentActionResponse> DocumentAction(
+        [Description("undo, redo, new (empty document), or open.")] string operation,
+        [Description("Normalized absolute model path, only for open.")] string path = "",
+        [Description("Required on apply. Use the latest preview on this host within two minutes.")] string previewId = "",
+        [Description("False previews. True applies the requested change.")] bool apply = false,
+        [Description("Optional explicit Navisworks host instance ID.")] string instanceId = "",
+        [Description("Optional Navisworks version when exactly one host matches.")] string navisworksVersion = "",
+        CancellationToken cancellationToken = default)
+    {
+        return _hostBridgeClient.DocumentActionAsync(new DocumentActionRequest
+        {
+            Operation = operation, Path = path, PreviewId = previewId,
+            Apply = apply,
+        }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
+    }
+
+    [McpServerTool]
     [Description("Preview a batch, then append or merge it into the active document. On timeout or uncertain outcome inspect models before retrying. Does not save.")]
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<ModelFilesResponse> ModelFiles(

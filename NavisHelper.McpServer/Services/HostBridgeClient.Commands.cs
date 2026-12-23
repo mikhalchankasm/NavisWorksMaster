@@ -542,6 +542,11 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<ResetItemOverridesResponse>(HostCommandNames.ResetItemOverrides, request, cancellationToken, target);
     }
 
+    public Task<DocumentActionResponse> DocumentActionAsync(DocumentActionRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<DocumentActionResponse>(HostCommandNames.DocumentAction, request, cancellationToken, target, 300000);
+    }
+
     public Task<ShowAllResponse> ShowAllAsync(ShowAllRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<ShowAllResponse>(HostCommandNames.ShowAll, request, cancellationToken, target);

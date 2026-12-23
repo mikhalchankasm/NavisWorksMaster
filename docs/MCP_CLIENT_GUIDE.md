@@ -49,6 +49,10 @@ For transforms or links use `reset_item_overrides`. Confirm the scope, target ho
 and selection before applying. A preview does not freeze the current selection.
 Never expand selection scope to document when a selection is empty or too large.
 
+For Undo or Redo check the history entry in `document_action` before applying.
+For New or Open preserve unsaved work. After applying, refresh the model context and
+handles. A timeout or uncertain status requires reinspection before further action.
+
 ## Starting Navisworks
 
 Use `list_recent_navisworks_files` to inspect the current Windows user's recent `.nwd/.nwf/.nwc` files from `HKCU\Software\Autodesk\Navisworks Manage\<version>\Recent File List`.
@@ -71,7 +75,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 153 tools and uses roughly 75,300 tokens. How much reaches the model, and how often,
+The full surface is 154 tools and uses roughly 75,300 tokens. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -92,7 +96,7 @@ including the full surface measured on 2026-12-17 with #981 over #982.
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 153 | 254.2 KB | ~75,300 |
+| unset, or `all` | 154 | 254.2 KB | ~75,300 |
 | `core,clash` | 92 | 120.8 KB | ~35,800 |
 | `core` | 56 | 55.3 KB | **~16,400** |
 

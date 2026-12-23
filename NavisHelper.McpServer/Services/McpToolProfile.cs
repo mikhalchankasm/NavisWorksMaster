@@ -221,6 +221,7 @@ internal static class McpToolProfile
 
             ["lifecycle"] = new[]
             {
+                "document_action",
                 "model_files",
                 "cancel_fbx_export",
                 "close_navisworks",
