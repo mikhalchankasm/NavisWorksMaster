@@ -50,10 +50,12 @@ namespace NavisHelper.Agent.Contracts
             var files = new List<string>();
             int before = modelCount();
             var snapshot = new List<string> { document, operation, before.ToString() };
+            if (stop()) throw new OperationCanceledException();
             var identities = new HashSet<string>();
             if (!string.IsNullOrWhiteSpace(document) && Path.IsPathRooted(document))
             {
                 var active = inspect(document);
+                snapshot[0] = document + "\0" + active;
                 if (active != null) identities.Add(active.Split('/')[0]);
             }
             foreach (var value in request.Paths)

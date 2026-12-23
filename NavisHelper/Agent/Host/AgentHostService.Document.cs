@@ -44,7 +44,7 @@ namespace NavisHelper.Agent.Host
                 var info = new uint[13];
                 if (!GetFileInformationByHandle(file.SafeFileHandle, info))
                     throw new ArgumentException("Cannot inspect file identity.");
-                return info[7] + ":" + info[11] + ":" + info[12] + "/" + file.Length + "/" + info[5] + ":" + info[6];
+                return info[7] + ":" + info[11] + ":" + info[12] + "/" + info[8] + ":" + info[9] + "/" + info[5] + ":" + info[6];
             }
         }
 
@@ -57,7 +57,7 @@ namespace NavisHelper.Agent.Host
                     () => HostRequestDeadline.Current?.ShouldStop == true,
                     paths => document.TryAppendFiles(paths), paths => document.TryMergeFiles(paths), invalidate);
             }
-            catch (ArgumentException ex)
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException)
             {
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message);
             }
