@@ -17,6 +17,11 @@ namespace NavisHelper.Agent.Contracts
         public bool Applied { get; set; }
     }
 
+    public sealed class ResetItemValidationException : ArgumentException
+    {
+        public ResetItemValidationException(string message) : base(message) { }
+    }
+
     public static class ResetItemOverridesCommand
     {
         public static ResetItemOverridesResponse Run(ResetItemOverridesRequest request, int count, Func<bool> stop,
@@ -25,14 +30,14 @@ namespace NavisHelper.Agent.Contracts
             var operation = request?.Operation?.Trim().ToLowerInvariant();
             var scope = request?.Scope?.Trim().ToLowerInvariant();
             if (operation != "transforms" && operation != "hyperlinks")
-                throw new ArgumentException("Choose transforms or hyperlinks.");
+                throw new ResetItemValidationException("Choose transforms or hyperlinks.");
             if (scope != "selection" && scope != "document")
-                throw new ArgumentException("Specify selection or document explicitly.");
+                throw new ResetItemValidationException("Specify selection or document explicitly.");
             var selected = scope == "selection";
             if (selected && count < 1)
-                throw new ArgumentException("Select at least one item first.");
+                throw new ResetItemValidationException("Select at least one item first.");
             if (selected && operation == "hyperlinks" && count > 5000)
-                throw new ArgumentException("Select at most 5000 items per hyperlink reset.");
+                throw new ResetItemValidationException("Select at most 5000 items per hyperlink reset.");
 
             void Check()
             {

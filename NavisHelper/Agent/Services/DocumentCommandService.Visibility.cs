@@ -25,7 +25,7 @@ namespace NavisHelper.Agent.Services
                     document.Models.ResetAllPermanentTransforms, () => document.Models.ResetPermanentTransform(selection),
                     document.Hyperlinks.ResetAllHyperlinks, i => document.Hyperlinks.ResetHyperlinks(selection[i]));
             }
-            catch (ArgumentException ex)
+            catch (ResetItemValidationException ex)
             {
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message);
             }

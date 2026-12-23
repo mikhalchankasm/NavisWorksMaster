@@ -230,7 +230,7 @@ public sealed class ResetItemOverridesTests
     [InlineData("materials", "document", 10)]
     public void InvalidScopeNeverExpandsToDocument(string operation, string scope, int count)
     {
-        Assert.Throws<ArgumentException>(() => Run(operation, scope, true, count));
+        Assert.Throws<ResetItemValidationException>(() => Run(operation, scope, true, count));
         Assert.Empty(_writes);
         Assert.False(_committed);
     }
