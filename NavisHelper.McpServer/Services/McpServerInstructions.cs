@@ -8,6 +8,10 @@ internal static class McpServerInstructions
         `list_navisworks_hosts`; alternatively, use navisworksVersion (e.g. 2027) only
         when exactly one host of that version is running.
         Omit both when one host is running; if none is running, use `start_navisworks`.
+        Before suggesting a manual ribbon step, use `find_navisworks_action` with a
+        short Russian or English command label. Check the active schema and host version.
+        Clarify ambiguous scope. Respect profile restrictions. For imports or history,
+        verify the preview before applying and never retry a timeout automatically.
         Full tool schemas are in the resources navishelper://catalog/tools and
         navishelper://catalog/tools/{name}. Tool annotations identify read-only tools
         and tools that change the document.

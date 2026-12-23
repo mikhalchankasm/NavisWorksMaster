@@ -9,7 +9,10 @@ namespace NavisHelper.McpServer.Tools;
 internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpReadOnlyMode mode)
 {
     internal sealed record ActionInfo(string Action, string Status, string Tool, string Group, string Parameters);
-    internal sealed record Entry(string Action, string Aliases, string Tool, string Parameters = "");
+    internal sealed record Entry(string Action, string Aliases, string Tool, string Parameters = "")
+    {
+        internal string[] Labels { get; } = Aliases.Split('|');
+    }
 
     internal static readonly Entry[] Entries =
     [
@@ -18,6 +21,8 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
             "reset_appearance", "resetAllTemporary=true, apply=false (entire document, preserves permanent materials)"),
         new("Reset permanent appearance", "permanent appearance|reset permanent appearance keep temporary appearance|сбросить постоянную окраску|сброс внешнего вида выбранных",
             "reset_appearance", "useSelection=true, apply=false (selected permanent overrides)"),
+        new("Reset all permanent appearance", "сбросить постоянную окраску всей модели|сбросить все постоянные цвета|reset all permanent colors",
+            "reset_appearance", "resetAllPermanent=true, apply=false (entire document)"),
         new("Show all", "показать все|покажи все|unhide all|снять скрытие|сними скрытие|сбросить изоляцию|reset isolation", "show_all", "apply=false"),
         new("Reset required flags", "сделать все необязательными|сделай все необязательными|make all unrequired|clear all required",
             "required_items", "operation=reset_all, apply=false (document)"),
@@ -25,17 +30,45 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Clear required", "снять обязательность|сделать выбранные необязательными|make selected items unrequired|unrequired", "required_items", "operation=clear, apply=false (selection)"),
         new("Reset clash isolation", "сбросить изоляцию коллизии|сбросить изоляцию|reset isolation|clear clash isolation", "clash_reset_isolation", "apply=false"),
         new("Set section box", "create section box|создать сечение|включить сечение|section box", "section_box", "operation=set, box or min/max required, apply=false"),
+        new("Set section planes", "создать сечение|включить сечение|секущие плоскости|section planes|set section plane",
+            "section_planes", "operation=set, planes required, apply=false"),
         new("Clear section", "отключить сечение|снять сечение|убрать сечение|clear section box|disable sectioning", "section_box", "operation=clear, apply=false"),
         new("Clear selection", "сними выделение|снять выделение|очистить выделение|deselect all|deselect", "select_items", "clear=true (immediate)"),
         new("Select all", "выдели все|выделить все|выбрать все", "select_items", "mode=all (immediate)"),
         new("Invert selection", "инвертировать выбор|инвертировать выделение|invert", "select_items", "mode=invert (immediate)"),
         new("Save selection", "сохранить выбор|сохрани выделение", "create_selection_set", "name required, apply=false"),
-        new("Append files", "добавить|добавить файл|добавить файлы|добавь файл|добавить модель|append|append file", null),
-        new("Merge files", "объединить|объединить модели|объединить файлы|слияние|merge|merge file", null),
+        new("Select instances", "выбрать экземпляры|выделить экземпляры|выбрать все экземпляры|select all instances|instances",
+            "select_items", "mode=instances (current selection, immediate)"),
+        new("Select same name", "то же имя|такое же имя|выбрать по имени выделенного|с тем же именем|same name",
+            "select_items", "mode=same_name (current selection, immediate)"),
+        new("Select same type", "тот же тип|такой же тип|выбрать по типу выделенного|того же типа|same type",
+            "select_items", "mode=same_type (current selection, immediate)"),
+        new("Hide selected", "скрыть выбранные|скрыть выделенные|скрыть", "hide_selected", "apply=false"),
+        new("Hide unselected", "скрыть невыбранные|скрыть невыделенные|изолировать выделение|isolate selection", "hide_unselected", "apply=false"),
+        new("Undo", "отмена|отменить|отменить действие|шаг назад", "document_action", "operation=undo, apply=false (check historyEntry and previewId)"),
+        new("Redo", "повторить|повторить действие|вернуть действие", "document_action", "operation=redo, apply=false (check historyEntry and previewId)"),
+        new("New document", "новый документ|новый файл|создать файл|создать документ|new", "document_action", "operation=new, apply=false (replaces document, requires previewId)"),
+        new("Open document", "открыть|открыть файл|открыть модель|open|open file", "document_action", "operation=open, path required, apply=false (replaces document, requires previewId)"),
+        new("Save document", "сохранить|сохранить файл|сохранить документ|save", "save_document", "immediate, only on explicit request"),
+        new("Append files", "добавить|добавить файл|добавить файлы|добавь файл|добавить модель|append|append file",
+            "model_files", "operation=append, paths required, apply=false (inspect previewId)"),
+        new("Merge files", "объединить|объединить модели|объединить файлы|слияние|merge|merge file",
+            "model_files", "operation=merge, paths required, apply=false (inspect previewId)"),
         new("Refresh document", "обновить|обновить модель|обновить файл|refresh", "refresh_document"),
         new("Save document as", "сохранить как|сохрани как|save as", "save_document_as", "path required"),
-        new("Reset transforms", "сбросить преобразования|сброс преобразования|сброс преобразований|reset transformations", null),
-        new("Reset hyperlinks", "сбросить ссылки|сброс ссылок|reset links", null),
+        new("Reset transforms", "сбросить преобразования|сброс преобразования|сброс преобразований|reset transformations",
+            "reset_item_overrides", "operation=transforms, choose scope=selection or document, apply=false"),
+        new("Reset hyperlinks", "сбросить ссылки|сброс ссылок|reset links|сбросить гиперссылки",
+            "reset_item_overrides", "operation=hyperlinks, choose scope=selection or document, apply=false"),
+        new("Reset all transforms", "сбросить все преобразования|сброс преобразований всей модели", "reset_item_overrides", "operation=transforms, scope=document, apply=false"),
+        new("Reset all hyperlinks", "сбросить все ссылки|сбросить все гиперссылки|reset all links", "reset_item_overrides", "operation=hyperlinks, scope=document, apply=false"),
+        new("Selection resolution", "разрешение выбора|уровень выбора|разрешение выделения", "selection_resolution", "mode=get"),
+        new("Selection resolution file", "уровень выбора файл|разрешение выбора файл", "selection_resolution", "mode=file, apply=false"),
+        new("Selection resolution layer", "уровень выбора слой|разрешение выбора слой", "selection_resolution", "mode=layer, apply=false"),
+        new("Selection resolution first object", "первый объект|first object", "selection_resolution", "mode=first_object, apply=false"),
+        new("Selection resolution last unique", "последний уникальный|последний уникальный объект|last unique", "selection_resolution", "mode=last_unique, apply=false"),
+        new("Selection resolution last object", "последний объект|last object", "selection_resolution", "mode=last_object, apply=false"),
+        new("Selection resolution geometry", "уровень выбора геометрия|разрешение выбора геометрия", "selection_resolution", "mode=geometry, apply=false"),
     ];
 
     [McpServerTool]
@@ -58,10 +91,10 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
 
         // Only match entire normalized labels. A single noun in a longer request cannot establish scope or intent.
         var matches = Entries.Where(e => e.Action.Equals(text, StringComparison.OrdinalIgnoreCase) ||
-            e.Aliases.Split('|').Contains(text)).ToList();
+            e.Labels.Contains(text)).ToList();
         if (text is "сброс" or "сбросить" or "сбрось" or "сбросить все" or "сбрось все" or "reset" or "reset all")
             matches.AddRange(Entries.Where(e => e.Action.StartsWith("Reset ") || e.Action is "Show all" or "Clear section"));
-        if (text is "appearance" or "reset appearance" or "reset transparency" or "сбросить прозрачность" or "сброс внешнего вида" or "сбросить цвет")
+        if (text is "сбросить раскраску" or "сбросить все цвета" or "сбросить внешний вид" or "reset colors" or "appearance" or "reset appearance" or "reset transparency" or "сбросить прозрачность" or "сброс внешнего вида" or "сбросить цвет")
             matches = Entries.Where(e => e.Tool == "reset_appearance").ToList();
 
         return matches.Select(e =>
