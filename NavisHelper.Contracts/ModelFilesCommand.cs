@@ -51,7 +51,7 @@ namespace NavisHelper.Agent.Contracts
             int before = modelCount();
             var snapshot = new List<string> { document, operation, before.ToString() };
             var identities = new HashSet<string>();
-            if (IsAbsoluteFile(document))
+            if (!string.IsNullOrWhiteSpace(document) && Path.IsPathRooted(document))
             {
                 var active = inspect(document);
                 if (active != null) identities.Add(active.Split('/')[0]);
@@ -73,6 +73,7 @@ namespace NavisHelper.Agent.Contracts
                 snapshot.Add(version);
             }
 
+            if (stop()) throw new OperationCanceledException();
             var response = new ModelFilesResponse
             {
                 Operation = operation, Paths = files.ToArray(), DocumentPath = document,
