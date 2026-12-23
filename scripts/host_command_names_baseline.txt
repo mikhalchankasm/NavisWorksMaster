@@ -101,6 +101,7 @@ section_planes
 section_box
 get_current_section_box
 isolate_by_box
+required_items
 show_all
 create_selection_set
 create_selection_set_from_paths

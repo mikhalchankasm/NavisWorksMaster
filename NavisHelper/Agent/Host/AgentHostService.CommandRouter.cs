@@ -540,6 +540,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<IsolateByBoxRequest>,
             (document, request) => _boxIsolationService.Isolate(document, request));
 
+        router.Register<RequiredItemsRequest>(
+            HostCommandNames.RequiredItems,
+            true,
+            DeserializePayload<RequiredItemsRequest>,
+            (document, request) => RequiredItemsService.Execute(document, request));
+
         router.Register<ShowAllRequest>(
             HostCommandNames.ShowAll,
             true,

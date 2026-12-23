@@ -527,6 +527,11 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<IsolateSelectedResponse>(HostCommandNames.IsolateSelected, request, cancellationToken, target);
     }
 
+    public Task<RequiredItemsResponse> RequiredItemsAsync(RequiredItemsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<RequiredItemsResponse>(HostCommandNames.RequiredItems, request, cancellationToken, target);
+    }
+
     public Task<ShowAllResponse> ShowAllAsync(ShowAllRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<ShowAllResponse>(HostCommandNames.ShowAll, request, cancellationToken, target);

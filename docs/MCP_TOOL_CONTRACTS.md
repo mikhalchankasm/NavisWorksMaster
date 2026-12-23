@@ -276,6 +276,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `model_color_scheme` | Document, LocalState | Yes | Yes | Yes |
 | `open_latest_navisworks_file` | Host | No | No | No |
 | `refresh_document` | Document | Yes | Yes | No |
+| `required_items` | Document | Yes | Yes | Yes |
 | `reset_appearance` | Document | Yes | Yes | Yes |
 | `resolve_scenario` | None | No | No | No |
 | `reveal_selected` | View | Yes | Yes | Yes |
@@ -516,6 +517,15 @@ Common values:
 - Clash test types: `hard` / `intersection`, `hard_conservative` / `conservative`, `clearance`, `duplicate`.
 - Clash box modes: `point`, `items`.
 - Sort directions: `asc`, `name`, `natural`, `desc`.
+
+## `required_items`
+
+`operation` (required string, trimmed and case-insensitive) accepts `set` or `clear` on the current selection
+(all instances of the specified items), or `reset_all` on the whole document, even with an empty selection.
+An empty targeted selection returns `no_selection`. Invalid operations fail before any transaction.
+`apply` defaults to false. The result includes normalized `operation`, `scope` (selection or document),
+`apply` and `selectedItemCount` (input selection size, never a changed-item count). No descendant walk.
+The native write can only be cancelled before it starts. No visibility reset or file save.
 
 ## `find_items`
 

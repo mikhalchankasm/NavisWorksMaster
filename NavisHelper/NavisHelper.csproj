@@ -593,6 +593,7 @@
     <Compile Include="Agent\Services\DatasmithPanelExportJob.cs" />
     <Compile Include="Agent\Services\NavisworksFbxExportHost.cs" />
     <Compile Include="Agent\Services\WorldMarkerOverlayService.cs" />
+    <Compile Include="Agent\Services\RequiredItemsService.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Visibility.cs" />
     <Compile Include="Agent\Services\SectionPlaneClippingJson.cs" />
     <Compile Include="Agent\Services\SectionPlanesService.cs" />

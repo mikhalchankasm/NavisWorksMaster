@@ -77,6 +77,7 @@ internal static class McpToolProfile
                 "hide_selected",
                 "hide_unselected",
                 "isolate_selected",
+                "required_items",
                 "reveal_selected",
                 "select_by_search",
                 "select_items",

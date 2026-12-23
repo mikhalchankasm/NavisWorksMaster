@@ -112,6 +112,7 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.SectionBox, false },
                 { HostCommandNames.GetCurrentSectionBox, false },
                 { HostCommandNames.IsolateByBox, false },
+                { HostCommandNames.RequiredItems, true },
                 { HostCommandNames.ShowAll, false },
                 { HostCommandNames.CreateSelectionSet, true },
                 { HostCommandNames.CreateSelectionSetFromPaths, true },
