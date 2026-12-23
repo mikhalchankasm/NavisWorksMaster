@@ -2600,6 +2600,13 @@ Inputs: `scenarioId`, optional template `parameterValues`, `executionIntent=prev
 
 ## `get_view_display_settings` / `set_view_display_settings`
 
+Read `primitives` for the current ribbon flags. Missing or null means unavailable.
+Preview `set_view_display_settings(primitives={ "lines": false, "points": true })`
+separately from background, render style and lighting. Other optional flags are
+triangles, snapPoints and text. Only differing flags are toggled on explicit apply.
+Readback reflects the native controls, not a rendered frame. Updates are sequential.
+Re-read after cancellation, errors or mismatch. Never blindly repeat a toggle.
+
 Both tools belong to `view` (also `core`). The getter reads actual `lighting`,
 `renderStyle`, `supportsHorizon` and `documentModified` without mutation.
 `backgroundReadbackAvailable=false` is explicit: the public SDK has setters but
