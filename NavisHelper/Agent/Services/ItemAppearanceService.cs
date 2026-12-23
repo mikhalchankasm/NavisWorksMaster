@@ -30,9 +30,19 @@ namespace NavisHelper.Agent.Services
             return response;
         }
 
-        public ResetAppearanceResponse Reset(Document document, ResetAppearanceRequest request, MatchSessionStore sessionStore)
+        public ResetAppearanceResponse Reset(Document document, ResetAppearanceRequest request, MatchSessionStore sessionStore,
+            ClashIsolationService isolation)
         {
             request = request ?? new ResetAppearanceRequest();
+            if (request.ResetAllTemporary == true)
+            {
+                var temporary = ItemAppearanceRules.ResetTemporary(request, isolation.HasActiveIsolationFor(document),
+                    CheckResetBudget, () => document.Models.ResetAllTemporaryMaterials());
+                if (temporary.TemporaryResetApplied)
+                    RequestRedraw(document, temporary);
+                return temporary;
+            }
+
             List<ModelItem> items;
             var response = ItemAppearanceRules.PrepareReset(
                 ResolveTargets(document, request.MatchHandles, request.UseSelection, sessionStore, CheckResetBudget), request.Apply == true,
@@ -65,6 +75,12 @@ namespace NavisHelper.Agent.Services
             }
             response.ResetItemCount = items.Count;
             response.Message = "Appearance overrides reset to original materials as one undo step.";
+            RequestRedraw(document, response);
+            return response;
+        }
+
+        private static void RequestRedraw(Document document, ResetAppearanceResponse response)
+        {
             try
             {
                 if (document.ActiveView != null)
@@ -74,7 +90,6 @@ namespace NavisHelper.Agent.Services
             {
                 response.Warnings.Add("Could not request redraw: " + exception.Message);
             }
-            return response;
         }
 
         private static ItemAppearanceInfo ReadAppearance(ModelItem item)

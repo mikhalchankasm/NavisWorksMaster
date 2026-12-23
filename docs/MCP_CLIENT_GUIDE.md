@@ -247,9 +247,16 @@ Large models: colour in batches with `scope=selection` and `mode=accumulate`. Ea
 
 Colours and transparency that are saved in the file, or that `selection_color_by_property` set, are permanent overrides. `model_color_scheme reset` does not know about them. Use these tools instead. Targets are `matchHandles` from `find_items` or `useSelection=true`, exactly one of the two. An item without geometry stands for its geometry-bearing descendants.
 
-1. `item_appearance` reads the original and current colour and transparency of each item and flags what is overridden. It changes nothing. `itemCount` and `overriddenItemCount` cover every item, while `items` holds at most `maxItems` (default 50).
-2. `reset_appearance` with `apply=false` previews the counts. With `apply=true`, it resets colour and transparency to the original materials in one undo step. It does not unhide items.
+1. `item_appearance` reads the original and permanent colour and transparency of each item and flags what is overridden. It changes nothing. `itemCount` and `overriddenItemCount` cover every item, while `items` holds at most `maxItems` (default 50).
+2. Targeted `reset_appearance` with `apply=false` previews the explicit target count. With `apply=true`, it resets permanent colour and transparency to the original materials in one undo step. It does not unhide items.
 3. `selection_sets_apply_appearance` colours saved selection or search sets with ordered `steps`: `setPath`, `colorHex`, `transparency` (0-100), `hide=true`. Later steps win where sets overlap, for example a whole system red and then one line of it blue. The default dry-run returns each set's `itemCount`. `apply=true` runs all valid steps as one Ctrl+Z step. A missing set, an ambiguous name or a folder fails only its own step, with `error`. Undo it with Ctrl+Z, or use `reset_appearance` for colour and transparency and `show_all` or `unhide_selected` for hidden items.
+
+### When a saved viewpoint masks permanent colours
+
+If `model_color_scheme` reports that another display layer masks active colours, check whether a saved viewpoint or preview is active. The warning alone does not identify the cause. Finish any active clash isolation or transparency preview first.
+
+1. Preview `reset_appearance(resetAllTemporary=true, apply=false)` without handles or selection. This affects temporary colours and transparency across **the entire document**, including other tools' overrides.
+2. Only when that scope is intended, use `reset_appearance(resetAllTemporary=true, apply=true)` on the same host. Check `temporaryResetApplied` and inspect the view. Permanent colours are preserved. Reactivating a saved viewpoint can reapply its overrides.
 
 ## Framing and highlighting a pair
 

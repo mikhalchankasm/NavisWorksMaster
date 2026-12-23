@@ -1735,7 +1735,24 @@ Example: `custom_properties_set(rows=[{"key":"001","tab":"QA","property":"Code",
 
 ## `reset_appearance`
 
-Uses the same explicit target modes as `item_appearance` (handles or selection, never both).
+**Temporary materials across the document.** With `resetAllTemporary=true`, omit
+`matchHandles` and leave `useSelection=false`. A nonempty handle list or an active
+selection target is rejected. Default `apply=false` previews the scope and warns
+about temporary colours and transparency from all sources, including saved viewpoints
+and other previews. Active MCP clash isolation adds a warning and blocks apply.
+With `apply=true`, the host checks cancellation and the deadline, calls
+`Models.ResetAllTemporaryMaterials()` once and requests redraw. The native call
+cannot be interrupted. No permanent reset, selection change, viewpoint edit or file save
+is requested. Do not assume that undo will restore temporary materials.
+
+`resetAllTemporary` echoes the mode. `temporaryResetApplied` reports completion of
+the native call, without verifying visible colours. In this mode `targetItemCount`
+and `resetItemCount` are zero because no explicit items are processed.
+`itemCount` and `overriddenItemCount` are unknown. No tree scan is performed.
+Saved viewpoint behaviour awaits live verification.
+
+**Permanent materials on explicit targets (default).** With `resetAllTemporary=false`,
+use the same explicit target modes as `item_appearance` (handles or selection, never both).
 Default `apply=false` resolves and deduplicates only those targets: `targetItemCount` is exact,
 `itemCount` and `overriddenItemCount` are unknown (null), and `resetItemCount=0`.
 It reads no descendants, geometry or materials. Apply retains the existing geometry expansion
