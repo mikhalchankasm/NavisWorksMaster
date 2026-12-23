@@ -11,7 +11,7 @@ internal sealed class NavisworksViewDisplaySettingsTools : NavisworksToolBase
 
     [McpServerTool]
     [ToolCapabilities(ToolEffects.None, RequiresHost = true, RequiresDocument = true)]
-    [Description("Reads lighting, render style, horizon support and available primitive ribbon flags. " +
+    [Description("Reads current Navisworks lighting/render style and horizon support without changing the view. Includes available primitive ribbon flags. " +
         "Full background mode/colors cannot be read through the public SDK; backgroundReadbackAvailable is false, never a cached guess.")]
     public Task<ViewDisplaySettingsState> GetViewDisplaySettings(
         [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
@@ -21,7 +21,7 @@ internal sealed class NavisworksViewDisplaySettingsTools : NavisworksToolBase
 
     [McpServerTool]
     [ToolCapabilities(ToolEffects.View | ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
-    [Description("Preview or apply scene background, lighting and render style, or separately change primitive visibility. " +
+    [Description("Previews or applies scene background, lighting and render style together or independently. Set primitive visibility separately. " +
         "Omitted settings are preserved. No camera, selection, geometry or file save changes. " +
         "Background setter completion is not readback; on native failure background may be partially changed and cannot be restored automatically. Inspect the view before retrying.")]
     public Task<ViewDisplaySettingsResponse> SetViewDisplaySettings(
