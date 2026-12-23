@@ -75,6 +75,7 @@ internal static class McpToolProfile
 
             ["selection"] = new[]
             {
+                "transform_items",
                 "selection_resolution",
                 "reset_item_overrides",
                 "hide_selected",
