@@ -104,6 +104,7 @@ isolate_by_box
 required_items
 model_files
 reset_item_overrides
+document_action
 show_all
 create_selection_set
 create_selection_set_from_paths

@@ -115,6 +115,7 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.RequiredItems, true },
                 { HostCommandNames.ModelFiles, true },
                 { HostCommandNames.ResetItemOverrides, true },
+                { HostCommandNames.DocumentAction, true },
                 { HostCommandNames.ShowAll, false },
                 { HostCommandNames.CreateSelectionSet, true },
                 { HostCommandNames.CreateSelectionSetFromPaths, true },

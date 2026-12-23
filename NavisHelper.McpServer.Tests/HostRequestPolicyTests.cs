@@ -247,6 +247,94 @@ public sealed class ResetItemOverridesTests
     }
 }
 
+public sealed class DocumentActionTests
+{
+    private readonly DocumentActionCommand _command = new();
+    private readonly DocumentActionRequest _request = new() { Operation = "undo" };
+    private readonly List<string> _calls = new();
+
+    private DocumentActionResponse Run(string doc = "first", bool modified = false, string undo = "edit",
+        string redo = "move", bool stop = false, bool success = true)
+    {
+        bool Record(string call) { _calls.Add(call); return success; }
+        return _command.Run(_request, doc, modified, undo, redo, () => stop, () => Record("undo"),
+            () => Record("redo"), () => Record("new"), path => Record("open:" + path), () => _calls.Add("invalidate"));
+    }
+
+    private void Preview()
+    {
+        var result = Run();
+        Assert.Equal("preview", result.Status);
+        Assert.Empty(_calls);
+        _request.PreviewId = result.PreviewId;
+        _request.Apply = true;
+    }
+
+    [Theory]
+    [InlineData("undo")]
+    [InlineData("redo")]
+    [InlineData("new")]
+    [InlineData("open")]
+    public void SingleUsePreviewTargetsExactlyOneOperation(string operation)
+    {
+        _request.Operation = operation;
+        if (operation == "open") _request.Path = typeof(DocumentActionTests).Assembly.Location;
+        Preview();
+        Assert.Equal("completed", Run().Status);
+        Assert.Throws<ArgumentException>(() => Run());
+        Assert.Equal(new[] { operation == "open" ? "open:" + _request.Path : operation, "invalidate" }, _calls);
+    }
+
+    [Theory]
+    [InlineData("new")]
+    [InlineData("open")]
+    public void NeverDiscardUnsavedWork(string operation)
+    {
+        _request.Operation = operation;
+        if (operation == "open") _request.Path = typeof(DocumentActionTests).Assembly.Location;
+        Preview();
+        Assert.Throws<ArgumentException>(() => Run(modified: true));
+        Assert.Empty(_calls);
+    }
+
+    [Fact]
+    public void RejectsStaleHistoryAndDocument()
+    {
+        Preview();
+        Assert.Throws<ArgumentException>(() => Run(doc: "second"));
+        Assert.Throws<ArgumentException>(() => Run(undo: "move"));
+        Assert.Throws<ArgumentException>(() => Run(undo: ""));
+        Assert.Throws<OperationCanceledException>(() => Run(stop: true));
+        _request.Operation = "redo";
+        Assert.Throws<ArgumentException>(() => Run());
+        _request.Operation = "undo";
+        _command.Invalidate();
+        Assert.Throws<ArgumentException>(() => Run());
+        Assert.Empty(_calls);
+    }
+
+    [Fact]
+    public void RejectsInvalidArgumentsAndUnknownOperations()
+    {
+        _request.Path = "missing.nwd";
+        Assert.Throws<ArgumentException>(() => Run());
+        _request.Operation = "open";
+        Assert.Throws<ArgumentException>(() => Run());
+        _request.Operation = "discard";
+        Assert.Throws<ArgumentException>(() => Run());
+        Assert.Empty(_calls);
+    }
+
+    [Fact]
+    public void FailedNativeActionCannotBeReplayed()
+    {
+        Preview();
+        Assert.Equal("uncertain", Run(success: false).Status);
+        Assert.Throws<ArgumentException>(() => Run());
+        Assert.Equal(new[] { "undo", "invalidate" }, _calls);
+    }
+}
+
 public sealed class HostRequestPolicyTests
 {
     public static TheoryData<string, HostRequestGateBypassKind, bool> KnownCommands => new()
@@ -305,7 +393,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(134, commands.Length);
+        Assert.Equal(135, commands.Length);
         Assert.Equal(
             new[]
             {

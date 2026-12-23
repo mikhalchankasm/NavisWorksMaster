@@ -233,6 +233,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `custom_properties_set` | Document | Yes | Yes | Yes |
 | `datasmith_export_status` | None | No | No | No |
 | `delete_scenario` | Files, LocalState | No | No | Yes |
+| `document_action` | Document | Yes | Yes | Yes |
 | `dump_subtree_names` | Files | Yes | Yes | No |
 | `dump_subtree_names_status` | Files, LocalState | Yes | Yes | No |
 | `export_subtree_bounding_boxes` | Files | Yes | Yes | Yes |
@@ -577,6 +578,16 @@ restores original links) and an explicit `scope` (`selection` or `document`).
 Returns operation, scope, selection count for selection scope, and applied flag.
 Preview checks scope only. Apply uses the current target in one transaction.
 Empty selection is rejected. Selected hyperlink reset is limited to 5000 items.
+
+## `document_action`
+
+Preview one `operation` (undo, redo, new, open). Only open requires and accepts a
+normalized absolute drive `path` (no UNC). New clears the document. Both new and open reject unsaved
+changes. Check documentBefore, historyEntry and path before repeating with
+`apply=true` and the latest single-use host previewId within two minutes. Changes
+to the tracked document, transactions or history invalidate the preview. The open
+path is checked by file metadata, without locking dependencies. Status is preview,
+completed or uncertain. Native calls may block or prompt. Never retry blindly.
 
 ## `find_items`
 

@@ -68,6 +68,34 @@ namespace NavisHelper.Agent.Host
     internal sealed partial class AgentHostService : IDisposable
     {
 
+        private readonly DocumentActionCommand _actions = new DocumentActionCommand();
+
+        private void InvalidateDocumentActions(object sender, EventArgs e) => _actions.Invalidate();
+
+        private DocumentActionResponse RunDocumentAction(Document document, DocumentActionRequest request)
+        {
+            if (document.IsActiveTransaction || CollectActiveJobs().Count > 0)
+                throw new AgentCommandException(ErrorCodes.HostBusy, "Wait for document edits and background jobs to finish.");
+            if (!ReferenceEquals(document, _trackedDocument))
+                throw new AgentCommandException(ErrorCodes.HostBusy, "Document tracking is not ready.");
+            try
+            {
+                return _actions.Run(request, document.FileName, document.IsModified,
+                    document.IsUndoDisabled ? null : document.NextUndo, document.IsUndoDisabled ? null : document.NextRedo,
+                    () => HostRequestDeadline.Current?.ShouldStop == true, document.TryUndo, document.TryRedo, document.Clear, document.TryOpenFile,
+                    () =>
+                    {
+                        _modelFiles.Invalidate();
+                        try { _matchSessionStore.Clear(); }
+                        finally { _searchService.InvalidateRootSearchIndex(); }
+                    });
+            }
+            catch (ArgumentException ex)
+            {
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message);
+            }
+        }
+
         private readonly ModelFilesService _modelFiles = new ModelFilesService();
         private DocumentModels _trackedReportModels;
 
@@ -216,6 +244,7 @@ namespace NavisHelper.Agent.Host
 
         private void OnActiveDocumentChanging(object sender, EventArgs e)
         {
+            _actions.Invalidate();
             _modelFiles.Invalidate();
             _lastKnownModelCount = 0;
             _lastKnownRootItemCount = 0;
@@ -232,6 +261,7 @@ namespace NavisHelper.Agent.Host
 
         private void OnActiveDocumentChanged(object sender, EventArgs e)
         {
+            _actions.Invalidate();
             _modelFiles.Invalidate();
             _lastKnownModelCount = 0;
             _lastKnownRootItemCount = 0;
@@ -249,6 +279,7 @@ namespace NavisHelper.Agent.Host
 
         private void OnTrackedDocumentFileNameChanged(object sender, EventArgs e)
         {
+            _actions.Invalidate();
             _modelFiles.Invalidate();
             _lastKnownModelCount = 0;
             _lastKnownRootItemCount = 0;
@@ -273,6 +304,8 @@ namespace NavisHelper.Agent.Host
                 if (_trackedDocument != null)
                 {
                     _trackedDocument.FileNameChanged += OnTrackedDocumentFileNameChanged;
+                    _trackedDocument.TransactionBeginning += InvalidateDocumentActions;
+                    _trackedDocument.FilesUpdating += InvalidateDocumentActions;
                     _trackedDocument.ActiveViewChanging += OnClearanceViewChanging;
                 }
             }
@@ -315,6 +348,7 @@ namespace NavisHelper.Agent.Host
             {
                 _measureMinDistanceService.ResetCapture();
                 _commandService.FailRunningClashReport("The loaded model collection changed.");
+                _actions.Invalidate();
                 _modelFiles.Invalidate();
             }
         }
@@ -326,6 +360,8 @@ namespace NavisHelper.Agent.Host
             if (_trackedDocument != null)
             {
                 _trackedDocument.FileNameChanged -= OnTrackedDocumentFileNameChanged;
+                _trackedDocument.TransactionBeginning -= InvalidateDocumentActions;
+                _trackedDocument.FilesUpdating -= InvalidateDocumentActions;
                 _trackedDocument.ActiveViewChanging -= OnClearanceViewChanging;
                 _trackedDocument = null;
             }
