@@ -313,9 +313,9 @@ namespace NavisHelper.Agent.Host
             // Saving an FBX export's staging NWD also raises this event without changing the loaded model.
             if (!_fbxLevelExportJobService.IsPublishingCopy)
             {
-                _modelFiles.Invalidate();
                 _measureMinDistanceService.ResetCapture();
                 _commandService.FailRunningClashReport("The loaded model collection changed.");
+                _modelFiles.Invalidate();
             }
         }
 
