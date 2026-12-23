@@ -608,6 +608,10 @@ Check effective before continuing. Re-read after an uncertain outcome.
 
 ## `transform_items`
 
+For point-to-point positioning use `operation=snap` with source anchor `pivotMm`
+and target `values`, both world XYZ in mm. Optional x, y or z constrains translation.
+No interactive picking mode or measurement lock is changed.
+
 Preview an incremental world transform on 1–5000 selected items. Descendants of
 selected ancestors are excluded. Translate uses `values=[dx,dy,dz]` in millimetres.
 Rotate takes one angle in degrees in `values` and world `axis=x|y|z` (right hand).
@@ -631,7 +635,8 @@ or api_key can prevent listing. Never pass secrets in a URL, path or name.
 Supply 2–256 world XYZ triples in mm (default), cm, m, in or ft. Choose distance
 (two points), many (from first), path, pairs (even count), angle (three points,
 vertex second) or area (simple planar polygon). Optionally project lengths onto
-one world axis x, y or z. Results contain values in mm, degrees or mm2 and total
+one world axis x, y or z. For `axis=parallel` or `perpendicular`, supply a nonzero
+`referenceDirection=[x,y,z]` to project onto a line or its normal plane. Results contain values in mm, degrees or mm2 and total
 length for distance, path and pairs. Pure coordinate calculation. Does not change
 the active measure tool or add annotations. Use measure_min_distance for clearance.
 
