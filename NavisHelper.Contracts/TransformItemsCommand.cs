@@ -83,13 +83,14 @@ namespace NavisHelper.Agent.Contracts
             foreach (var item in selection)
             {
                 if (stop()) throw new OperationCanceledException();
-                if (item == null || selected.Count >= 5000) throw new ArgumentException("Select 1 to 5000 valid items.");
+                if (item == null || (selected.Count >= 5000 && !selected.Contains(item))) throw new ArgumentException("Select 1 to 5000 valid items.");
                 selected.Add(item);
             }
             if (selected.Count == 0) throw new ArgumentException("Select items to transform.");
             var result = new List<T>();
             foreach (var item in selected)
             {
+                if (stop()) throw new OperationCanceledException();
                 var ancestor = parent(item);
                 while (ancestor != null && !selected.Contains(ancestor))
                 {
