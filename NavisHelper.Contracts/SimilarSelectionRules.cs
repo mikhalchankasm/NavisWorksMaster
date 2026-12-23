@@ -38,6 +38,7 @@ namespace NavisHelper.Agent.Contracts
                         throw new SimilarSelectionException(ErrorCodes.TooHeavy, "Selection exceeds 256 seed items.");
                     seeds.Add(seed);
                 }
+                Check();
                 if (seeds.Count == 0)
                     throw new SimilarSelectionException(ErrorCodes.NoSelection, "Select at least one item first.");
                 var found = new List<T>();

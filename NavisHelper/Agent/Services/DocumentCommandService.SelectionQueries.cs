@@ -46,10 +46,14 @@ namespace NavisHelper.Agent.Services
             finally
             {
                 // Keep every fresh native result wrapper alive through CopyFrom, then release it.
+                int failures = 0;
                 foreach (var item in owned)
                 {
-                    try { item.Dispose(); } catch { }
+                    try { item.Dispose(); }
+                    catch (Exception) { failures++; }
                 }
+                if (failures > 0)
+                    NavisHelper.Core.Logger.Warn("Could not release native selection items: " + failures, "AgentHost");
             }
         }
 
