@@ -59,6 +59,7 @@ DEFAULT_ARGUMENTS = {
     "find_items": {"query": "$ROOT_NAME", "comparison": "equals"},
     "find_items_by_bbox": {"min": "$ZONE_MIN", "max": "$ZONE_MAX"},
     "find_items_status": {"operationId": "$NO_SUCH_OPERATION"},
+    "measure_points": {"operation": "distance", "points": [[0, 0, 0], [1, 0, 0]]},
     "find_navisworks_action": {"query": "reset"},
     "find_root_items_by_name": {"names": ["$ROOT_NAME"]},
     "get_item_texture_mapping": {"matchHandles": ["$ROOT_HANDLE"]},
