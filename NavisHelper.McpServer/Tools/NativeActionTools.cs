@@ -13,26 +13,27 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
 
     internal static readonly Entry[] Entries =
     [
-        new("Reset temporary appearance", "времен*|temporary|раскраск*|окраск*|appearance|цвет*|материал*|прозрачн*|transparency|color*|colour*",
+        new("Reset temporary appearance", "temporary appearance|reset temporary colors|сбросить временные цвета|сбросить временную раскраску|сбросить временную окраску|" +
+            "убери временную окраску оставь постоянную",
             "reset_appearance", "resetAllTemporary=true, apply=false (entire document, preserves permanent materials)"),
-        new("Reset permanent appearance", "постоян*|permanent|appearance|цвет*|материал*|прозрачн*|color*|colour*|внешн*|окраск*|раскраск*",
+        new("Reset permanent appearance", "permanent appearance|reset permanent appearance keep temporary appearance|сбросить постоянную окраску|сброс внешнего вида выбранных",
             "reset_appearance", "useSelection=true, apply=false (selected permanent overrides)"),
-        new("Show all", "показать все|покажи все|скрыти*|unhide all|visibility|видимост*", "show_all", "apply=false"),
-        new("Reset required flags", "необязательн*|unrequired|required|обязательн*", "required_items", "operation=reset_all, apply=false (document)"),
-        new("Set required", "обязательн*|required", "required_items", "operation=set, apply=false (selection)"),
-        new("Clear required", "обязательн*|required", "required_items", "operation=clear, apply=false (selection)"),
-        new("Reset clash isolation", "изоляци*|isolation|clash isolation|изоляция коллизий", "clash_reset_isolation", "apply=false"),
-        new("Clear section", "section|сечени*|секци*|подрезк*", "section_box", "operation=clear, apply=false"),
-        new("Clear selection", "сними выдел*|снять выдел*|очисти выдел*|clear selection|deselect all|deselect", "select_items", "clear=true (immediate)"),
-        new("Select all", "выдели все|выделить все|выбрать все|select all", "select_items", "mode=all (immediate)"),
-        new("Invert selection", "инвер*|обрати выдел*|invert", "select_items", "mode=invert (immediate)"),
-        new("Save selection", "сохранить выбор|сохрани выдел*|save selection", "create_selection_set", "name required, apply=false"),
-        new("Append files", "добавить файл|добавь файл|добавить модел*|добавь модел*|append", null),
-        new("Merge files", "объедини*|слияние|merge", null),
-        new("Refresh document", "обнови модел*|обновить файл|refresh", "refresh_document"),
+        new("Show all", "показать все|покажи все|unhide all|снять скрытие", "show_all", "apply=false"),
+        new("Reset required flags", "сделать все необязательными|сделать всех необязательными|make all unrequired|clear all required", "required_items", "operation=reset_all, apply=false (document)"),
+        new("Set required", "обязательный|сделать обязательными|назначить обязательность", "required_items", "operation=set, apply=false (selection)"),
+        new("Clear required", "снять обязательность|сделать выбранные необязательными|make selected items unrequired|unrequired", "required_items", "operation=clear, apply=false (selection)"),
+        new("Reset clash isolation", "сбросить изоляцию коллизии|сбросить изоляцию|clear clash isolation", "clash_reset_isolation", "apply=false"),
+        new("Clear section", "отключить сечение|снять сечение|убрать сечение|clear section box|disable sectioning", "section_box", "operation=clear, apply=false"),
+        new("Clear selection", "сними выделение|снять выделение|очистить выделение|deselect all|deselect", "select_items", "clear=true (immediate)"),
+        new("Select all", "выдели все|выделить все|выбрать все", "select_items", "mode=all (immediate)"),
+        new("Invert selection", "инвертировать выбор|инвертировать выделение|invert", "select_items", "mode=invert (immediate)"),
+        new("Save selection", "сохранить выбор|сохрани выделение", "create_selection_set", "name required, apply=false"),
+        new("Append files", "добавить|добавить файл|добавить файлы|добавь файл|добавить модель|append|append file", null),
+        new("Merge files", "объединить|объединить модели|объединить файлы|слияние|merge|merge file", null),
+        new("Refresh document", "обновить|обновить модель|обновить файл|refresh", "refresh_document"),
         new("Save document as", "сохранить как|сохрани как|save as", "save_document_as", "path required"),
-        new("Reset transforms", "преобразован*|трансформац*|transform*", null),
-        new("Reset hyperlinks", "ссылк*|hyperlink*|links", null),
+        new("Reset transforms", "сбросить преобразования|сброс преобразования|сброс преобразований|reset transformations", null),
+        new("Reset hyperlinks", "сбросить ссылки|сброс ссылок|reset links", null),
     ];
 
     [McpServerTool]
@@ -53,26 +54,13 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         if (text.Length == 0)
             return [];
 
-        bool Has(string term)
-        {
-            var prefix = term.EndsWith('*');
-            return (" " + text + " ").Contains(" " + term.TrimEnd('*') + (prefix ? "" : " "), StringComparison.Ordinal);
-        }
-
+        // Only match entire normalized labels. A single noun in a longer request cannot establish scope or intent.
         var matches = Entries.Where(e => e.Action.Equals(text, StringComparison.OrdinalIgnoreCase) ||
-            e.Action == "Clear selection" && (text is "deselect all" or "deselect")).ToList();
-        if (matches.Count == 0)
-            matches.AddRange(Entries.Where(e => e.Aliases.Split('|').Any(Has) || e.Tool?.Replace('_', ' ') == text));
+            e.Aliases.Split('|').Contains(text) || e.Tool?.Replace('_', ' ') == text).ToList();
         if (text is "сброс" or "сбросить" or "сбрось" or "сбросить все" or "сбрось все" or "reset" or "reset all")
             matches.AddRange(Entries.Where(e => e.Action.StartsWith("Reset ") || e.Action is "Show all" or "Clear section"));
-        if (Has("времен*") || Has("temporary"))
-            matches.RemoveAll(e => e.Action == "Reset permanent appearance");
-        else if (Has("постоян*") || Has("permanent"))
-            matches.RemoveAll(e => e.Action == "Reset temporary appearance");
-        if (Has("необязательн*") || Has("unrequired"))
-            matches.RemoveAll(e => e.Action is "Set required" or "Clear required");
-        if (Has("deselect"))
-            matches.RemoveAll(e => e.Action == "Select all");
+        if (text is "appearance" or "reset appearance" or "reset transparency" or "сбросить прозрачность" or "сброс внешнего вида" or "сбросить цвет")
+            matches = Entries.Where(e => e.Tool == "reset_appearance").ToList();
 
         return matches.Select(e =>
         {

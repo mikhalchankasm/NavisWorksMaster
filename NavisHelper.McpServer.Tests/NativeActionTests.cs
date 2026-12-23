@@ -44,6 +44,11 @@ public sealed class NativeActionTests
     {
         Assert.Empty(Find("unmapped action"));
         Assert.Empty(Find("Reset camera"));
+        Assert.Empty(Find("Create section box"));
+        Assert.Empty(Find("do not reset temporary appearance"));
+        Assert.Contains("operation=clear", Assert.Single(Find("Make selected items unrequired")).Parameters);
+        Assert.Contains("useSelection", Assert.Single(Find("Reset permanent appearance, keep temporary appearance")).Parameters);
+        Assert.Equal(2, Find("Reset transparency").Length);
         Assert.Empty(Find("refreshing page"));
         Assert.Empty(Find("blink"));
         Assert.Equal("Set required", Assert.Single(Find("Set required")).Action);
