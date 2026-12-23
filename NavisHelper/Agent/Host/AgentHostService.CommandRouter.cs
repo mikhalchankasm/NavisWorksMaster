@@ -556,8 +556,8 @@ namespace NavisHelper.Agent.Host
                     throw new AgentCommandException(ErrorCodes.HostBusy, "Wait for background jobs to finish.");
                 return _modelFiles.Execute(document, request, () =>
                 {
-                    _matchSessionStore.Clear();
-                    _searchService.InvalidateRootSearchIndex();
+                    try { _matchSessionStore.Clear(); }
+                    finally { _searchService.InvalidateRootSearchIndex(); }
                 });
             });
 

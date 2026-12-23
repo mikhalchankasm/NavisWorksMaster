@@ -546,7 +546,7 @@ An empty array means unknown. Multiple hits require disambiguation. No tool is i
 
 ## `model_files`
 
-Use `operation=append` or `merge` with 1–64 distinct absolute `paths`. Preview by default.
+Use `operation=append` or `merge` with 1–64 distinct absolute drive `paths` (no UNC). Preview by default.
 Repeat with the latest single-use host `previewId` and `apply=true` within five minutes.
 The document, ordered paths, lengths and last-write times must still match. Metadata
 checks do not lock inputs against concurrent edits or verify contents, reader

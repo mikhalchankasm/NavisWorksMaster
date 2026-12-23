@@ -17,7 +17,7 @@ internal sealed class NavisworksDocumentTools : NavisworksToolBase
     [ToolCapabilities(ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<ModelFilesResponse> ModelFiles(
         [Description("append or merge, using the respective native file command.")] string operation,
-        [Description("One to 64 distinct absolute source paths in order.")] List<string> paths,
+        [Description("One to 64 distinct absolute drive paths in order. UNC paths are not accepted.")] List<string> paths,
         [Description("Required for apply. Single-use ID from the latest matching preview on this host, valid up to five minutes.")] string previewId = "",
         [Description("False previews. True applies the requested change.")] bool apply = false,
         [Description("Optional explicit Navisworks host instance ID.")] string instanceId = "",

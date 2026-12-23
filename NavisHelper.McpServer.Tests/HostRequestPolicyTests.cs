@@ -152,6 +152,8 @@ public sealed class ModelFilesTests
         _request.Operation = "other";
         Assert.Throws<ArgumentException>(() => Run());
         _request.Operation = "merge";
+        _request.Paths[1] = @"\\example.invalid\share\item.nwc";
+        Assert.Throws<ArgumentException>(() => Run());
         _request.Paths[1] = "relative.nwc";
         Assert.Throws<ArgumentException>(() => Run());
         _request.Paths[1] = _request.Paths[0].ToUpperInvariant();
