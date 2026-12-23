@@ -37,6 +37,7 @@ namespace NavisHelper.Agent.Contracts
     {
         public List<string> MatchHandles { get; set; } = new List<string>();
         public bool? UseSelection { get; set; }
+        public bool? ResetAllPermanent { get; set; }
         public bool? ResetAllTemporary { get; set; }
         public bool? Apply { get; set; }
     }
@@ -45,6 +46,8 @@ namespace NavisHelper.Agent.Contracts
     {
         public bool Apply { get; set; }
         public bool ResetAllTemporary { get; set; }
+        public bool ResetAllPermanent { get; set; }
+        public bool PermanentResetApplied { get; set; }
         public bool TemporaryResetApplied { get; set; }
         public int TargetItemCount { get; set; }
         public int? ItemCount { get; set; }
@@ -63,10 +66,50 @@ namespace NavisHelper.Agent.Contracts
                 : null;
         }
 
+        public static string PermanentTargetError(IList<string> handles, bool? useSelection, bool? temporary)
+        {
+            return temporary == true || useSelection == true || (handles != null && handles.Count > 0)
+                ? "resetAllPermanent applies to the entire document. Omit resetAllTemporary, matchHandles and useSelection."
+                : null;
+        }
+
+        public static ResetAppearanceResponse ResetPermanent(ResetAppearanceRequest request, bool hasActiveIsolation,
+            Action checkpoint, Action resetAll)
+        {
+            if (request?.ResetAllPermanent != true)
+                throw new ArgumentException("Permanent document reset requires resetAllPermanent=true.");
+            var error = PermanentTargetError(request.MatchHandles, request.UseSelection, request.ResetAllTemporary);
+            if (error != null)
+                throw new ArgumentException(error);
+
+            var response = new ResetAppearanceResponse
+            {
+                Apply = request.Apply == true,
+                ResetAllPermanent = true,
+                Message = "Dry-run only. No permanent materials changed."
+            };
+            response.Warnings.Add("This removes permanent colour and transparency overrides across the entire document. Temporary effects may still be visible.");
+            if (hasActiveIsolation)
+            {
+                const string blocked = "Permanent document reset is blocked during MCP clash isolation. Finish it with clash_reset_isolation first.";
+                if (response.Apply)
+                    throw new InvalidOperationException(blocked);
+                response.Warnings.Add(blocked);
+            }
+            if (!response.Apply)
+                return response;
+
+            checkpoint();
+            resetAll();
+            response.PermanentResetApplied = true;
+            response.Message = "Permanent document material reset completed.";
+            return response;
+        }
+
         public static ResetAppearanceResponse ResetTemporary(ResetAppearanceRequest request, bool hasActiveIsolation,
             Action checkpoint, Action resetAll)
         {
-            if (request?.ResetAllTemporary != true)
+            if (request?.ResetAllTemporary != true || request.ResetAllPermanent == true)
                 throw new ArgumentException("Temporary reset requires resetAllTemporary=true.");
             var error = TemporaryTargetError(request.MatchHandles, request.UseSelection);
             if (error != null)

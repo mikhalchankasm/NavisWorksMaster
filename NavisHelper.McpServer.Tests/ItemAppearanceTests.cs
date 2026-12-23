@@ -109,6 +109,7 @@ public sealed class ItemAppearanceTests
         var schema = JsonNode.Parse(reset.ProtocolTool.InputSchema.GetRawText())!;
         Assert.False(schema["properties"]!["apply"]!["default"]!.GetValue<bool>());
         Assert.False(schema["properties"]!["resetAllTemporary"]!["default"]!.GetValue<bool>());
+        Assert.False(schema["properties"]!["resetAllPermanent"]!["default"]!.GetValue<bool>());
         Assert.Contains("resetAllTemporary", reset.ProtocolTool.Description ?? "", StringComparison.Ordinal);
         Assert.Contains("model_color_scheme", reset.ProtocolTool.Description ?? "", StringComparison.Ordinal);
     }
@@ -147,6 +148,41 @@ public sealed class ItemAppearanceTests
         };
         Assert.NotNull(ItemAppearanceRules.TemporaryTargetError(request.MatchHandles, selection));
         Assert.Throws<ArgumentException>(() => ItemAppearanceRules.ResetTemporary(request, false, () => { }, FailWrite));
+    }
+
+    [Fact]
+    public void PermanentDocumentResetPreviewsAndRequiresExplicitUnmixedApply()
+    {
+        var request = new ResetAppearanceRequest { ResetAllPermanent = true };
+        var preview = ItemAppearanceRules.ResetPermanent(request, true, FailWrite, FailWrite);
+        Assert.True(preview.ResetAllPermanent);
+        Assert.False(preview.PermanentResetApplied);
+        Assert.Null(preview.ItemCount);
+        Assert.NotEmpty(preview.Warnings);
+        request.Apply = true;
+        Assert.Throws<InvalidOperationException>(() => ItemAppearanceRules.ResetPermanent(request, true, FailWrite, FailWrite));
+        Assert.Throws<OperationCanceledException>(() => ItemAppearanceRules.ResetPermanent(request, false,
+            () => throw new OperationCanceledException(), FailWrite));
+        var calls = 0;
+        var result = ItemAppearanceRules.ResetPermanent(request, false, () => { }, () => calls++);
+        Assert.True(result.PermanentResetApplied);
+        Assert.False(result.TemporaryResetApplied);
+        Assert.Equal(1, calls);
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void PermanentDocumentResetRejectsMixedTargets(bool temporary, bool selection, bool handles)
+    {
+        var request = new ResetAppearanceRequest
+        {
+            Apply = true, ResetAllPermanent = true, UseSelection = selection, ResetAllTemporary = temporary
+        };
+        if (handles) request.MatchHandles.Add("one");
+        Assert.Throws<ArgumentException>(() => ItemAppearanceRules.ResetPermanent(request, false, FailWrite, FailWrite));
+        Assert.Throws<ArgumentException>(() => ItemAppearanceRules.ResetTemporary(request, false, FailWrite, FailWrite));
     }
 
     [Fact]

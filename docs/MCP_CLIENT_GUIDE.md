@@ -10,6 +10,10 @@ For navigation, preview `required_items(operation="set")` or `operation="clear"`
 All instances of selected items are affected. Only use `reset_all` for an explicit document-wide reset.
 Review the scope and repeat with `apply=true` on the same host and unchanged selection. This does not reveal hidden items.
 
+For a material reset distinguish temporary effects, permanent overrides on specific
+items, and permanent overrides across the document. Only the last case uses
+`reset_appearance(resetAllPermanent=true)`. Preview before applying.
+
 ## First Calls
 
 Before suggesting a manual ribbon step, try `find_navisworks_action(query="сбросить временную окраску")`

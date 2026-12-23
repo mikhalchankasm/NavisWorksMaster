@@ -34,6 +34,23 @@ namespace NavisHelper.Agent.Services
             ClashIsolationService isolation)
         {
             request = request ?? new ResetAppearanceRequest();
+            if (request.ResetAllPermanent == true)
+            {
+                var permanent = ItemAppearanceRules.ResetPermanent(request, isolation.HasActiveIsolationFor(document),
+                    CheckResetBudget, () =>
+                    {
+                        using (var tx = document.BeginTransaction("NavisHelper MCP reset_appearance"))
+                        {
+                            CheckResetBudget();
+                            document.Models.ResetAllPermanentMaterials();
+                            CheckResetBudget();
+                            tx.Commit();
+                        }
+                    });
+                if (permanent.PermanentResetApplied)
+                    RequestRedraw(document, permanent);
+                return permanent;
+            }
             if (request.ResetAllTemporary == true)
             {
                 var temporary = ItemAppearanceRules.ResetTemporary(request, isolation.HasActiveIsolationFor(document),
