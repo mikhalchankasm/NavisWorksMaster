@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace NavisHelper.Agent.Contracts
+{
+    public sealed class ItemHyperlinksRequest
+    {
+        public string Operation { get; set; }
+        public string MatchHandle { get; set; }
+        public string Name { get; set; }
+        public string Url { get; set; }
+        public int Index { get; set; } = -1;
+        public string ExpectedName { get; set; }
+        public string ExpectedUrl { get; set; }
+        public bool Apply { get; set; }
+    }
+
+    public sealed class ItemLink
+    {
+        public string Name { get; set; }
+        public string Url { get; set; }
+    }
+
+    public sealed class ItemHyperlinksResponse
+    {
+        public List<ItemLink> Before { get; set; }
+        public List<ItemLink> Proposed { get; set; }
+        public List<ItemLink> After { get; set; }
+        public bool Applied { get; set; }
+    }
+
+    public static class ItemHyperlinksCommand
+    {
+        private static bool ContainsCredentials(ItemLink item)
+        {
+            return Uri.TryCreate(item.Url, UriKind.Absolute, out var uri) && !string.IsNullOrEmpty(uri.UserInfo);
+        }
+
+        public static ItemHyperlinksResponse Plan(ItemHyperlinksRequest request, List<ItemLink> before)
+        {
+            if (string.IsNullOrWhiteSpace(request?.MatchHandle) || before == null || before.Count > 100)
+                throw new ArgumentException("Use a handle resolving to one item with at most 100 links.");
+            if (before.Any(ContainsCredentials))
+                throw new ArgumentException("Item contains a link with embedded credentials. Link details withheld.");
+            var response = new ItemHyperlinksResponse { Before = before, Proposed = new List<ItemLink>(before) };
+            bool edit = request.Operation == "edit";
+            if (!edit && (request.Index != -1 || !string.IsNullOrEmpty(request.ExpectedName) || !string.IsNullOrEmpty(request.ExpectedUrl)))
+                throw new ArgumentException("Only edit accepts index and expected values.");
+            if (request.Operation == "list")
+            {
+                if (request.Apply || !string.IsNullOrEmpty(request.Name) || !string.IsNullOrEmpty(request.Url))
+                    throw new ArgumentException("List does not accept changes.");
+                return response;
+            }
+            if (!edit && (request.Operation != "add" || before.Count == 100))
+                throw new ArgumentException("Choose list, add or edit. At most 100 links allowed.");
+            if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Length > 256 || request.Name.Any(char.IsControl))
+                throw new ArgumentException("Supply a link name up to 256 characters.");
+            var address = request.Url;
+            if (string.IsNullOrWhiteSpace(address) || address.Length > 2048 || address.Any(char.IsControl) ||
+                !Uri.TryCreate(address, UriKind.Absolute, out var uri) || !uri.IsWellFormedOriginalString() ||
+                (uri.Scheme != "https" && uri.Scheme != "http" && uri.Scheme != "file") || !string.IsNullOrEmpty(uri.UserInfo))
+                throw new ArgumentException("Supply a well-formed absolute HTTP, HTTPS or file URI without credentials.");
+            if (edit && (request.Index < 0 || request.Index >= before.Count ||
+                before[request.Index].Name != request.ExpectedName || before[request.Index].Url != request.ExpectedUrl))
+                throw new ArgumentException("Expected link at index does not match. List links again.");
+            if (before.Where((item, i) => i != request.Index).Any(item =>
+                string.Equals(item.Name, request.Name, StringComparison.OrdinalIgnoreCase) ||
+                (Uri.TryCreate(item.Url, UriKind.Absolute, out var other) && uri.AbsoluteUri == other.AbsoluteUri)))
+                throw new ArgumentException("Duplicate name or URL.");
+            var link = new ItemLink { Name = request.Name, Url = address };
+            if (edit) response.Proposed[request.Index] = link;
+            else response.Proposed.Add(link);
+            return response;
+        }
+
+        public static void Verify(List<ItemLink> expected, List<ItemLink> actual)
+        {
+            if (actual == null || actual.Count != expected.Count ||
+                expected.Where((item, i) => item.Name != actual[i].Name || item.Url != actual[i].Url).Any())
+                throw new InvalidOperationException("Link readback mismatch.");
+        }
+    }
+}

@@ -49,6 +49,7 @@ builder.Services
     .WithTools<NavisworksFindItemsJobTools>()
     .WithTools<NavisworksSelectionSetTools>()
     .WithTools<NavisworksPathSelectionTools>()
+    .WithTools<ItemHyperlinksTools>()
     .WithTools<NavisworksSelectionTools>()
     .WithTools<TransformItemsTools>()
     .WithTools<NavisworksSubtreeDumpTools>()

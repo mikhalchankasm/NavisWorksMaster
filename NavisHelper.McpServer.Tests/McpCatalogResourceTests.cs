@@ -16,8 +16,8 @@ public sealed class McpStdioCollection { }
 public sealed class McpCatalogResourceTests
 {
     [Theory]
-    [InlineData("all", false, 156)]
-    [InlineData("core", false, 58)]
+    [InlineData("all", false, 157)]
+    [InlineData("core", false, 59)]
     [InlineData("all", true, 49)]
     [InlineData("core", true, -1)]
     public async Task CatalogMatchesAdvertisedToolsAndReturnsExactSchema(string profile, bool readOnly, int count)
