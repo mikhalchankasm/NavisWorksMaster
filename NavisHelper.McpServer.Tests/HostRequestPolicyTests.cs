@@ -524,6 +524,44 @@ public sealed class ItemHyperlinkTests
     }
 }
 
+public sealed class CompareItemsTests
+{
+    private readonly CompareItemsRequest _request = new() { LeftHandle = "a", RightHandle = "b", MatchBy = "name", Select = "none" };
+
+    [Fact]
+    public void RejectsAmbiguousOrStaleScopesAndOptions()
+    {
+        Assert.False(HostCommandEffects.RequiresApproval(HostCommandNames.CompareItems));
+        Assert.Equal(new[] { "geometry", "properties" }, CompareItemsCommand.Validate(_request));
+        Assert.Throws<ArgumentException>(() => CompareItemsCommand.Resolve<string>(null!));
+        Assert.Throws<ArgumentException>(() => CompareItemsCommand.Resolve(new[] { "a", "b" }));
+        _request.Compare = ["geometry", "geometry"];
+        Assert.Throws<ArgumentException>(() => CompareItemsCommand.Validate(_request));
+        _request.Compare = ["transform"];
+        _request.Apply = true;
+        Assert.Throws<ArgumentException>(() => CompareItemsCommand.Validate(_request));
+        _request.Select = "different";
+        Assert.Single(CompareItemsCommand.Validate(_request));
+        _request.RightHandle = "a";
+        Assert.Throws<ArgumentException>(() => CompareItemsCommand.Validate(_request));
+    }
+
+    [Fact]
+    public void NoImplicitSelectionForEqualResultsPreviewOverflowOrCancellation()
+    {
+        int calls = 0;
+        int Select() { calls++; return 4; }
+        Assert.Null(CompareItemsCommand.Select(false, 4, () => false, Select));
+        Assert.Null(CompareItemsCommand.Select(false, 2L * int.MaxValue, () => false, Select));
+        Assert.Throws<ArgumentException>(() => CompareItemsCommand.Select(true, 2L * int.MaxValue, () => false, Select));
+        Assert.Throws<ArgumentException>(() => CompareItemsCommand.Select(true, 0, () => false, Select));
+        Assert.Throws<ArgumentException>(() => CompareItemsCommand.Select(true, 5001, () => false, Select));
+        Assert.Throws<OperationCanceledException>(() => CompareItemsCommand.Select(true, 4, () => true, Select));
+        Assert.Equal(4, CompareItemsCommand.Select(true, 4, () => false, Select));
+        Assert.Equal(1, calls);
+    }
+}
+
 public sealed class HostRequestPolicyTests
 {
     public static TheoryData<string, HostRequestGateBypassKind, bool> KnownCommands => new()
@@ -582,7 +620,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(138, commands.Length);
+        Assert.Equal(139, commands.Length);
         Assert.Equal(
             new[]
             {

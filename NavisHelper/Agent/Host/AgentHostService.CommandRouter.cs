@@ -591,6 +591,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<ItemHyperlinksRequest>,
             (document, request) => ItemHyperlinksRoute.Execute(document, request, _matchSessionStore));
 
+        router.Register<CompareItemsRequest>(
+            HostCommandNames.CompareItems,
+            true,
+            DeserializePayload<CompareItemsRequest>,
+            (document, request) => CompareItemsRoute.Execute(document, request, _matchSessionStore));
+
         router.Register<ShowAllRequest>(
             HostCommandNames.ShowAll,
             true,
@@ -881,6 +887,90 @@ namespace NavisHelper.Agent.Host
             }
             result.Applied = true;
             return result;
+        }
+    }
+
+    internal static class CompareItemsRoute
+    {
+        public static CompareItemsResponse Execute(Document document, CompareItemsRequest request, NavisHelper.Agent.Session.MatchSessionStore store)
+        {
+            bool Stop() => HostRequestDeadline.Current?.ShouldStop == true;
+            ModelItem Resolve(string handle)
+            {
+                if (!store.TryGet(handle, out var items, out var reason))
+                    throw new AgentCommandException(ErrorCodes.StaleMatchReference, "Refresh the comparison handles.");
+                return CompareItemsCommand.Resolve(items);
+            }
+
+            ModelItem left;
+            ModelItem right;
+            string[] criteria;
+            try
+            {
+                criteria = CompareItemsCommand.Validate(request);
+                left = Resolve(request.LeftHandle);
+                right = Resolve(request.RightHandle);
+                if (left.Equals(right)) throw new ArgumentException("The handles resolve to the same item.");
+            }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+
+            if (!ReferenceEquals(document, Autodesk.Navisworks.Api.Application.ActiveDocument))
+                throw new AgentCommandException(ErrorCodes.HostBusy, "Only the active document can be compared.");
+            using (var engine = new Autodesk.Navisworks.Api.Interop.LcOpDiff())
+            {
+                engine.MatchName = request.MatchBy == "name";
+                engine.MatchUniqueIds = request.MatchBy == "unique_id";
+                engine.MatchGeometry = request.MatchBy == "geometry";
+                engine.MatchType = engine.MatchTree = false;
+                engine.DiffName = criteria.Contains("name");
+                engine.DiffProperties = criteria.Contains("properties");
+                engine.DiffGeometry = criteria.Contains("geometry");
+                engine.DiffOverriddenMaterial = criteria.Contains("material");
+                engine.DiffOverriddenTransform = criteria.Contains("transform");
+                engine.DiffType = criteria.Contains("type");
+                engine.DiffTree = engine.DiffUniqueIds = engine.DiffPath = engine.DiffInternalProperties = false;
+                engine.MaxInfo = 20;
+                if (Stop()) throw new OperationCanceledException();
+                var state = Autodesk.Navisworks.Api.Interop.LcOpState.GetActiveInstance();
+                if (state == null || !engine.DoDiff(state, left, right, 100))
+                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Native comparison did not complete.");
+                if (Stop()) throw new OperationCanceledException();
+
+                using (var a = engine.Result1)
+                using (var b = engine.Result2)
+                using (var matchedA = a.Matched)
+                using (var matchedB = b.Matched)
+                using (var differentA = a.Differences)
+                using (var differentB = b.Differences)
+                using (var unmatchedA = a.Unmatched)
+                using (var unmatchedB = b.Unmatched)
+                {
+                    var result = new CompareItemsResponse
+                    {
+                        Criteria = criteria, MatchBy = request.MatchBy,
+                        Matched = new[] { matchedA.Count, matchedB.Count },
+                        Different = new[] { differentA.Count, differentB.Count },
+                        Unmatched = new[] { unmatchedA.Count, unmatchedB.Count }
+                    };
+                    var first = request.Select == "different" ? differentA : unmatchedA;
+                    var second = request.Select == "different" ? differentB : unmatchedB;
+                    try
+                    {
+                        result.Selected = CompareItemsCommand.Select(request.Apply, (long)first.Count + second.Count, Stop, () =>
+                        {
+                            using (var items = new ModelItemCollection(first))
+                            {
+                                items.AddRange(second);
+                                if (Stop()) throw new OperationCanceledException();
+                                document.CurrentSelection.CopyFrom(items);
+                            }
+                            return document.CurrentSelection.SelectedItems.Count;
+                        });
+                    }
+                    catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+                    return result;
+                }
+            }
         }
     }
 

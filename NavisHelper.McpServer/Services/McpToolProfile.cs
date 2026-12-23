@@ -76,6 +76,7 @@ internal static class McpToolProfile
 
             ["selection"] = new[]
             {
+                "compare_items",
                 "item_hyperlinks",
                 "transform_items",
                 "selection_resolution",

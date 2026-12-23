@@ -225,6 +225,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `clash_zones_export` | Files | Yes | Yes | Yes |
 | `clash_zones_markers` | Document | Yes | Yes | Yes |
 | `close_navisworks` | Document, Files, Host | Yes | No | Yes |
+| `compare_items` | View | Yes | Yes | Yes |
 | `create_search_set` | Document | Yes | Yes | Yes |
 | `create_selection_set` | Document | Yes | Yes | Yes |
 | `create_selection_set_from_paths` | Document | Yes | Yes | Yes |
@@ -639,6 +640,15 @@ one world axis x, y or z. For `axis=parallel` or `perpendicular`, supply a nonze
 `referenceDirection=[x,y,z]` to project onto a line or its normal plane. Results contain values in mm, degrees or mm2 and total
 length for distance, path and pairs. Pure coordinate calculation. Does not change
 the active measure tool or add annotations. Use measure_min_distance for clearance.
+
+## `compare_items`
+
+Preview a native comparison of two distinct single-item handles. Choose matchBy
+(name, unique_id, geometry) and compare criteria (geometry, properties by default,
+or name, type, transform and material overrides). Counts for matched, unmatched
+and different are ordered left, right. No saved sets or material changes.
+Select different or unmatched with apply to replace selection on both sides
+(1–5000 items). Preview runs the comparison. The native call cannot be interrupted.
 
 ## `find_items`
 
