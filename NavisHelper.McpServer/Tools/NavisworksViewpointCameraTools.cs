@@ -15,7 +15,8 @@ internal sealed class NavisworksViewpointCameraTools : NavisworksToolBase
     [McpServerTool]
     [ToolCapabilities(ToolEffects.View | ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     [Description("Previews and optionally sets the active Navisworks camera from exact document-coordinate values or a preset " +
-        "without scanning the model or changing selection, visibility, or section clipping. For exact supply exactly one of target or direction. " +
+        "without scanning the model or changing selection or visibility. capture_view/restore_view checkpoint camera and section clipping in this host only. " +
+        "For exact supply exactly one of target or direction. " +
         "Optional orthographic zoomTo uses a bounded point cube or explicit bounding box. " +
         "Optional saveName stores the resulting current viewpoint through the existing Saved Viewpoints workflow. Check projectionMatches and orientationMatches after apply.")]
     public Task<ViewpointSetCameraResponse> ViewpointSetCamera(
@@ -38,14 +39,18 @@ internal sealed class NavisworksViewpointCameraTools : NavisworksToolBase
         [Description("False validates and previews the exact camera plan or preset operation; true applies it. Default is false.")] bool apply = false,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
-        [Description("exact (default), projection, top, align_x, align_y, align_z, straighten. Presets reject exact camera fields. " +
+        [Description("exact (default), projection, top, align_x, align_y, align_z, straighten, capture_view, restore_view. " +
+            "Presets reject exact camera fields. Checkpoints reject camera/save inputs. capture only on apply. Restore previews then consumes the token on apply. " +
             "Axis alignment looks along the negative axis; top is orthographic -Z with +Y up.")] string operation = "exact",
+        [Description("Opaque token from capture_view apply; required for restore_view, in the same host, document/model content and active view. " +
+            "A new capture replaces the one slot. Check cameraMatches and clippingMatches after restore.")] string checkpointId = null,
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.ViewpointSetCameraAsync(
             new ViewpointSetCameraRequest
             {
                 Operation = operation,
+                CheckpointId = checkpointId,
                 Position = position,
                 Target = target,
                 Direction = direction,

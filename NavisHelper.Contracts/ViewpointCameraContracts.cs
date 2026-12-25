@@ -6,6 +6,7 @@ namespace NavisHelper.Agent.Contracts
     public sealed class ViewpointSetCameraRequest
     {
         public string Operation { get; set; } = "exact";
+        public string CheckpointId { get; set; }
         public Point3Info Position { get; set; }
         public Point3Info Target { get; set; }
         public Point3Info Direction { get; set; }
@@ -19,6 +20,46 @@ namespace NavisHelper.Agent.Contracts
         public bool? HighlightSelection { get; set; }
         public List<double> HighlightColor { get; set; }
         public bool? Apply { get; set; }
+    }
+
+    public static class ViewCheckpointRules
+    {
+        public static void Validate(ViewpointSetCameraRequest request, string operation)
+        {
+            if (operation != "capture_view" && operation != "restore_view") throw new ArgumentException("Unknown checkpoint operation.");
+            if (request.Position != null || request.Target != null || request.Direction != null || request.Up != null ||
+                request.Projection != null || request.HeightField.HasValue || request.ZoomTo != null ||
+                !string.IsNullOrEmpty(request.SaveName) || !string.IsNullOrEmpty(request.SaveFolderPath) ||
+                request.SaveAppearanceOverrides == true || request.HighlightSelection == true || request.HighlightColor != null ||
+                (operation == "capture_view" && request.CheckpointId != null))
+                throw new ArgumentException("Checkpoint operations cannot mix camera, save or highlight inputs.");
+        }
+
+        public static void RequireToken(string requested, string stored, bool sameContext)
+        {
+            if (string.IsNullOrWhiteSpace(requested) || stored == null || requested != stored || !sameContext)
+                throw new ArgumentException("Missing, stale or mismatched checkpointId; capture_view again in this host, document and view.");
+        }
+
+        public static bool Near(double a, double b) => !double.IsNaN(a) && !double.IsInfinity(a) &&
+            !double.IsNaN(b) && !double.IsInfinity(b) && Math.Abs(a - b) <= 1e-8 * Math.Max(1, Math.Max(Math.Abs(a), Math.Abs(b)));
+
+        public static bool CameraMatches(ViewpointCameraPlan expected, ViewpointCameraPlan actual) =>
+            expected != null && actual != null && expected.Position != null && actual.Position != null &&
+            ViewpointCameraPresetPlanHelper.ProjectionMatches(expected, actual.Projection) &&
+            ViewpointCameraPresetPlanHelper.OrientationMatches(expected, actual.Direction, actual.Up) &&
+            ViewpointCameraPlanHelper.PointsNearlyEqual(expected.Position, actual.Position) &&
+            expected.HeightField.HasValue && actual.HeightField.HasValue && Near(expected.HeightField.Value, actual.HeightField.Value) &&
+            Near(expected.FocalDistance, actual.FocalDistance);
+
+        // Values contain plane enable/link flags and coefficients, or box bounds and orientation axes, in stable order.
+        public static bool ClippingMatches(string mode, double[] values, string observedMode, double[] observed)
+        {
+            if (mode != observedMode || (mode != "off" && mode != "planes" && mode != "box") || values == null ||
+                observed == null || values.Length != observed.Length) return false;
+            for (var i = 0; i < values.Length; i++) if (!Near(values[i], observed[i])) return false;
+            return true;
+        }
     }
 
     public sealed class ViewpointCameraZoomTo

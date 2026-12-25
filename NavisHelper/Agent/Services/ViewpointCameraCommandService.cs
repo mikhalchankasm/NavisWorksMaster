@@ -13,6 +13,7 @@ namespace NavisHelper.Agent.Services
             "inspect projectionMatches and orientationMatches for camera readback.";
 
         private readonly DocumentCommandService _viewpointCommands;
+        private readonly ViewCheckpointService _checkpoints = new ViewCheckpointService();
 
         public ViewpointCameraCommandService(DocumentCommandService viewpointCommands)
         {
@@ -25,6 +26,12 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(document));
             if (document.ActiveView == null || document.CurrentViewpoint == null)
                 throw new AgentCommandException(ErrorCodes.NoActiveView, "There is no active view.");
+
+            var operation = (request?.Operation ?? "exact").Trim().ToLowerInvariant();
+            if (operation == "capture_view" || operation == "restore_view")
+                return _checkpoints.Execute(document, request, operation);
+            if (request?.CheckpointId != null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "checkpointId requires restore_view.");
 
             ViewpointCameraPlan plan;
             try
@@ -148,7 +155,7 @@ namespace NavisHelper.Agent.Services
             };
         }
 
-        private static ViewpointCameraPlan ReadCamera(Viewpoint viewpoint)
+        internal static ViewpointCameraPlan ReadCamera(Viewpoint viewpoint)
         {
             using (var rotation = viewpoint.Rotation)
             {
