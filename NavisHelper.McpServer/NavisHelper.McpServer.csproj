@@ -5,9 +5,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>2.43.0.0</Version>
-    <AssemblyVersion>2.43.0.0</AssemblyVersion>
-    <FileVersion>2.43.0.0</FileVersion>
+    <Version>2.44.0.0</Version>
+    <AssemblyVersion>2.44.0.0</AssemblyVersion>
+    <FileVersion>2.44.0.0</FileVersion>
     <Product>NavisHelper</Product>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
