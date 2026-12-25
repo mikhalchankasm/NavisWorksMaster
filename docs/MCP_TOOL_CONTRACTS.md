@@ -2906,6 +2906,20 @@ Optional `instanceId` and `navisworksVersion` select the host.
 |---|---|---:|---|
 | `embedTextures` | bool | `false` | Embed textures using Publish; requires `.nwd`. The published file remains resavable (`AllowResave=true`). |
 | `fileVersion` | string | `""` | Optional format year, exactly four digits from `2015` to `2027`; requires `.nwd` and support in the running Navisworks version. Empty or whitespace keeps the current format. |
+| `exportDwf` | bool | `false` | Explicit DWF export; requires a fully qualified `.dwf` path and the public `Document.ExportAsDwf(string)` SDK method. |
+
+With `exportDwf=true`, this is an export separate from saving or publishing NWD.
+The extension never enables export implicitly. `.dwfx`, relative or malformed
+paths, the original source path, `embedTextures=true`, and nonempty `fileVersion`
+are rejected with `schema_violation`. The target directory must already exist.
+The SDK writes a staged `.dwf`; only nonempty output with a DWF signature is
+atomically published, respecting `overwrite`. Cancellation/deadline is checked
+before and after the synchronous SDK call and before publication; it cannot
+interrupt the SDK call. Staging files are cleaned up. Missing SDK support or
+missing/empty/invalid output returns `command_failed`, preserving an existing
+target. Success returns `format=dwf`, size and overwrite metadata, with
+`published=false`, `texturesEmbedded=false`, and `fileVersion=null`.
+Technical acceptance uses a fake SDK offline; L3 Navisworks validation is deferred.
 
 With neither option, the existing save behavior applies. A format year alone
 uses versioned Save; texture embedding uses Publish, optionally with that year.
