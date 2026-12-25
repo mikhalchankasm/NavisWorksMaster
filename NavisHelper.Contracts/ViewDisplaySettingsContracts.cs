@@ -262,7 +262,9 @@ namespace NavisHelper.Agent.Contracts
                 if (stop()) throw new OperationCanceledException();
                 write(tool);
             }
-            if (read() != tool)
+            var observed = read();
+            if (stop()) throw new InvalidOperationException("Navigation verification interrupted. Re-read the active tool before retrying.");
+            if (observed != tool)
                 throw new InvalidOperationException("Native navigation tool readback differs from the requested mode.");
         }
 

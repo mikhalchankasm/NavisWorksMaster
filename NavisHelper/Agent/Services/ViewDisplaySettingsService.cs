@@ -115,19 +115,26 @@ namespace NavisHelper.Agent.Services
             {
                 try
                 {
-                    NavigationModes.Execute(plan.Navigation, response.Apply, () => document.Tool.Value.ToString(),
+                    var initial = true;
+                    NavigationModes.Execute(plan.Navigation, response.Apply, () =>
+                    {
+                        if (initial)
+                        {
+                            initial = false;
+                            return before.NavigationTool;
+                        }
+                        response.After = Read(document);
+                        return response.After.NavigationTool;
+                    },
                         tool => document.Tool.Value = (Tool)Enum.Parse(typeof(Tool), tool),
                         () => HostRequestDeadline.Current?.ShouldStop == true);
                     if (response.Apply)
                     {
-                        response.After = Read(document);
-                        response.NavigationVerified = response.After.NavigationTool == NavigationModes.NativeTool(plan.Navigation);
-                        if (!response.NavigationVerified)
-                            throw new InvalidOperationException("Final navigation tool readback differs from the requested mode.");
+                        response.NavigationVerified = true;
                         response.Applied = true;
                     }
                 }
-                catch (Exception ex) when (!(ex is OperationCanceledException))
+                catch (Exception ex)
                 {
                     throw new AgentCommandException(ErrorCodes.CommandFailed,
                         ex.Message + " Read the current navigation tool before retrying.");

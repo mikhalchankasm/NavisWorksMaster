@@ -309,6 +309,10 @@ public sealed class ViewDisplaySettingsTests
     public void NavigationMismatchAndCancellationCannotReportVerifiedMode()
     {
         var writes = 0;
+        var stopped = false;
+        Assert.Throws<InvalidOperationException>(() => NavigationModes.Execute("walk", true,
+            () => { stopped = true; return "CommonWalk"; }, _ => ++writes, () => stopped));
+        Assert.Equal(0, writes);
         Assert.Throws<InvalidOperationException>(() => NavigationModes.Execute("walk", true,
             () => "NavigateFly", _ => ++writes, () => false));
         Assert.Equal(1, writes);
