@@ -255,6 +255,7 @@ public sealed class NativeActionTests
     [InlineData("Ниже", "Below", "Below")]
     [InlineData("Все", "All", "All")]
     [InlineData("Фиксированный", "Locked", "Locked")]
+    [InlineData("Фиксиров", "Fixed", "Locked")]
     public void GridModesOfferPreviewRoutesAndReportLimitedProfiles(string russian, string english, string mode)
     {
         foreach (var label in new[] { russian, english })

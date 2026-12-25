@@ -122,7 +122,7 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Above", "выше|сетки выше", "set_view_display_settings", "grids={mode: Above, systemId: ID}, apply=false"),
         new("Below", "ниже|сетки ниже", "set_view_display_settings", "grids={mode: Below, systemId: ID}, apply=false"),
         new("All", "все|все уровни|покажи все уровни|all levels|все сетки", "set_view_display_settings", "grids={mode: All, systemId: ID}, apply=false"),
-        new("Locked", "фиксиров|фиксированный|зафиксированный|заблокировано|сетки фиксированный", "set_view_display_settings",
+        new("Locked", "fixed|fixed level|фиксиров|фиксированный|зафиксированный|заблокировано|сетки фиксированный", "set_view_display_settings",
             "grids={mode: Locked, systemId: ID, lockedLevelId: ID}, apply=false"),
     ];
 
