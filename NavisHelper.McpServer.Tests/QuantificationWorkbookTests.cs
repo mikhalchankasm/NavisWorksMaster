@@ -251,6 +251,9 @@ public sealed class QuantificationWorkbookTests
         Assert.Single(details.Items);
         Assert.Equal(1, details.NextAfterRowId);
         Assert.Equal(12, details.MatchedItemCount);
+        doc.Takeoff.Items.VariableSource = id => id == 1 ? Enumerable.Repeat(new Variable { Value = text }, 9)
+            : new[] { new Variable { Value = text }, new Variable { BeforeValue = () => throw new InvalidOperationException() } };
+        Assert.Equal(1, QuantificationWorkbook.List(doc, new() { IncludeVariables = true }).NextAfterRowId);
         Assert.True(bounded.Available);
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(JsonConvert.SerializeObject(bounded)) <= QuantificationWorkbook.MaximumPageBytes);
     }

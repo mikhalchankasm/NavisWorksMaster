@@ -115,30 +115,30 @@ namespace NavisHelper.Agent.Contracts
                             if (id <= previous) throw new InvalidDataException("Quantification row IDs are not strictly increasing.");
                             previous = id;
                             var parent = reader.GetValue(1);
-                            var row = new QuantificationItem
-                            {
-                                RowId = id, ParentId = parent == null || parent == DBNull.Value ? (long?)null : Integer(parent),
-                                Wbs = Text(reader.GetValue(2), ref characters), Name = Text(reader.GetValue(3), ref characters)
-                            };
+                            var parentId = parent == null || parent == DBNull.Value ? (long?)null : Integer(parent);
+                            var wbs = Text(reader.GetValue(2), ref characters);
+                            var name = Text(reader.GetValue(3), ref characters);
                             if ((request.RowId.HasValue && request.RowId.Value != id)
-                                || (!string.IsNullOrEmpty(request.Wbs) && !string.Equals(request.Wbs, row.Wbs, StringComparison.Ordinal))
+                                || (!string.IsNullOrEmpty(request.Wbs) && !string.Equals(request.Wbs, wbs, StringComparison.Ordinal))
                                 || (!string.IsNullOrEmpty(request.NameContains)
-                                    && (row.Name == null || row.Name.IndexOf(request.NameContains, StringComparison.OrdinalIgnoreCase) < 0)))
+                                    && (name == null || name.IndexOf(request.NameContains, StringComparison.OrdinalIgnoreCase) < 0)))
                                 continue;
                             response.MatchedItemCount++;
                             if (id <= request.AfterRowId) continue;
                             if (response.Items.Count == request.Limit) { response.HasMore = true; continue; }
-                            response.Items.Add(row);
+                            response.Items.Add(new QuantificationItem { RowId = id, ParentId = parentId, Wbs = wbs, Name = name });
                         }
                     }
                 }
                 // Close the SELECT reader before the SDK issues any variable reads on the same connection.
+                // Workbook scan and variable text have independent budgets. A deferred row must not consume the scan budget.
+                var variableCharacters = 0;
                 for (var i = 0; i < response.Items.Count; i++)
                 {
                     var row = response.Items[i];
                     var rowBytes = 256 + TextBytes(row.Wbs) + TextBytes(row.Name);
                     if (request.IncludeVariables && pageBytes + rowBytes <= MaximumPageBytes)
-                        row.Variables = Variables(items, row.RowId, ref characters, ref rowBytes);
+                        row.Variables = Variables(items, row.RowId, ref variableCharacters, ref rowBytes, MaximumPageBytes - pageBytes);
                     if (pageBytes + rowBytes > MaximumPageBytes)
                     {
                         if (i == 0) throw new InvalidDataException("Quantification item exceeds the page byte limit.");
@@ -161,7 +161,7 @@ namespace NavisHelper.Agent.Contracts
             }
         }
 
-        private static List<QuantificationVariable> Variables(object items, long id, ref int characters, ref long bytes)
+        private static List<QuantificationVariable> Variables(object items, long id, ref int characters, ref long bytes, long remaining)
         {
             var source = Call(items, "SelectVariables", new[] { typeof(long) }, new object[] { id });
             var sequence = source as IEnumerable;
@@ -183,7 +183,7 @@ namespace NavisHelper.Agent.Contracts
                     ActiveUnits = Text(units?.ToString(), ref characters)
                 };
                 bytes += 128 + TextBytes(value.Name) + TextBytes(value.DisplayName) + TextBytes(value.Value) + TextBytes(value.ActiveUnits);
-                if (bytes > MaximumPageBytes) break; // Caller defers this whole row or rejects it on an empty page.
+                if (bytes > remaining) break; // Caller defers this whole row or rejects it on an empty page.
                 result.Add(value);
             }
             CheckDeadline();
@@ -260,7 +260,7 @@ namespace NavisHelper.Agent.Contracts
         private static bool Unavailable(Exception ex)
         {
             if (ex is TypeInitializationException && ex.InnerException != null) return Unavailable(ex.InnerException);
-            return ex is NotSupportedException || ex is MissingMemberException || ex is TypeLoadException
+            return ex is AmbiguousMatchException || ex is NotSupportedException || ex is MissingMemberException || ex is TypeLoadException
                 || ex is FileNotFoundException || ex is FileLoadException || ex is DllNotFoundException || ex is BadImageFormatException;
         }
 
