@@ -986,6 +986,8 @@ namespace NavisHelper.Agent.Host
     {
         internal static TimelinerListResponse List(Document document, TimelinerListRequest request)
         {
+            try { TimelinerQuery.ValidateRequest(request); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
             var snapshot = Read(document);
             var digest = snapshot.Available ? TimelinerCsv.Fingerprint(snapshot) : null;
             try { return TimelinerQuery.List(snapshot, request, digest); }
