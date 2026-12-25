@@ -30,7 +30,7 @@ namespace NavisHelper.Agent.Services
             try
             {
                 plan = ViewpointCameraPresetPlanHelper.Build(request,
-                    ViewpointCameraPresetPlanHelper.Operation(request) == "exact" ? null : ReadCamera(document.CurrentViewpoint.Value));
+                    ViewpointCameraPresetPlanHelper.Operation(request) == "exact" || request.ZoomTo != null ? null : ReadCamera(document.CurrentViewpoint.Value));
             }
             catch (ArgumentException exception)
             {
@@ -166,7 +166,6 @@ namespace NavisHelper.Agent.Services
         private static void ApplyPlan(Viewpoint viewpoint, ViewpointCameraPlan plan, string operation)
         {
             var position = ToPoint(plan.Position);
-            var target = ToPoint(plan.Target);
             var up = ToVector(plan.Up);
 
             if (operation != "projection") viewpoint.Position = position;
@@ -178,6 +177,7 @@ namespace NavisHelper.Agent.Services
                 viewpoint.HeightField = plan.HeightField.Value;
                 return;
             }
+            var target = ToPoint(plan.Target);
             PointAndAlign(viewpoint, target, up, plan.FocalDistance);
 
             if (plan.ZoomBox != null)

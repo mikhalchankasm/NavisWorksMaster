@@ -42,7 +42,8 @@ public sealed class NativeActionTests
     [Theory]
     [InlineData("all", false, "available")]
     [InlineData("view", false, "available")]
-    [InlineData("core", false, "profile_excluded")]
+    [InlineData("core", false, "available")]
+    [InlineData("sections", false, "profile_excluded")]
     [InlineData("all", true, "read_only")]
     public void CameraPreviewRespectsProfiles(string profile, bool readOnly, string status)
     {

@@ -2741,7 +2741,7 @@ Only `projection` accepts a projection name; only `top` accepts `zoomTo`, restri
 to the existing `zoomTo.boundingBox.min/max`. The host computes its center from the bounds.
 For `section_box(operation="fit_selection")`, compute min and max componentwise as
 `box.center - box.halfExtents` and `box.center + box.halfExtents` in document units.
-This conversion applies only to the axis-aligned result. The camera command never reads or changes selection.
+This conversion applies only to the axis-aligned result. Camera framing is independent of selection. Saving with highlighting can still use selection.
 Without a box, `top` uses the current focus (position + forward * focal distance).
 It looks along -Z, with +Y up, using orthographic projection. Axis alignments look
 along -X, -Y, or -Z; up is +Z for X/Y and +Y for Z. They retain the current projection.

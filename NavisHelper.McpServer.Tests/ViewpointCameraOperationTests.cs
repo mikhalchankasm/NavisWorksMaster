@@ -47,6 +47,11 @@ public sealed class ViewpointCameraOperationTests
         Assert.True(ViewpointCameraPresetPlanHelper.OrientationMatches(plan, P(0, 0, -2), P(0, 3, 0)));
         Assert.False(ViewpointCameraPresetPlanHelper.OrientationMatches(plan, P(0, 0, 1), P(0, 1, 0)));
         Assert.False(ViewpointCameraPresetPlanHelper.OrientationMatches(plan, P(0, 0, -1), P(1, 0, 0)));
+        var far = Current();
+        far.Position = P(1e16, 0, 0);
+        far.Direction = P(1, 0, 0);
+        far.FocalDistance = 1;
+        Assert.Equal(1e16, ViewpointCameraPresetPlanHelper.Build(new() { Operation = "projection", Projection = input }, far).Position.X);
         Assert.Equal(Math.PI / 2, ViewpointCameraPresetPlanHelper.ConvertHeight("orthographic", "perspective", 20, 10), 10);
         var ortho = Current(); ortho.Projection = "orthographic"; ortho.HeightField = 20;
         var back = ViewpointCameraPresetPlanHelper.Build(new() { Operation = "projection", Projection = "perspective" }, ortho);
@@ -62,9 +67,9 @@ public sealed class ViewpointCameraOperationTests
         {
             BoundingBox = new() { Min = P(0, 2, 4), Max = P(6, 10, 12), Center = P(999, 999, 999) },
         } };
-        var plan = ViewpointCameraPresetPlanHelper.Build(request, Current());
+        var plan = ViewpointCameraPresetPlanHelper.Build(request, null);
         Assert.Equal((3d, 6d, 8d), (plan.Target.X, plan.Target.Y, plan.Target.Z));
-        Assert.Equal((3d, 6d, 18d), (plan.Position.X, plan.Position.Y, plan.Position.Z));
+        Assert.Equal((3d, 6d, 16d), (plan.Position.X, plan.Position.Y, plan.Position.Z));
         Assert.Null(plan.HeightField);
         Assert.NotSame(request.ZoomTo.BoundingBox, plan.ZoomBox);
         request.ZoomTo.BoundingBox.Max.X = 0;

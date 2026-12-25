@@ -23,12 +23,27 @@ namespace NavisHelper.Agent.Contracts
             if (request.Position != null || request.Target != null || request.Direction != null || request.Up != null || request.HeightField.HasValue ||
                 (operation != "projection" && request.Projection != null) || (operation != "top" && request.ZoomTo != null))
                 throw new ArgumentException("Preset operations cannot mix exact camera inputs; only projection accepts projection and only top accepts zoomTo.");
+            if (request.ZoomTo != null)
+            {
+                var box = request.ZoomTo.BoundingBox;
+                if (box == null || !ViewpointCameraPlanHelper.IsFinitePoint(box.Min) || !ViewpointCameraPlanHelper.IsFinitePoint(box.Max))
+                    throw new ArgumentException("top zoomTo requires a boundingBox with finite min/max.");
+                var span = Add(box.Max, Scale(box.Min, -1));
+                var center = Add(box.Min, Scale(span, 0.5));
+                var offset = Math.Max(1, Math.Max(span.X, Math.Max(span.Y, span.Z)));
+                return ViewpointCameraPlanHelper.Build(new ViewpointSetCameraRequest
+                {
+                    Position = Add(center, Point(0, 0, offset)), Target = center, Up = Point(0, 1, 0), Projection = "orthographic",
+                    ZoomTo = request.ZoomTo, SaveName = request.SaveName, SaveFolderPath = request.SaveFolderPath,
+                });
+            }
             if (current == null || !current.HeightField.HasValue || !ViewpointCameraPlanHelper.IsFinitePoint(current.Position))
                 throw new ArgumentException("Current camera framing is unavailable.");
             var direction = Unit(current.Direction);
             var distance = current.FocalDistance;
             var focus = Add(current.Position, Scale(direction, distance));
-            var projection = operation == "projection" ? ViewpointCameraPlanHelper.NormalizeProjection(request.Projection) : current.Projection;
+            var projection = operation == "projection" ? ViewpointCameraPlanHelper.NormalizeProjection(request.Projection) :
+                operation == "top" ? "orthographic" : current.Projection;
             if (projection == null) throw new ArgumentException("projection must be perspective, orthographic, or ortho.");
             var height = ConvertHeight(current.Projection, projection, current.HeightField.Value, distance);
             var up = current.Up;
@@ -36,26 +51,20 @@ namespace NavisHelper.Agent.Contracts
             if (operation == "align_x") direction = Point(-1, 0, 0);
             if (operation == "align_y") direction = Point(0, -1, 0);
             if (operation != "projection") up = Math.Abs(direction.Z) > 1 - 1e-6 ? Point(0, 1, 0) : Point(0, 0, 1);
-            if (operation == "top")
+            // Validate projection-only plans in camera-relative coordinates to avoid losing a small displacement at large origins.
+            var keep = operation == "projection";
+            var plan = ViewpointCameraPlanHelper.Build(new ViewpointSetCameraRequest
             {
-                height = ConvertHeight(projection, "orthographic", height, distance);
-                projection = "orthographic";
-                if (request.ZoomTo != null)
-                {
-                    var box = request.ZoomTo.BoundingBox;
-                    if (box == null || request.ZoomTo.Point != null || request.ZoomTo.PointHalfSize.HasValue ||
-                        !ViewpointCameraPlanHelper.IsFinitePoint(box.Min) || !ViewpointCameraPlanHelper.IsFinitePoint(box.Max))
-                        throw new ArgumentException("top zoomTo requires only boundingBox with finite min/max.");
-                    focus = Add(box.Min, Scale(Add(box.Max, Scale(box.Min, -1)), 0.5));
-                }
-            }
-            return ViewpointCameraPlanHelper.Build(new ViewpointSetCameraRequest
-            {
-                Position = operation == "projection" ? current.Position : Add(focus, Scale(direction, -distance)),
-                Target = focus, Up = up, Projection = projection,
-                HeightField = request.ZoomTo == null ? (double?)height : null, ZoomTo = request.ZoomTo,
+                Position = keep ? Point(0, 0, 0) : Add(focus, Scale(direction, -distance)),
+                Target = keep ? Scale(direction, distance) : focus, Up = up, Projection = projection, HeightField = height,
                 SaveName = request.SaveName, SaveFolderPath = request.SaveFolderPath,
             });
+            if (keep)
+            {
+                plan.Position = current.Position;
+                plan.Target = ViewpointCameraPlanHelper.IsFinitePoint(focus) ? focus : null;
+            }
+            return plan;
         }
 
         public static double ConvertHeight(string source, string target, double height, double distance)
