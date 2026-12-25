@@ -126,6 +126,8 @@
              Link="AI\AIConfig.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Properties\Resources.Designer.cs"
              Link="Properties\Resources.Designer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\NavisHelper\Agent\Services\ClashPointExportWriter.cs"
+             Link="Services\ClashPointExportWriter.cs" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\NavisHelper\Properties\Resources.resx"
                       Link="Properties\Resources.resx"
                       LogicalName="NavisHelper.Properties.Resources.resources" />
