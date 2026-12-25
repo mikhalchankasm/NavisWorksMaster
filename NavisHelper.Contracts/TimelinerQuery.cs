@@ -42,11 +42,9 @@ namespace NavisHelper.Agent.Contracts
         private const long PageBytes = 1024 * 1024 - 1;
         private const long EnvelopeBytes = 2048;
 
-        public static TimelinerListResponse List(TimelinerSnapshot snapshot, TimelinerListRequest request,
-            string scheduleSha256)
+        public static void ValidateRequest(TimelinerListRequest request)
         {
             CheckDeadline();
-            if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (request.Offset < 0) throw new ArgumentOutOfRangeException(nameof(request.Offset));
             if (request.Limit < 1 || request.Limit > 200)
@@ -54,6 +52,14 @@ namespace NavisHelper.Agent.Contracts
             if (!string.IsNullOrEmpty(request.IndexPath) && !CanonicalPath(request.IndexPath))
                 throw new ArgumentException("IndexPath must be a canonical zero-based slash index path.", nameof(request));
             if (!string.IsNullOrEmpty(request.ExpectedSha256)) ValidateDigest(request.ExpectedSha256);
+        }
+
+        public static TimelinerListResponse List(TimelinerSnapshot snapshot, TimelinerListRequest request,
+            string scheduleSha256)
+        {
+            CheckDeadline();
+            if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
+            ValidateRequest(request);
 
             var response = new TimelinerListResponse { Offset = request.Offset };
             if (!snapshot.Available)
