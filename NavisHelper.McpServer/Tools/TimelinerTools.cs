@@ -31,7 +31,7 @@ internal sealed class TimelinerTools : NavisworksToolBase
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
 
     [McpServerTool]
-    [Description("Previews or exports the complete Timeliner schedule CSV. Protected; apply requires the exact preview SHA-256.")]
+    [Description("Previews or exports full TimeLiner CSV. Protected. Apply requires the exact preview or listing SHA-256.")]
     [ToolCapabilities(ToolEffects.Files, RequiresHost = true, RequiresDocument = true)]
     public Task<TimelinerExportResponse> TimelinerExportCsv(
         [Description("Absolute .csv destination in an existing directory.")] string outputPath,
