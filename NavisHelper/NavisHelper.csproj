@@ -586,6 +586,7 @@
     <Compile Include="Agent\Services\DocumentCommandService.SelectionSetQueries.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.ViewportCommands.cs" />
     <Compile Include="Agent\Services\ViewpointCameraCommandService.cs" />
+    <Compile Include="Agent\Services\ViewCheckpointService.cs" />
     <Compile Include="Agent\Services\ViewDisplaySettingsService.cs" />
     <Compile Include="Agent\Services\GridDisplaySettingsService.cs" />
     <Compile Include="Agent\Services\SaveDocumentJobService.cs" />

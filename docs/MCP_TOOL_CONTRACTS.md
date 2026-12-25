@@ -2771,13 +2771,14 @@ Example preview: `{"name":"Plan","folderPath":"Zone A","updateExisting":true,
 
 ## `viewpoint_set_camera`
 
-Sets the active Navisworks camera from exact coordinates or explicit presets without
-searching or traversing model items. It defaults to dry-run and changes neither
-selection, visibility, nor Section Box state.
+Sets the active Navisworks camera from exact coordinates or explicit presets, or
+checkpoints camera and clipping, without searching model items. It defaults to
+dry-run and preserves selection and visibility. Only `restore_view` changes clipping.
 
 | Input | Type | Default | Meaning |
 |---|---|---:|---|
-| `operation` | string | `exact` | `exact`, `projection`, `top`, `align_x`, `align_y`, `align_z`, or `straighten`. |
+| `operation` | string | `exact` | `exact`, `projection`, `top`, `align_x`, `align_y`, `align_z`, `straighten`, `capture_view`, or `restore_view`. |
+| `checkpointId` | string? | `null` | Opaque host token, required only for `restore_view`. |
 | `position` | `Point3Info` | required for exact | Exact camera position in document units. |
 | `target` / `direction` | `Point3Info` | exactly one for exact | Look-at point or direction vector. A target must differ from position; a direction must be non-zero. |
 | `up` | `Point3Info` | required for exact | Finite non-zero vector that is not parallel to the view direction. |
@@ -2789,6 +2790,28 @@ selection, visibility, nor Section Box state.
 | `saveAppearanceOverrides` | bool | `false` | Capture runtime visibility/materials when saving, retaining the resulting active camera and section. |
 | `highlightSelection` / `highlightColor` | bool / RGB array | `false` / red | Save a temporary selection highlight through the shared `create_viewpoint` capture path. |
 | `apply` | bool | `false` | Apply the validated camera and optional save. |
+
+`capture_view` creates no snapshot/token in preview. On apply it replaces one
+host-instance slot and returns `checkpointId`, without creating a Saved Viewpoint.
+`restore_view` requires that token even in preview, bound to the same document,
+model fingerprint (`ClashIsolationDocumentIdentity`) and active View. Missing,
+foreign, replaced, consumed or stale tokens fail with `schema_violation`.
+Checkpoint operations reject camera, zoom, save and highlight inputs; clipping
+JSON is never accepted as input. State is memory-only, bounded to one viewpoint
+and 64K clipping characters, and is unavailable after a host restart.
+Restore preview reports captured camera fields without mutation or consumption.
+Apply consumes the token once rollback capture succeeds, including on failure;
+it restores camera and disabled clipping, section planes or an oriented box,
+then checks projection, position, orientation, height, focal distance and clipping.
+`cameraMatches` and `clippingMatches` must both be true for success. Equivalent
+quaternion signs compare equally. Checkpoint position, height, focal distance
+and clipping values use an absolute tolerance of 1e-7. Failure attempts and verifies rollback to the
+pre-restore state; rollback failure returns `camera_state_restore_failed`.
+No document save or visibility/selection edits occur. `find_navisworks_action`
+resolves RU/EN capture/restore names including "верни прежний вид"; the existing
+camera tool's view/core profiles and read-only exclusions apply to both operations.
+L3 remains deferred: capture, fit selection, look down, restore, compare camera
+and clipping in Navisworks. Unit coverage does not establish native round-trip fidelity.
 
 Preset operations reject `position`, `target`, `direction`, `up`, and `heightField`.
 Only `projection` accepts a projection name; only `top` accepts `zoomTo`, restricted

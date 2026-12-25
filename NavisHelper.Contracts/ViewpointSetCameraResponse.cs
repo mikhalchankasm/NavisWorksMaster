@@ -5,6 +5,9 @@ namespace NavisHelper.Agent.Contracts
     public sealed class ViewpointSetCameraResponse
     {
         public string Operation { get; set; }
+        public string CheckpointId { get; set; }
+        public bool? CameraMatches { get; set; }
+        public bool? ClippingMatches { get; set; }
         public string ObservedProjection { get; set; }
         public Point3Info ObservedDirection { get; set; }
         public Point3Info ObservedUp { get; set; }
