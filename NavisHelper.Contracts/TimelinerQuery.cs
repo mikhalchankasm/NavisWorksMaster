@@ -182,14 +182,19 @@ namespace NavisHelper.Agent.Contracts
         private static long TextBytes(string text)
         {
             if (text == null) return 4;
+            // Short fields cannot overflow an empty page even at the worst escape ratio.
+            if (text.Length <= 4096) return 2 + 6L * text.Length;
             long bytes = 2;
-            foreach (var c in text)
+            for (var i = 0; i < text.Length; i++)
             {
+                if ((i & 4095) == 0) CheckDeadline();
+                var c = text[i];
                 // Plain printable ASCII is one byte in both JSON serializers.
                 // Budget for HTML-sensitive characters and non-ASCII escapes as well.
                 var plain = c >= ' ' && c <= '~' && c != '"' && c != '\\' && c != '/'
                     && c != '&' && c != '\'' && c != '<' && c != '>' && c != '+' && c != '`';
                 bytes += plain ? 1 : 6;
+                if (bytes > PageBytes) break;
             }
             return bytes;
         }
