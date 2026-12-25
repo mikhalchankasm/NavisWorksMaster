@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Reflection;
+using System.Text.Json;
 using ModelContextProtocol.Server;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.McpServer.Services;
@@ -30,6 +31,8 @@ public sealed class ToolCapabilitiesTests
         Assert.False(HostBridgeClient.CanRetryBusy(HostCommandNames.PrintCurrentView, ErrorCodes.HostBusy));
         Assert.True(HostBridgeClient.CanRetryBusy(HostCommandNames.HostStatus, ErrorCodes.HostBusy));
         foreach (var failure in new Exception[] { new EndOfStreamException(), new OperationCanceledException(),
+            new InvalidDataException("malformed response"), new JsonException(),
+            new HostCallException("approval_required", "uncorrelated"), new HostCallException("interactive_busy", "uncorrelated"),
             new HostCallException(ErrorCodes.SchemaViolation, "request_id mismatch."), new HostCallException(ErrorCodes.RequestTimeout, "timeout") })
         {
             var attempts = 0;
@@ -49,6 +52,77 @@ public sealed class ToolCapabilitiesTests
             track(false);
             throw new HostCallException(ErrorCodes.HostBusy, "refused");
         }));
+    }
+
+    [Theory]
+    [InlineData("approval_required", "req-print", true)]
+    [InlineData("approval_required", null, false)]
+    [InlineData("approval_required", "req-other", false)]
+    [InlineData("approval_required", "REQ-print", false)]
+    [InlineData("interactive_busy", "req-print", true)]
+    [InlineData("interactive_busy", null, false)]
+    [InlineData("interactive_busy", "req-other", false)]
+    [InlineData("interactive_busy", "REQ-print", false)]
+    [InlineData(ErrorCodes.HostBusy, "req-print", true)]
+    [InlineData(ErrorCodes.SchemaViolation, "req-print", true)]
+    [InlineData(ErrorCodes.NoActiveView, "req-print", true)]
+    [InlineData(ErrorCodes.NoActiveDocument, "req-print", true)]
+    [InlineData(ErrorCodes.RequestTimeout, "req-print", false)]
+    [InlineData(ErrorCodes.TransportConnectFailed, "req-print", false)]
+    public async Task PrintViewCorrelatedRefusalsPreserveHostInstructions(string code, string responseId, bool refused)
+    {
+        const string instructions = "Approve this request in Navisworks, then close the active interactive tool.";
+        var response = JsonSerializer.SerializeToElement(new { ok = false, request_id = responseId, error_code = code, error_message = instructions });
+        var request = new PrintCurrentViewRequest { PrinterName = "Test", Apply = true };
+        var attempts = 0;
+        PrintCurrentViewResponse state = null;
+        var failure = await Record.ExceptionAsync(async () =>
+        {
+            state = await HostBridgeClient.SendPrintOnceAsync(request, track =>
+            {
+                attempts++;
+                track(true);
+                throw HostBridgeClient.ReadHostFailure(response, "req-print", track);
+            });
+        });
+        Assert.Equal(1, attempts);
+        Assert.False(HostBridgeClient.CanRetryBusy(HostCommandNames.PrintCurrentView, code));
+        if (refused)
+        {
+            Assert.Equal(code, Assert.IsType<HostCallException>(failure).ErrorCode);
+            Assert.Equal(code + ": " + instructions, failure.Message);
+        }
+        else
+        {
+            Assert.Null(failure);
+            Assert.Equal("unknown", state.SubmissionState);
+        }
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("null")]
+    [InlineData("{\"ok\":true,\"request_id\":\"req-print\",\"error_code\":\"approval_required\",\"error_message\":\"refused\"}")]
+    [InlineData("{\"ok\":false,\"request_id\":42,\"error_code\":\"interactive_busy\",\"error_message\":\"refused\"}")]
+    [InlineData("{\"ok\":false,\"request_id\":\"req-print\",\"error_code\":null,\"error_message\":\"refused\"}")]
+    [InlineData("{\"ok\":false,\"request_id\":\"req-print\",\"error_code\":\"approval_required\",\"error_message\":42}")]
+    [InlineData("{\"ok\":false,\"request_id\":\"req-print\",\"error_message\":\"refused\"}")]
+    [InlineData("{\"ok\":false,\"request_id\":\"req-print\",\"error_code\":\"approval_required\"}")]
+    [InlineData("{\"ok\":false,\"request_id\":\"req-print\",\"error_code\":\"interactive_busy\",\"error_message\":null}")]
+    [InlineData("{\"ok\":false,\"error_code\":\"approval_required\",\"error_message\":\"refused\"}")]
+    [InlineData("{\"ok\":false,\"error_code\":\"interactive_busy\",\"error_message\":\"refused\"}")]
+    public async Task PrintViewMalformedRefusalsRemainUnknown(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var attempts = 0;
+        var state = await HostBridgeClient.SendPrintOnceAsync(new PrintCurrentViewRequest { PrinterName = "Test", Apply = true }, track =>
+        {
+            attempts++;
+            track(true);
+            throw HostBridgeClient.ReadHostFailure(document.RootElement, "req-print", track);
+        });
+        Assert.Equal(1, attempts);
+        Assert.Equal("unknown", state.SubmissionState);
     }
 
     [Fact]
