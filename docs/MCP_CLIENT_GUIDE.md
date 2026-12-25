@@ -333,6 +333,56 @@ When the user manually selects objects in Navisworks and asks what is selected, 
 
 Use `selected_items_preview` only for a compact flat preview. It is limited to 100 items and does not return structured parent chains.
 
+### Review example: comment to item to verified report
+
+This is a reproducible client recipe, not evidence of a live run. Use the same explicit host `H`
+from `list_navisworks_hosts` throughout. The recipe needs `view,clash,query,selection,reports`;
+actual label placement also needs `markup`. Check each route's profile/read-only status first.
+
+1. Discover with `find_navisworks_action(query="Найди замечание")` (English: `Find issue`).
+   `Просмотр комментариев` / `View comments`, `Поиск комментариев` / `Find comments` and
+   `Быстрый поиск комментариев` / `Quick find` offer separate viewpoint and clash routes.
+   For stored views/folders, call `list_saved_viewpoints(instanceId=H, commentContains="Проверить", includeComments=true)`;
+   follow `nextOffset`, inspect `matchedItemCount`, comment counts/truncation and original `itemId`/`path`.
+   `commentId="42"` is an exact decimal string, not a tag number. A viewpoint `itemId` identifies a saved item,
+   not model geometry; comments alone establish no model-item association. Activation is a separate preview/apply action.
+2. For a clash-linked item, choose exact test `T` from `clash_list_tests`, then call
+   `clash_list_results(instanceId=H, testName=T, commentContains="Проверить", includeComments=true,
+   includeAllStatuses=true, includeItemPaths=true)`. Follow `nextResultOffset` while `hasMoreResults`.
+   Check the echoed filter, `matchedResultCount`, `matchingCommentCount`, `commentsTruncated` and A/B paths;
+   choose one returned result `R`. Search covers older comments before the 20-comment preview cap.
+3. Preview `clash_isolate_result(instanceId=H, resultHandle=R, apply=false)`; inspect the target and transient view changes.
+   When the user requests those changes, repeat with `apply=true`. Retain that response's `matchHandleA` or `matchHandleB`
+   for the requested side. Preview creates no handles. Refresh traversal handles after grouping/tree changes.
+   Page `match_handle_items(instanceId=H, matchHandle=sideHandle, includePaths=true)` via `nextOffset` while `hasMore`;
+   record `totalItemCount` and paths. Empty/unavailable sides remain unresolved. These are preview geometry items,
+   which can differ from the primary `item1Path`/`item2Path` node and its side count.
+4. With the user's intended side confirmed, call `select_items(instanceId=H, matchHandles=[sideHandle], mode="replace")`.
+   Selection changes immediately. Verify `selection_status(instanceId=H)` and paged `selected_items_tree(instanceId=H, format="flat")`
+   against the handle's total count and complete path set before claiming the intended geometry is selected.
+5. Inspect `selection_property_report` with explicit limits/filters. Preview
+   `selection_export_properties(instanceId=H, outputPath=absoluteHtmlPath, format="html", apply=false)`;
+   compare `selectedItemCount`, `returnedItemCount`, `rowCount` and all truncation flags with the intended scope.
+   With unchanged selection/filters/limits, apply and compare those fields again, the resolved `outputPath`, `format`,
+   `applied` and positive `fileSizeBytes`. Report measured counts, truncation and the actual path; do not claim completeness
+   when capped. For a local HTML file, compare the number of body rows and their object paths with the report.
+   `Переслать` / `Forward` uses the same recipe with `.eml` and `format="eml"`: an unsent file, no email dispatch.
+6. For actual text, preview/apply `markup_selection(name="Issue", labelText="Проверить", autoTopView=false,
+   fitToSelection=false, ellipseColor=[1,0,0], thickness=3)` on the verified selection. RGB channels are 0..1;
+   thickness is 1..20. Inspect `label_count` and warnings: active-view readback does not prove persistence after reactivation.
+   Redline modes `text/cloud/ellipse/freehand/line/polyline/arrow/erase/tag` instead use a standalone
+   `set_view_display_settings(markupTool=..., apply=false)` preview; apply requires `markupToolVerified` readback.
+   Selecting even erase/tag creates/deletes no marks or tags and renumbers nothing. Unqualified `Удалить` / `Delete` stays unresolved.
+
+`Печать` / `Print` previews `print_current_view` with exact installed `printerName` and explicit `instanceId=H`.
+Submission additionally requires `apply=true` and identical `confirmedPrinterName`; report `submissionState`,
+never physical pages, and never retry an unknown outcome. Printable property HTML does not submit a print job.
+`3D DWF/DWFx` discovers only the DWF subset: `save_document_as(path=absoluteDwfPath, exportDwf=true)`
+is immediate with no preview, requires an existing directory and rejects DWFx and NWD options.
+Verify returned `path`, `format` and `fileSizeBytes`. Email sending, DWFx export, tag creation and renumbering remain unsupported
+by these routes. Restore transient clash state via preview/apply `clash_reset_isolation` when requested.
+Technical acceptance is offline. Autodesk runtime, label persistence and other L3 verification remain deferred.
+
 ## Clash Detective
 
 Use `clash_list_tests` when the user asks which Clash Detective tests exist or needs a compact clash count summary.
