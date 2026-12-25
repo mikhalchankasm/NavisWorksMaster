@@ -14,6 +14,11 @@ namespace NavisHelper.Agent.Host
         {
             var router = new CommandRouter();
 
+            router.Register<TimelinerListRequest>(HostCommandNames.TimelinerListTasks, true,
+                DeserializePayload<TimelinerListRequest>, TimelinerRoute.List);
+            router.Register<TimelinerExportRequest>(HostCommandNames.TimelinerExportCsv, true,
+                DeserializePayload<TimelinerExportRequest>, TimelinerRoute.Export);
+
             router.Register<PrintCurrentViewRequest>(HostCommandNames.PrintCurrentView, true,
                 DeserializePayload<PrintCurrentViewRequest>, PrintCurrentViewRoute.Execute);
 
@@ -974,6 +979,33 @@ namespace NavisHelper.Agent.Host
                     return result;
                 }
             }
+        }
+    }
+
+    internal static class TimelinerRoute
+    {
+        internal static TimelinerListResponse List(Document document, TimelinerListRequest request)
+        {
+            try { TimelinerQuery.ValidateRequest(request); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+            var snapshot = Read(document);
+            var digest = snapshot.Available ? TimelinerCsv.Fingerprint(snapshot) : null;
+            try { return TimelinerQuery.List(snapshot, request, digest); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+        }
+
+        internal static TimelinerExportResponse Export(Document document, TimelinerExportRequest request)
+        {
+            var snapshot = Read(document);
+            try { return TimelinerCsv.Export(snapshot, request); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+        }
+
+        private static TimelinerSnapshot Read(Document document)
+        {
+            if (document == null || document.IsClear)
+                throw new AgentCommandException(ErrorCodes.NoActiveDocument, "Timeliner requires an active document.");
+            return TimelinerReader.Read(document);
         }
     }
 

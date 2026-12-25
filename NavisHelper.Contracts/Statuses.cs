@@ -18,6 +18,8 @@ namespace NavisHelper.Agent.Contracts
 
     public static class HostCommandNames
     {
+        public const string TimelinerListTasks = "timeliner_list_tasks";
+        public const string TimelinerExportCsv = "timeliner_export_csv";
         public const string CustomPropertiesSet = "custom_properties_set";
         public const string FindItems = "find_items";
         public const string StartFindItems = "start_find_items";
