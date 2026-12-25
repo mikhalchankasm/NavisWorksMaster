@@ -57,6 +57,8 @@ namespace NavisHelper.Agent.Contracts
                 Target = keep ? Scale(direction, noFocus ? 1 : distance) : focus, Up = up, Projection = projection, HeightField = height,
                 SaveName = request.SaveName, SaveFolderPath = request.SaveFolderPath,
             });
+            if (!keep && Math.Abs(plan.FocalDistance - distance) > distance * 1e-6)
+                throw new ArgumentException("Document coordinates cannot preserve focal distance at this scale.");
             if (keep)
             {
                 plan.Position = current.Position;
