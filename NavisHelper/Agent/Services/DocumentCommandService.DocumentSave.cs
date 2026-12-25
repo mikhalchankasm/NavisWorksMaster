@@ -26,6 +26,23 @@ namespace NavisHelper.Agent.Services
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
 
+            if (request.ExportDwf == true)
+            {
+                try
+                {
+                    return DwfExport.Export(request, document.FileName, DwfExport.CreateExporter(document), Host.ModelFilesService.Inspect);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    throw new AgentCommandException(ErrorCodes.CommandFailed, "DWF export failed: " + ex.Message);
+                }
+            }
+
             return SaveDocumentAsToPath(document, request.Path, request.Overwrite == true,
                 request.EmbedTextures == true, request.FileVersion);
         }

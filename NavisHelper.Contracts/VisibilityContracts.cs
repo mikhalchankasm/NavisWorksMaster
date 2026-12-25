@@ -349,6 +349,7 @@ namespace NavisHelper.Agent.Contracts
     public sealed class SaveDocumentAsRequest
     {
         public string Path { get; set; }
+        public bool? ExportDwf { get; set; }
         public bool? Overwrite { get; set; }
         public bool? EmbedTextures { get; set; }
         public string FileVersion { get; set; }
