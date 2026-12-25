@@ -251,7 +251,7 @@ public sealed class QuantificationWorkbookTests
         Assert.Single(details.Items);
         Assert.Equal(1, details.NextAfterRowId);
         Assert.Equal(12, details.MatchedItemCount);
-        doc.Takeoff.Items.VariableSource = id => id == 1 ? Enumerable.Repeat(new Variable { Value = text }, 9)
+        doc.Takeoff.Items.VariableSource = id => id == 1 ? Enumerable.Repeat(new Variable { Value = text }, 8)
             : new[] { new Variable { Value = text }, new Variable { BeforeValue = () => throw new InvalidOperationException() } };
         Assert.Equal(1, QuantificationWorkbook.List(doc, new() { IncludeVariables = true }).NextAfterRowId);
         Assert.True(bounded.Available);
@@ -284,6 +284,8 @@ public sealed class QuantificationWorkbookTests
         Assert.Throws<InvalidDataException>(() => QuantificationWorkbook.List(doc, new() { IncludeVariables = true }));
         Assert.True(disposed);
         doc.Takeoff.Items.VariableSource = _ => new object?[] { new Variable(), null };
+        Assert.Throws<InvalidDataException>(() => QuantificationWorkbook.List(doc, new() { IncludeVariables = true }));
+        doc.Takeoff.Items.VariableSource = _ => new[] { new Variable { Definition = null! } };
         Assert.Throws<InvalidDataException>(() => QuantificationWorkbook.List(doc, new() { IncludeVariables = true }));
         doc.Takeoff.Items.VariableSource = _ => new[] { new Variable { ActiveUnits = "meters" } };
         Unavailable(QuantificationWorkbook.List(doc, new() { IncludeVariables = true }));
@@ -470,8 +472,16 @@ public sealed class QuantificationWorkbookTests
     {
         public int Index = -1;
         public bool Disposed;
-        public override bool Read() { Index++; connection.BeforeRead?.Invoke(Index); return Index < connection.RowCount; }
-        public override object GetValue(int ordinal) => connection.RowAt(Index)[ordinal];
+        private object[] row = [];
+        public override bool Read()
+        {
+            Index++;
+            connection.BeforeRead?.Invoke(Index);
+            if (Index >= connection.RowCount) return false;
+            row = connection.RowAt(Index);
+            return true;
+        }
+        public override object GetValue(int ordinal) => row[ordinal];
         public override bool NextResult() => throw new InvalidOperationException();
         protected override void Dispose(bool disposing) { Disposed = true; }
         public override int FieldCount => 4;

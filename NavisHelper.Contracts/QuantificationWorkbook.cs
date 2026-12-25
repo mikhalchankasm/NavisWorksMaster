@@ -172,7 +172,7 @@ namespace NavisHelper.Agent.Contracts
                 CheckDeadline();
                 if (result.Count == MaximumVariablesPerItem) throw new InvalidDataException("Quantification variable limit exceeded.");
                 if (variable == null) throw new InvalidDataException("Quantification variable is null.");
-                var definition = Get(variable, "Definition");
+                var definition = Get(variable, "Definition") ?? throw new InvalidDataException("Missing Quantification variable definition.");
                 var units = Get(variable, "ActiveUnits");
                 if (units != null && !units.GetType().IsEnum) throw new NotSupportedException();
                 var value = new QuantificationVariable
