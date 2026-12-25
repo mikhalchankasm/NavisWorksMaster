@@ -2722,6 +2722,7 @@ The setter accepts independent optional fields:
 | `lighting` | `none`, `scene_lights`, `headlight`, `full_lights` |
 | `renderStyle` | `full_render`, `preview`, `shaded`, `wireframe`, `hidden_line` |
 | `navigation` | Standalone request: `pan`, `zoom`, `zoom_window`, `orbit`, `free_orbit`, `constrained_orbit`, `look_around`, `look_at`, `walk`, `fly`. Selects a native tool; does not move the camera. |
+| `markupTool` | Standalone request: `text`, `cloud`, `ellipse`, `freehand`, `line`, `polyline`, `arrow`, `erase`, `tag`. Selects a native review tool only. |
 | `apply` | Defaults to `false`. Validate/preview first; `true` applies supplied fields. |
 | `instanceId`, `navisworksVersion` | Standard host targeting. |
 
@@ -2745,7 +2746,7 @@ Example: `set_view_display_settings` with
 `{"background":{"mode":"plain","colors":["#FFFFFF"]},"lighting":"headlight","renderStyle":"shaded","apply":false}`.
 
 Navigation is independent of display settings: supply `navigation` separately from
-primitives, background, lighting and render style. Unknown modes and mixed requests
+markupTool, grids, primitives, background, lighting and render style. Unknown modes and mixed requests
 fail validation before any writes. Preview example:
 `{"navigation":"walk","apply":false}`. Explicit apply sets `Document.Tool.Value`,
 then compares the observed native tool with the requested tool. No mouse/key
@@ -2761,6 +2762,25 @@ name and are not inferred to be equivalent. `navigationVerified=true` and
 `applied=true` require matching tool readback after apply. Preview never verifies
 a mode. A mismatch raises `command_failed`; re-read before retrying because the
 selected tool may have changed. Cancellation can also leave a changed tool.
+
+`markupTool` uses the same `Document.Tool.Value` readback and cancellation path,
+separately from every other setting, including navigation. Modes are trimmed and
+case-insensitive; native enum names, numeric values and other aliases are rejected.
+The nine modes map exactly to `RedlineText`, `RedlineCloud`, `RedlineEllipse`,
+`RedlineFreehand`, `RedlineLine`, `RedlineLineString`, `RedlineArrow`, `RedlineErase`
+and `RedlineTag`, respectively. Preview example: `{"markupTool":"tag","apply":false}`.
+Preview is the default and never selects or verifies a tool. Apply skips a setter
+when the native tool already matches, but still verifies fresh readback.
+The getter and `before`/`after` include `markupTool`, the observed allowlisted mode
+or null for navigation, selection, custom plugins and other unrecognized tools.
+`navigationTool` continues to report the raw SDK enum name for every active tool;
+`navigation` is null when a markup tool is active. There is no last-request cache.
+Only successful markup readback sets `markupToolVerified=true` and `applied=true`;
+`navigationVerified` remains false for markup requests. Mismatch or interrupted
+verification raises `command_failed`. Cancellation before a write prevents it;
+cancellation or failure after a write may leave the tool changed, so re-read before
+retrying. Tool selection performs no mark/tag creation or deletion, ID renumbering,
+document actions or save. L3 runtime/interactive verification is deferred.
 
 `find_navisworks_action` maps RU/EN navigation labels to profile-aware previews:
 `Обход` / `Walk` selects `navigation=walk`; `Полёт` / `Fly` selects `navigation=fly`.

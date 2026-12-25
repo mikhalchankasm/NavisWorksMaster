@@ -19,6 +19,7 @@ namespace NavisHelper.Agent.Contracts
         public string RenderStyle { get; set; }
         public bool? Apply { get; set; }
         public string Navigation { get; set; }
+        public string MarkupTool { get; set; }
     }
 
     public sealed class ViewDisplaySettingsState
@@ -33,6 +34,7 @@ namespace NavisHelper.Agent.Contracts
         public List<string> Warnings { get; set; } = new List<string>();
         public string Navigation { get; set; }
         public string NavigationTool { get; set; }
+        public string MarkupTool { get; set; }
     }
 
     public sealed class ViewDisplaySettingsResponse
@@ -45,6 +47,7 @@ namespace NavisHelper.Agent.Contracts
         public bool BackgroundSetterCompleted { get; set; }
         public List<string> Warnings { get; set; } = new List<string>();
         public bool NavigationVerified { get; set; }
+        public bool MarkupToolVerified { get; set; }
     }
 
     public sealed class PrimitiveVisibility
@@ -111,7 +114,15 @@ namespace NavisHelper.Agent.Contracts
                 Lighting = Normalize(request.Lighting, "lighting", "none", "scene_lights", "headlight", "full_lights"),
                 RenderStyle = Normalize(request.RenderStyle, "renderStyle", "full_render", "preview", "shaded", "wireframe", "hidden_line"),
                 Navigation = NavigationModes.Normalize(request.Navigation),
+                MarkupTool = MarkupToolModes.Normalize(request.MarkupTool),
             };
+            if (result.MarkupTool != null)
+            {
+                if (request.Navigation != null || request.Grids != null || request.Primitives != null ||
+                    request.Background != null || request.Lighting != null || request.RenderStyle != null)
+                    throw new ArgumentException("Set markupTool in a separate request.");
+                return result;
+            }
             if (request.Grids != null)
             {
                 if (request.Navigation != null || request.Primitives != null || request.Background != null || request.Lighting != null || request.RenderStyle != null)
@@ -158,7 +169,7 @@ namespace NavisHelper.Agent.Contracts
                 result.Background = new ViewBackgroundSettings { Mode = mode, Colors = colors };
             }
             if (result.Background == null && result.Lighting == null && result.RenderStyle == null)
-                throw new ArgumentException("Supply at least one of background, lighting, renderStyle, primitives, grids or navigation.");
+                throw new ArgumentException("Supply at least one of background, lighting, renderStyle, primitives, grids, navigation or markupTool.");
             return result;
         }
 
@@ -225,6 +236,55 @@ namespace NavisHelper.Agent.Contracts
             if (apply) write(plan);
             return plan;
         }
+    }
+
+    public static class MarkupToolModes
+    {
+        public static string Normalize(string mode)
+        {
+            if (mode == null) return null;
+            var normalized = mode.Trim().ToLowerInvariant();
+            NativeTool(normalized);
+            return normalized;
+        }
+
+        public static string NativeTool(string mode)
+        {
+            string tool;
+            if (mode == null || !Tools.TryGetValue(mode, out tool))
+                throw new ArgumentException("Unknown markup tool. Use: " + string.Join(", ", Tools.Keys) + ".");
+            return tool;
+        }
+
+        public static string FromTool(string tool)
+        {
+            foreach (var pair in Tools)
+                if (pair.Value == tool) return pair.Key;
+            return null;
+        }
+
+        public static void Execute(string mode, bool apply, Func<string> read, Action<string> write, Func<bool> stop, string initialTool = null)
+        {
+            var tool = NativeTool(mode);
+            if (stop()) throw new OperationCanceledException();
+            if (!apply) return;
+            if ((initialTool ?? read()) != tool)
+            {
+                if (stop()) throw new OperationCanceledException();
+                write(tool);
+            }
+            var observed = read();
+            if (stop()) throw new InvalidOperationException("Markup tool verification interrupted.");
+            if (observed != tool)
+                throw new InvalidOperationException("Native markup tool readback differs from the requested mode.");
+        }
+
+        private static readonly Dictionary<string, string> Tools = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "text", "RedlineText" }, { "cloud", "RedlineCloud" }, { "ellipse", "RedlineEllipse" },
+            { "freehand", "RedlineFreehand" }, { "line", "RedlineLine" }, { "polyline", "RedlineLineString" },
+            { "arrow", "RedlineArrow" }, { "erase", "RedlineErase" }, { "tag", "RedlineTag" }
+        };
     }
 
     public static class NavigationModes

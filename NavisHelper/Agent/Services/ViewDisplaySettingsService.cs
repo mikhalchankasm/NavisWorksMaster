@@ -57,6 +57,7 @@ namespace NavisHelper.Agent.Services
                 };
                 state.NavigationTool = document.Tool.Value.ToString();
                 state.Navigation = NavigationModes.FromTool(state.NavigationTool);
+                state.MarkupTool = MarkupToolModes.FromTool(state.NavigationTool);
                 state.Warnings.Add(BackgroundWarning);
                 try
                 {
@@ -111,12 +112,15 @@ namespace NavisHelper.Agent.Services
                 }
                 return response;
             }
-            if (plan.Navigation != null)
+            if (plan.Navigation != null || plan.MarkupTool != null)
             {
+                var markup = plan.MarkupTool != null;
+                Action<string, bool, Func<string>, Action<string>, Func<bool>, string> execute = NavigationModes.Execute;
+                if (markup) execute = MarkupToolModes.Execute;
                 var writeAttempted = false;
                 try
                 {
-                    NavigationModes.Execute(plan.Navigation, response.Apply, () =>
+                    execute(markup ? plan.MarkupTool : plan.Navigation, response.Apply, () =>
                     {
                         response.After = Read(document);
                         return response.After.NavigationTool;
@@ -127,14 +131,15 @@ namespace NavisHelper.Agent.Services
                     }, () => HostRequestDeadline.Current?.ShouldStop == true, before.NavigationTool);
                     if (response.Apply)
                     {
-                        response.NavigationVerified = true;
+                        if (markup) response.MarkupToolVerified = true;
+                        else response.NavigationVerified = true;
                         response.Applied = true;
                     }
                 }
                 catch (Exception ex) when (writeAttempted || !(ex is OperationCanceledException))
                 {
                     throw new AgentCommandException(ErrorCodes.CommandFailed,
-                        ex.Message + " Read the current navigation tool before retrying.");
+                        ex.Message + (markup ? " Read the current markup tool before retrying." : " Read the current navigation tool before retrying."));
                 }
                 return response;
             }
