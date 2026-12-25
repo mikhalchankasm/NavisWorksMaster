@@ -65,9 +65,8 @@ namespace NavisHelper.Agent.Contracts
             catch (Exception ex) when (IsUnavailable(ex))
             {
                 CheckDeadline();
-                // Keep diagnostics bounded even when an SDK supplies a very large message.
-                var reason = ex.GetType().Name + ": " + ex.Message;
-                return new TimelinerSnapshot { Reason = reason.Substring(0, Math.Min(reason.Length, 1024)) };
+                // Loader messages may be large and may disclose local installation paths.
+                return new TimelinerSnapshot { Reason = "TimeLiner unavailable or unsupported: " + ex.GetType().Name };
             }
         }
 
@@ -198,8 +197,14 @@ namespace NavisHelper.Agent.Contracts
         {
             if (ex is TypeInitializationException && ex.InnerException != null)
                 return IsUnavailable(ex.InnerException);
+            if (ex is ReflectionTypeLoadException failure)
+            {
+                foreach (var cause in failure.LoaderExceptions)
+                    if (cause != null && !IsUnavailable(cause)) return false;
+                return true;
+            }
             return ex is NotSupportedException || ex is MissingMemberException || ex is TypeLoadException
-                || ex is ReflectionTypeLoadException || ex is FileNotFoundException || ex is FileLoadException
+                || ex is FileNotFoundException || ex is FileLoadException
                 || ex is DllNotFoundException || ex is BadImageFormatException || ex is AmbiguousMatchException;
         }
 

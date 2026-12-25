@@ -174,6 +174,20 @@ public sealed class TimelinerReaderTests
     }
 
     [Fact]
+    public void MixedLoaderFailuresPropagateWhileMissingLibrariesReturnSafeDiagnostics()
+    {
+        var missing = new FileNotFoundException("local library path");
+        var unavailable = Read(new FakeTask { BeforeNameRead = () => throw missing });
+        AssertUnavailable(unavailable);
+        Assert.DoesNotContain("local library path", unavailable.Reason);
+        var dependency = new System.Reflection.ReflectionTypeLoadException(Array.Empty<Type>(), new Exception[] { missing });
+        AssertUnavailable(Read(new FakeTask { BeforeNameRead = () => throw dependency }));
+        var mixed = new System.Reflection.ReflectionTypeLoadException(Array.Empty<Type>(), new Exception[] { missing, new InvalidOperationException() });
+        Assert.Same(mixed, Assert.Throws<System.Reflection.ReflectionTypeLoadException>(() =>
+            Read(new FakeTask(), new FakeTask { BeforeNameRead = () => throw mixed })));
+    }
+
+    [Fact]
     public void UnexpectedGetterAndEnumerationFailuresPropagateAndDisposeWithoutPoisoningNextRead()
     {
         var failure = new InvalidOperationException("SDK read failed");
