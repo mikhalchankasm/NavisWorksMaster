@@ -83,6 +83,9 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(document));
 
             request = request ?? new ClashListResultsRequest();
+            try { ClashCommentSelection.ValidateFilter(request.CommentContains); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+            var searchComments = !string.IsNullOrEmpty(request.CommentContains);
             var limit = ClampClashListResultsLimit(request.Limit);
             var resultOffset = ClampNonNegative(request.ResultOffset);
             var includeItemNames = request.IncludeItemNames.GetValueOrDefault(true);
@@ -106,6 +109,7 @@ namespace NavisHelper.Agent.Services
             var response = new ClashListResultsResponse
             {
                 RequestedTestName = request.TestName ?? string.Empty,
+                CommentContains = searchComments ? request.CommentContains : null,
                 MatchedTestCount = matchedTests.Count,
                 ResultOffset = resultOffset,
             };
@@ -114,7 +118,7 @@ namespace NavisHelper.Agent.Services
 
             var matchingRows = new List<ClashResultSummary>();
             var needItemContext = includeItemNames || includeItemPaths;
-            var resultBySummary = needItemContext || byPair || filter.HasExclusions
+            var resultBySummary = needItemContext || byPair || filter.HasExclusions || searchComments
                 ? new Dictionary<ClashResultSummary, ClashResult>() : null;
             foreach (var test in matchedTests)
             {
@@ -122,7 +126,8 @@ namespace NavisHelper.Agent.Services
                 var testHandle = BuildClashTestHandle(testIndex);
                 var groupHandles = BuildClashGroupHandleMap(test, testIndex);
                 var resultIndex = 0;
-                foreach (var row in EnumerateClashResultSummaries(test, includeItemNames, includeAssignedTo, request.IncludeComments == true, resultBySummary))
+                foreach (var row in EnumerateClashResultSummaries(test, includeItemNames, includeAssignedTo,
+                    request.IncludeComments == true && !searchComments, resultBySummary))
                 {
                     resultIndex++;
                     row.TestIndex = testIndex;
@@ -138,6 +143,15 @@ namespace NavisHelper.Agent.Services
                         continue;
                     if (!includeAllStatuses && !MatchesClashStatusFilter(statusFilters, row.Status))
                         continue;
+                    if (searchComments)
+                    {
+                        var comments = ReadClashComments(resultBySummary[row], request.CommentContains);
+                        if (comments.MatchedCount == 0) continue;
+                        row.Comments = comments.Comments;
+                        row.CommentCount = comments.TotalCount;
+                        row.MatchingCommentCount = comments.MatchedCount;
+                        row.CommentsTruncated = comments.Truncated;
+                    }
 
                     response.MatchedResultCount++;
                     if (filter.HasExclusions)

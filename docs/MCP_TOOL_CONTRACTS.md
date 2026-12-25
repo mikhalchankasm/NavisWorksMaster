@@ -447,7 +447,7 @@ a new truncation flag appears on a contract without being documented.
 | `itemsTruncated` | `selection_export_bounding_boxes` | selected items remain after this file's rows (`maxItems` or the request deadline); call again with `offset=nextOffset` and another `outputPath` |
 | `propertiesTruncated` | `item_properties_by_handle`, `selection_property_report`, `selection_export_properties`, `model_color_scheme` item facts | fewer properties per item than the item has |
 | `Coverage.Truncated` | `clash_zones_export` (`ClashZoneCoverage` in zones.json) | the raw scan hit maxResults. Comparison with either run truncated has partial coverage |
-| `commentsTruncated` | `clash_list_results` result summaries | fewer comments returned than `commentCount`, or a returned comment body was shortened |
+| `commentsTruncated` | `clash_list_results` result summaries | fewer comments returned than `commentCount` (or `matchingCommentCount` during search), or a returned comment body was shortened |
 | `testsTruncated` | `clash_pair_tests_create`, `clash_run_batch`, `clash_run_resume`, `clash_run_status`, `cancel_clash_run`, `clash_manage_tests` | per-test rows exceed `maxTestRows`; `totalTestRowCount` and operation counters cover all tests |
 | `valuesTruncated` | `selection_distinct_property_values` | fewer distinct values than exist, so the set is not the full domain |
 | `depthTruncated` | `selected_items_tree` | the tree was cut at `maxDepth`; deeper nodes exist and are absent |
@@ -1600,6 +1600,7 @@ Inputs:
 | `includeItemPaths` | bool | `false` | Include full `item1Path`/`item2Path` (plus root/sourceFile) for returned page rows. |
 | `includeAssignedTo` | bool | `true` | Include assignee. |
 | `includeComments` | bool | `false` | Include up to 20 newest comments per result, excluding NavisHelper ignore markers. |
+| `commentContains` | string | `""` | Optional ordinal case-insensitive literal body search across all nonblank, non-marker result comments before any preview limits. Null/empty disables it; whitespace-only or more than 256 characters is `schema_violation`. Spaces are literal, without trimming. Implies matching previews even with `includeComments=false`. |
 | `dedupe` | bool | `false` | Fold repeated rows before sorting and paging; requires `includeItemNames=true`, otherwise `SchemaViolation`. Keeps the first row per test name, ordered side A/B name lists, clash point rounded to 6 decimals, and distance rounded to 3 decimals. |
 | `deduplicateByElementPair` | bool | `false` | Keep the first filtered result in traversal order per test and unordered pair of native Item1/Item2 nodes across all points. Missing endpoints stay separate. Mutually exclusive with `dedupe`. |
 | `excludePathSubstrings` | string[] | empty | Exclude a row when either primary item path contains any trimmed, case-insensitive literal. Up to 32 non-blank strings of up to 128 characters. Works with paths and names omitted. |
@@ -1611,9 +1612,10 @@ Outputs:
 | Field | Type | Notes |
 | --- | --- | --- |
 | `requestedTestName` | string | The requested `testName`. |
+| `commentContains` | string, optional | Exact applied nonempty filter. MCP rejects missing/different confirmation as `schema_violation`; update the host rather than accepting unfiltered results from an older plugin. |
 | `matchedTestCount` | int | Tests matched by the request. |
 | `totalResultCount` | int | Results before status filtering. |
-| `matchedResultCount` | int | Results after status filtering, before deduplication. |
+| `matchedResultCount` | int | Results after status, ignored and optional comment filtering, before path exclusion and deduplication. |
 | `excludedPathCount`, `rawCount` | int | Rows removed by path and rows remaining after path filters, respectively. Their sum equals `matchedResultCount`. |
 | `dedupedResultCount` | int | Rows folded by either method. Subtract from `rawCount` for the total available to page. |
 | `uniquePairCount`, `unresolvedPairCount` | int | In pair mode, distinct identified pairs and individual rows with missing endpoints. Their sum is the number available to page. |
@@ -1624,11 +1626,14 @@ Outputs:
 | `warnings[]` | string[] | Non-fatal contract/offset warnings. |
 | `results[]` | array | Includes `resultHandle`, `groupHandle`, `clashPoint`, `distanceMm`, `groupPath`, `status`, `assignedTo`, short item names, `item1Root`/`item2Root`, `item1SourceFile`/`item2SourceFile`, optional `item1Path`/`item2Path` (when `includeItemPaths=true`), and `ignored`. |
 | `results[].resultGuid` | string, optional | Non-empty native `ClashResult.Guid` in hyphenated `D` format, including results inside groups. Omitted when unavailable or `Guid.Empty`; absence means unknown identity. No synthetic identity is supplied. |
-| `results[].comments[]` | array | `body`, `author`, `status`, `createdUtc` (ISO 8601 UTC); last 20 nonblank, non-marker comments in stored order. Bodies over 1000 characters become their first 999 characters plus `:`. Empty when comments are not requested. |
-| `results[].commentCount` | int | Total nonblank, non-marker comments before truncation; zero when comments are not requested. |
-| `results[].commentsTruncated` | bool | A count or body limit cut the returned comments; false when comments are not requested. |
+| `results[].comments[]` | array | `body`, `author`, `status`, `createdUtc` (ISO 8601 UTC); last 20 visible comments in stored order, restricted to matches during search. Each body is at most 1000 characters. Unfiltered long bodies use the first 999 characters plus `…`; search excerpts retain the full first match, including beyond character 1000. Empty when neither comments nor search are requested. |
+| `results[].commentCount` | int | Total nonblank, non-marker comments before matching or preview limits; zero when neither comments nor search are requested. |
+| `results[].matchingCommentCount` | int | Total matching visible comments before preview limits; zero without search. |
+| `results[].commentsTruncated` | bool | A count or body limit cut the eligible previews; filtering out nonmatches does not itself set this flag. False when neither comments nor search are requested. |
 
 Ignored results are excluded by default. Pass `includeIgnored=true` to include results tagged by `clash_ignore_rules`.
+
+Comment search runs after status/ignored filtering and before path exclusion, deduplication, sorting and paging. It preserves original traversal handles, native identity, paths and `totalResultCount`. Failure to read comments during search returns `command_failed`, never a partial match set. No comments or clash data are modified. Offline tests cover the old Cyrillic match and preview bounds; Autodesk runtime verification (L3) is deferred.
 
 After moving or sorting tests, or grouping/ungrouping results, refresh `clash_list_tests` and re-list `clash_list_results` from `resultOffset=0`, following `nextResultOffset` until `hasMoreResults=false`. Within the same document, match a previously recorded non-empty `resultGuid` to a unique row in the refreshed listing and use that row's current `testHandle` and `resultHandle`. Include all relevant statuses and ignored rows and disable both dedupe options when a complete mapping is needed; filters and dedupe can hide rows. Missing or ambiguous matches remain unresolved. Handles retain their positional meaning; GUIDs are output metadata and are not accepted as command selectors. Identity continuity is not promised across reruns, duplicated results, imports, or documents.
 

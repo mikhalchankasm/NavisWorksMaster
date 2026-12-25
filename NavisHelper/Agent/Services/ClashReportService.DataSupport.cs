@@ -277,8 +277,9 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static ClashCommentSelectionResult ReadClashComments(ClashResult result)
+        internal static ClashCommentSelectionResult ReadClashComments(ClashResult result, string commentContains = null)
         {
+            var searching = !string.IsNullOrEmpty(commentContains);
             var comments = new List<ClashCommentInfo>();
             try
             {
@@ -288,19 +289,22 @@ namespace NavisHelper.Agent.Services
                         continue;
                     comments.Add(new ClashCommentInfo
                     {
-                        Body = SafeString(() => comment.Body),
+                        Body = searching ? comment.Body : SafeString(() => comment.Body),
                         // Author is a string up to 2026 and an Assignee in 2027.
-                        Author = SafeString(() => GetClashAssignee(comment.Author)),
-                        Status = SafeString(() => comment.Status.ToString()),
-                        CreatedUtc = SafeString(() => comment.CreationDate.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture))
+                        Author = searching ? GetClashAssignee(comment.Author) : SafeString(() => GetClashAssignee(comment.Author)),
+                        Status = searching ? comment.Status.ToString() : SafeString(() => comment.Status.ToString()),
+                        CreatedUtc = searching ? comment.CreationDate.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture)
+                            : SafeString(() => comment.CreationDate.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture))
                     });
                 }
             }
             catch (Exception ex)
             {
+                if (searching)
+                    throw new AgentCommandException(ErrorCodes.CommandFailed, "Could not search clash result comments: " + ex.Message);
                 Logger.Warn("Could not read clash result comments: " + ex.Message, "ClashListResults");
             }
-            return ClashCommentSelection.Select(comments, ClashWorkflowService.IgnoreCommentPrefix, 20, 1000);
+            return ClashCommentSelection.Select(comments, ClashWorkflowService.IgnoreCommentPrefix, 20, 1000, commentContains);
         }
 
         internal static bool MatchesClashStatusFilter(List<string> statusFilters, string status)

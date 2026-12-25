@@ -70,6 +70,7 @@ namespace NavisHelper.Agent.Contracts
         public bool? IncludeItemPaths { get; set; }
         public bool? IncludeAssignedTo { get; set; }
         public bool? IncludeComments { get; set; }
+        public string CommentContains { get; set; }
         public bool? Dedupe { get; set; }
         public bool? DeduplicateByElementPair { get; set; }
         public List<string> ExcludePathSubstrings { get; set; }
@@ -81,6 +82,7 @@ namespace NavisHelper.Agent.Contracts
     public sealed class ClashListResultsResponse
     {
         public string RequestedTestName { get; set; }
+        public string CommentContains { get; set; }
         public int MatchedTestCount { get; set; }
         public int TotalResultCount { get; set; }
         public int MatchedResultCount { get; set; }
@@ -181,6 +183,7 @@ namespace NavisHelper.Agent.Contracts
         public double? DistanceMm { get; set; }
         public bool Ignored { get; set; }
         public int CommentCount { get; set; }
+        public int MatchingCommentCount { get; set; }
         public bool CommentsTruncated { get; set; }
         public List<ClashCommentInfo> Comments { get; set; } = new List<ClashCommentInfo>();
     }
@@ -214,17 +217,29 @@ namespace NavisHelper.Agent.Contracts
     {
         public List<ClashCommentInfo> Comments { get; set; } = new List<ClashCommentInfo>();
         public int TotalCount { get; set; }
+        public int MatchedCount { get; set; }
         public bool Truncated { get; set; }
     }
 
     public static class ClashCommentSelection
     {
-        public static ClashCommentSelectionResult Select(IList<ClashCommentInfo> comments,
-            string internalPrefix, int maxComments, int maxBodyChars)
+        public const int MaxFilterChars = 256;
+
+        public static void ValidateFilter(string commentContains)
         {
+            if (!string.IsNullOrEmpty(commentContains) &&
+                (string.IsNullOrWhiteSpace(commentContains) || commentContains.Length > MaxFilterChars))
+                throw new ArgumentException("commentContains requires a non-blank literal of at most 256 characters.");
+        }
+
+        public static ClashCommentSelectionResult Select(IList<ClashCommentInfo> comments,
+            string internalPrefix, int maxComments, int maxBodyChars, string commentContains = null)
+        {
+            ValidateFilter(commentContains);
+            var searching = !string.IsNullOrEmpty(commentContains);
             if (maxComments < 0)
                 throw new ArgumentOutOfRangeException(nameof(maxComments));
-            if (maxBodyChars < 1)
+            if (maxBodyChars < 1 || (searching && maxBodyChars < commentContains.Length))
                 throw new ArgumentOutOfRangeException(nameof(maxBodyChars));
             var result = new ClashCommentSelectionResult();
             var visible = new List<ClashCommentInfo>();
@@ -234,9 +249,11 @@ namespace NavisHelper.Agent.Contracts
                     (!string.IsNullOrEmpty(internalPrefix) &&
                      comment.Body.StartsWith(internalPrefix, StringComparison.OrdinalIgnoreCase)))
                     continue;
-                visible.Add(comment);
+                result.TotalCount++;
+                if (!searching || comment.Body.IndexOf(commentContains, StringComparison.OrdinalIgnoreCase) >= 0)
+                    visible.Add(comment);
             }
-            result.TotalCount = visible.Count;
+            result.MatchedCount = visible.Count;
             var start = Math.Max(0, visible.Count - maxComments);
             result.Truncated = start > 0;
             for (var index = start; index < visible.Count; index++)
@@ -245,7 +262,14 @@ namespace NavisHelper.Agent.Contracts
                 var body = comment.Body;
                 if (body.Length > maxBodyChars)
                 {
-                    body = body.Substring(0, maxBodyChars - 1) + "…";
+                    if (searching)
+                    {
+                        var match = body.IndexOf(commentContains, StringComparison.OrdinalIgnoreCase);
+                        var excerptStart = Math.Max(0, match - (maxBodyChars - commentContains.Length) / 2);
+                        body = body.Substring(excerptStart, Math.Min(maxBodyChars, body.Length - excerptStart));
+                    }
+                    else
+                        body = body.Substring(0, maxBodyChars - 1) + "…";
                     result.Truncated = true;
                 }
                 result.Comments.Add(new ClashCommentInfo
