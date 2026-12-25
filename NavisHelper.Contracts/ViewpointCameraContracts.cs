@@ -5,6 +5,7 @@ namespace NavisHelper.Agent.Contracts
 {
     public sealed class ViewpointSetCameraRequest
     {
+        public string Operation { get; set; } = "exact";
         public Point3Info Position { get; set; }
         public Point3Info Target { get; set; }
         public Point3Info Direction { get; set; }
@@ -55,6 +56,8 @@ namespace NavisHelper.Agent.Contracts
         {
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
+            if (ViewpointCameraPresetPlanHelper.Operation(request) != "exact")
+                throw new ArgumentException("Use the preset planner for non-exact operations.", nameof(request));
             if (!IsFinitePoint(request.Position))
                 throw new ArgumentException("position must contain three finite document-coordinate values.", nameof(request));
             if (!IsFinitePoint(request.Up))

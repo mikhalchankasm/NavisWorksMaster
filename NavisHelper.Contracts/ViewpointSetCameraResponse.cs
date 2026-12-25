@@ -4,6 +4,12 @@ namespace NavisHelper.Agent.Contracts
 {
     public sealed class ViewpointSetCameraResponse
     {
+        public string Operation { get; set; }
+        public string ObservedProjection { get; set; }
+        public Point3Info ObservedDirection { get; set; }
+        public Point3Info ObservedUp { get; set; }
+        public bool? ProjectionMatches { get; set; }
+        public bool? OrientationMatches { get; set; }
         public bool Apply { get; set; }
         public bool Applied { get; set; }
         public Point3Info Position { get; set; }
