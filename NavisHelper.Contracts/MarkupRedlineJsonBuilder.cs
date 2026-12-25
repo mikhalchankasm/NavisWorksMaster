@@ -56,7 +56,7 @@ namespace NavisHelper.Agent.Contracts
         {
             var normalizedStyle = NormalizeStyle(style);
             options = options ?? new MarkupRedlineBuildOptions();
-            var labelText = MarkupLabelTextHelper.Validate(options.LabelText);
+            var labelText = MarkupLabelTextHelper.Escape(options.LabelText);
             var values = new List<string>();
             arrowCount = 0;
             var rectangleList = (rectangles ?? Enumerable.Empty<MarkupRedlineRect>()).ToList();

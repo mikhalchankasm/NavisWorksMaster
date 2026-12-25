@@ -231,11 +231,14 @@ namespace NavisHelper.Agent.Services
                 {
                     try
                     {
-                        var readback = JObject.Parse(document.ActiveView.GetRedlines());
+                        var readback = RedlineJsonSanitizer.ParseCollection(document.ActiveView.GetRedlines());
                         var values = readback["Values"] as JArray;
                         if ((string)readback["Type"] != "RedlineCollection" || values == null)
                             throw new InvalidOperationException("Native redline collection is unavailable.");
-                        var texts = values.OfType<JObject>().Where(value => (string)value["Type"] == "RedlineText")
+                        if (values.Any(value => !(value is JObject) || value["Type"]?.Type != JTokenType.String ||
+                            ((string)value["Type"] == "RedlineText" && value["Text"]?.Type != JTokenType.String)))
+                            throw new InvalidOperationException("Invalid native redline entry.");
+                        var texts = values.Cast<JObject>().Where(value => (string)value["Type"] == "RedlineText")
                             .Select(value => value["Text"]?.Type == JTokenType.String ? (string)value["Text"] : null);
                         var count = MarkupLabelTextHelper.CountReadbackMatches(labelText, texts, geometry.MarkCount, out var warning);
                         response.LabelCount = response.LabelCount.HasValue ? response.LabelCount + count : null;

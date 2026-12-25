@@ -20,12 +20,23 @@ namespace NavisHelper.Core
             return (JObject.Parse(filtered)["Values"] as JArray)?.Count ?? 0;
         }
 
+        internal static JObject ParseCollection(string json)
+        {
+            using (var source = new System.IO.StringReader(json))
+            using (var reader = new JsonTextReader(source) { DateParseHandling = DateParseHandling.None })
+            {
+                var collection = JObject.Load(reader);
+                if (reader.Read()) throw new JsonReaderException("Unexpected data after redline collection.");
+                return collection;
+            }
+        }
+
         public static string FilterUnsupportedTypes(string json, ICollection<string> warnings)
         {
             if (string.IsNullOrWhiteSpace(json))
                 return EmptyCollection;
 
-            var root = JObject.Parse(json);
+            var root = ParseCollection(json);
             if (!string.Equals((string)root["Type"], "RedlineCollection", StringComparison.Ordinal))
                 throw new ArgumentException("Redline JSON must have Type=RedlineCollection.", nameof(json));
             var sourceValues = root["Values"] as JArray;

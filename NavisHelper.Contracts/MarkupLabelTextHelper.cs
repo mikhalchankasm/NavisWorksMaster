@@ -27,10 +27,14 @@ namespace NavisHelper.Agent.Contracts
             return text;
         }
 
-        public static string BuildNativeText(string text, MarkupRedlineRect rectangle,
+        internal static string Escape(string text)
+        {
+            return Validate(text)?.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+        internal static string BuildNativeText(string escaped, MarkupRedlineRect rectangle,
             double red, double green, double blue, int thickness)
         {
-            var escaped = Validate(text).Replace("\\", "\\\\").Replace("\"", "\\\"");
             var x = Math.Min(rectangle.Left, rectangle.Right);
             var y = Math.Max(rectangle.Top, rectangle.Bottom) + Math.Max(Math.Abs(rectangle.Top - rectangle.Bottom) * 0.1, 1e-6);
             return string.Format(CultureInfo.InvariantCulture,

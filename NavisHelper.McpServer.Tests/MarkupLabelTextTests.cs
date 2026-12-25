@@ -130,9 +130,13 @@ public sealed class MarkupLabelTextTests
         var createFolder = method.IndexOf("folderPath, true,", StringComparison.Ordinal);
         var camera = method.IndexOf("ApplyMarkupSelectionCamera(document", StringComparison.Ordinal);
         var save = method.IndexOf("var saved = SaveCurrentViewpoint", StringComparison.Ordinal);
-        var readback = method.IndexOf("JObject.Parse(document.ActiveView.GetRedlines())", StringComparison.Ordinal);
+        var readback = method.IndexOf("RedlineJsonSanitizer.ParseCollection(document.ActiveView.GetRedlines())", StringComparison.Ordinal);
         Assert.True(validate >= 0 && validate < preview && preview < createFolder && preview < camera);
         Assert.True(save > camera && readback > save);
+        Assert.Contains("values.Any(value => !(value is JObject)", method[readback..]);
+        var sanitizer = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Core", "RedlineJsonSanitizer.cs"));
+        Assert.Contains("DateParseHandling = DateParseHandling.None", sanitizer);
+        Assert.Contains("var root = ParseCollection(json);", sanitizer);
         Assert.Contains("ErrorCodes.SchemaViolation, ex.Message", method[validate..preview]);
         Assert.Contains("(string)value[\"Type\"] == \"RedlineText\"", method[readback..]);
         Assert.Contains("value[\"Text\"]?.Type == JTokenType.String", method[readback..]);
