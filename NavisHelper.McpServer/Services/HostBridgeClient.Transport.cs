@@ -146,7 +146,7 @@ internal sealed partial class HostBridgeClient
                 {
                     var errorCode = GetOptionalString(root, "error_code") ?? ErrorCodes.SchemaViolation;
                     var errorMessage = GetOptionalString(root, "error_message") ?? "Unknown host error.";
-                    if (string.Equals(errorCode, ErrorCodes.HostBusy, StringComparison.OrdinalIgnoreCase))
+                    if (command != HostCommandNames.PrintCurrentView && string.Equals(errorCode, ErrorCodes.HostBusy, StringComparison.OrdinalIgnoreCase))
                     {
                         var retryDelayMs = GetHostBusyRetryDelayMs(hostBusyRetryCount);
                         if (stopwatch.ElapsedMilliseconds + retryDelayMs < effectiveTimeoutMs - HostTimeoutMarginMs)

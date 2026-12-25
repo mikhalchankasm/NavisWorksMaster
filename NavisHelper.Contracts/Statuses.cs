@@ -72,6 +72,7 @@ namespace NavisHelper.Agent.Contracts
         public const string ClashIsolateResult = "clash_isolate_result";
         public const string ClashResetIsolation = "clash_reset_isolation";
         public const string CaptureCurrentView = "capture_current_view";
+        public const string PrintCurrentView = "print_current_view";
         public const string ClashReportStatus = "clash_report_status";
         public const string CancelClashReport = "cancel_clash_report";
         public const string ClashManageTests = "clash_manage_tests";

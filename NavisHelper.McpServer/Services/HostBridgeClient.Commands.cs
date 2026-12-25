@@ -10,6 +10,22 @@ namespace NavisHelper.McpServer.Services;
 
 internal sealed partial class HostBridgeClient
 {
+    public async Task<PrintCurrentViewResponse> PrintCurrentViewAsync(
+        PrintCurrentViewRequest request, CancellationToken cancellationToken, HostTargetOptions target)
+    {
+        if (string.IsNullOrWhiteSpace(target?.InstanceId) || target.InstanceId != target.InstanceId.Trim())
+            throw new HostCallException(ErrorCodes.SchemaViolation, "print_current_view requires an explicit instanceId.");
+        try
+        {
+            return await CallHostAsync<PrintCurrentViewResponse>(HostCommandNames.PrintCurrentView, request, cancellationToken, target);
+        }
+        catch (Exception ex) when (request.Apply && (ex is OperationCanceledException ||
+            ex is HostCallException call && (call.ErrorCode == ErrorCodes.RequestTimeout || call.ErrorCode == ErrorCodes.TransportConnectFailed)))
+        {
+            return new PrintCurrentViewResponse { PrinterName = request.PrinterName, Apply = true, SubmissionState = "unknown" };
+        }
+    }
+
     public Task<CustomPropertiesSetResponse> CustomPropertiesSetAsync(
         CustomPropertiesSetRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {

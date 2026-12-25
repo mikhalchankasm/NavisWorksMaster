@@ -14,6 +14,9 @@ namespace NavisHelper.Agent.Host
         {
             var router = new CommandRouter();
 
+            router.Register<PrintCurrentViewRequest>(HostCommandNames.PrintCurrentView, true,
+                DeserializePayload<PrintCurrentViewRequest>, PrintCurrentViewRoute.Execute);
+
             router.Register<CustomPropertiesSetRequest>(
                 HostCommandNames.CustomPropertiesSet,
                 true,
@@ -971,6 +974,21 @@ namespace NavisHelper.Agent.Host
                     return result;
                 }
             }
+        }
+    }
+
+    internal static class PrintCurrentViewRoute
+    {
+        internal static PrintCurrentViewResponse Execute(Document document, PrintCurrentViewRequest request)
+        {
+            try
+            {
+                return new PrintCurrentViewService().Execute(request, document != null && !document.IsClear,
+                    document?.ActiveView != null,
+                    () => System.Drawing.Printing.PrinterSettings.InstalledPrinters.Cast<string>(),
+                    printer => Autodesk.Navisworks.Api.Application.Automation.Print(printer));
+            }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
         }
     }
 

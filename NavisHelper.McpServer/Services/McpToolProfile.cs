@@ -99,6 +99,7 @@ internal static class McpToolProfile
 
             ["view"] = new[]
             {
+                "print_current_view",
                 "activate_saved_viewpoint",
                 "capture_current_view",
                 "create_viewpoint",

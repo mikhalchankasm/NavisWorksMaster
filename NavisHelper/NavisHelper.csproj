@@ -540,6 +540,7 @@
     <Compile Include="Agent\Services\ClashReportScreenshotSetService.cs" />
     <Compile Include="Agent\Services\ClashIsolationService.cs" />
     <Compile Include="Agent\Services\AtomicScreenshotPublisher.cs" />
+    <Compile Include="Agent\Services\PrintCurrentViewService.cs" />
     <Compile Include="Agent\Services\ClashIsolationDocumentIdentity.cs" />
     <Compile Include="Agent\Services\ClashItemNameService.cs" />
     <Compile Include="Agent\Services\ModelColorSchemeService.cs" />
