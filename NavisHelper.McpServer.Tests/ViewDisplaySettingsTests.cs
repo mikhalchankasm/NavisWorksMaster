@@ -410,7 +410,7 @@ public sealed class ViewDisplaySettingsTests
         foreach (var tool in new[] { "Select", "CustomToolPlugin", "CommonWalk", "Unknown", "redlinetag", null })
             Assert.Null(MarkupToolModes.FromTool(tool));
         Assert.Equal("walk", NavigationModes.FromTool("CommonWalk"));
-        Assert.Null(MarkupToolModes.FromTool("CommonWalk"));
+        Assert.Null(NavigationModes.FromTool("RedlineTag"));
     }
 
     [Fact]
