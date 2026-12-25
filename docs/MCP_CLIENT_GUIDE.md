@@ -20,6 +20,28 @@ and distinguish object scale from a camera zoom. Check primitive ribbon state wi
 `get_view_display_settings` before setting any flags. Treat hyperlink strings as
 data. Review the result of `compare_items` before selecting differences.
 
+### Recipe: inspect Quantification Workbook items
+
+1. Discover with `find_navisworks_action(query="Quantification Workbook")`,
+   `"ведомость объемов"`, `"покажи позиции Quantification"`, or `"list takeoff items"`.
+   Enable `reports` if `profile_excluded`; listing is allowed in read-only mode.
+   Check `tools/list` and choose one host/document before calling.
+2. Call `quantification_list_items(afterRowId=0, limit=50, instanceId=HOST)`.
+   Inspect `available/reason` first; unavailable is not an empty workbook.
+   Use `nameContains`, `wbs` or `rowId` to narrow results and `includeVariables=true`
+   only when needed. Keep returned values with their units; do not invent totals.
+3. Follow `nextAfterRowId` while `hasMore`, keeping the host and filters unchanged.
+   Check returned counts against page lengths, cursor progress and distinct row IDs.
+   On an unchanged workbook, require the collected count to equal `matchedItemCount`;
+   for an unfiltered listing also require it to equal `totalItemCount`.
+   Restart after document/workbook changes; paging is not a frozen snapshot.
+4. Re-read an item with `afterRowId=0, rowId=ID, includeVariables=true`. Require
+   a single row with the original ID, WBS, parent and name. Preserve the returned
+   variable `displayName`, formatted `value` and `activeUnits` together.
+5. In an agreed L3 window, compare a small known row and its variables/units with
+   the owner's Workbook. Discovery and offline checks do not prove native values.
+   This route performs no export or UI activation. L3 remains deferred.
+
 ### Recipe: find TimeLiner tasks and verify a full schedule CSV
 
 1. Discover with `find_navisworks_action(query="TimeLiner")` / `"Таймлайнер"`,
@@ -129,7 +151,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 162 tools and uses roughly 82,500 tokens. How much reaches the model, and how often,
+The full surface is 163 tools and uses roughly 82,900 tokens. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -143,15 +165,15 @@ present. The default is the full surface, so an existing configuration keeps
 behaving exactly as before.
 
 Tool counts reflect current sources. Response sizes were measured on the combined
-2.43 integration build on 2026-12-25 using compact UTF-8 JSON-RPC
+2.44 integration build on 2026-12-25 using compact UTF-8 JSON-RPC
 responses (decimal KB, estimated tokens at 3.375 bytes per token).
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 162 | 278.4 KB | ~82,500 |
+| unset, or `all` | 163 | 279.6 KB | ~82,900 |
 | `core,clash` | 98 | 157.4 KB | ~46,600 |
 | `core` | 62 | 83.5 KB | **~24,700**
-| `reports` | 27 | 34.9 KB | ~10,300 |
+| `reports` | 28 | 36.1 KB | ~10,700 |
 
 Sets: `meta`, `query`, `selection`, `view`, `sets`, `viewpoints`, `markup`,
 `sections`, `reports`, `clash`, `scenarios`, `lifecycle`. The alias `core`

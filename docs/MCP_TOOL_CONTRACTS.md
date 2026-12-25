@@ -11,6 +11,43 @@ Field names below use the MCP/client-facing lower camel case convention. The C# 
 
 `mcp_diagnostics` and `mcp_health_check` expose `protocolVersion`, `mcpServerVersion`, and host `pluginVersion`. `protocolVersion` is the additive MCP-server to in-process-host wire contract version. Host status/health/discovery surfaces expose `hostLogFilePath` when the host plugin can compute the NavisHelper log path. If `mcpServerVersion` and `pluginVersion` differ, reinstall/update the NavisHelper bundle and MCP server from the same distribution package before running write tools.
 
+## `quantification_list_items`
+
+Read-only Quantification Workbook item listing in `reports`, requiring a host and
+active document. Accepts ordinary `instanceId` / `navisworksVersion` targeting and
+remains available in read-only mode. It does not activate a window or change the workbook.
+
+Inputs are `afterRowId=0` (nonnegative 64-bit row ID), `limit=50` (1..100),
+`nameContains=""` (literal case-insensitive name substring), `wbs=""` (exact case-sensitive WBS),
+`rowId=null` (optional exact 64-bit row ID), and `includeVariables=false`.
+Empty string filters mean no restriction. There are no SQL, file, UI, aggregation
+or write arguments. Row IDs are workbook identifiers, not model-tree paths.
+
+The `QuantificationResponse` returns `available`, `reason`, `totalItemCount`,
+`matchedItemCount`, `returnedItemCount`, `items`, `hasMore`, and `nextAfterRowId`.
+Totals describe the workbook, matches describe the filters, and returned count
+describes this page. Counts are independent of the starting cursor except for
+`returnedItemCount`. Each item has `rowId`, nullable `parentId`, `wbs` and `name`.
+With `includeVariables=true`, `variables` contains `name`, `displayName`, the SDK
+display string `value` and enum label `activeUnits` for each variable. Keep values
+and units together. Missing data does not imply zero or dimensionless quantities.
+
+A single read-only scan of the item table is ordered by increasing row ID. The
+reader releases its query before requesting variables for individual rows.
+Limits are 100,000 items, 16,384 UTF-16 code units per string, 4 Mi code units
+for scanned text and 256 variables per returned item. The conservative page
+budget below 1 MiB can shorten a page. A row that cannot fit by itself fails
+the request. Try a smaller scope or omit variables if a row is too large.
+
+Start with `afterRowId=0`; while `hasMore`, pass `nextAfterRowId` as `afterRowId`
+with unchanged filters and the same host/document. The cursor is a row ID, not an
+offset. `available=false` requires reporting `reason`; it does not establish an
+empty workbook. An available empty match is distinct from module unavailability.
+Paging has no snapshot fingerprint: after workbook/document changes, discard
+collected pages and restart. Compare counts and distinct row IDs on an unchanged
+workbook before claiming completeness. See the client guide for safe verification.
+Technical acceptance is offline; runtime availability, values and units await L3.
+
 ## `timeliner_list_tasks` / `timeliner_export_csv`
 
 Both tools belong to `reports`, require an active document, and accept ordinary
@@ -351,6 +388,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `model_files` | Document | Yes | Yes | Yes |
 | `open_latest_navisworks_file` | Host | No | No | No |
 | `print_current_view` | Host | Yes | Yes | Yes |
+| `quantification_list_items` | None | Yes | Yes | No |
 | `refresh_document` | Document | Yes | Yes | No |
 | `required_items` | Document | Yes | Yes | Yes |
 | `reset_appearance` | Document | Yes | Yes | Yes |
