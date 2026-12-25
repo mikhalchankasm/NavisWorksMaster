@@ -21,6 +21,7 @@ namespace NavisHelper.Agent.Services
                 { Id = "system/" + s.ToString(CultureInfo.InvariantCulture), DisplayName = system.DisplayName };
                 for (int l = 0; l < system.Levels.Count; l++)
                 {
+                    if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
                     var level = system.Levels[l];
                     var id = entry.Id + "/level/" + l.ToString(CultureInfo.InvariantCulture);
                     entry.Levels.Add(new GridLevelState { Id = id, DisplayName = level.DisplayName, Elevation = level.Elevation });
@@ -37,7 +38,7 @@ namespace NavisHelper.Agent.Services
         }
 
         // Called only with a fully resolved plan; all lookups precede the first write.
-        public static void Apply(Document document, GridDisplaySettings plan)
+        public static GridDisplayState Apply(Document document, GridDisplaySettings plan)
         {
             var grids = document.Grids;
             var system = grids.Systems[int.Parse(plan.SystemId.Split('/')[1], CultureInfo.InvariantCulture)];
@@ -48,9 +49,15 @@ namespace NavisHelper.Agent.Services
             if (!Equals(system.LockedLevel, level)) grids.SetSystemLockedLevel(system, level);
             if (!Equals(grids.ActiveSystem, system)) grids.ActiveSystem = system;
             if (grids.RenderMode != mode) grids.RenderMode = mode;
-            var after = Read(document);
+            GridDisplayState after;
+            try { after = Read(document); }
+            catch (OperationCanceledException exception)
+            {
+                throw new InvalidOperationException("Grid setters completed but verification was cancelled.", exception);
+            }
             if (after.ActiveSystemId != plan.SystemId || after.Mode != plan.Mode || after.LockedLevelId != plan.LockedLevelId)
                 throw new InvalidOperationException("Grid display readback differs from the request.");
+            return after;
         }
     }
 }

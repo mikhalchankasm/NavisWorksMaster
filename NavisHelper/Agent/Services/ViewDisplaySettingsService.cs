@@ -39,7 +39,9 @@ namespace NavisHelper.Agent.Services
         private const string BackgroundWarning = "The public SDK does not expose full background mode/color readback. " +
             "Background setter completion is not visual verification; inspect the view. No previous background is inferred or cached.";
 
-        public ViewDisplaySettingsState Read(Document document)
+        public ViewDisplaySettingsState Read(Document document) => Read(document, null);
+
+        private static ViewDisplaySettingsState Read(Document document, GridDisplayState verifiedGrids)
         {
             EnsureView(document);
             using (var view = document.CurrentViewpoint.CreateCopy())
@@ -56,7 +58,7 @@ namespace NavisHelper.Agent.Services
                 state.Warnings.Add(BackgroundWarning);
                 try
                 {
-                    state.Grids = GridDisplaySettingsService.Read(document);
+                    state.Grids = verifiedGrids ?? GridDisplaySettingsService.Read(document);
                     if (!state.Grids.Available) state.Warnings.Add("The document has no grid systems.");
                 }
                 catch (Exception exception) when (!(exception is OperationCanceledException))
@@ -77,12 +79,13 @@ namespace NavisHelper.Agent.Services
             response.Warnings.Add(BackgroundWarning);
             if (plan.Grids != null)
             {
+                GridDisplayState verified = null;
                 if (before.Grids == null) throw new AgentCommandException(ErrorCodes.CommandFailed, "Grid state is unavailable.");
                 try
                 {
                     plan.Grids = plan.Grids.Execute(response.Apply, before.Grids, resolved =>
                     {
-                        try { GridDisplaySettingsService.Apply(document, resolved); }
+                        try { verified = GridDisplaySettingsService.Apply(document, resolved); }
                         catch (Exception exception) when (!(exception is OperationCanceledException))
                         {
                             throw new AgentCommandException(ErrorCodes.CommandFailed, exception.Message +
@@ -97,7 +100,7 @@ namespace NavisHelper.Agent.Services
                     try
                     {
                         document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
-                        response.After = Read(document);
+                        response.After = Read(document, verified);
                     }
                     catch (Exception exception)
                     {
