@@ -7,53 +7,49 @@ namespace NavisHelper.Agent.Contracts
 {
     public static class SelectionDeliveryRenderer
     {
-        public static void Write(Stream output, SelectionPropertyReportResponse report, bool includeInternalNames, bool eml)
+        public static void Write(Stream output, SelectionPropertyReportResponse report, bool includeInternalNames, bool eml, Func<string, string> resource)
         {
             if (report == null) throw new ArgumentNullException(nameof(report));
+            string Label(string key) => resource("SelectionDelivery_" + key);
             if (eml)
             {
-                var headers = Encoding.ASCII.GetBytes("MIME-Version: 1.0\r\nSubject: Selection Properties\r\nX-Unsent: 1\r\n"
+                var subject = Convert.ToBase64String(Encoding.UTF8.GetBytes(Label("Title")));
+                var headers = Encoding.ASCII.GetBytes("MIME-Version: 1.0\r\nSubject: =?UTF-8?B?" + subject + "?=\r\nX-Unsent: 1\r\n"
                     + "Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n");
                 output.Write(headers, 0, headers.Length);
                 using (var encoded = new MimeBase64Stream(output))
                 using (var writer = new StreamWriter(encoded, new UTF8Encoding(false), 4096, true))
-                    WriteHtml(writer, report, includeInternalNames);
+                    WriteHtml(writer, report, includeInternalNames, Label);
             }
             else
             {
                 using (var writer = new StreamWriter(output, new UTF8Encoding(false), 4096, true))
-                    WriteHtml(writer, report, includeInternalNames);
+                    WriteHtml(writer, report, includeInternalNames, Label);
             }
         }
 
-        private static void WriteHtml(TextWriter writer, SelectionPropertyReportResponse report, bool internalNames)
+        private static void WriteHtml(TextWriter writer, SelectionPropertyReportResponse report, bool internalNames, Func<string, string> label)
         {
-            writer.Write("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\" />"
-                + "<title>Selection Properties</title><style>"
+            string Html(string key) => System.Net.WebUtility.HtmlEncode(label(key));
+            writer.Write("<!DOCTYPE html><html lang=\"" + Html("Lang") + "\"><head><meta charset=\"utf-8\" />"
+                + "<title>" + Html("Title") + "</title><style>"
                 + "body{font-family:sans-serif}table{border-collapse:collapse;width:100%}"
                 + "th,td{border:1px solid #888;padding:4px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}"
                 + "@media print{@page{size:landscape;margin:12mm}thead{display:table-header-group}tr{break-inside:avoid}}"
-                + "</style></head><body><h1>Selection Properties</h1><p>Rows · ");
-            writer.Write(report.RowCount.ToString(CultureInfo.InvariantCulture));
-            writer.Write("  |  Items shown · ");
-            writer.Write(report.ReturnedItemCount.ToString(CultureInfo.InvariantCulture));
-            writer.Write("  |  Selected · ");
-            writer.Write(report.SelectedItemCount.ToString(CultureInfo.InvariantCulture));
+                + "</style></head><body><h1>" + Html("Title") + "</h1><p>");
+            writer.Write(string.Format(CultureInfo.InvariantCulture, Html("Summary"), report.RowCount, report.ReturnedItemCount, report.SelectedItemCount));
             writer.Write("</p>");
-            if (report.ItemsTruncated || report.PropertiesTruncated || report.RowsTruncated || report.BudgetTruncated)
-            {
-                writer.Write("<p role=\"note\">Partial report · ");
-                if (report.ItemsTruncated) writer.Write("itemsTruncated ");
-                if (report.PropertiesTruncated) writer.Write("propertiesTruncated ");
-                if (report.RowsTruncated) writer.Write("rowsTruncated ");
-                if (report.BudgetTruncated) writer.Write("budgetTruncated ");
-                writer.Write("</p>");
-            }
-            writer.Write("<table><thead><tr><th>Path</th><th>Display name</th><th>Category</th>");
-            if (internalNames) writer.Write("<th>CategoryInternalName</th>");
-            writer.Write("<th>Property</th>");
-            if (internalNames) writer.Write("<th>PropertyInternalName</th>");
-            writer.Write("<th>Value</th><th>Value type</th></tr></thead><tbody>");
+            var reasons = new System.Collections.Generic.List<string>();
+            if (report.ItemsTruncated) reasons.Add(Html("itemsTruncated"));
+            if (report.PropertiesTruncated) reasons.Add(Html("propertiesTruncated"));
+            if (report.RowsTruncated) reasons.Add(Html("rowsTruncated"));
+            if (report.BudgetTruncated) reasons.Add(Html("budgetTruncated"));
+            if (reasons.Count > 0) writer.Write("<p role=\"note\">" + Html("Partial") + string.Join(", ", reasons) + "</p>");
+            writer.Write("<table><thead><tr>");
+            var columns = label("Columns").Split('|');
+            for (var i = 0; i < columns.Length; i++)
+                if (internalNames || (i != 3 && i != 5)) writer.Write("<th>" + System.Net.WebUtility.HtmlEncode(columns[i]) + "</th>");
+            writer.Write("</tr></thead><tbody>");
             foreach (var row in report.Rows)
             {
                 writer.Write("<tr>");

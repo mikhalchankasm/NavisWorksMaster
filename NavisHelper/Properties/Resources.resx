@@ -2635,4 +2635,13 @@ Unique names: {2}</value></data>
   <data name="Panel_Datasmith_Canceled_Status" xml:space="preserve"><value>Datasmith export canceled</value></data>
   <data name="Panel_Datasmith_NotSaved_Status" xml:space="preserve"><value>Save the model first: the saved file is exported, not unsaved changes</value></data>
   <data name="Panel_Datasmith_Unavailable_Status" xml:space="preserve"><value>Datasmith export is unavailable: {0} not found</value></data>
+  <data name="SelectionDelivery_Title" xml:space="preserve"><value>Selection Properties</value></data>
+  <data name="SelectionDelivery_Summary" xml:space="preserve"><value>Rows · {0}  |  Items shown · {1}  |  Selected · {2}</value></data>
+  <data name="SelectionDelivery_Partial" xml:space="preserve"><value>Partial report · </value></data>
+  <data name="SelectionDelivery_itemsTruncated" xml:space="preserve"><value>item limit</value></data>
+  <data name="SelectionDelivery_propertiesTruncated" xml:space="preserve"><value>property limit</value></data>
+  <data name="SelectionDelivery_rowsTruncated" xml:space="preserve"><value>row limit</value></data>
+  <data name="SelectionDelivery_budgetTruncated" xml:space="preserve"><value>size limit</value></data>
+  <data name="SelectionDelivery_Columns" xml:space="preserve"><value>Path|Display name|Category|Category ID|Property|Property ID|Value|Value type</value></data>
+  <data name="SelectionDelivery_Lang" xml:space="preserve"><value>en</value></data>
 </root>

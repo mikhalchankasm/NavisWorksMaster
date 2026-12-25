@@ -247,7 +247,8 @@ namespace NavisHelper.Agent.Services
             else if (format == "html" || format == "eml")
             {
                 AtomicExport.Write(outputPath, request.Overwrite == true, file =>
-                    SelectionDeliveryRenderer.Write(file, report, request.IncludeInternalNames == true, format == "eml"));
+                    SelectionDeliveryRenderer.Write(file, report, request.IncludeInternalNames == true, format == "eml",
+                        global::NavisHelper.Core.Localization.UiLocalizationService.Current.GetString));
             }
             else
             {

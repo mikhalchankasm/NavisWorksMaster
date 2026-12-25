@@ -2635,4 +2635,13 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Datasmith_Canceled_Status" xml:space="preserve"><value>Экспорт в Datasmith отменён</value></data>
   <data name="Panel_Datasmith_NotSaved_Status" xml:space="preserve"><value>Сначала сохраните модель: экспортируется сохранённый файл, без несохранённых изменений</value></data>
   <data name="Panel_Datasmith_Unavailable_Status" xml:space="preserve"><value>Экспорт в Datasmith недоступен: не найден {0}</value></data>
+  <data name="SelectionDelivery_Title" xml:space="preserve"><value>Свойства выделения</value></data>
+  <data name="SelectionDelivery_Summary" xml:space="preserve"><value>Строк · {0}  |  Показано объектов · {1}  |  Выбрано · {2}</value></data>
+  <data name="SelectionDelivery_Partial" xml:space="preserve"><value>Неполный отчёт · </value></data>
+  <data name="SelectionDelivery_itemsTruncated" xml:space="preserve"><value>лимит объектов</value></data>
+  <data name="SelectionDelivery_propertiesTruncated" xml:space="preserve"><value>лимит свойств</value></data>
+  <data name="SelectionDelivery_rowsTruncated" xml:space="preserve"><value>лимит строк</value></data>
+  <data name="SelectionDelivery_budgetTruncated" xml:space="preserve"><value>лимит размера</value></data>
+  <data name="SelectionDelivery_Columns" xml:space="preserve"><value>Путь|Имя|Категория|ID категории|Свойство|ID свойства|Значение|Тип значения</value></data>
+  <data name="SelectionDelivery_Lang" xml:space="preserve"><value>ru</value></data>
 </root>

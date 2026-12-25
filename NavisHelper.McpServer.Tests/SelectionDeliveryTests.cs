@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net.Mime;
 using System.Text;
 using System.Xml.Linq;
@@ -21,14 +20,7 @@ public sealed class SelectionDeliveryTests
         var row = report.Rows[0];
         row.Path = @"C:\Модель\Этаж <1>\Насос & A";
         row.Value = "-1234.567890123456789";
-        var previous = CultureInfo.CurrentCulture;
-        string html;
-        try
-        {
-            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("ru-RU");
-            html = Encoding.UTF8.GetString(Render(report, internalNames, false));
-        }
-        finally { CultureInfo.CurrentCulture = previous; }
+        var html = Encoding.UTF8.GetString(Render(report, internalNames, false));
         var document = XDocument.Parse(html);
         Assert.Equal(internalNames ? 8 : 6, document.Descendants("th").Count());
         Assert.Equal(internalNames ? 8 : 6, document.Descendants("td").Count());
@@ -45,7 +37,7 @@ public sealed class SelectionDeliveryTests
         Assert.Contains("@media print", html);
         Assert.Contains("thead{display:table-header-group}", html);
         Assert.Contains("Rows · 1  |  Items shown · 2  |  Selected · 3", html);
-        Assert.Equal(internalNames, html.Contains("<th>CategoryInternalName</th>", StringComparison.Ordinal));
+        Assert.Equal(internalNames, html.Contains("<th>Category ID</th>", StringComparison.Ordinal));
         Assert.DoesNotContain("Partial report", html);
     }
 
@@ -59,7 +51,7 @@ public sealed class SelectionDeliveryTests
         var report = Report();
         typeof(SelectionPropertyReportResponse).GetProperty(char.ToUpperInvariant(flag[0]) + flag[1..])!.SetValue(report, true);
         var html = XDocument.Parse(Encoding.UTF8.GetString(Render(report, false, false)));
-        Assert.Contains(flag, html.Descendants("p").Single(p => (string)p.Attribute("role") == "note").Value);
+        Assert.Contains(English("SelectionDelivery_" + flag), html.Descendants("p").Single(p => (string)p.Attribute("role") == "note").Value);
     }
 
     [Theory]
@@ -82,7 +74,7 @@ public sealed class SelectionDeliveryTests
         Assert.Equal(5, headers.Count);
         Assert.Equal("1.0", headers["MIME-Version"]);
         Assert.Equal("1", headers["X-Unsent"]);
-        Assert.Equal("Selection Properties", headers["Subject"]);
+        Assert.Equal("Selection Properties", Encoding.UTF8.GetString(Convert.FromBase64String(headers["Subject"][10..^2])));
         Assert.Equal("base64", headers["Content-Transfer-Encoding"]);
         var contentType = new ContentType(headers["Content-Type"]);
         Assert.Equal("text/html", contentType.MediaType);
@@ -110,14 +102,14 @@ public sealed class SelectionDeliveryTests
         {
             File.WriteAllBytes(path, original);
             Assert.Throws<IOException>(() => AtomicExport.Write(path, true, stream =>
-                SelectionDeliveryRenderer.Write(new FailingStream(stream), Report(), true, format == "eml")));
+                SelectionDeliveryRenderer.Write(new FailingStream(stream), Report(), true, format == "eml", English)));
             Assert.Equal(original, File.ReadAllBytes(path));
             Assert.Single(folder.GetFiles());
             Assert.Throws<IOException>(() => AtomicExport.Write(path, false, stream =>
-                SelectionDeliveryRenderer.Write(stream, Report(), true, format == "eml")));
+                SelectionDeliveryRenderer.Write(stream, Report(), true, format == "eml", English)));
             Assert.Equal(original, File.ReadAllBytes(path));
             Assert.Single(folder.GetFiles());
-            AtomicExport.Write(path, true, stream => SelectionDeliveryRenderer.Write(stream, Report(), true, format == "eml"));
+            AtomicExport.Write(path, true, stream => SelectionDeliveryRenderer.Write(stream, Report(), true, format == "eml", English));
             Assert.Equal(Render(Report(), true, format == "eml"), File.ReadAllBytes(path));
             Assert.Single(folder.GetFiles());
         }
@@ -158,6 +150,24 @@ public sealed class SelectionDeliveryTests
         Assert.Equal("Rows · 0  |  Items shown · 0  |  Selected · 0", html.Descendants("p").Single().Value);
     }
 
+    private static readonly Func<string, string> English = Labels("");
+    private static Func<string, string> Labels(string suffix)
+    {
+        var xml = XDocument.Load(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Properties", "Resources" + suffix + ".resx"));
+        var labels = xml.Descendants("data").ToDictionary(d => d.Attribute("name")!.Value, d => d.Element("value")!.Value);
+        return key => labels[key];
+    }
+    [Fact]
+    public void RussianHeadingsAndSummary()
+    {
+        using var stream = new MemoryStream();
+        SelectionDeliveryRenderer.Write(stream, Report(), false, false, Labels(".ru"));
+        var page = XDocument.Parse(Encoding.UTF8.GetString(stream.ToArray()));
+        Assert.Equal("Свойства выделения", page.Descendants("h1").Single().Value);
+        Assert.Contains("Строк · 1", page.Descendants("p").Single().Value);
+        Assert.Equal("Путь", page.Descendants("th").First().Value);
+    }
+
     private static SelectionPropertyReportResponse Report() => new()
     {
         RowCount = 1, ReturnedItemCount = 2, SelectedItemCount = 3,
@@ -168,7 +178,7 @@ public sealed class SelectionDeliveryTests
     private static byte[] Render(SelectionPropertyReportResponse report, bool internalNames, bool eml)
     {
         using var stream = new MemoryStream();
-        SelectionDeliveryRenderer.Write(stream, report, internalNames, eml);
+        SelectionDeliveryRenderer.Write(stream, report, internalNames, eml, English);
         Assert.True(stream.CanWrite);
         return stream.ToArray();
     }
