@@ -12,6 +12,21 @@ namespace NavisHelper.McpServer.Tests;
 
 public sealed class ClashCommentFilterTests
 {
+    [Fact]
+    public void SearchDoesNotSplitSurrogatePairs()
+    {
+        var tail = new string('y', 600);
+        var first = "😀" + new string('x', 498) + "A" + tail;
+        var last = new string('x', 499) + "A" + new string('x', 499) + "😀" + tail;
+        var results = Select([Comment(first), Comment(last)], "a");
+        Assert.Equal(2, results.Comments.Count);
+        foreach (var row in results.Comments)
+        {
+            Assert.Contains("A", row.Body);
+            Assert.DoesNotContain("�", System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(row.Body)));
+        }
+    }
+
     private const string Prefix = "[NavisHelper Ignore] ";
     private static ClashCommentInfo Comment(string body) => new()
     {
@@ -158,7 +173,7 @@ public sealed class ClashCommentFilterTests
         Assert.Contains("request.IncludeComments == true && !searchComments", listing, StringComparison.Ordinal);
         Assert.Contains("row.MatchingCommentCount = comments.MatchedCount;", listing, StringComparison.Ordinal);
         var reader = File.ReadAllText(Path.Combine(services, "ClashReportService.DataSupport.cs"));
-        Assert.Contains("Body = searching ? comment.Body : SafeString(() => comment.Body)", reader, StringComparison.Ordinal);
+        Assert.Contains("var body = searching ? comment.Body : SafeString(() => comment.Body)", reader, StringComparison.Ordinal);
         Assert.Contains("if (searching)\n                    throw new AgentCommandException(ErrorCodes.CommandFailed,",
             reader.Replace("\r\n", "\n"), StringComparison.Ordinal);
         Assert.Contains("IgnoreCommentPrefix, 20, 1000, commentContains)", reader, StringComparison.Ordinal);

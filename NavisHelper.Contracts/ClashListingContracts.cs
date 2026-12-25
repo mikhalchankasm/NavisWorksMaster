@@ -266,10 +266,17 @@ namespace NavisHelper.Agent.Contracts
                     {
                         var match = body.IndexOf(commentContains, StringComparison.OrdinalIgnoreCase);
                         var excerptStart = Math.Max(0, match - (maxBodyChars - commentContains.Length) / 2);
-                        body = body.Substring(excerptStart, Math.Min(maxBodyChars, body.Length - excerptStart));
+                        if (char.IsLowSurrogate(body[excerptStart])) excerptStart++;
+                        var length = Math.Min(maxBodyChars, body.Length - excerptStart);
+                        if (length > 0 && char.IsHighSurrogate(body[excerptStart + length - 1])) length--;
+                        body = body.Substring(excerptStart, length);
                     }
                     else
-                        body = body.Substring(0, maxBodyChars - 1) + "…";
+                    {
+                        var length = maxBodyChars - 1;
+                        if (length > 0 && char.IsHighSurrogate(body[length - 1])) length--;
+                        body = body.Substring(0, length) + "…";
+                    }
                     result.Truncated = true;
                 }
                 result.Comments.Add(new ClashCommentInfo

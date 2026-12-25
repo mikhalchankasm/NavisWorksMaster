@@ -287,9 +287,17 @@ namespace NavisHelper.Agent.Services
                 {
                     if (comment == null)
                         continue;
+                    var body = searching ? comment.Body : SafeString(() => comment.Body);
+                    if (searching && (string.IsNullOrWhiteSpace(body) ||
+                        body.StartsWith(ClashWorkflowService.IgnoreCommentPrefix, StringComparison.OrdinalIgnoreCase) ||
+                        body.IndexOf(commentContains, StringComparison.OrdinalIgnoreCase) < 0))
+                    {
+                        comments.Add(new ClashCommentInfo { Body = body });
+                        continue;
+                    }
                     comments.Add(new ClashCommentInfo
                     {
-                        Body = searching ? comment.Body : SafeString(() => comment.Body),
+                        Body = body,
                         // Author is a string up to 2026 and an Assignee in 2027.
                         Author = searching ? GetClashAssignee(comment.Author) : SafeString(() => GetClashAssignee(comment.Author)),
                         Status = searching ? comment.Status.ToString() : SafeString(() => comment.Status.ToString()),
