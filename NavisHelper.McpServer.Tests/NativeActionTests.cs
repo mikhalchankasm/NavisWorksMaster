@@ -178,8 +178,8 @@ public sealed class NativeActionTests
     [Theory]
     [InlineData("Текущая точка обзора", "current_viewpoint_info", "missing fields remain unknown")]
     [InlineData("Current viewpoint", "current_viewpoint_info", "missing fields remain unknown")]
-    [InlineData("Сохранить точку обзора", "create_viewpoint", "name required (ask user)")]
-    [InlineData("Save viewpoint", "create_viewpoint", "name required (ask user)")]
+    [InlineData("Сохранить точку обзора", "create_viewpoint", "name required")]
+    [InlineData("Save viewpoint", "create_viewpoint", "name required")]
     [InlineData("Сохраненные точки обзора", "list_saved_viewpoints", "includeItemIds=true")]
     [InlineData("Saved viewpoints", "list_saved_viewpoints", "includeItemIds=true")]
     [InlineData("Активировать сохраненную точку обзора", "activate_saved_viewpoint", "pathOrName required")]
@@ -194,6 +194,8 @@ public sealed class NativeActionTests
     [InlineData("Move saved viewpoint", "saved_viewpoints_manage", "operation=move")]
     [InlineData("Редактировать текущую точку обзора", "viewpoint_set_camera", "inspect current_viewpoint_info first")]
     [InlineData("Edit current viewpoint", "viewpoint_set_camera", "inspect current_viewpoint_info first")]
+    [InlineData("Параметры фона", "set_view_display_settings", "background required")]
+    [InlineData("Управление точками обзора", "saved_viewpoints_manage", "choose operation")]
     [InlineData("Поле зрения", "viewpoint_set_camera", "heightField required")]
     [InlineData("Field of view", "viewpoint_set_camera", "heightField required")]
     [InlineData("Освещение", "get_view_display_settings", "read lighting and renderStyle")]
@@ -253,7 +255,7 @@ public sealed class NativeActionTests
         var hint = Assert.Single(Find(label)).Parameters;
         Assert.Contains("position, up and projection required", hint);
         Assert.Contains("exactly one target or direction", hint);
-        Assert.Contains("ask for unavailable camera fields", hint);
+        Assert.Contains("resolve missing camera inputs", hint);
         if (label != "Поле зрения") return;
         Assert.Contains("perspective vertical radians, 0 < value < pi", hint);
         Assert.Contains("orthographic extent in document units", hint);

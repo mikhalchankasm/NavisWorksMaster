@@ -31,14 +31,14 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Compare items", "сравнение|сравнить|сравнить объекты|compare", "compare_items", "leftHandle and rightHandle required, apply=false"),
         new("Current viewpoint", "текущая точка обзора|информация о текущей точке обзора|viewpoint|точка обзора", "current_viewpoint_info",
             "read available current camera properties; missing fields remain unknown"),
-        new("Save viewpoint", "сохранить точку обзора|save current viewpoint", "create_viewpoint",
-            "name required (ask user), choose folderPath, apply=false (preview); verify with list_saved_viewpoints after apply"),
+        new("Save viewpoint", "сохрани точку обзора|сохранить точку обзора|save current viewpoint", "create_viewpoint",
+            "name required, choose folderPath, apply=false (preview); verify with list_saved_viewpoints after apply"),
         new("Saved viewpoints", "сохраненные точки обзора|список точек обзора|list saved viewpoints|viewpoint|точка обзора", "list_saved_viewpoints",
             "includeItemIds=true; follow nextOffset while truncated; listing does not activate a view"),
         new("Activate saved viewpoint", "активировать точку обзора|активировать сохраненную точку обзора|открыть точку обзора|activate viewpoint",
             "activate_saved_viewpoint",
             "pathOrName required (exact path or unique name from list_saved_viewpoints), apply=false; inspect current_viewpoint_info after apply"),
-        new("Manage saved viewpoints", "управление сохраненными точками обзора|manage viewpoints", "saved_viewpoints_manage",
+        new("Manage saved viewpoints", "управление точками обзора|управление сохраненными точками обзора|manage viewpoints", "saved_viewpoints_manage",
             "choose operation: create_folder, delete_folder, delete, delete_many, rename, rename_many or move; " +
             "inspect list_saved_viewpoints and operation-specific inputs, apply=false; refresh listing after apply"),
         new("Rename saved viewpoint", "переименовать точку обзора|rename viewpoint", "saved_viewpoints_manage",
@@ -48,15 +48,15 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Move saved viewpoint", "переместить точку обзора|move viewpoint", "saved_viewpoints_manage",
             "operation=move, itemId from fresh list_saved_viewpoints, choose targetFolderPath, apply=false; refresh listing after apply"),
         new("Edit current viewpoint", "редактировать текущую точку обзора|edit current camera", "viewpoint_set_camera",
-            "inspect current_viewpoint_info first; position, up and projection required, exactly one target or direction; " +
-            "ask for unavailable camera fields, apply=false; verify available camera fields with current_viewpoint_info after apply"),
+            "inspect current_viewpoint_info first; operation=exact, position, up and projection required, exactly one target or direction; " +
+            "resolve missing camera inputs, apply=false; verify available camera fields with current_viewpoint_info after apply"),
         new("Field of view", "поле зрения|camera field of view|fov", "viewpoint_set_camera",
-            "inspect current_viewpoint_info first; position, up and projection required, exactly one target or direction; " +
+            "inspect current_viewpoint_info first; operation=exact, position, up and projection required, exactly one target or direction; " +
             "heightField required (perspective vertical radians, 0 < value < pi; orthographic extent in document units); " +
-            "ask for unavailable camera fields, apply=false; verify heightField with current_viewpoint_info only when available"),
+            "resolve missing camera inputs, apply=false; verify heightField with current_viewpoint_info only when available"),
         new("View display settings", "параметры отображения|настройки отображения|освещение|lighting|стиль визуализации|render style|фон|background",
             "get_view_display_settings", "read lighting and renderStyle; background readback unavailable (backgroundReadbackAvailable is false)"),
-        new("Set background", "изменить фон|установить фон|change background", "set_view_display_settings",
+        new("Set background", "параметры фона|background settings|изменить фон|установить фон|change background", "set_view_display_settings",
             "background required: mode plain with 1 color, graduated with 2 colors, horizon with 4 colors (perspective 3D only); " +
             "colors are #RRGGBB, apply=false; no background readback; backgroundSetterCompleted is setter completion only, verify visually"),
         new("Full lights", "полное освещение", "set_view_display_settings",
