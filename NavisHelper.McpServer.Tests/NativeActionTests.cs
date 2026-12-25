@@ -156,6 +156,8 @@ public sealed class NativeActionTests
         Assert.Contains("navishelper_selection_sets_v1 JSON only", transfer);
         Assert.Contains("empty means entire tree", transfer);
         Assert.Contains("review remapping before apply", transfer);
+        Assert.DoesNotContain("importPath", transfer);
+        Assert.Contains("filters do not scope JSON import", transfer);
     }
 
     [Theory]

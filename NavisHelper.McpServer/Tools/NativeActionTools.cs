@@ -85,7 +85,7 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
             "immediate full Saved Viewpoints tree listing export, no preview; no rendered HTML/PDF or screenshot report"),
         new("Transfer search sets", "экспорт наборов поисковых запросов|перенос поисковых наборов|перенести поисковые наборы|перенос наборов поиска", "transfer_selection_sets",
             "includeSearchSets=true, includeSelectionSets=false, apply=false; choose sourceInstanceId plus targetInstanceId, " +
-            "sourceInstanceId plus exportPath (.json), or importPath (.json) plus targetInstanceId; optional setNames/folderPath, empty means entire tree; " +
+            "sourceInstanceId plus exportPath (.json); optional setNames/folderPath, empty means entire tree; filters do not scope JSON import; " +
             "navishelper_selection_sets_v1 JSON only, no native Search Sets XML; conflictPolicy=skip, remapIdMode=auto; review remapping before apply"),
         new("Reset temporary appearance", "temporary appearance|reset temporary colors|сбросить временные цвета|сбросить временную раскраску|сбросить временную окраску|" +
             "убери временную окраску оставь постоянную",
