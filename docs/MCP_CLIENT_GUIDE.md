@@ -38,7 +38,8 @@ data. Review the result of `compare_items` before selecting differences.
    as `H` and `totalTaskCount` as `N`; follow `nextOffset` while `hasMore`, passing
    `expectedSha256=H` and the same host on every subsequent page. Require identical
    hashes/counts, `matchedTaskCount=N`, and a sum of `returnedTaskCount` equal to `N`.
-   Keep every task keyed by `indexPath`; a filtered page still hashes the entire
+   Require `N` distinct `indexPath` values across all pages and keep the tasks keyed
+   by that path. A filtered page still hashes the entire
    schedule and cannot verify the full CSV by itself.
 4. With protected-mode host approval even for preview, call
    `timeliner_export_csv(outputPath=PATH, apply=false, overwrite=false, instanceId=HOST)`
@@ -50,6 +51,7 @@ data. Review the result of `compare_items` before selecting differences.
    `outputPath`, and matching `fileSizeBytes`. Read that host's file: hash its exact
    bytes including the BOM and require the same digest. Parse CSV records, allowing
    quoted multiline fields; require exactly `N` data records, excluding the header.
+   Require unique CSV `indexPath` values and the same set of paths as the listing.
    Compare every row to the collected task at `indexPath`, including parent/depth,
    name, IDs, type/status, enabled, all planned/actual dates, progress and cost.
    Preserve null versus empty, undo the specified text escape, and use invariant
