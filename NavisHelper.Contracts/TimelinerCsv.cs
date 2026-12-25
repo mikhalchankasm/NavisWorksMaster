@@ -254,10 +254,11 @@ namespace NavisHelper.Agent.Contracts
                 throw new ArgumentException("The CSV path must be fully qualified.");
             var characters = 0;
             ValidateText(path, ref characters);
-            // UNC roots can omit the separator after the share.
-            var start = root.Length;
-            if (start < path.Length && path[start] == Path.DirectorySeparatorChar && root.StartsWith(@"\\", StringComparison.Ordinal)) start++;
-            foreach (var part in path.Substring(start).Split(new[] { '\\', '/' }))
+            // Validate the server and share too, including roots without a final separator.
+            var unc = path.StartsWith(@"\\", StringComparison.Ordinal);
+            var parts = path.Substring(unc ? 2 : root.Length).Split(new[] { '\\', '/' });
+            if (unc && parts.Length < 3) throw new ArgumentException("The CSV path requires a file under the share.");
+            foreach (var part in parts)
             {
                 var name = part.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
                 if (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal) || part.EndsWith(" ", StringComparison.Ordinal) ||

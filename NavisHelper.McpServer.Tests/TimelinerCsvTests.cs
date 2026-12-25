@@ -203,6 +203,9 @@ public sealed class TimelinerCsvTests : IDisposable
         const string path = @"\\server\share\reports\schedule.csv";
         Assert.Equal(path, TimelinerCsv.NormalizePath(path));
         Assert.Throws<ArgumentException>(() => TimelinerCsv.NormalizePath(@"\\server\share\..\schedule.csv"));
+        Assert.Throws<ArgumentException>(() => TimelinerCsv.NormalizePath(@"\\server\share.\report.csv"));
+        Assert.Throws<ArgumentException>(() => TimelinerCsv.NormalizePath(@"\\server \share\report.csv"));
+        Assert.Throws<ArgumentException>(() => TimelinerCsv.NormalizePath(@"\\server\share.csv"));
     }
 
     [Fact]
@@ -237,7 +240,10 @@ public sealed class TimelinerCsvTests : IDisposable
             case 10: snapshot.Tasks[0] = null!; break;
             case 11: snapshot.Tasks = null!; break;
             case 12: snapshot.Tasks[0].Name = new string('x', 4 * 1024 * 1024); break;
-            case 13: snapshot.Tasks = Enumerable.Repeat(snapshot.Tasks[0], 100001).ToList(); break;
+            case 13:
+                snapshot.Tasks = Enumerable.Range(0, 100001)
+                    .Select(i => new TimelinerTaskInfo { IndexPath = i.ToString(CultureInfo.InvariantCulture) }).ToList();
+                break;
         }
         Assert.Throws<InvalidDataException>(() => TimelinerCsv.Fingerprint(snapshot));
         File.WriteAllText(Target, "previous");
