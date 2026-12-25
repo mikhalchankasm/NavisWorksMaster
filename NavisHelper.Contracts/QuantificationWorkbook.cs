@@ -183,7 +183,7 @@ namespace NavisHelper.Agent.Contracts
                     ActiveUnits = Text(units?.ToString(), ref characters)
                 };
                 bytes += 128 + TextBytes(value.Name) + TextBytes(value.DisplayName) + TextBytes(value.Value) + TextBytes(value.ActiveUnits);
-                CheckPage(bytes);
+                if (bytes > MaximumPageBytes) break; // Caller defers this whole row or rejects it on an empty page.
                 result.Add(value);
             }
             CheckDeadline();
@@ -224,11 +224,6 @@ namespace NavisHelper.Agent.Contracts
 
         // Conservative compact JSON budget, including escaped UTF-16 code units.
         private static long TextBytes(string text) { return text == null ? 4 : 2 + 6L * text.Length; }
-        private static void CheckPage(long bytes)
-        {
-            if (bytes > MaximumPageBytes) throw new InvalidDataException("Quantification page byte limit exceeded.");
-        }
-
         private static object Get(object target, string name)
         {
             CheckDeadline();
@@ -244,7 +239,8 @@ namespace NavisHelper.Agent.Contracts
             CheckDeadline();
             if (target == null) throw new NotSupportedException();
             var method = target.GetType().GetMethod(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.ExactBinding, null, types, null);
-            if (method == null) throw new NotSupportedException();
+            if (method == null || method.ContainsGenericParameters || method.ReturnType == typeof(void)
+                || (name == "ValueToDisplayString" && method.ReturnType != typeof(string))) throw new NotSupportedException();
             var parameters = method.GetParameters();
             for (var i = 0; i < types.Length; i++)
                 if (parameters[i].ParameterType != types[i]) throw new NotSupportedException();

@@ -256,6 +256,18 @@ public sealed class QuantificationWorkbookTests
     }
 
     [Fact]
+    public void OversizedSecondItemDoesNotHideTheFirst()
+    {
+        var doc = Rows(Row(1, "small"), Row(9, "large"));
+        doc.Takeoff!.Items.VariableSource = id => Enumerable.Repeat(new Variable { Value = new string('x', 16384) }, id == 1 ? 1 : 11);
+        var first = QuantificationWorkbook.List(doc, new() { IncludeVariables = true });
+        Assert.Equal(1, Assert.Single(first.Items).RowId);
+        Assert.True(first.HasMore);
+        Assert.Equal(1, first.NextAfterRowId);
+        Assert.Throws<InvalidDataException>(() => QuantificationWorkbook.List(doc, new() { IncludeVariables = true, AfterRowId = 1 }));
+    }
+
+    [Fact]
     public void VariableFailuresDiscardRowsAndDisposeEnumerators()
     {
         var doc = Rows(Row(1, "first"), Row(2, "second"));
