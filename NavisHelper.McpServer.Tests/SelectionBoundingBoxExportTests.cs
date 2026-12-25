@@ -170,7 +170,7 @@ public sealed class SelectionBoundingBoxExportTests
     [InlineData(@"C:\out\props.txt", "csv", "outputPath must end in .csv when format is csv.")]
     [InlineData(@"C:\out\props.xlsx", "csv", "outputPath must end in .csv when format is csv.")]
     [InlineData(@"C:\out\props.csv", "xlsx", "outputPath must end in .xlsx when format is xlsx.")]
-    [InlineData(@"C:\out\props.json", "json", "Only csv and xlsx formats are supported.")]
+    [InlineData(@"C:\out\props.json", "json", "Only csv, xlsx, html and eml formats are supported.")]
     [InlineData(@"C:\out\props.csv", "", null)]
     [InlineData(@"C:\out\props.CSV", "csv", null)]
     [InlineData(@"C:\out\props.xlsx", "xlsx", null)]

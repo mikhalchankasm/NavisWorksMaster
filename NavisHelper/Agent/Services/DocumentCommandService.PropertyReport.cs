@@ -244,6 +244,11 @@ namespace NavisHelper.Agent.Services
                 var csv = BuildSelectionPropertiesCsv(report, request.IncludeInternalNames == true);
                 AtomicExport.WriteText(outputPath, request.Overwrite == true, csv);
             }
+            else if (format == "html" || format == "eml")
+            {
+                AtomicExport.Write(outputPath, request.Overwrite == true, file =>
+                    SelectionDeliveryRenderer.Write(file, report, request.IncludeInternalNames == true, format == "eml"));
+            }
             else
             {
                 AtomicExport.Write(outputPath, request.Overwrite == true, file =>
