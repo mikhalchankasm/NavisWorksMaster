@@ -59,6 +59,33 @@ Audit/paged responses echo `offset`. Pages also stop at a conservative 512 KiB
 serialized row budget; `nextOffset` advances only over returned rows. A single oversized
 row fails explicitly. Keep the saved tree unchanged while paging.
 
+`includeComments=true` adds `comments` to folders and views, with pages limited to
+100 rows. `commentContains` is a literal, ordinal case-insensitive body substring
+(1..256 characters, not blank); `commentId` is an exact SDK `Comment.Id`, supplied
+as a canonical unsigned decimal **string**, without signs, spaces or leading zeros
+(except `"0"`). IDs cover UInt64, preserving both the 2024–2026 Int64 and 2027 UInt64
+SDK representations without JSON numeric precision loss. Both filters imply comment
+inclusion even if `includeComments=false`; when combined they match the same comment.
+All stored comments are searched before preview truncation, including older comments.
+Internal ignore-rule payloads and `[NavisHelper Ignore] ` records are excluded from
+previews, search and counts. Invalid filters fail with `SCHEMA_VIOLATION`; unreadable
+comment collections or required comment fields fail the call rather than looking empty.
+
+Each `comments` contains `totalCount` (visible comments), `matchedCount` (matching both
+filters, or all visible comments), `returnedCount`, `truncated` and `items` in stored
+order. At most 20 matching comments are returned: each has `id` (decimal string),
+`author` (up to 256 characters), `body` (up to 1000), `status` (up to 128), and
+`truncated` for shortened fields. Body previews include the matching substring,
+with up to 100 preceding characters. Collection truncation also covers shortened
+fields. Author strings and SDK author objects with `DisplayName` are supported.
+
+With filters, `totalItemCount` still counts the original tree; `matchedItemCount`
+counts matching folders/views. `offset`/`nextOffset` count matching rows in original
+tree order. IDs, paths, indices and audit association retain original tree identity,
+including duplicate names. Without filters, existing pagination is unchanged.
+Comment reads never activate a viewpoint or modify the document. L3 is deferred;
+offline tests provide technical acceptance, not Autodesk runtime confirmation.
+
 The audit reads only stored camera `position`, `projection`, `heightField`
 (orthographic vertical span in document units, perspective vertical angle in radians),
 `clippingEnabled` and `clippingMode`. Existing override flags remain on each row.

@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using NavisHelper.Agent.Contracts;
 using Newtonsoft.Json;
@@ -10,17 +12,36 @@ namespace NavisHelper.Agent.Services
     internal static class SavedViewpointAuditReader
     {
         internal static ListSavedViewpointsResponse Page(IList<SavedViewpointItemInfo> rows,
-            ListSavedViewpointsRequest request, Func<int, SavedViewpointAuditInfo> readAudit)
+            ListSavedViewpointsRequest request, Func<int, SavedViewpointAuditInfo> readAudit,
+            Func<int, SavedViewpointCommentsInfo> readComments = null)
         {
+            ValidateCommentFilters(request);
             var audit = request.IncludeAudit == true;
+            var filtered = request.CommentContains != null || request.CommentId != null;
+            var includeComments = filtered || request.IncludeComments == true;
+            if (includeComments && readComments == null) throw new InvalidOperationException("Stored comment reader is unavailable.");
             var offset = Math.Max(0, request.Offset.GetValueOrDefault());
-            var limit = Math.Max(1, Math.Min(audit ? 100 : 1000, request.Limit.GetValueOrDefault(200)));
+            var limit = Math.Max(1, Math.Min(audit || includeComments ? 100 : 1000, request.Limit.GetValueOrDefault(200)));
+            var indices = new List<int>();
+            var comments = new Dictionary<int, SavedViewpointCommentsInfo>();
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (filtered)
+                {
+                    var review = readComments(i);
+                    if (review.MatchedCount == 0) continue;
+                    if (indices.Count >= offset && indices.Count - offset < limit) comments.Add(i, review);
+                }
+                indices.Add(i);
+            }
             var items = new List<SavedViewpointItemInfo>();
             var bytes = 0;
-            for (var i = offset; i < rows.Count && items.Count < limit; i++)
+            for (var i = offset; i < indices.Count && items.Count < limit; i++)
             {
-                var row = rows[i];
-                row.Audit = audit && row.Type == "SavedViewpoint" ? readAudit(i) : null;
+                var index = indices[i];
+                var row = rows[index];
+                row.Audit = audit && row.Type == "SavedViewpoint" ? readAudit(index) : null;
+                row.Comments = includeComments ? (filtered ? comments[index] : readComments(index)) : null;
                 if (request.IncludeItemIds == false) row.ItemId = null;
                 // Leave headroom below the 4 MiB pipe frame, including JSON escaping overhead.
                 var size = Encoding.UTF8.GetByteCount(JsonConvert.SerializeObject(row));
@@ -32,14 +53,77 @@ namespace NavisHelper.Agent.Services
                 bytes += size;
                 items.Add(row);
             }
-            var next = Math.Min(offset, rows.Count) + items.Count;
+            var next = Math.Min(offset, indices.Count) + items.Count;
             return new ListSavedViewpointsResponse
             {
                 TotalItemCount = rows.Count, ReturnedItemCount = items.Count, Items = items,
-                Truncated = next < rows.Count,
-                Offset = audit || request.Offset.HasValue ? (int?)offset : null,
-                NextOffset = next < rows.Count ? (int?)next : null,
+                MatchedItemCount = filtered ? (int?)indices.Count : null,
+                Truncated = next < indices.Count,
+                Offset = audit || includeComments || request.Offset.HasValue ? (int?)offset : null,
+                NextOffset = next < indices.Count ? (int?)next : null,
             };
+        }
+
+        internal static void ValidateCommentFilters(ListSavedViewpointsRequest request)
+        {
+            if (request.CommentContains != null &&
+                (string.IsNullOrWhiteSpace(request.CommentContains) || request.CommentContains.Length > 256))
+                throw new ArgumentException("commentContains must contain 1..256 nonblank characters.");
+            if (request.CommentId != null &&
+                (!ulong.TryParse(request.CommentId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ||
+                 id.ToString(CultureInfo.InvariantCulture) != request.CommentId))
+                throw new ArgumentException("commentId must be a canonical unsigned decimal SDK Comment.Id (UInt64).");
+        }
+
+        internal static SavedViewpointCommentsInfo ReadComments(object saved, ListSavedViewpointsRequest request)
+        {
+            var result = new SavedViewpointCommentsInfo();
+            try
+            {
+                var stored = CommentField(saved, "Comments") as IEnumerable;
+                if (stored == null) throw new InvalidOperationException("Stored comment collection is unavailable.");
+                foreach (var comment in stored)
+                {
+                    if (comment == null) throw new InvalidOperationException("Stored comment is unavailable.");
+                    var body = (string)CommentField(comment, "Body") ?? string.Empty;
+                    if (body.StartsWith(ClashIgnoreRulePayloadRules.PayloadPrefix, StringComparison.OrdinalIgnoreCase) ||
+                        body.StartsWith("[NavisHelper Ignore] ", StringComparison.OrdinalIgnoreCase)) continue;
+                    result.TotalCount++;
+                    var id = Convert.ToUInt64(CommentField(comment, "Id") ??
+                        throw new InvalidOperationException("Stored comment ID is unavailable.")).ToString(CultureInfo.InvariantCulture);
+                    var match = request.CommentContains == null ? 0 : body.IndexOf(request.CommentContains, StringComparison.OrdinalIgnoreCase);
+                    if (match < 0 || (request.CommentId != null && request.CommentId != id)) continue;
+                    result.MatchedCount++;
+                    if (result.Items.Count == 20) { result.Truncated = true; continue; }
+                    var author = CommentField(comment, "Author");
+                    var display = author?.GetType().GetProperty("DisplayName");
+                    var authorText = author as string ?? (display?.GetValue(author, null) as string) ?? author?.ToString() ?? string.Empty;
+                    var status = CommentField(comment, "Status")?.ToString() ?? string.Empty;
+                    var start = Math.Max(0, match - 100);
+                    var excerpt = body.Substring(start, Math.Min(1000, body.Length - start));
+                    var truncated = start > 0 || body.Length > excerpt.Length || authorText.Length > 256 || status.Length > 128;
+                    result.Items.Add(new SavedViewpointCommentInfo
+                    {
+                        Id = id, Author = Bound(authorText, 256), Status = Bound(status, 128), Body = excerpt, Truncated = truncated,
+                    });
+                    result.Truncated |= truncated;
+                }
+                result.ReturnedCount = result.Items.Count;
+                return result;
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException("Could not read stored saved viewpoint comments: " + ex.GetBaseException().Message, ex);
+            }
+        }
+
+        private static string Bound(string text, int length) => text.Length <= length ? text : text.Substring(0, length);
+
+        private static object CommentField(object instance, string name)
+        {
+            var property = instance?.GetType().GetProperty(name);
+            if (property == null) throw new InvalidOperationException("Stored comment member is unavailable: " + name);
+            return property.GetValue(instance, null);
         }
 
         internal static SavedViewpointAuditInfo Read(object saved)

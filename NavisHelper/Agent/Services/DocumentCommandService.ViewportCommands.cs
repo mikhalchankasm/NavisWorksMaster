@@ -45,6 +45,8 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(nameof(document));
 
             request = request ?? new ListSavedViewpointsRequest();
+            try { SavedViewpointAuditReader.ValidateCommentFilters(request); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
             var nodes = new List<SavedViewpointNode>();
 
             if (document.SavedViewpoints != null && document.SavedViewpoints.RootItem != null)
@@ -56,7 +58,8 @@ namespace NavisHelper.Agent.Services
                             node.Info.StableItemId = MarkupViewpointRules.StableId(node.Item.Guid);
             }
             return SavedViewpointAuditReader.Page(nodes.Select(node => node.Info).ToList(), request,
-                index => SavedViewpointAuditReader.Read(nodes[index].Item));
+                index => SavedViewpointAuditReader.Read(nodes[index].Item),
+                index => SavedViewpointAuditReader.ReadComments(nodes[index].Item, request));
         }
 
         public ActivateSavedViewpointResponse ActivateSavedViewpoint(Document document, ActivateSavedViewpointRequest request)
