@@ -6,10 +6,8 @@ using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
 
-// #388 slice 1: a section box comes only from the selection today. section_box sets an explicit box, either
-// the canonical shape get_current_section_box returns (so a captured box round-trips) or an axis-aligned
-// min/max, and clears it. The clipping JSON stores the box as min/max around the centre plus Euler angles,
-// which the plugin gets from new Rotation3D(x, y, z, w).ToEulerAngles().
+// section_box sets explicit geometry, fits the current selection, or clears sectioning.
+// The clipping JSON stores min/max around the centre plus Euler angles from Rotation3D.ToEulerAngles().
 public sealed class SectionBoxSetTests
 {
     private static BoxVector3 V(double x, double y, double z) => new BoxVector3 { X = x, Y = y, Z = z };
@@ -107,7 +105,7 @@ public sealed class SectionBoxSetTests
     }
 
     [Theory]
-    [InlineData("rotate", false, false, false, "operation must be set or clear.")]
+    [InlineData("rotate", false, false, false, "operation must be set, clear or fit_selection.")]
     [InlineData("set", false, false, false, "set needs either box or both min and max.")]
     [InlineData("set", true, true, true, "set needs either box or both min and max.")]
     [InlineData("set", false, true, false, "set needs either box or both min and max.")]
@@ -124,6 +122,68 @@ public sealed class SectionBoxSetTests
         Assert.Equal(message, SectionBoxWriteRules.Describe(request));
         Assert.Null(SectionBoxWriteRules.Describe(new SectionBoxRequest { Operation = "SET", Min = V(0, 0, 0), Max = V(1, 1, 1) }));
         Assert.Null(SectionBoxWriteRules.Describe(new SectionBoxRequest { Operation = "clear" }));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FitSelectionAcceptsNoExplicitGeometryEvenWhenApplying(bool apply)
+    {
+        Assert.Null(SectionBoxWriteRules.Describe(new SectionBoxRequest { Operation = "FIT_SELECTION", Apply = apply }));
+        for (var mask = 1; mask < 8; mask++)
+        {
+            var request = new SectionBoxRequest
+            {
+                Operation = "fit_selection", Apply = apply,
+                Box = (mask & 1) != 0 ? SectionBoxWriteRules.FromMinMax(V(0, 0, 0), V(1, 1, 1), "meters") : null,
+                Min = (mask & 2) != 0 ? V(0, 0, 0) : null,
+                Max = (mask & 4) != 0 ? V(1, 1, 1) : null,
+            };
+            Assert.Equal("fit_selection takes no box, min or max.", SectionBoxWriteRules.Describe(request));
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(1, 0, 1)]
+    [InlineData(1, 1, 0)]
+    [InlineData(-1, 1, 1)]
+    [InlineData(1, -1, 1)]
+    [InlineData(1, 1, -1)]
+    [InlineData(double.NaN, 1, 1)]
+    [InlineData(1, double.PositiveInfinity, 1)]
+    [InlineData(1, 1, double.NegativeInfinity)]
+    public void SelectionBoundsUseStrictFiniteNonDegenerateValidation(double x, double y, double z)
+    {
+        Assert.Throws<ArgumentException>(() => SectionBoxWriteRules.FromMinMax(V(0, 0, 0), V(x, y, z), "meters"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnlyFitResolvesTheSelectionAndPlansTheSameGeometryForPreviewAndApply(bool apply)
+    {
+        var calls = 0;
+        SectionBoxGeometry Selection()
+        {
+            calls++;
+            return SectionBoxWriteRules.FromMinMax(V(-1, 1, 2), V(3, 5, 8), "meters");
+        }
+
+        var request = new SectionBoxRequest { Operation = "FIT_SELECTION", Apply = apply };
+        var planned = SectionBoxWriteRules.PlanBox(request, "meters", Selection);
+        Assert.Equal(1, calls);
+        Assert.Equal(1, planned.Center.X);
+        Assert.Equal(3, planned.HalfExtents.Z);
+        Assert.Throws<ArgumentException>(() => SectionBoxWriteRules.PlanBox(request, "meters", () => throw new ArgumentException("empty selection")));
+        request.Box = planned;
+        Assert.Throws<ArgumentException>(() => SectionBoxWriteRules.PlanBox(request, "meters", Selection));
+        request.Operation = "set";
+        Assert.Same(planned, SectionBoxWriteRules.PlanBox(request, "meters", Selection));
+        request.Box = null;
+        request.Operation = "clear";
+        Assert.Null(SectionBoxWriteRules.PlanBox(request, "meters", Selection));
+        Assert.Equal(1, calls);
     }
 
     [Fact]
@@ -147,6 +207,7 @@ public sealed class SectionBoxSetTests
         var service = File.ReadAllText(Path.Combine(root, "SectionBoxService.cs"));
         foreach (var expected in new[]
         {
+            "SectionBoxWriteRules.PlanBox(", "selection.Count == 0", "bounds == null || bounds.IsEmpty",
             "SectionBoxWriteRules.Describe(", "SectionBoxWriteRules.QuaternionFromAxes(", "SectionBoxWriteRules.BuildClippingJson(",
             ".ToEulerAngles()", "TrySetClippingPlanes(", "SectionBoxClippingParser.Parse(",
         })

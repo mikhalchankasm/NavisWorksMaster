@@ -10,10 +10,13 @@ internal sealed class NavisworksSectionBoxWriteTools : NavisworksToolBase
     public NavisworksSectionBoxWriteTools(NavisworksToolContext context) : base(context) { }
 
     [McpServerTool]
-    [Description("Sets an explicit section box or clears sectioning in the active Navisworks view. Accepts the canonical box from get_current_section_box or axis-aligned min/max in document units. Dry-run by default; apply=true writes and reads back the result.")]
+    [Description("Sets an explicit section box, fits a box to the current selection or clears sectioning in the active Navisworks view. " +
+        "Accepts the canonical box from get_current_section_box or axis-aligned min/max in document units. " +
+        "Dry-run by default; apply=true writes and reads back the result without saving a viewpoint.")]
     [ToolCapabilities(ToolEffects.View, RequiresHost = true, RequiresDocument = true)]
     public Task<SectionBoxResponse> SectionBox(
-        [Description("set (default) sets an explicit box; clear disables sectioning and takes no box, min or max.")] string operation = "set",
+        [Description("set (default) sets an explicit box; fit_selection fits current selection bounds; clear disables sectioning. " +
+            "Each of fit_selection and clear takes no box, min or max.")] string operation = "set",
         [Description("Canonical box from get_current_section_box, with matching documentUnits. Specify box or both min and max.")] SectionBoxGeometry box = null,
         [Description("Axis-aligned minimum X/Y/Z in document units; requires max and no box.")] BoxVector3 min = null,
         [Description("Axis-aligned maximum X/Y/Z, strictly greater than min on every axis.")] BoxVector3 max = null,

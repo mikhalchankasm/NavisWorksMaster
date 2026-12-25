@@ -32,13 +32,28 @@ namespace NavisHelper.Agent.Contracts
         {
             var set = string.Equals(request?.Operation, "set", StringComparison.OrdinalIgnoreCase);
             var clear = string.Equals(request?.Operation, "clear", StringComparison.OrdinalIgnoreCase);
-            if (!set && !clear) return "operation must be set or clear.";
-            if (clear)
+            var fit = string.Equals(request?.Operation, "fit_selection", StringComparison.OrdinalIgnoreCase);
+            if (!set && !clear && !fit) return "operation must be set, clear or fit_selection.";
+            if (clear || fit)
                 return request.Box != null || request.Min != null || request.Max != null
-                    ? "clear takes no box, min or max." : null;
+                    ? request.Operation.ToLowerInvariant() + " takes no box, min or max." : null;
             if (request.Box != null ? request.Min != null || request.Max != null : request.Min == null || request.Max == null)
                 return "set needs either box or both min and max.";
             return null;
+        }
+
+        public static SectionBoxGeometry PlanBox(SectionBoxRequest request, string units, Func<SectionBoxGeometry> fitSelection)
+        {
+            var error = Describe(request);
+            if (error != null) throw new ArgumentException(error);
+            if (request.Operation.Equals("clear", StringComparison.OrdinalIgnoreCase)) return null;
+            var box = request.Operation.Equals("fit_selection", StringComparison.OrdinalIgnoreCase)
+                ? fitSelection()
+                : request.Box ?? FromMinMax(request.Min, request.Max, units);
+            SectionBoxGeometryRules.Validate(box);
+            if (!string.Equals(box.DocumentUnits, units, StringComparison.Ordinal))
+                throw new ArgumentException("box.documentUnits must match the document units.");
+            return box;
         }
 
         public static SectionBoxGeometry FromMinMax(BoxVector3 min, BoxVector3 max, string units)

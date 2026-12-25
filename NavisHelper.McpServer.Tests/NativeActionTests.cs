@@ -55,6 +55,9 @@ public sealed class NativeActionTests
         Assert.Equal(3, Find("Reset transparency").Length);
         Assert.Empty(Find("refreshing page"));
         Assert.Empty(Find("blink"));
+        Assert.Empty(Find("не делай сечение по выделению"));
+        Assert.DoesNotContain(Find("сверху"), e => e.Tool == "section_planes");
+        Assert.DoesNotContain(Find("back"), e => e.Tool == "section_planes");
         Assert.Equal("Set required", Assert.Single(Find("Set required")).Action);
         Assert.Equal("Clear selection", Assert.Single(Find("Deselect all")).Action);
         Assert.True(Find("сбросить всё").Length > 1);
@@ -98,6 +101,57 @@ public sealed class NativeActionTests
         Assert.Equal(new[] { "section_box", "section_planes" }, Find("создать сечение").Select(a => a.Tool));
         Assert.Equal("profile_excluded", Assert.Single(Find("Append", "core")).Status);
         Assert.Equal(7, NativeActionTools.Entries.Count(e => e.Tool == "selection_resolution"));
+    }
+
+    [Theory]
+    [InlineData("Вписать выбранное", "section_box", "operation=fit_selection")]
+    [InlineData("Fit Selection", "section_box", "operation=fit_selection")]
+    [InlineData("Параллелепипед", "section_box", "operation=set")]
+    [InlineData("Box", "section_box", "operation=set")]
+    [InlineData("Плоскость", "section_planes", "planes required")]
+    [InlineData("Plane", "section_planes", "planes required")]
+    [InlineData("Параметры плоскости", "section_planes", "operation=get")]
+    [InlineData("Plane Settings", "section_planes", "operation=get")]
+    [InlineData("Связать плоскости", "section_planes", "linked=true")]
+    [InlineData("Link Planes", "section_planes", "linked=true")]
+    [InlineData("Отвязать плоскости", "section_planes", "linked=false")]
+    [InlineData("Unlink Planes", "section_planes", "linked=false")]
+    [InlineData("Сделай сечение по выделению!", "section_box", "operation=fit_selection")]
+    [InlineData("Fit section box to selection", "section_box", "operation=fit_selection")]
+    [InlineData("OM_SECTION_FIT_SELECTION", "section_box", "operation=fit_selection")]
+    [InlineData("Плоскости", "section_planes", "planes required")]
+    [InlineData("Параметры секущей плоскости", "section_planes", "operation=get")]
+    [InlineData("Связать секущие плоскости", "section_planes", "linked=true")]
+    [InlineData("Выровнять по верху", "section_planes", "direction: top")]
+    [InlineData("Align to top", "section_planes", "direction: top")]
+    [InlineData("Выровнять по низу", "section_planes", "direction: bottom")]
+    [InlineData("Align to bottom", "section_planes", "direction: bottom")]
+    [InlineData("Выровнять по передней стороне", "section_planes", "direction: south")]
+    [InlineData("Align to front", "section_planes", "direction: south")]
+    [InlineData("Выровнять по задней стороне", "section_planes", "direction: north")]
+    [InlineData("Align to back", "section_planes", "direction: north")]
+    [InlineData("Выровнять по правой стороне", "section_planes", "direction: east")]
+    [InlineData("Align to right", "section_planes", "direction: east")]
+    [InlineData("Выровнять по левой стороне", "section_planes", "direction: west")]
+    [InlineData("Align to left", "section_planes", "direction: west")]
+    public void SectionActionsResolveWithScopedHintsAndSuppressUnavailableParameters(string label, string tool, string hint)
+    {
+        var entry = Assert.Single(Find(label));
+        Assert.Equal("available", entry.Status);
+        Assert.Equal("sections", entry.Group);
+        Assert.Equal(tool, entry.Tool);
+        Assert.Contains(hint, entry.Parameters);
+        if (hint != "operation=get") Assert.Contains("apply=false", entry.Parameters);
+        foreach (var (profile, readOnly, status) in new[]
+        {
+            ("core", false, "profile_excluded"), ("all", true, "read_only"), ("core", true, "read_only"),
+        })
+        {
+            var unavailable = Assert.Single(Find(label, profile, readOnly));
+            Assert.Equal(tool, unavailable.Tool);
+            Assert.Equal(status, unavailable.Status);
+            Assert.Null(unavailable.Parameters);
+        }
     }
 
     [Theory]

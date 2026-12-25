@@ -30,10 +30,7 @@ namespace NavisHelper.Agent.Services
                 try
                 {
                     var units = SectionBoxCaptureService.NormalizeUnits(document.Units);
-                    planned = request.Box ?? SectionBoxWriteRules.FromMinMax(request.Min, request.Max, units);
-                    SectionBoxGeometryRules.Validate(planned);
-                    if (!string.Equals(planned.DocumentUnits, units, StringComparison.Ordinal))
-                        throw new ArgumentException("box.documentUnits must match the document units.");
+                    planned = SectionBoxWriteRules.PlanBox(request, units, () => FitSelection(document, units));
                     var q = SectionBoxWriteRules.QuaternionFromAxes(planned.Axes);
                     using (var rotation = new Rotation3D(q[0], q[1], q[2], q[3]))
                     {
@@ -48,7 +45,7 @@ namespace NavisHelper.Agent.Services
             }
             var result = new SectionBoxResponse
             {
-                Operation = operation, Apply = request.Apply == true, Enabled = operation == "set", Box = planned,
+                Operation = operation, Apply = request.Apply == true, Enabled = operation != "clear", Box = planned,
                 Message = "Dry-run: section box was not changed.",
             };
             if (planned != null && SectionBoxWriteRules.ExceedsFramingWidth(planned, UnitConversion.ScaleFactor(document.Units, Units.Millimeters)))
@@ -79,6 +76,23 @@ namespace NavisHelper.Agent.Services
                 "Section box was written, but readback differs from the requested state.";
             if (result.ReadbackMatches != true) result.Warnings.Add(result.Message);
             return result;
+        }
+
+        private static SectionBoxGeometry FitSelection(Document document, string units)
+        {
+            var selection = document.CurrentSelection.SelectedItems;
+            if (selection.Count == 0)
+                throw new ArgumentException("fit_selection requires a non-empty selection with non-degenerate bounds.");
+            using (var bounds = selection.BoundingBox())
+            {
+                if (bounds == null || bounds.IsEmpty)
+                    throw new ArgumentException("fit_selection requires a non-empty selection with non-degenerate bounds.");
+                var min = bounds.Min;
+                var max = bounds.Max;
+                return SectionBoxWriteRules.FromMinMax(
+                    new BoxVector3 { X = min.X, Y = min.Y, Z = min.Z },
+                    new BoxVector3 { X = max.X, Y = max.Y, Z = max.Z }, units);
+            }
         }
 
         private static SectionBoxGeometry ReadBox(string json, string units)
