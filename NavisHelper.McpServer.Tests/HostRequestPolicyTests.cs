@@ -604,6 +604,7 @@ public sealed class HostRequestPolicyTests
     [InlineData("")]
     [InlineData("unknown")]
     [InlineData(HostCommandNames.HostStatus)]
+    [InlineData(HostCommandNames.QuantificationListItems)]
     public void NonBypassCommands_AreNotClassified(string command)
     {
         Assert.Equal(HostRequestGateBypassKind.None, HostRequestPolicy.GetRequestGateBypassKind(command));
@@ -620,7 +621,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(142, commands.Length);
+        Assert.Equal(143, commands.Length);
         Assert.Equal(
             new[]
             {
