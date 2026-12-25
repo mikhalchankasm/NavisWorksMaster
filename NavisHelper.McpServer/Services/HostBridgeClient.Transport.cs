@@ -36,7 +36,36 @@ internal sealed partial class HostBridgeClient
 
     internal static JsonSerializerOptions RequestJsonOptions => JsonOptions;
 
-    private async Task<TResponse> CallHostAsync<TResponse>(string command, object payload, CancellationToken cancellationToken, HostTargetOptions target = null, int timeoutMs = DefaultTimeoutMs)
+    // Printer submissions need the transport dispatch boundary to distinguish an uncertain outcome from a local failure.
+    public async Task<PrintCurrentViewResponse> PrintCurrentViewAsync(
+        PrintCurrentViewRequest request, CancellationToken cancellationToken, HostTargetOptions target)
+    {
+        if (string.IsNullOrWhiteSpace(target?.InstanceId) || target.InstanceId != target.InstanceId.Trim())
+            throw new HostCallException(ErrorCodes.SchemaViolation, "print_current_view requires an explicit instanceId.");
+        return await SendPrintOnceAsync(request, track => CallHostAsync<PrintCurrentViewResponse>(
+            HostCommandNames.PrintCurrentView, request, cancellationToken, target, trackSubmission: track)).ConfigureAwait(false);
+    }
+
+    internal static async Task<PrintCurrentViewResponse> SendPrintOnceAsync(
+        PrintCurrentViewRequest request, Func<Action<bool>, Task<PrintCurrentViewResponse>> send)
+    {
+        var dispatched = false;
+        try
+        {
+            var response = await send(value => dispatched = value).ConfigureAwait(false);
+            if (response.PrinterName == request.PrinterName && response.Apply == request.Apply &&
+                (request.Apply ? response.SubmissionState is "submitted" or "unknown" : response.SubmissionState == "preview"))
+                return response;
+            throw new InvalidDataException("Invalid print submission response.");
+        }
+        catch (Exception) when (dispatched && request.Apply)
+        {
+            return new PrintCurrentViewResponse { PrinterName = request.PrinterName, Apply = true, SubmissionState = "unknown" };
+        }
+    }
+
+    private async Task<TResponse> CallHostAsync<TResponse>(string command, object payload, CancellationToken cancellationToken,
+        HostTargetOptions target = null, int timeoutMs = DefaultTimeoutMs, Action<bool> trackSubmission = null)
     {
         var stopwatch = Stopwatch.StartNew();
         InstanceDiscoveryRecord record = null;
@@ -113,6 +142,8 @@ internal sealed partial class HostBridgeClient
                 string responseJson;
                 try
                 {
+                    timeoutCts.Token.ThrowIfCancellationRequested();
+                    trackSubmission?.Invoke(true);
                     await WriteFrameAsync(client, requestJson, timeoutCts.Token).ConfigureAwait(false);
                     responseJson = await ReadFrameAsync(client, timeoutCts.Token).ConfigureAwait(false);
                 }
@@ -146,7 +177,10 @@ internal sealed partial class HostBridgeClient
                 {
                     var errorCode = GetOptionalString(root, "error_code") ?? ErrorCodes.SchemaViolation;
                     var errorMessage = GetOptionalString(root, "error_message") ?? "Unknown host error.";
-                    if (string.Equals(errorCode, ErrorCodes.HostBusy, StringComparison.OrdinalIgnoreCase))
+                    if (trackSubmission != null && string.Equals(requestId, GetOptionalString(root, "request_id"), StringComparison.Ordinal) &&
+                        errorCode is ErrorCodes.HostBusy or ErrorCodes.SchemaViolation or ErrorCodes.NoActiveView or ErrorCodes.NoActiveDocument)
+                        trackSubmission(false); // A correlated, explicit refusal before the printer call.
+                    if (CanRetryBusy(command, errorCode))
                     {
                         var retryDelayMs = GetHostBusyRetryDelayMs(hostBusyRetryCount);
                         if (stopwatch.ElapsedMilliseconds + retryDelayMs < effectiveTimeoutMs - HostTimeoutMarginMs)
@@ -212,6 +246,9 @@ internal sealed partial class HostBridgeClient
             }
         }
     }
+
+    internal static bool CanRetryBusy(string command, string errorCode) =>
+        command != HostCommandNames.PrintCurrentView && string.Equals(errorCode, ErrorCodes.HostBusy, StringComparison.OrdinalIgnoreCase);
 
     private static int GetHostBusyRetryDelayMs(int retryCount)
     {

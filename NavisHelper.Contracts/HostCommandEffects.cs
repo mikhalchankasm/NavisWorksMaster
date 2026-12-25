@@ -11,6 +11,7 @@ namespace NavisHelper.Agent.Contracts
         private static readonly Dictionary<string, bool> ApprovalTable =
             new Dictionary<string, bool>(StringComparer.Ordinal)
             {
+                { HostCommandNames.PrintCurrentView, true },
                 { HostCommandNames.CustomPropertiesSet, true },
                 { HostCommandNames.FindItems, false },
                 { HostCommandNames.StartFindItems, false },

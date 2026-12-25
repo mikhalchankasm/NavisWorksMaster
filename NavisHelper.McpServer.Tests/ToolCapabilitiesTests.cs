@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using ModelContextProtocol.Server;
+using NavisHelper.Agent.Contracts;
 using NavisHelper.McpServer.Services;
 using NavisHelper.McpServer.Tools;
 using Xunit;
@@ -9,6 +10,59 @@ namespace NavisHelper.McpServer.Tests;
 
 public sealed class ToolCapabilitiesTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(" nw-1 ")]
+    public async Task ExplicitInstanceIsRequiredBeforeAnyHostCall(string instance)
+    {
+        var bridge = new HostBridgeClient(null);
+        var error = await Assert.ThrowsAsync<HostCallException>(() => bridge.PrintCurrentViewAsync(
+            new PrintCurrentViewRequest { Apply = true }, default, new HostTargetOptions { InstanceId = instance }));
+        Assert.Equal(ErrorCodes.SchemaViolation, error.ErrorCode);
+    }
+
+    [Fact]
+    public async Task PrintViewNeverRetriesAndSeparatesRefusalFromAmbiguousDispatch()
+    {
+        var request = new PrintCurrentViewRequest { PrinterName = "Test", Apply = true };
+        Assert.False(HostBridgeClient.CanRetryBusy(HostCommandNames.PrintCurrentView, ErrorCodes.HostBusy));
+        Assert.True(HostBridgeClient.CanRetryBusy(HostCommandNames.HostStatus, ErrorCodes.HostBusy));
+        foreach (var failure in new Exception[] { new EndOfStreamException(), new OperationCanceledException(),
+            new HostCallException(ErrorCodes.SchemaViolation, "request_id mismatch."), new HostCallException(ErrorCodes.RequestTimeout, "timeout") })
+        {
+            var attempts = 0;
+            var state = await HostBridgeClient.SendPrintOnceAsync(request, track =>
+            {
+                attempts++;
+                track(true);
+                throw failure;
+            });
+            Assert.Equal(1, attempts);
+            Assert.Equal("unknown", state.SubmissionState);
+        }
+        await Assert.ThrowsAsync<IOException>(() => HostBridgeClient.SendPrintOnceAsync(request, _ => throw new IOException()));
+        await Assert.ThrowsAsync<HostCallException>(() => HostBridgeClient.SendPrintOnceAsync(request, track =>
+        {
+            track(true);
+            track(false);
+            throw new HostCallException(ErrorCodes.HostBusy, "refused");
+        }));
+    }
+
+    [Fact]
+    public void PrintViewIsProtectedInViewProfileAndExcludedFromReadOnly()
+    {
+        var method = typeof(PrintCurrentViewTools).GetMethod(nameof(PrintCurrentViewTools.PrintCurrentView))!;
+        Assert.Equal(ToolEffects.Host, method.GetCustomAttribute<ToolCapabilitiesAttribute>()!.Effects);
+        Assert.True(HostCommandEffects.RequiresApproval(HostCommandNames.PrintCurrentView));
+        Assert.Contains("print_current_view", McpToolProfile.Sets["view"]);
+        Assert.False(new McpReadOnlyMode(true, [method]).IsAllowed("print_current_view"));
+        var schema = McpServerTool.Create(method, _ => throw new InvalidOperationException()).ProtocolTool.InputSchema;
+        Assert.Equal(new[] { "printerName", "instanceId" }, schema.GetProperty("required").EnumerateArray().Select(p => p.GetString()));
+    }
+
     private static IReadOnlyList<MethodInfo> ToolMethods => typeof(NavisworksHostTools).Assembly
         .GetTypes()
         .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
@@ -19,7 +73,7 @@ public sealed class ToolCapabilitiesTests
     public void EveryMcpToolHasExactlyOneCapabilityDeclaration()
     {
         var methods = ToolMethods;
-        Assert.Equal(159, methods.Count);
+        Assert.Equal(160, methods.Count);
         foreach (var method in methods)
         {
             var declarations = method.GetCustomAttributes<ToolCapabilitiesAttribute>(inherit: false).ToList();

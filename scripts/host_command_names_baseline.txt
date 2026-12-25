@@ -54,6 +54,7 @@ clash_save_viewpoints
 clash_isolate_result
 clash_reset_isolation
 capture_current_view
+print_current_view
 clash_report_status
 cancel_clash_report
 clash_manage_tests

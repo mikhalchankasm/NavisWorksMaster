@@ -310,6 +310,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `model_color_scheme` | Document, LocalState | Yes | Yes | Yes |
 | `model_files` | Document | Yes | Yes | Yes |
 | `open_latest_navisworks_file` | Host | No | No | No |
+| `print_current_view` | Host | Yes | Yes | Yes |
 | `refresh_document` | Document | Yes | Yes | No |
 | `required_items` | Document | Yes | Yes | Yes |
 | `reset_appearance` | Document | Yes | Yes | Yes |
@@ -2660,6 +2661,20 @@ Successful apply also returns distinct session `matchHandleA` and `matchHandleB`
 ## `clash_reset_isolation`
 
 Restores the original viewpoint, section box, A/B appearance overrides, and temporary pair visibility recorded by the most recent `clash_isolate_result` sequence in the active document. It defaults to dry-run and never resets unrelated isolation from another document/session.
+
+## `print_current_view`
+
+Requires exact installed `printerName` and explicit `instanceId`; no default printer,
+partial names, document aliases or host fallback. Rejects missing document/view,
+blank/control-character names, case mismatches and ambiguous installed names.
+Belongs to `view`, is protected, and is excluded from read-only mode.
+`apply=false` previews; submission requires `apply=true` and `confirmedPrinterName`
+equal to the exact printer name. Cancellation/deadline is checked before dispatch.
+`printerName`, `apply` and `submissionState` report `preview`, `submitted` (API returned),
+or `unknown` (API threw or apply transport/cancellation was uncertain).
+No result proves printed pages. There is no automatic retry; never retry an unknown
+outcome. No processes, paths, email or settings are exposed. Technical acceptance
+uses a fake printer offline; Autodesk runtime behavior requires deferred curator L3.
 
 ## `capture_current_view`
 
