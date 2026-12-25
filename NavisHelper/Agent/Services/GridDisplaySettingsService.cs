@@ -13,22 +13,26 @@ namespace NavisHelper.Agent.Services
             var state = new GridDisplayState { ElevationUnits = document.Units.ToString() };
             if (grids == null) return state;
             state.Mode = grids.RenderMode.ToString();
-            for (int s = 0; s < grids.Systems.Count; s++)
+            var systems = grids.Systems;
+            var active = grids.ActiveSystem;
+            for (int s = 0; s < systems.Count; s++)
             {
                 if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
-                var system = grids.Systems[s];
+                var system = systems[s];
+                var levels = system.Levels;
+                var locked = system.LockedLevel;
                 var entry = new GridSystemState
                 { Id = "system/" + s.ToString(CultureInfo.InvariantCulture), DisplayName = system.DisplayName };
-                for (int l = 0; l < system.Levels.Count; l++)
+                for (int l = 0; l < levels.Count; l++)
                 {
                     if (HostRequestDeadline.Current?.ShouldStop == true) throw new OperationCanceledException();
-                    var level = system.Levels[l];
+                    var level = levels[l];
                     var id = entry.Id + "/level/" + l.ToString(CultureInfo.InvariantCulture);
                     entry.Levels.Add(new GridLevelState { Id = id, DisplayName = level.DisplayName, Elevation = level.Elevation });
-                    if (Equals(level, system.LockedLevel)) entry.LockedLevelId = id;
+                    if (Equals(level, locked)) entry.LockedLevelId = id;
                 }
                 state.Systems.Add(entry);
-                if (Equals(system, grids.ActiveSystem))
+                if (Equals(system, active))
                 {
                     state.ActiveSystemId = entry.Id;
                     state.LockedLevelId = entry.LockedLevelId;
