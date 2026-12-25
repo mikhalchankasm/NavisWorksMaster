@@ -11,6 +11,21 @@ public sealed class TimelinerQueryTests
     private static readonly string Digest = new('a', 64);
 
     [Fact]
+    public void PageEditsCannotChangeTheOriginalSchedule()
+    {
+        var snapshot = Snapshot(1);
+        var source = snapshot.Tasks[0];
+        source.TotalCost = 123.45;
+        source.ProgressPercent = 51;
+        source.PlannedStart = source.PlannedEnd = source.ActualStart = source.ActualEnd = "2026-08-20T00:00:00";
+        var request = new TimelinerListRequest { ExpectedSha256 = Digest, NameContains = "duplicate" };
+        var copy = Assert.Single(TimelinerQuery.List(snapshot, request, Digest).Tasks);
+        Assert.Equal(JsonConvert.SerializeObject(source), JsonConvert.SerializeObject(copy));
+        copy.Name = "Changed";
+        Assert.Equal("Duplicate", Assert.Single(TimelinerQuery.List(snapshot, request, Digest).Tasks).Name);
+    }
+
+    [Fact]
     public void DefaultsAndEmptyOptionalStringsDisableFilters()
     {
         var request = new TimelinerListRequest();

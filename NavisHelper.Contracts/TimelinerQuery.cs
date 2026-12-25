@@ -91,7 +91,7 @@ namespace NavisHelper.Agent.Contracts
                     pageClosed = true;
                     continue;
                 }
-                response.Tasks.Add(task);
+                response.Tasks.Add(Copy(task));
                 bytes += rowBytes;
                 pageClosed = response.Tasks.Count == request.Limit;
             }
@@ -101,6 +101,19 @@ namespace NavisHelper.Agent.Contracts
             if (response.HasMore) response.NextOffset = request.Offset + response.ReturnedTaskCount;
             CheckDeadline();
             return response;
+        }
+
+        private static TimelinerTaskInfo Copy(TimelinerTaskInfo task)
+        {
+            return new TimelinerTaskInfo
+            {
+                IndexPath = task.IndexPath, ParentIndexPath = task.ParentIndexPath, Depth = task.Depth,
+                Name = task.Name, DisplayId = task.DisplayId, SynchronizationId = task.SynchronizationId,
+                TaskType = task.TaskType, Status = task.Status, Enabled = task.Enabled,
+                PlannedStart = task.PlannedStart, PlannedEnd = task.PlannedEnd,
+                ActualStart = task.ActualStart, ActualEnd = task.ActualEnd,
+                ProgressPercent = task.ProgressPercent, TotalCost = task.TotalCost
+            };
         }
 
         private static bool Matches(TimelinerTaskInfo task, TimelinerListRequest request)
