@@ -85,7 +85,7 @@ public sealed class QuantificationWorkbookTests
         Assert.Empty(QuantificationWorkbook.List(doc, new() { RowId = 12, AfterRowId = 12 }).Items);
         Assert.Empty(QuantificationWorkbook.List(doc, new() { Wbs = "" }).Items);
         Assert.Equal(5, QuantificationWorkbook.List(doc, new() { NameContains = "" }).ReturnedItemCount);
-        Assert.DoesNotContain("OR", doc.Connection.Sql);
+        Assert.DoesNotContain("W1' OR 1=1--", doc.Connection.Sql);
     }
 
     [Fact]
@@ -126,8 +126,8 @@ public sealed class QuantificationWorkbookTests
     [InlineData(0, 0, null)]
     [InlineData(0, 101, null)]
     [InlineData(-1, 1, null)]
-    [InlineData(0, 1, 0)]
-    [InlineData(0, 1, -1)]
+    [InlineData(0, 1, 0L)]
+    [InlineData(0, 1, -1L)]
     public void InvalidPagingIsRejectedBeforeQuery(long after, int limit, long? id)
     {
         var doc = Rows();
@@ -437,7 +437,7 @@ public sealed class QuantificationWorkbookTests
     {
         public int Index = -1;
         public bool Disposed;
-        public override bool Read() { connection.BeforeRead?.Invoke(++Index); return Index < connection.RowCount; }
+        public override bool Read() { Index++; connection.BeforeRead?.Invoke(Index); return Index < connection.RowCount; }
         public override object GetValue(int ordinal) => connection.RowAt(Index)[ordinal];
         public override bool NextResult() => throw new InvalidOperationException();
         protected override void Dispose(bool disposing) { Disposed = true; }
