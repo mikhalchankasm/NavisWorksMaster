@@ -2760,7 +2760,8 @@ Apply consumes the token once rollback capture succeeds, including on failure;
 it restores camera and disabled clipping, section planes or an oriented box,
 then checks projection, position, orientation, height, focal distance and clipping.
 `cameraMatches` and `clippingMatches` must both be true for success. Equivalent
-quaternion signs compare equally. Failure attempts and verifies rollback to the
+quaternion signs compare equally. Checkpoint position, height, focal distance
+and clipping values use an absolute tolerance of 1e-7. Failure attempts and verifies rollback to the
 pre-restore state; rollback failure returns `camera_state_restore_failed`.
 No document save or visibility/selection edits occur. `find_navisworks_action`
 resolves RU/EN capture/restore names including "верни прежний вид"; the existing

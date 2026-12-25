@@ -42,13 +42,14 @@ namespace NavisHelper.Agent.Contracts
         }
 
         public static bool Near(double a, double b) => !double.IsNaN(a) && !double.IsInfinity(a) &&
-            !double.IsNaN(b) && !double.IsInfinity(b) && Math.Abs(a - b) <= 1e-8 * Math.Max(1, Math.Max(Math.Abs(a), Math.Abs(b)));
+            !double.IsNaN(b) && !double.IsInfinity(b) && Math.Abs(a - b) <= 1e-7;
 
         public static bool CameraMatches(ViewpointCameraPlan expected, ViewpointCameraPlan actual) =>
             expected != null && actual != null && expected.Position != null && actual.Position != null &&
             ViewpointCameraPresetPlanHelper.ProjectionMatches(expected, actual.Projection) &&
             ViewpointCameraPresetPlanHelper.OrientationMatches(expected, actual.Direction, actual.Up) &&
-            ViewpointCameraPlanHelper.PointsNearlyEqual(expected.Position, actual.Position) &&
+            Near(expected.Position.X, actual.Position.X) && Near(expected.Position.Y, actual.Position.Y) &&
+            Near(expected.Position.Z, actual.Position.Z) &&
             expected.HeightField.HasValue && actual.HeightField.HasValue && Near(expected.HeightField.Value, actual.HeightField.Value) &&
             Near(expected.FocalDistance, actual.FocalDistance);
 

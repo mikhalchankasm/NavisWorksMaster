@@ -89,6 +89,12 @@ public sealed class ViewCheckpointTests
                 Assert.False(ViewCheckpointRules.ClippingMatches(mode, values, mode, changed));
             }
         }
+        box[0] = 1e8;
+        box[3] = 1e8 + 0.1;
+        var shifted = box.ToArray();
+        shifted[0] += 0.5;
+        shifted[3] += 0.5;
+        Assert.False(ViewCheckpointRules.ClippingMatches("box", box, "box", shifted));
         Assert.False(ViewCheckpointRules.ClippingMatches("unreadable", off, "unreadable", off));
         Assert.False(ViewCheckpointRules.ClippingMatches("planes", planes, "planes", []));
     }
@@ -119,7 +125,8 @@ public sealed class ViewCheckpointTests
         var root = RepositoryPaths.Root;
         var camera = File.ReadAllText(Path.Combine(root, "NavisHelper/Agent/Services/ViewpointCameraCommandService.cs"));
         var service = File.ReadAllText(Path.Combine(root, "NavisHelper/Agent/Services/ViewCheckpointService.cs"));
-        Assert.True(camera.IndexOf("_checkpoints.Execute", StringComparison.Ordinal) < camera.IndexOf("ViewpointCameraPresetPlanHelper.Build", StringComparison.Ordinal));
+        var dispatch = camera.IndexOf("_checkpoints.Execute", StringComparison.Ordinal);
+        Assert.True(dispatch >= 0 && dispatch < camera.IndexOf("ViewpointCameraPresetPlanHelper.Build", StringComparison.Ordinal));
         foreach (var required in new[] { "ClashIsolationDocumentIdentity.Capture", "Equals(_view, document.ActiveView)", "private Snapshot _slot;",
             "_slot?.Dispose()", "using (var checkpoint = _slot)", "Apply(document, original)", "SectionMatches(original, observed)",
             "SectionBoxClippingParser.Parse", "section.Linked", "plane.Enabled", "CameraStateRestoreFailed" }) Assert.Contains(required, service);
