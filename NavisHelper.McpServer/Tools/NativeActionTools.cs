@@ -16,6 +16,9 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
 
     private const string ExactCameraInputs =
         "inspect current_viewpoint_info first; operation=exact, position, up and projection required, exactly one target or direction; ";
+    private const string CommentSearch =
+        "поиск комментариев|быстрый поиск комментариев|найди замечание|найти замечание|" +
+        "search comments|find comments|quick find comments|quick find|find comment|find issue";
     private const string ExportReadback =
         "verify outputPath, selectedItemCount, returnedItemCount, rowCount, truncation flags and fileSizeBytes after apply";
     private const string MarkupInputs =
@@ -57,18 +60,16 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Viewpoint comments", "просмотр комментариев|комментарии точек обзора|просмотреть комментарии точек обзора|view comments", "list_saved_viewpoints",
             "includeComments=true, includeItemIds=true, limit=100, offset=0; read-only stored comments on views/folders, no activation; " +
             "up to 20 comments per item; follow nextOffset; inspect comments counts/truncated and original itemId/path"),
-        new("Search viewpoint comments", "поиск комментариев|быстрый поиск комментариев|найди замечание|найти замечание|поиск комментариев точек обзора|" +
-            "search comments|find comments|quick find comments|quick find|find comment|find issue", "list_saved_viewpoints",
+        new("Search viewpoint comments", CommentSearch + "|поиск комментариев точек обзора", "list_saved_viewpoints",
             "choose commentContains (literal body substring, 1..256 nonblank chars) or commentId (canonical unsigned decimal string); " +
             "both match the same comment; includeComments=true, includeItemIds=true, limit=100, offset=0; searches all stored comments before preview limits; " +
             "read-only, no activation; inspect matchedItemCount, comments counts/truncated, itemId/path; follow nextOffset; no tag creation or renumbering"),
-        new("Search clash comments", "поиск комментариев|быстрый поиск комментариев|найди замечание|найти замечание|поиск комментариев коллизий|" +
-            "search comments|find comments|quick find comments|quick find|find comment|find issue", "clash_list_results",
+        new("Search clash comments", CommentSearch + "|поиск комментариев коллизий", "clash_list_results",
             "choose testName from clash_list_tests, commentContains required (literal body substring, 1..256 nonblank chars); " +
             "includeComments=true, includeAllStatuses=true, includeItemPaths=true, resultOffset=0; read-only, searches all visible comments before preview limits; " +
             "verify echoed commentContains, matchingCommentCount, commentsTruncated and item1Path/item2Path; page with nextResultOffset; no commentId lookup"),
         ClashSide("A", "выбрать сторону а|выбрать сторону a|выдели сторону а|выдели сторону a|select side a|select clash side a"),
-        ClashSide("B", "выбрать сторону б|выбрать сторону в|выбрать сторону b|выдели сторону б|выдели сторону b|select side b|select clash side b"),
+        ClashSide("B", "выбрать сторону б|выбрать сторону в|выбрать сторону b|выдели сторону б|выдели сторону в|выдели сторону b|select side b|select clash side b"),
         Markup("text", "текст|текстовая пометка|режим текста|text|redline text|markup text"),
         Markup("cloud", "облако|режим облака|redline cloud|cloud"),
         Markup("ellipse", "эллипс|режим эллипса|redline ellipse|ellipse"),
@@ -330,7 +331,8 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Select clash side " + side, aliases, "clash_isolate_result",
             "choose fresh resultHandle or testHandle plus unique resultName from clash listings, apply=false; " +
             "apply changes transient view and returns matchHandle" + side + "; no handles in preview; inspect that side via match_handle_items; " +
-            "then select_items with matchHandles=[that handle] (immediate selection change); verify selection_status count and selected_items_tree paths; restore with clash_reset_isolation");
+            "then select_items with that handle in its matchHandles array (immediate selection change); " +
+            "verify selection_status count and selected_items_tree paths; restore with clash_reset_isolation");
 
     [McpServerTool]
     [Description("Find a Navisworks action by Russian or English name before suggesting manual steps. Returns MCP routes and profile or read-only limitations. Never executes actions.")]

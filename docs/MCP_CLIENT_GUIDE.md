@@ -367,20 +367,20 @@ actual label placement also needs `markup`. Check each route's profile/read-only
    `applied` and positive `fileSizeBytes`. Report measured counts, truncation and the actual path; do not claim completeness
    when capped. For a local HTML file, compare the number of body rows and their object paths with the report.
    `Переслать` / `Forward` uses the same recipe with `.eml` and `format="eml"`: an unsent file, no email dispatch.
-6. For actual text, preview/apply `markup_selection(name="Issue", labelText="Проверить", autoTopView=false,
+6. For actual text, preview/apply `markup_selection(instanceId=H, name="Issue", labelText="Проверить", autoTopView=false,
    fitToSelection=false, ellipseColor=[1,0,0], thickness=3)` on the verified selection. RGB channels are 0..1;
    thickness is 1..20. Inspect `label_count` and warnings: active-view readback does not prove persistence after reactivation.
    Redline modes `text/cloud/ellipse/freehand/line/polyline/arrow/erase/tag` instead use a standalone
-   `set_view_display_settings(markupTool=..., apply=false)` preview; apply requires `markupToolVerified` readback.
+   `set_view_display_settings(instanceId=H, markupTool=..., apply=false)` preview; apply requires `markupToolVerified` readback.
    Selecting even erase/tag creates/deletes no marks or tags and renumbers nothing. Unqualified `Удалить` / `Delete` stays unresolved.
 
 `Печать` / `Print` previews `print_current_view` with exact installed `printerName` and explicit `instanceId=H`.
 Submission additionally requires `apply=true` and identical `confirmedPrinterName`; report `submissionState`,
 never physical pages, and never retry an unknown outcome. Printable property HTML does not submit a print job.
-`3D DWF/DWFx` discovers only the DWF subset: `save_document_as(path=absoluteDwfPath, exportDwf=true)`
+`3D DWF/DWFx` discovers only the DWF subset: `save_document_as(instanceId=H, path=absoluteDwfPath, exportDwf=true)`
 is immediate with no preview, requires an existing directory and rejects DWFx and NWD options.
 Verify returned `path`, `format` and `fileSizeBytes`. Email sending, DWFx export, tag creation and renumbering remain unsupported
-by these routes. Restore transient clash state via preview/apply `clash_reset_isolation` when requested.
+by these routes. Restore transient clash state via preview/apply `clash_reset_isolation(instanceId=H)` after the review.
 Technical acceptance is offline. Autodesk runtime, label persistence and other L3 verification remain deferred.
 
 ## Clash Detective

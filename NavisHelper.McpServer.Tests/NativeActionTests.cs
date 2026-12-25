@@ -51,6 +51,7 @@ public sealed class NativeActionTests
     [InlineData("3D DWF/DWFx", "save_document_as", "DWF subset", false)]
     [InlineData("Export DWF", "save_document_as", "exportDwf=true", false)]
     [InlineData("Выбрать сторону А", "clash_isolate_result", "returns matchHandleA", false)]
+    [InlineData("Выдели сторону В", "clash_isolate_result", "returns matchHandleB", false)]
     [InlineData("Select clash side B", "clash_isolate_result", "returns matchHandleB", false)]
     [InlineData("Выдели сторону B", "clash_isolate_result", "returns matchHandleB", false)]
     [InlineData("Цвет", "markup_selection", "ellipseColor=[r,g,b] channels 0..1", false)]
