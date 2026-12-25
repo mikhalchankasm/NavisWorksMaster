@@ -227,6 +227,7 @@ public sealed class ViewDisplaySettingsTests
             var schema = tools.Single(tool => tool.Name == "set_view_display_settings").ProtocolTool.InputSchema;
             Assert.False(schema.GetProperty("properties").GetProperty("apply").GetProperty("default").GetBoolean());
             Assert.True(schema.GetProperty("properties").TryGetProperty("navigation", out _));
+            Assert.True(schema.GetProperty("properties").TryGetProperty("markupTool", out _));
             Assert.True(schema.GetProperty("properties").GetProperty("primitives").GetProperty("properties").TryGetProperty("snapPoints", out _));
             var grids = schema.GetProperty("properties").GetProperty("grids").GetProperty("properties");
             foreach (var field in new[] { "systemId", "mode", "lockedLevelId" }) Assert.True(grids.TryGetProperty(field, out _));
@@ -283,6 +284,8 @@ public sealed class ViewDisplaySettingsTests
     [InlineData("CommonPan")]
     [InlineData("Select")]
     [InlineData("walk;fly")]
+    [InlineData("text")]
+    [InlineData("tag")]
     public void UnknownNavigationFailsBeforeAnyWrite(string mode)
     {
         Assert.Throws<ArgumentException>(() => ViewDisplaySettingsValidation.Validate(new() { Navigation = mode, Apply = true }, false));
@@ -323,5 +326,127 @@ public sealed class ViewDisplaySettingsTests
         Assert.Throws<OperationCanceledException>(() => NavigationModes.Execute("fly", true,
             () => { ++reads; return "Select"; }, _ => ++writes, () => reads > 0));
         Assert.Equal(1, writes);
+    }
+
+    [Theory]
+    [InlineData("text", "RedlineText")]
+    [InlineData("cloud", "RedlineCloud")]
+    [InlineData("ellipse", "RedlineEllipse")]
+    [InlineData("freehand", "RedlineFreehand")]
+    [InlineData("line", "RedlineLine")]
+    [InlineData("polyline", "RedlineLineString")]
+    [InlineData("arrow", "RedlineArrow")]
+    [InlineData("erase", "RedlineErase")]
+    [InlineData("tag", "RedlineTag")]
+    public void MarkupToolMappingsPreviewAndIdempotentApply(string mode, string tool)
+    {
+        var plan = ViewDisplaySettingsValidation.Validate(new() { MarkupTool = " " + mode.ToUpperInvariant() + " " }, false);
+        Assert.Equal(mode, plan.MarkupTool);
+        Assert.Null(plan.Navigation);
+        Assert.False(plan.Apply);
+        Assert.Equal(tool, MarkupToolModes.NativeTool(plan.MarkupTool));
+        Assert.Equal(mode, MarkupToolModes.FromTool(tool));
+        Assert.Null(NavigationModes.FromTool(tool));
+        MarkupToolModes.Execute(plan.MarkupTool, false,
+            () => throw new Exception("Preview read"), _ => throw new Exception("Preview wrote"), () => false);
+        var current = "Select";
+        var writes = new List<string>();
+        var reads = 0;
+        string Read() { ++reads; return current; }
+        void Write(string value) { writes.Add(value); current = value; }
+        MarkupToolModes.Execute(plan.MarkupTool, true, Read, Write, () => false, current);
+        Assert.Equal(1, reads);
+        MarkupToolModes.Execute(plan.MarkupTool, true, Read, Write, () => false);
+        Assert.Equal(3, reads);
+        Assert.Equal(new[] { tool }, writes);
+        Assert.Equal(tool, current);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MarkupToolRejectsEveryMixedSetting(bool apply)
+    {
+        foreach (var request in new ViewDisplaySettingsRequest[]
+        {
+            new() { Navigation = "walk" }, new() { Lighting = "headlight" }, new() { RenderStyle = "shaded" },
+            new() { Background = new() { Mode = "plain", Colors = new[] { "#FFFFFF" } } },
+            new() { Primitives = new() { Lines = false } }, new() { Grids = new() { Mode = "All" } }
+        })
+        {
+            request.MarkupTool = "tag";
+            request.Apply = apply;
+            Assert.Throws<ArgumentException>(() => ViewDisplaySettingsValidation.Validate(request, true));
+        }
+        Assert.Equal(apply, ViewDisplaySettingsValidation.Validate(new() { MarkupTool = "tag", Apply = apply }, false).Apply);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("0")]
+    [InlineData("RedlineTag")]
+    [InlineData("walk")]
+    [InlineData("free_hand")]
+    [InlineData("linestring")]
+    [InlineData("delete")]
+    [InlineData("renumber")]
+    [InlineData("tag;text")]
+    public void InvalidMarkupToolFailsWithoutReadingOrWriting(string mode)
+    {
+        foreach (var apply in new[] { false, true })
+        {
+            Assert.Throws<ArgumentException>(() => ViewDisplaySettingsValidation.Validate(new() { MarkupTool = mode, Apply = apply }, false));
+            Assert.Throws<ArgumentException>(() => MarkupToolModes.Execute(mode, apply,
+                () => throw new Exception("read"), _ => throw new Exception("write"), () => false));
+        }
+    }
+
+    [Fact]
+    public void MarkupToolReadbackDoesNotInferNavigationOrOtherTools()
+    {
+        Assert.Null(MarkupToolModes.Normalize(null));
+        foreach (var tool in new[] { "Select", "CustomToolPlugin", "CommonWalk", "Unknown", "redlinetag", null })
+            Assert.Null(MarkupToolModes.FromTool(tool));
+        Assert.Equal("walk", NavigationModes.FromTool("CommonWalk"));
+        Assert.Null(NavigationModes.FromTool("RedlineTag"));
+    }
+
+    [Fact]
+    public void MarkupToolMismatchCannotCompleteVerification()
+    {
+        var writes = 0;
+        Assert.Throws<InvalidOperationException>(() => MarkupToolModes.Execute("tag", true,
+            () => "RedlineText", _ => ++writes, () => false, "Select"));
+        Assert.Equal(1, writes);
+        Assert.Throws<InvalidOperationException>(() => MarkupToolModes.Execute("tag", true,
+            () => throw new InvalidOperationException("Readback unavailable"), _ => ++writes, () => false, "Select"));
+        Assert.Equal(2, writes);
+    }
+
+    [Fact]
+    public void MarkupToolDeadlineBeforeWritePreventsMutation()
+    {
+        var writes = 0;
+        foreach (var apply in new[] { false, true })
+            Assert.Throws<OperationCanceledException>(() => MarkupToolModes.Execute("tag", apply,
+                () => throw new Exception("read"), _ => ++writes, () => true, "Select"));
+        var stopped = false;
+        Assert.Throws<OperationCanceledException>(() => MarkupToolModes.Execute("tag", true,
+            () => { stopped = true; return "Select"; }, _ => ++writes, () => stopped));
+        Assert.Equal(0, writes);
+    }
+
+    [Theory]
+    [InlineData("Select", 1)]
+    [InlineData("RedlineTag", 0)]
+    public void MarkupToolDeadlineDuringVerificationCannotReportSuccess(string initial, int expectedWrites)
+    {
+        var stopped = false;
+        var writes = 0;
+        Assert.Throws<InvalidOperationException>(() => MarkupToolModes.Execute("tag", true,
+            () => { stopped = true; return "RedlineTag"; }, _ => ++writes, () => stopped, initial));
+        Assert.Equal(expectedWrites, writes);
     }
 }
