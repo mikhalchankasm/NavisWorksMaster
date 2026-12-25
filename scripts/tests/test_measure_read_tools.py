@@ -111,6 +111,7 @@ MAX_KNOBS = {
 # back as 1-3 MB on the owner's model before #434.
 MAX_EXTRAS = {
     "selected_items_tree": {"format": "flat"},
+    "timeliner_list_tasks": {"limit": 200},
 }
 
 

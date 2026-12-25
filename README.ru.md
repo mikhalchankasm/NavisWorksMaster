@@ -146,7 +146,7 @@ Start-Process $installer -Wait
 <details>
 <summary>Число инструментов, контракты, архитектура, сборка</summary>
 
-В исходниках зарегистрировано **160 разных MCP-инструментов**. `scripts/check_mcp_command_catalog.py` выводит их имена из 160 методов `[McpServerTool]` и проверяет сгенерированный индекс из 160 строк. Входы, выходы и ограничения каждого описаны в [контрактах инструментов](docs/MCP_TOOL_CONTRACTS.md), устройство — в [архитектуре](docs/MCP_ARCHITECTURE.md). Сборка и правила вклада — в [Contributing](CONTRIBUTING.md) и [правилах сборки](BUILD_BUNDLE_RULES.md).
+В исходниках зарегистрировано **162 разных MCP-инструментов**. `scripts/check_mcp_command_catalog.py` выводит их имена из 162 методов `[McpServerTool]` и проверяет сгенерированный индекс из 162 строк. Входы, выходы и ограничения каждого описаны в [контрактах инструментов](docs/MCP_TOOL_CONTRACTS.md), устройство — в [архитектуре](docs/MCP_ARCHITECTURE.md). Сборка и правила вклада — в [Contributing](CONTRIBUTING.md) и [правилах сборки](BUILD_BUNDLE_RULES.md).
 
 </details>
 

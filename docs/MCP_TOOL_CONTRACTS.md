@@ -11,6 +11,46 @@ Field names below use the MCP/client-facing lower camel case convention. The C# 
 
 `mcp_diagnostics` and `mcp_health_check` expose `protocolVersion`, `mcpServerVersion`, and host `pluginVersion`. `protocolVersion` is the additive MCP-server to in-process-host wire contract version. Host status/health/discovery surfaces expose `hostLogFilePath` when the host plugin can compute the NavisHelper log path. If `mcpServerVersion` and `pluginVersion` differ, reinstall/update the NavisHelper bundle and MCP server from the same distribution package before running write tools.
 
+## `timeliner_list_tasks` / `timeliner_export_csv`
+
+Both tools belong to `reports`, require an active document, and accept ordinary
+`instanceId` / `navisworksVersion` targeting. Only listing is available in read-only
+mode. Export has `Files` effects and requires host approval, including preview.
+Neither tool controls windows or changes the schedule.
+
+Listing accepts `offset=0`, `limit=100` (1..200), `nameContains` (literal, ordinal
+case-insensitive), exact case-sensitive `taskType`, `status` and `indexPath`, nullable
+`enabled`, and `expectedSha256`. Empty string filters mean all tasks. Index paths
+are canonical zero-based slash paths, such as `0/2`. It returns `available`, `reason`,
+`scheduleSha256`, `totalTaskCount`, `matchedTaskCount`, `returnedTaskCount`, `tasks`,
+`offset`, `nextOffset`, and `hasMore`. Offsets count matched rows in snapshot preorder.
+The fingerprint always covers the complete schedule CSV, independently of filters
+or pages. Pass it as `expectedSha256` on subsequent pages; stale fingerprints fail.
+Pages stop below 1 MiB using a conservative JSON bound; a single oversized row fails.
+
+Export accepts required `outputPath` (absolute `.csv` in an existing directory),
+`apply=false`, `overwrite=false`, and `expectedSha256`. Preview writes nothing.
+Apply requires the exact lowercase SHA-256 from preview or listing of the unchanged
+complete schedule; missing or mismatched hashes fail before publication. Export always
+includes every task. Results contain `available`, `reason`, `applied`, `outputPath`,
+`taskCount`, `sha256`, `fileSizeBytes`, and `verified`. Hashes cover all CSV bytes,
+including UTF-8 BOM. Apply stages, reads back and checks bytes before atomic publication;
+`verified=true` only on successful apply. Existing files require `overwrite=true`.
+
+CSV uses comma separators, CRLF records including the last, and these ordered columns:
+`IndexPath, ParentIndexPath, Depth, Name, DisplayId, SynchronizationId, TaskType, Status,
+Enabled, PlannedStart, PlannedEnd, ActualStart, ActualEnd, ProgressPercent, TotalCost`.
+Non-null fields are quoted; embedded quotes double and CR/LF remain verbatim. Null is
+unquoted empty; empty text is quoted empty. Text beginning with an apostrophe, TAB/CR/LF,
+or a formula marker (`= + - @`) after whitespace gains one leading apostrophe; remove
+exactly that prefix when decoding quoted text beginning with an apostrophe. Scalars
+use invariant formatting, enabled is lowercase boolean, dates retain reader round-trip
+strings. Invalid Unicode, other controls, nonfinite numbers and incomplete trees fail.
+Limits are 100,000 tasks, depth 128 (root 0), and 4 Mi text characters. Cancellation,
+limit, malformed data and I/O failures never return a partial successful schedule.
+Missing or unsupported Timeliner/module dependencies return `available=false` and
+`reason`, with no fingerprint or file writes. Technical acceptance is offline; L3 is deferred.
+
 ## `saved_viewpoints_manage` — `rename_many`
 
 Pass `operation="rename_many"`, `items=[{itemId, newName}, {pathOrName, newName}, ...]`
@@ -355,6 +395,8 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `start_navisworks` | Host | No | No | No |
 | `start_save_document` | Document, Files | Yes | Yes | No |
 | `start_subtree_names_dump` | Files, LocalState | Yes | Yes | No |
+| `timeliner_export_csv` | Files | Yes | Yes | Yes |
+| `timeliner_list_tasks` | None | Yes | Yes | No |
 | `transfer_clash_tests` | Document, Files, Host | Yes | Yes | Yes |
 | `transfer_project_data` | Document, Host | Yes | Yes | Yes |
 | `transfer_saved_viewpoints` | Document, Files, Host | Yes | Yes | Yes |

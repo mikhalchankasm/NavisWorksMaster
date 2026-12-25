@@ -136,6 +136,8 @@ SIZE_PLAN = [
         **({knob: True if knob.startswith("include") else SIZE_MAX_LIMIT
             for knob in knobs.split()} if case == "max" else {}),
         **({"format": "flat"} if tool == "selected_items_tree" and case == "max" else {}),
+        # TimeLiner rejects limits above 200 instead of clamping them.
+        **({"limit": 200} if tool == "timeliner_list_tasks" and case == "max" else {}),
     }}
     for tool, subject, knobs in [
         ("active_model_context", {}, "rootItemLimit includeRootAliases includeSavedItemsSummary"),
@@ -188,6 +190,7 @@ SIZE_PLAN = [
         ("selection_distinct_property_values", {}, "itemLimit valueLimit includeEmptyValues"),
         ("selection_property_report", {}, "itemLimit propertyLimitPerItem rowLimit includeInternalNames includeEmptyValues"),
         ("selection_status", {}, "includeBoundingBox"),
+        ("timeliner_list_tasks", {}, ""),
         ("world_markers_list", {}, ""),
     ]
     for case in ("default", "max")

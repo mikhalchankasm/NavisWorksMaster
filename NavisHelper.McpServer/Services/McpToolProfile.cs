@@ -159,6 +159,8 @@ internal static class McpToolProfile
 
             ["reports"] = new[]
             {
+                "timeliner_list_tasks",
+                "timeliner_export_csv",
                 "custom_properties_set",
                 "model_color_scheme",
                 "appearance_profile_apply",

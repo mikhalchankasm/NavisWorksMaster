@@ -10,6 +10,14 @@ namespace NavisHelper.McpServer.Services;
 
 internal sealed partial class HostBridgeClient
 {
+    public Task<TimelinerListResponse> TimelinerListTasksAsync(
+        TimelinerListRequest request, CancellationToken cancellationToken, HostTargetOptions target = null) =>
+        CallHostAsync<TimelinerListResponse>(HostCommandNames.TimelinerListTasks, request, cancellationToken, target);
+
+    public Task<TimelinerExportResponse> TimelinerExportCsvAsync(
+        TimelinerExportRequest request, CancellationToken cancellationToken, HostTargetOptions target = null) =>
+        CallHostAsync<TimelinerExportResponse>(HostCommandNames.TimelinerExportCsv, request, cancellationToken, target);
+
     public Task<CustomPropertiesSetResponse> CustomPropertiesSetAsync(
         CustomPropertiesSetRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
