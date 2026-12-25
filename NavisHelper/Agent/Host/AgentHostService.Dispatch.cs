@@ -39,7 +39,7 @@ namespace NavisHelper.Agent.Host
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "request_id is required.");
             if (string.IsNullOrWhiteSpace(command))
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "command is required.");
-            if (string.Equals(command, HostCommandNames.PrintCurrentView, StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(instanceId))
+            if (string.IsNullOrWhiteSpace(instanceId) && HostCommandNames.PrintCurrentView.Equals(command, StringComparison.OrdinalIgnoreCase))
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "print_current_view requires explicit instance_id.");
             if (!string.IsNullOrWhiteSpace(instanceId) && !string.Equals(instanceId, _instanceId, StringComparison.OrdinalIgnoreCase))
                 throw new AgentCommandException(ErrorCodes.InstanceNotFound, "The request targets another Navisworks instance.");

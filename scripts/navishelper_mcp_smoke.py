@@ -70,7 +70,6 @@ REQUIRED_TOOLS = {
     "clash_isolate_result",
     "clash_reset_isolation",
     "capture_current_view",
-    "print_current_view",
     "clash_manage_tests",
     "saved_viewpoints_import",
 }

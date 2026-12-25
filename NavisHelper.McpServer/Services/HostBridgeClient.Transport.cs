@@ -36,6 +36,30 @@ internal sealed partial class HostBridgeClient
 
     internal static JsonSerializerOptions RequestJsonOptions => JsonOptions;
 
+    // Printer submissions need the transport dispatch boundary to distinguish an uncertain outcome from a local failure.
+    public async Task<PrintCurrentViewResponse> PrintCurrentViewAsync(
+        PrintCurrentViewRequest request, CancellationToken cancellationToken, HostTargetOptions target)
+    {
+        if (string.IsNullOrWhiteSpace(target?.InstanceId) || target.InstanceId != target.InstanceId.Trim())
+            throw new HostCallException(ErrorCodes.SchemaViolation, "print_current_view requires an explicit instanceId.");
+        var dispatched = false;
+        try
+        {
+            var response = await CallHostAsync<PrintCurrentViewResponse>(HostCommandNames.PrintCurrentView, request, cancellationToken,
+                target, onDispatch: () => dispatched = true).ConfigureAwait(false);
+            if (response.PrinterName == request.PrinterName && response.Apply == request.Apply &&
+                (request.Apply ? response.SubmissionState is "submitted" or "unknown" : response.SubmissionState == "preview"))
+                return response;
+            throw new InvalidDataException("Invalid print submission response.");
+        }
+        catch (Exception ex) when (dispatched && request.Apply && (ex is not HostCallException call ||
+            call.ErrorCode == ErrorCodes.RequestTimeout || call.ErrorCode == ErrorCodes.TransportConnectFailed ||
+            call.ErrorCode == ErrorCodes.SchemaViolation && call.InnerException != null))
+        {
+            return new PrintCurrentViewResponse { PrinterName = request.PrinterName, Apply = true, SubmissionState = "unknown" };
+        }
+    }
+
     private async Task<TResponse> CallHostAsync<TResponse>(string command, object payload, CancellationToken cancellationToken,
         HostTargetOptions target = null, int timeoutMs = DefaultTimeoutMs, Action onDispatch = null)
     {

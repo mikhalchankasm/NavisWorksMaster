@@ -10,29 +10,6 @@ namespace NavisHelper.McpServer.Services;
 
 internal sealed partial class HostBridgeClient
 {
-    public async Task<PrintCurrentViewResponse> PrintCurrentViewAsync(
-        PrintCurrentViewRequest request, CancellationToken cancellationToken, HostTargetOptions target)
-    {
-        if (string.IsNullOrWhiteSpace(target?.InstanceId) || target.InstanceId != target.InstanceId.Trim())
-            throw new HostCallException(ErrorCodes.SchemaViolation, "print_current_view requires an explicit instanceId.");
-        var dispatched = false;
-        try
-        {
-            var response = await CallHostAsync<PrintCurrentViewResponse>(HostCommandNames.PrintCurrentView, request, cancellationToken,
-                target, onDispatch: () => dispatched = true).ConfigureAwait(false);
-            if (response.PrinterName == request.PrinterName && response.Apply == request.Apply &&
-                (request.Apply ? response.SubmissionState is "submitted" or "unknown" : response.SubmissionState == "preview"))
-                return response;
-            throw new InvalidDataException("Invalid print submission response.");
-        }
-        catch (Exception ex) when (dispatched && request.Apply && (ex is not HostCallException call ||
-            call.ErrorCode == ErrorCodes.RequestTimeout || call.ErrorCode == ErrorCodes.TransportConnectFailed ||
-            call.ErrorCode == ErrorCodes.SchemaViolation && call.InnerException != null))
-        {
-            return new PrintCurrentViewResponse { PrinterName = request.PrinterName, Apply = true, SubmissionState = "unknown" };
-        }
-    }
-
     public Task<CustomPropertiesSetResponse> CustomPropertiesSetAsync(
         CustomPropertiesSetRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {

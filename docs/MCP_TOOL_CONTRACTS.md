@@ -221,7 +221,6 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `cancel_find_items` | LocalState | Yes | No | No |
 | `cancel_subtree_names_dump` | Files, LocalState | Yes | No | No |
 | `capture_current_view` | Files | Yes | Yes | Yes |
-| `print_current_view` | Host | Yes | Yes | Yes |
 | `clash_batchtest_import` | Document | Yes | Yes | Yes |
 | `clash_bbox_pair_plan` | Files | Yes | Yes | Yes |
 | `clash_create_matrix_from_selection` | Document | Yes | Yes | Yes |
@@ -311,6 +310,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `model_color_scheme` | Document, LocalState | Yes | Yes | Yes |
 | `model_files` | Document | Yes | Yes | Yes |
 | `open_latest_navisworks_file` | Host | No | No | No |
+| `print_current_view` | Host | Yes | Yes | Yes |
 | `refresh_document` | Document | Yes | Yes | No |
 | `required_items` | Document | Yes | Yes | Yes |
 | `reset_appearance` | Document | Yes | Yes | Yes |
