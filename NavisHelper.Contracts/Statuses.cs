@@ -18,6 +18,7 @@ namespace NavisHelper.Agent.Contracts
 
     public static class HostCommandNames
     {
+        public const string QuantificationListItems = "quantification_list_items";
         public const string TimelinerListTasks = "timeliner_list_tasks";
         public const string TimelinerExportCsv = "timeliner_export_csv";
         public const string CustomPropertiesSet = "custom_properties_set";

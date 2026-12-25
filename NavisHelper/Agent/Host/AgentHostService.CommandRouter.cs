@@ -14,6 +14,9 @@ namespace NavisHelper.Agent.Host
         {
             var router = new CommandRouter();
 
+            router.Register<QuantificationRequest>(HostCommandNames.QuantificationListItems, true,
+                DeserializePayload<QuantificationRequest>, QuantificationRoute.List);
+
             router.Register<TimelinerListRequest>(HostCommandNames.TimelinerListTasks, true,
                 DeserializePayload<TimelinerListRequest>, TimelinerRoute.List);
             router.Register<TimelinerExportRequest>(HostCommandNames.TimelinerExportCsv, true,
@@ -979,6 +982,17 @@ namespace NavisHelper.Agent.Host
                     return result;
                 }
             }
+        }
+    }
+
+    internal static class QuantificationRoute
+    {
+        internal static QuantificationResponse List(Document document, QuantificationRequest request)
+        {
+            if (document == null || document.IsClear)
+                throw new AgentCommandException(ErrorCodes.NoActiveDocument, "Quantification requires an active document.");
+            try { return QuantificationWorkbook.List(document, request); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
         }
     }
 

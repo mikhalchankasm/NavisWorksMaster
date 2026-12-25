@@ -1,5 +1,6 @@
 # Wire values from NavisHelper.Contracts/Statuses.cs: HostCommandNames.
 # Update this file only in a deliberately reviewed protocol-surface change.
+quantification_list_items
 timeliner_list_tasks
 timeliner_export_csv
 custom_properties_set
