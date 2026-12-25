@@ -21,7 +21,7 @@ public sealed class NativeActionTests
     [InlineData("Quick properties", "selection_property_report", "not native hover configuration", true)]
     [InlineData("Отчет по свойствам", "selection_property_report", "nextOffset", true)]
     [InlineData("Property report", "selection_property_report", "rowLimit=10000", true)]
-    [InlineData("Экспорт свойств", "selection_export_properties", "csv or xlsx", false)]
+    [InlineData("Экспорт свойств", "selection_export_properties", "csv, xlsx, html or eml", false)]
     [InlineData("Export properties", "selection_export_properties", "current selection only", false)]
     [InlineData("Экспорт свойств в Excel", "selection_export_properties", "apply=false", false)]
     [InlineData("Тесты Clash Detective", "clash_list_tests", "never runs tests", true)]
@@ -30,8 +30,34 @@ public sealed class NativeActionTests
     [InlineData("Результаты коллизий", "clash_list_results", "includeAllStatuses=true", true)]
     [InlineData("Clash results", "clash_list_results", "nextResultOffset", true)]
     [InlineData("Clash Detective results", "clash_list_results", "read-only existing results", true)]
-    [InlineData("Просмотр комментариев", "clash_list_results", "includeComments=true", true)]
-    [InlineData("View comments", "clash_list_results", "up to 20 latest per result", true)]
+    [InlineData("Просмотреть комментарии коллизий", "clash_list_results", "includeComments=true", true)]
+    [InlineData("View clash comments", "clash_list_results", "up to 20 latest per result", true)]
+    [InlineData("Комментарии точек обзора", "list_saved_viewpoints", "includeComments=true", true)]
+    [InlineData("Viewpoint comments", "list_saved_viewpoints", "no activation", true)]
+    [InlineData("Поиск комментариев точек обзора", "list_saved_viewpoints", "canonical unsigned decimal string", true)]
+    [InlineData("Search viewpoint comments", "list_saved_viewpoints", "matchedItemCount", true)]
+    [InlineData("Поиск комментариев коллизий", "clash_list_results", "commentContains required", true)]
+    [InlineData("Search clash comments", "clash_list_results", "matchingCommentCount", true)]
+    [InlineData("Наборы поисковых запросов", "transfer_selection_sets", "includeSearchSets=true", false)]
+    [InlineData("Переслать", "selection_export_properties", "format=eml", false)]
+    [InlineData("Forward", "selection_export_properties", "no email dispatch", false)]
+    [InlineData("Подготовь письмо со свойствами", "selection_export_properties", "unsent EML", false)]
+    [InlineData("Export properties to EML", "selection_export_properties", "outputPath required (.eml)", false)]
+    [InlineData("Печатный отчет по свойствам", "selection_export_properties", "format=html", false)]
+    [InlineData("Print property report", "selection_export_properties", "no printer submission", false)]
+    [InlineData("Экспорт свойств в HTML", "selection_export_properties", "outputPath required (.html)", false)]
+    [InlineData("Печать", "print_current_view", "confirmedPrinterName", false)]
+    [InlineData("Print", "print_current_view", "never proves printed pages", false)]
+    [InlineData("3D DWF/DWFx", "save_document_as", "DWF subset", false)]
+    [InlineData("Export DWF", "save_document_as", "exportDwf=true", false)]
+    [InlineData("Выбрать сторону А", "clash_isolate_result", "returns matchHandleA", false)]
+    [InlineData("Выдели сторону В", "clash_isolate_result", "returns matchHandleB", false)]
+    [InlineData("Select clash side B", "clash_isolate_result", "returns matchHandleB", false)]
+    [InlineData("Выдели сторону B", "clash_isolate_result", "returns matchHandleB", false)]
+    [InlineData("Цвет", "markup_selection", "ellipseColor=[r,g,b] channels 0..1", false)]
+    [InlineData("Thickness", "markup_selection", "thickness=3 (1..20)", false)]
+    [InlineData("Подпиши выбранное", "markup_selection", "labelText required", false)]
+    [InlineData("Place label", "markup_selection", "inspect label_count and warnings", false)]
     [InlineData("Изолировать выбранное", "isolate_selected", "previouslyHiddenItemCount", false)]
     [InlineData("Isolate selected", "isolate_selected", "shows all hidden items", false)]
     [InlineData("Изолировать коллизию", "clash_isolate_result", "isolatePair=true", false)]
@@ -91,6 +117,7 @@ public sealed class NativeActionTests
     [Theory]
     [InlineData("Export FBX", "start_fbx_export")]
     [InlineData("Export NWD", "save_document_as")]
+    [InlineData("3D DWF/DWFx", "save_document_as")]
     [InlineData("Publish NWD", "save_document_as")]
     [InlineData("Export viewpoints XML", "saved_viewpoints_export")]
     [InlineData("Viewpoint report", "saved_viewpoints_export")]
@@ -117,6 +144,13 @@ public sealed class NativeActionTests
     [InlineData("Export image")]
     [InlineData("Import viewpoints XML")]
     [InlineData("Transfer search sets")]
+    [InlineData("Переслать")]
+    [InlineData("Печать")]
+    [InlineData("Print property report")]
+    [InlineData("Select clash side A")]
+    [InlineData("Select clash side B")]
+    [InlineData("Markup color and thickness")]
+    [InlineData("Place label")]
     public void PreviewRoutesRequireAnExplicitApply(string label)
     {
         var entry = Assert.Single(Find(label));
@@ -138,13 +172,13 @@ public sealed class NativeActionTests
         Assert.Equal("hide_unselected", Assert.Single(Find("Isolate selection")).Tool);
         Assert.Equal("hide_unselected", Assert.Single(Find("Изолировать выделение")).Tool);
         foreach (var label in new[] { "Экспорт", "Export", "Отчет", "Report", "XML", "Экспорт XML", "Статус", "Status",
-            "Печать", "Print", "Печать отчета по коллизиям", "Print clash report", "Email", "Отправить по почте",
-            "Поиск", "Search", "Find items", "Поиск элементов", "Метки", "Tags", "Комментарии точек обзора", "Viewpoint comments",
+            "Печать отчета по коллизиям", "Print clash report", "Email", "Отправить по почте",
+            "Поиск", "Search", "Find items", "Поиск элементов",
             "Экспорт тестов XML", "Export clash tests XML", "Export search sets XML", "Импорт поисковых наборов XML",
             "Export properties to PDF", "Экспорт изображения TIFF", "Export image to SVG", "Viewpoint HTML report",
             "Экспорт точки обзора", "Отчет по точке обзора", "Не экспортировать FBX", "Do not publish NWD", "Quick properties and print", "Publish NWD with password" })
             Assert.Empty(Find(label));
-        var comments = Assert.Single(Find("Просмотр комментариев")).Parameters;
+        var comments = Assert.Single(Find("View clash comments")).Parameters;
         Assert.Contains("read-only clash comments only", comments);
         Assert.Contains("not viewpoint comments or tags", comments);
         var paths = Assert.Single(Find("Select by path")).Parameters;
@@ -158,6 +192,112 @@ public sealed class NativeActionTests
         Assert.Contains("review remapping before apply", transfer);
         Assert.DoesNotContain("importPath", transfer);
         Assert.Contains("filters do not scope JSON import", transfer);
+    }
+
+    [Theory]
+    [InlineData("Просмотр комментариев", "View comments", false)]
+    [InlineData("Поиск комментариев", "Search comments", true)]
+    [InlineData("Быстрый поиск комментариев", "Quick find comments", true)]
+    [InlineData("Найди замечание", "Find issue", true)]
+    [InlineData("Найти замечание", "Quick find", true)]
+    public void UnqualifiedCommentsOfferBothScopesWithIndependentGating(string russian, string english, bool search)
+    {
+        foreach (var label in new[] { russian, english })
+        {
+            var entries = Find(label, "all", true);
+            Assert.Equal(2, entries.Length);
+            Assert.All(entries, e => Assert.Equal("available", e.Status));
+            Assert.Contains(entries, e => e.Tool == "list_saved_viewpoints" && e.Group == "view");
+            Assert.Contains(entries, e => e.Tool == "clash_list_results" && e.Group == "clash");
+            if (search) Assert.All(entries, e => Assert.Contains("commentContains", e.Parameters));
+            foreach (var profile in new[] { "core", "clash" })
+            {
+                var gated = Find(label, profile, true);
+                Assert.Equal(2, gated.Length);
+                foreach (var e in gated)
+                {
+                    Assert.Equal(e.Group == (profile == "core" ? "view" : "clash") ? "available" : "profile_excluded", e.Status);
+                    if (e.Status != "available") Assert.Null(e.Parameters);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("Текстовая пометка", "Redline text", "text")]
+    [InlineData("Облако", "Cloud", "cloud")]
+    [InlineData("Эллипс", "Ellipse", "ellipse")]
+    [InlineData("От руки", "Freehand", "freehand")]
+    [InlineData("Линия", "Line", "line")]
+    [InlineData("Ломаная линия", "Polyline", "polyline")]
+    [InlineData("Удалить пометку", "Erase", "erase")]
+    [InlineData("Добавить тег", "Add tag", "tag")]
+    [InlineData("Ломаная", "Polyline", "polyline")]
+    [InlineData("Стрелка", "Arrow", "arrow")]
+    [InlineData("Стереть", "Erase", "erase")]
+    [InlineData("Метка", "Tags", "tag")]
+    public void RedlineModesSelectToolsWithoutClaimingToCreateOrDeleteMarks(string russian, string english, string mode)
+    {
+        var mapping = Assert.Single(NativeActionTools.Entries, e => e.Action == "Markup " + mode);
+        foreach (var label in mapping.Labels.Append(russian).Append(english).Append(mapping.Action))
+        {
+            foreach (var profile in new[] { "all", "core", "view" })
+            {
+                var entry = Assert.Single(Find(label, profile), e => e.Action == mapping.Action);
+                Assert.Equal("set_view_display_settings", entry.Tool);
+                Assert.Equal("view", entry.Group);
+                Assert.Equal("available", entry.Status);
+                Assert.Contains("markupTool=" + mode + ", apply=false", entry.Parameters);
+                Assert.Contains("standalone request", entry.Parameters);
+                Assert.Contains("creates/deletes no marks or tags, no ID renumbering", entry.Parameters);
+                Assert.Contains("markupToolVerified", entry.Parameters);
+            }
+            foreach (var (profile, readOnly, status) in new[]
+                { ("clash", false, "profile_excluded"), ("all", true, "read_only"), ("meta", true, "read_only") })
+            {
+                var entry = Assert.Single(Find(label, profile, readOnly), e => e.Action == mapping.Action);
+                Assert.Equal(status, entry.Status);
+                Assert.Null(entry.Parameters);
+            }
+        }
+        var method = McpReadOnlyMode.RegisteredToolMethods().Single(m => McpReadOnlyMode.ToolName(m) == mapping.Tool);
+        Assert.False(Assert.IsType<bool>(Assert.Single(method.GetParameters(), p => p.Name == "apply").DefaultValue));
+    }
+
+    [Fact]
+    public void ReviewWorkflowHintsRequireInputsAndHonestReadback()
+    {
+        foreach (var label in new[] { "Export properties", "Forward", "Printable property report" })
+        {
+            var hint = Assert.Single(Find(label)).Parameters;
+            foreach (var field in new[] { "outputPath required", "selectedItemCount", "returnedItemCount", "rowCount", "truncation flags", "fileSizeBytes" })
+                Assert.Contains(field, hint);
+        }
+        var print = Assert.Single(Find("Напечатай текущий вид")).Parameters;
+        foreach (var hint in new[] { "printerName required (exact installed name)", "instanceId required", "apply=true", "submissionState", "never retry an unknown" })
+            Assert.Contains(hint, print);
+        var dwf = Assert.Single(Find("3D DWF/DWFx")).Parameters;
+        Assert.Contains("absolute .dwf, existing directory", dwf);
+        Assert.Contains("no DWFx", dwf);
+        Assert.Contains("omit embedTextures/fileVersion", dwf);
+        foreach (var side in new[] { "A", "B" })
+        {
+            var hint = Assert.Single(Find("Select side " + side)).Parameters;
+            foreach (var part in new[] { "fresh resultHandle", "testHandle plus unique resultName", "no handles in preview", "match_handle_items",
+                "immediate selection change", "selection_status count", "selected_items_tree paths", "clash_reset_isolation" })
+                Assert.Contains(part, hint);
+        }
+        var labelHint = Assert.Single(Find("Add label")).Parameters;
+        Assert.Contains("name required", labelHint);
+        Assert.Contains("max 256 UTF-16 units", labelHint);
+        Assert.Contains("creates native RedlineText", labelHint);
+        Assert.Contains("does not verify persistence after reactivation", labelHint);
+        Assert.Contains("not native pen defaults or existing redline edits", Assert.Single(Find("Толщина")).Parameters);
+        Assert.Equal(2, Find("Текст").Length); // Primitive visibility and native text tool need a scoped choice.
+        Assert.Contains(Find("Текст"), e => e.Action == "Text visibility" && e.Tool == "set_view_display_settings");
+        foreach (var unsupported in new[] { "Удалить", "Delete", "DWFx", "Export DWFx", "Отправь письмо", "Send email",
+            "Create tag", "Создать метку", "Renumber tags", "Перенумеровать метки", "Do not print", "Не стирай пометки" })
+            Assert.Empty(Find(unsupported));
     }
 
     [Theory]
@@ -442,7 +582,7 @@ public sealed class NativeActionTests
     [InlineData("Линии", "set_view_display_settings", "lines")]
     [InlineData("Точки", "set_view_display_settings", "points")]
     [InlineData("Точки привязки", "set_view_display_settings", "snapPoints")]
-    [InlineData("Текст", "set_view_display_settings", "text")]
+    [InlineData("Отображение текста", "set_view_display_settings", "text")]
     [InlineData("От точки к точке", "measure_points", "operation=distance")]
     [InlineData("От точки до нескольких точек", "measure_points", "operation=many")]
     [InlineData("Указать линию", "measure_points", "operation=path")]

@@ -16,6 +16,13 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
 
     private const string ExactCameraInputs =
         "inspect current_viewpoint_info first; operation=exact, position, up and projection required, exactly one target or direction; ";
+    private const string CommentSearch =
+        "поиск комментариев|быстрый поиск комментариев|найди замечание|найти замечание|" +
+        "search comments|find comments|quick find comments|quick find|find comment|find issue";
+    private const string ExportReadback =
+        "verify outputPath, selectedItemCount, returnedItemCount, rowCount, truncation flags and fileSizeBytes after apply";
+    private const string MarkupInputs =
+        "name required, source=current_selection or supply worldBoxes, clusterBy=none, autoTopView=false, fitToSelection=false, apply=false; ";
 
     internal static readonly Entry[] Entries =
     [
@@ -26,7 +33,21 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Property report", "отчет по свойствам|отчет о свойствах|отчет по свойствам выбранных|selection property report", "selection_property_report",
             "itemLimit=100, rowLimit=10000, offset=0; read-only current selection; page with nextOffset when truncated"),
         new("Export properties", "экспорт свойств|экспорт свойств в excel|property export|export properties to excel", "selection_export_properties",
-            "outputPath required (.csv/.xlsx), choose format csv or xlsx, apply=false (preview); writes current selection only on apply, overwrite=false"),
+            "outputPath required (.csv/.xlsx/.html/.eml), choose format csv, xlsx, html or eml, apply=false (preview); " +
+            "writes current selection only on apply, overwrite=false; " + ExportReadback),
+        new("Forward", "переслать|переслать свойства|подготовь письмо со свойствами|экспорт свойств в eml|forward properties|prepare property email|export properties to eml",
+            "selection_export_properties",
+            "outputPath required (.eml), format=eml, apply=false, overwrite=false; writes an unsent EML of current selection only; no email dispatch; " + ExportReadback),
+        new("Printable property report", "печатный отчет по свойствам|печать отчета по свойствам|экспорт свойств в html|print property report|export properties to html",
+            "selection_export_properties",
+            "outputPath required (.html), format=html, apply=false, overwrite=false; writes printable HTML of current selection only; no printer submission; " + ExportReadback),
+        new("Print", "печать|распечатай вид|печать текущего вида|напечатай текущий вид|print current view", "print_current_view",
+            "printerName required (exact installed name), instanceId required (explicit host), apply=false; " +
+            "submission requires apply=true and confirmedPrinterName matching printerName; inspect submissionState; " +
+            "submitted means API returned, never proves printed pages; never retry an unknown outcome"),
+        new("Export DWF", "dwf|3d dwf|3d dwf dwfx|экспорт dwf|экспорт 3d dwf|export 3d dwf", "save_document_as",
+            "path required (absolute .dwf, existing directory), exportDwf=true, overwrite=false; immediate export, no preview; " +
+            "DWF subset of 3D DWF/DWFx only, no DWFx; omit embedTextures/fileVersion; verify path, format and fileSizeBytes"),
         new("Clash tests", "проверка конфликтов|clash detective|clash detective tests|тесты clash detective|проверки clash detective|тесты коллизий|список проверок|list clash tests",
             "clash_list_tests",
             "limit=200, offset=0, includeStatusCounts=true; read-only existing tests, never runs tests; page with nextOffset when truncated"),
@@ -36,6 +57,34 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("View clash comments", "просмотр комментариев|просмотреть комментарии коллизий|комментарии коллизий|view comments", "clash_list_results",
             "choose testName from clash_list_tests (exact else contains; empty means all), includeComments=true, includeAllStatuses=true, resultOffset=0; " +
             "read-only clash comments only, up to 20 latest per result; page with nextResultOffset; not viewpoint comments or tags"),
+        new("Viewpoint comments", "просмотр комментариев|комментарии точек обзора|просмотреть комментарии точек обзора|view comments", "list_saved_viewpoints",
+            "includeComments=true, includeItemIds=true, limit=100, offset=0; read-only stored comments on views/folders, no activation; " +
+            "up to 20 comments per item; follow nextOffset; inspect comments counts/truncated and original itemId/path"),
+        new("Search viewpoint comments", CommentSearch + "|поиск комментариев точек обзора", "list_saved_viewpoints",
+            "choose commentContains (literal body substring, 1..256 nonblank chars) or commentId (canonical unsigned decimal string); " +
+            "both match the same comment; includeComments=true, includeItemIds=true, limit=100, offset=0; searches all stored comments before preview limits; " +
+            "read-only, no activation; inspect matchedItemCount, comments counts/truncated, itemId/path; follow nextOffset; no tag creation or renumbering"),
+        new("Search clash comments", CommentSearch + "|поиск комментариев коллизий", "clash_list_results",
+            "choose testName from clash_list_tests, commentContains required (literal body substring, 1..256 nonblank chars); " +
+            "includeComments=true, includeAllStatuses=true, includeItemPaths=true, resultOffset=0; read-only, searches all visible comments before preview limits; " +
+            "verify echoed commentContains, matchingCommentCount, commentsTruncated and item1Path/item2Path; page with nextResultOffset; no commentId lookup"),
+        ClashSide("A", "выбрать сторону а|выбрать сторону a|выдели сторону а|выдели сторону a|select side a|select clash side a"),
+        ClashSide("B", "выбрать сторону б|выбрать сторону в|выбрать сторону b|выдели сторону б|выдели сторону в|выдели сторону b|select side b|select clash side b"),
+        Markup("text", "текст|текстовая пометка|режим текста|text|redline text|markup text"),
+        Markup("cloud", "облако|режим облака|redline cloud|cloud"),
+        Markup("ellipse", "эллипс|режим эллипса|redline ellipse|ellipse"),
+        Markup("freehand", "от руки|карандаш|свободное рисование|redline freehand|freehand"),
+        Markup("line", "линия|режим линии|redline line|line"),
+        Markup("polyline", "ломаная линия|ломаная|полилиния|redline polyline|polyline"),
+        Markup("arrow", "стрелка|режим стрелки|redline arrow|arrow"),
+        Markup("erase", "удалить пометку|разметка удалить|стереть|ластик|стереть пометки|redline erase|erase"),
+        Markup("tag", "добавить тег|add tag|метка|метки|тег|режим метки|redline tag|tag|tags"),
+        new("Markup color and thickness", "цвет|толщина|цвет пометок|толщина пометок|color|thickness|markup color|markup thickness", "markup_selection",
+            MarkupInputs + "ellipseColor=[r,g,b] channels 0..1, thickness=3 (1..20); new saved marks only, not native pen defaults or existing redline edits"),
+        new("Place label", "добавить текстовую метку|поставить подпись|подпиши выбранное|add label|label selection", "markup_selection",
+            MarkupInputs + "labelText required (single line, max 256 UTF-16 units); ellipseColor=[r,g,b] channels 0..1, thickness=3 (1..20); " +
+            "creates native RedlineText above marks, not just a tool mode; inspect label_count and warnings after apply; " +
+            "active-view readback does not verify persistence after reactivation; no tag creation or renumbering"),
         new("Isolate selected", "изолировать выбранное|изолировать выделенное|изоляция|isolation", "isolate_selected",
             "apply=false (preview); on apply shows all hidden items before hiding unselected items; review previouslyHiddenItemCount and scope summaries"),
         new("Isolate clash", "изолировать коллизию|изоляция коллизии|изоляция|isolation|isolate clash result", "clash_isolate_result",
@@ -83,7 +132,8 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Viewpoint report", "отчет по всем точкам обзора|отчет по точкам обзора|отчет о точках обзора|export viewpoint report", "saved_viewpoints_export",
             "outputPath required (.csv/.json/.md on host), choose format csv, json or md, includeItemIds=true, overwrite=false; " +
             "immediate full Saved Viewpoints tree listing export, no preview; no rendered HTML/PDF or screenshot report"),
-        new("Transfer search sets", "экспорт наборов поисковых запросов|перенос поисковых наборов|перенести поисковые наборы|перенос наборов поиска", "transfer_selection_sets",
+        new("Transfer search sets", "наборы поисковых запросов|экспорт наборов поисковых запросов|перенос поисковых наборов|" +
+            "перенести поисковые наборы|перенос наборов поиска|search sets export", "transfer_selection_sets",
             "includeSearchSets=true, includeSelectionSets=false, apply=false; choose sourceInstanceId plus targetInstanceId, " +
             "sourceInstanceId plus exportPath (.json); optional setNames/folderPath, empty means entire tree; filters do not scope JSON import; " +
             "navishelper_selection_sets_v1 JSON only, no native Search Sets XML; conflictPolicy=skip, remapIdMode=auto; review remapping before apply"),
@@ -271,6 +321,18 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
     private static Entry Navigation(string mode, string aliases) =>
         new("Navigation " + mode, aliases, "set_view_display_settings",
             "navigation=" + mode + ", apply=false (select native tool only; does not move the camera)");
+
+    private static Entry Markup(string mode, string aliases) =>
+        new("Markup " + mode, aliases, "set_view_display_settings",
+            "markupTool=" + mode + ", apply=false (standalone request); selects native tool only, creates/deletes no marks or tags, no ID renumbering; " +
+            "verify markupToolVerified and get_view_display_settings after apply; use markup_selection with labelText for actual labels");
+
+    private static Entry ClashSide(string side, string aliases) =>
+        new("Select clash side " + side, aliases, "clash_isolate_result",
+            "choose fresh resultHandle or testHandle plus unique resultName from clash listings, apply=false; " +
+            "apply changes transient view and returns matchHandle" + side + "; no handles in preview; inspect that side via match_handle_items; " +
+            "then select_items with that handle in its matchHandles array (immediate selection change); " +
+            "verify selection_status count and selected_items_tree paths; restore with clash_reset_isolation");
 
     [McpServerTool]
     [Description("Find a Navisworks action by Russian or English name before suggesting manual steps. Returns MCP routes and profile or read-only limitations. Never executes actions.")]
