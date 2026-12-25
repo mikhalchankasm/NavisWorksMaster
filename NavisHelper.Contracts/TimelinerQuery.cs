@@ -88,10 +88,13 @@ namespace NavisHelper.Agent.Contracts
                 if (task == null) throw new ArgumentException("Snapshot contains a null task.", nameof(snapshot));
                 if (!Matches(task, request)) continue;
                 var matchIndex = response.MatchedTaskCount++;
-                var rowBytes = RowBytes(task);
+                var onPage = matchIndex >= request.Offset && !pageClosed;
+                var rowBytes = RowBytes(task, false);
+                if ((onPage ? bytes : emptyPageBytes) + rowBytes > PageBytes)
+                    rowBytes = RowBytes(task, true);
                 if (emptyPageBytes + rowBytes > PageBytes)
                     throw new InvalidDataException("Timeliner task exceeds the page byte limit.");
-                if (matchIndex < request.Offset || pageClosed) continue;
+                if (!onPage) continue;
                 if (bytes + rowBytes > PageBytes)
                 {
                     pageClosed = true;
@@ -164,14 +167,14 @@ namespace NavisHelper.Agent.Contracts
                     throw new ArgumentException("Schedule fingerprint must be a SHA-256 hex string.", nameof(digest));
         }
 
-        private static long RowBytes(TimelinerTaskInfo task)
+        private static long RowBytes(TimelinerTaskInfo task, bool scan)
         {
             if (!Finite(task.ProgressPercent) || !Finite(task.TotalCost))
                 throw new InvalidDataException("Timeliner numeric value is not finite.");
-            return 1024 + TextBytes(task.IndexPath) + TextBytes(task.ParentIndexPath) + TextBytes(task.Name)
-                + TextBytes(task.DisplayId) + TextBytes(task.SynchronizationId) + TextBytes(task.TaskType)
-                + TextBytes(task.Status) + TextBytes(task.PlannedStart) + TextBytes(task.PlannedEnd)
-                + TextBytes(task.ActualStart) + TextBytes(task.ActualEnd);
+            return 1024 + TextBytes(task.IndexPath, scan) + TextBytes(task.ParentIndexPath, scan) + TextBytes(task.Name, scan)
+                + TextBytes(task.DisplayId, scan) + TextBytes(task.SynchronizationId, scan) + TextBytes(task.TaskType, scan)
+                + TextBytes(task.Status, scan) + TextBytes(task.PlannedStart, scan) + TextBytes(task.PlannedEnd, scan)
+                + TextBytes(task.ActualStart, scan) + TextBytes(task.ActualEnd, scan);
         }
 
         private static bool Finite(double? value)
@@ -179,11 +182,11 @@ namespace NavisHelper.Agent.Contracts
             return !value.HasValue || (!double.IsNaN(value.Value) && !double.IsInfinity(value.Value));
         }
 
-        private static long TextBytes(string text)
+        private static long TextBytes(string text, bool scan = true)
         {
             if (text == null) return 4;
-            // Short fields cannot overflow an empty page even at the worst escape ratio.
-            if (text.Length <= 4096) return 2 + 6L * text.Length;
+            // Refine the bound for the whole row only when it might otherwise be rejected.
+            if (!scan) return 2 + 6L * text.Length;
             long bytes = 2;
             for (var i = 0; i < text.Length; i++)
             {

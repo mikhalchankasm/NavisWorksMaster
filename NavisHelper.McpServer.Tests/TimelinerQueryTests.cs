@@ -216,11 +216,15 @@ public sealed class TimelinerQueryTests
         Assert.Null(result.NextOffset);
     }
 
-    [Fact]
-    public void LongAsciiNamesFitAndDoNotBlockOtherPages()
+    [Theory]
+    [InlineData(200000, 0)]
+    [InlineData(1030000, 4096)]
+    [InlineData(1030000, 4097)]
+    public void LongAsciiNamesFitAndDoNotBlockOtherPages(int nameLength, int idLength)
     {
         var snapshot = Snapshot(2);
-        snapshot.Tasks[1].Name = new string('a', 200000);
+        snapshot.Tasks[1].Name = new string('a', nameLength);
+        snapshot.Tasks[1].DisplayId = new string('b', idLength);
         var first = TimelinerQuery.List(snapshot, new TimelinerListRequest { Limit = 1 }, Digest);
         Assert.Equal(1, first.NextOffset);
         var next = TimelinerQuery.List(snapshot, new TimelinerListRequest { Offset = 1 }, Digest);
