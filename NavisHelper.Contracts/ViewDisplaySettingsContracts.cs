@@ -252,18 +252,18 @@ namespace NavisHelper.Agent.Contracts
             return null;
         }
 
-        public static void Execute(string mode, bool apply, Func<string> read, Action<string> write, Func<bool> stop)
+        public static void Execute(string mode, bool apply, Func<string> read, Action<string> write, Func<bool> stop, string initialTool = null)
         {
             var tool = NativeTool(mode);
             if (stop()) throw new OperationCanceledException();
             if (!apply) return;
-            if (read() != tool)
+            if ((initialTool ?? read()) != tool)
             {
                 if (stop()) throw new OperationCanceledException();
                 write(tool);
             }
             var observed = read();
-            if (stop()) throw new InvalidOperationException("Navigation verification interrupted. Re-read the active tool before retrying.");
+            if (stop()) throw new InvalidOperationException("Navigation verification interrupted.");
             if (observed != tool)
                 throw new InvalidOperationException("Native navigation tool readback differs from the requested mode.");
         }

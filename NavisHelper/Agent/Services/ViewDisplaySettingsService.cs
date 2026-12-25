@@ -113,28 +113,25 @@ namespace NavisHelper.Agent.Services
             }
             if (plan.Navigation != null)
             {
+                var writeAttempted = false;
                 try
                 {
-                    var initial = true;
                     NavigationModes.Execute(plan.Navigation, response.Apply, () =>
                     {
-                        if (initial)
-                        {
-                            initial = false;
-                            return before.NavigationTool;
-                        }
                         response.After = Read(document);
                         return response.After.NavigationTool;
-                    },
-                        tool => document.Tool.Value = (Tool)Enum.Parse(typeof(Tool), tool),
-                        () => HostRequestDeadline.Current?.ShouldStop == true);
+                    }, tool =>
+                    {
+                        writeAttempted = true;
+                        document.Tool.Value = (Tool)Enum.Parse(typeof(Tool), tool);
+                    }, () => HostRequestDeadline.Current?.ShouldStop == true, before.NavigationTool);
                     if (response.Apply)
                     {
                         response.NavigationVerified = true;
                         response.Applied = true;
                     }
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (writeAttempted || !(ex is OperationCanceledException))
                 {
                     throw new AgentCommandException(ErrorCodes.CommandFailed,
                         ex.Message + " Read the current navigation tool before retrying.");
