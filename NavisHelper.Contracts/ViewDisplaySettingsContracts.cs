@@ -18,6 +18,7 @@ namespace NavisHelper.Agent.Contracts
         public string Lighting { get; set; }
         public string RenderStyle { get; set; }
         public bool? Apply { get; set; }
+        public string Navigation { get; set; }
     }
 
     public sealed class ViewDisplaySettingsState
@@ -30,6 +31,8 @@ namespace NavisHelper.Agent.Contracts
         public bool BackgroundReadbackAvailable { get; set; }
         public bool DocumentModified { get; set; }
         public List<string> Warnings { get; set; } = new List<string>();
+        public string Navigation { get; set; }
+        public string NavigationTool { get; set; }
     }
 
     public sealed class ViewDisplaySettingsResponse
@@ -41,6 +44,7 @@ namespace NavisHelper.Agent.Contracts
         public ViewDisplaySettingsState After { get; set; }
         public bool BackgroundSetterCompleted { get; set; }
         public List<string> Warnings { get; set; } = new List<string>();
+        public bool NavigationVerified { get; set; }
     }
 
     public sealed class PrimitiveVisibility
@@ -106,13 +110,20 @@ namespace NavisHelper.Agent.Contracts
                 Apply = request.Apply == true,
                 Lighting = Normalize(request.Lighting, "lighting", "none", "scene_lights", "headlight", "full_lights"),
                 RenderStyle = Normalize(request.RenderStyle, "renderStyle", "full_render", "preview", "shaded", "wireframe", "hidden_line"),
+                Navigation = NavigationModes.Normalize(request.Navigation),
             };
             if (request.Grids != null)
             {
-                if (request.Primitives != null || request.Background != null || request.Lighting != null || request.RenderStyle != null)
+                if (request.Navigation != null || request.Primitives != null || request.Background != null || request.Lighting != null || request.RenderStyle != null)
                     throw new ArgumentException("Set grids in a separate request.");
                 result.Grids = new GridDisplaySettings
                 { SystemId = request.Grids.SystemId, Mode = request.Grids.Mode, LockedLevelId = request.Grids.LockedLevelId };
+                return result;
+            }
+            if (result.Navigation != null)
+            {
+                if (request.Primitives != null || request.Background != null || request.Lighting != null || request.RenderStyle != null)
+                    throw new ArgumentException("Set navigation in a separate request.");
                 return result;
             }
             if (request.Primitives != null)
@@ -147,7 +158,7 @@ namespace NavisHelper.Agent.Contracts
                 result.Background = new ViewBackgroundSettings { Mode = mode, Colors = colors };
             }
             if (result.Background == null && result.Lighting == null && result.RenderStyle == null)
-                throw new ArgumentException("Supply at least one of background, lighting, renderStyle, primitives or grids.");
+                throw new ArgumentException("Supply at least one of background, lighting, renderStyle, primitives, grids or navigation.");
             return result;
         }
 
@@ -214,5 +225,52 @@ namespace NavisHelper.Agent.Contracts
             if (apply) write(plan);
             return plan;
         }
+    }
+
+    public static class NavigationModes
+    {
+        public static string Normalize(string mode)
+        {
+            if (mode == null) return null;
+            var normalized = mode.Trim().ToLowerInvariant();
+            NativeTool(normalized);
+            return normalized;
+        }
+
+        public static string NativeTool(string mode)
+        {
+            string tool;
+            if (mode == null || !Tools.TryGetValue(mode, out tool))
+                throw new ArgumentException("Unknown navigation mode. Use: " + string.Join(", ", Tools.Keys) + ".");
+            return tool;
+        }
+
+        public static string FromTool(string tool)
+        {
+            foreach (var pair in Tools)
+                if (pair.Value == tool) return pair.Key;
+            return null;
+        }
+
+        public static void Execute(string mode, bool apply, Func<string> read, Action<string> write, Func<bool> stop)
+        {
+            var tool = NativeTool(mode);
+            if (stop()) throw new OperationCanceledException();
+            if (!apply) return;
+            if (read() != tool)
+            {
+                if (stop()) throw new OperationCanceledException();
+                write(tool);
+            }
+            if (read() != tool)
+                throw new InvalidOperationException("Native navigation tool readback differs from the requested mode.");
+        }
+
+        private static readonly Dictionary<string, string> Tools = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "pan", "CommonPan" }, { "zoom", "CommonZoom" }, { "zoom_window", "CommonZoomWindow" },
+            { "orbit", "CommonOrbit" }, { "free_orbit", "CommonFreeOrbit" }, { "constrained_orbit", "CommonConstrainedOrbit" },
+            { "look_around", "CommonLookAround" }, { "look_at", "CommonLookAt" }, { "walk", "CommonWalk" }, { "fly", "NavigateFly" }
+        };
     }
 }

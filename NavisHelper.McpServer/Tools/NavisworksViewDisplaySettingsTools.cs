@@ -11,7 +11,7 @@ internal sealed class NavisworksViewDisplaySettingsTools : NavisworksToolBase
 
     [McpServerTool]
     [ToolCapabilities(ToolEffects.None, RequiresHost = true, RequiresDocument = true)]
-    [Description("Reads current Navisworks lighting/render style and horizon support without changing the view. Includes available primitive ribbon flags. " +
+    [Description("Reads current Navisworks navigation tool, lighting/render style and horizon support without changing the view. Includes available primitive ribbon flags. " +
         "Also reads grid systems, levels, elevations, active system, display mode and locked level. " +
         "Full background mode/colors cannot be read through the public SDK; backgroundReadbackAvailable is false, never a cached guess.")]
     public Task<ViewDisplaySettingsState> GetViewDisplaySettings(
@@ -22,7 +22,7 @@ internal sealed class NavisworksViewDisplaySettingsTools : NavisworksToolBase
 
     [McpServerTool]
     [ToolCapabilities(ToolEffects.View | ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
-    [Description("Previews or applies scene background, lighting and render style together or independently. Set primitive visibility separately. " +
+    [Description("Previews or applies scene background, lighting and render style together or independently. Set primitive visibility or navigation separately. " +
         "Set grid display separately using IDs from the getter; global application grid options are preserved. " +
         "Omitted settings are preserved. No camera, selection, geometry or file save changes. " +
         "Background setter completion is not readback; on native failure background may be partially changed and cannot be restored automatically. Inspect the view before retrying.")]
@@ -38,8 +38,10 @@ internal sealed class NavisworksViewDisplaySettingsTools : NavisworksToolBase
         [Description("False validates/previews only; true applies supplied settings. Default false.")] bool apply = false,
         [Description("Optional explicit Navisworks host instance_id.")] string instanceId = "",
         [Description("Optional Navisworks version, when exactly one host of that version is running.")] string navisworksVersion = "",
+        [Description("Set separately: pan, zoom, zoom_window, orbit, free_orbit, constrained_orbit, look_around, look_at, walk, fly. " +
+            "Selects a native tool without moving the camera. Apply is verified against Document.Tool.")] string navigation = null,
         CancellationToken cancellationToken = default) =>
         _hostBridgeClient.SetViewDisplaySettingsAsync(new ViewDisplaySettingsRequest
-        { Background = background, Lighting = lighting, RenderStyle = renderStyle, Primitives = primitives, Grids = grids, Apply = apply },
+        { Background = background, Lighting = lighting, RenderStyle = renderStyle, Primitives = primitives, Grids = grids, Navigation = navigation, Apply = apply },
             cancellationToken, CreateTarget(instanceId, navisworksVersion));
 }

@@ -55,6 +55,8 @@ namespace NavisHelper.Agent.Services
                     BackgroundReadbackAvailable = false,
                     DocumentModified = document.IsModified,
                 };
+                state.NavigationTool = document.Tool.Value.ToString();
+                state.Navigation = NavigationModes.FromTool(state.NavigationTool);
                 state.Warnings.Add(BackgroundWarning);
                 try
                 {
@@ -106,6 +108,29 @@ namespace NavisHelper.Agent.Services
                     {
                         response.Warnings.Add("Grid settings applied; post-apply redraw/readback failed: " + exception.Message);
                     }
+                }
+                return response;
+            }
+            if (plan.Navigation != null)
+            {
+                try
+                {
+                    NavigationModes.Execute(plan.Navigation, response.Apply, () => document.Tool.Value.ToString(),
+                        tool => document.Tool.Value = (Tool)Enum.Parse(typeof(Tool), tool),
+                        () => HostRequestDeadline.Current?.ShouldStop == true);
+                    if (response.Apply)
+                    {
+                        response.After = Read(document);
+                        response.NavigationVerified = response.After.NavigationTool == NavigationModes.NativeTool(plan.Navigation);
+                        if (!response.NavigationVerified)
+                            throw new InvalidOperationException("Final navigation tool readback differs from the requested mode.");
+                        response.Applied = true;
+                    }
+                }
+                catch (Exception ex) when (!(ex is OperationCanceledException))
+                {
+                    throw new AgentCommandException(ErrorCodes.CommandFailed,
+                        ex.Message + " Read the current navigation tool before retrying.");
                 }
                 return response;
             }

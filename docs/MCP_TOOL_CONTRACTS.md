@@ -2721,6 +2721,7 @@ The setter accepts independent optional fields:
 | `background` | Object with `mode` and `colors`: `plain` needs one color; `graduated` needs `[top,bottom]`; `horizon` needs `[skyTop,skyBottom,groundTop,groundBottom]`. Colors are exact `#RRGGBB`; no alpha. Horizon requires a perspective 3D view. |
 | `lighting` | `none`, `scene_lights`, `headlight`, `full_lights` |
 | `renderStyle` | `full_render`, `preview`, `shaded`, `wireframe`, `hidden_line` |
+| `navigation` | Standalone request: `pan`, `zoom`, `zoom_window`, `orbit`, `free_orbit`, `constrained_orbit`, `look_around`, `look_at`, `walk`, `fly`. Selects a native tool; does not move the camera. |
 | `apply` | Defaults to `false`. Validate/preview first; `true` applies supplied fields. |
 | `instanceId`, `navisworksVersion` | Standard host targeting. |
 
@@ -2742,6 +2743,32 @@ the getter and rejects the setter, including its dry-run form.
 
 Example: `set_view_display_settings` with
 `{"background":{"mode":"plain","colors":["#FFFFFF"]},"lighting":"headlight","renderStyle":"shaded","apply":false}`.
+
+Navigation is independent of display settings: supply `navigation` separately from
+primitives, background, lighting and render style. Unknown modes and mixed requests
+fail validation before any writes. Preview example:
+`{"navigation":"walk","apply":false}`. Explicit apply sets `Document.Tool.Value`,
+then compares the observed native tool with the requested tool. No mouse/key
+injection, camera movement, panel automation or global options are involved.
+
+The getter and `before`/`after` states include `navigationTool`, the actual SDK enum
+name, and `navigation`, its allowlisted mode or null for an unrecognized tool
+(including selection and custom plugins). There is no last-request cache.
+The modes map to `CommonPan`, `CommonZoom`, `CommonZoomWindow`, `CommonOrbit`,
+`CommonFreeOrbit`, `CommonConstrainedOrbit`, `CommonLookAround`, `CommonLookAt`,
+`CommonWalk` and `NavigateFly`, respectively. Other native tools retain their raw
+name and are not inferred to be equivalent. `navigationVerified=true` and
+`applied=true` require matching tool readback after apply. Preview never verifies
+a mode. A mismatch raises `command_failed`; re-read before retrying because the
+selected tool may have changed. Cancellation can also leave a changed tool.
+
+`find_navisworks_action` maps RU/EN navigation labels to profile-aware previews:
+`Обход` / `Walk` selects `navigation=walk`; `Полёт` / `Fly` selects `navigation=fly`.
+Unavailable profiles and read-only mode suppress parameters. Camera actions keep
+their direct routes: zoom to selection → `zoom_to_selection`, focus on selection
+→ `focus_on_selection`, fit all → `fit_all`. Selecting `zoom`, `look_at` or another
+navigation tool does not execute those camera actions. Runtime verification is
+deferred to L3; tool readback does not verify a later interactive camera gesture.
 
 ## `create_viewpoint`
 
