@@ -238,6 +238,7 @@ namespace NavisHelper.Agent.Services
                 minimumRadii[1] * 5,
                 new MarkupRedlineBuildOptions
                 {
+                    LabelText = style.LabelText,
                     ArrowCreated = (index, tailX, tailY, tipX, tipY) =>
                     {
                         MarkupWorldBoxProjection diagnostic;
@@ -601,6 +602,7 @@ namespace NavisHelper.Agent.Services
 
     internal sealed class SelectionMarkupStyle
     {
+        public string LabelText { get; set; }
         public double Red { get; set; }
         public double Green { get; set; }
         public double Blue { get; set; }

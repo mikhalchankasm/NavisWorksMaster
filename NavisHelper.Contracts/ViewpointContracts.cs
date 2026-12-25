@@ -29,12 +29,16 @@ namespace NavisHelper.Agent.Contracts
         public int? Limit { get; set; }
         public bool? IncludeItemIds { get; set; }
         public bool? IncludeAudit { get; set; }
+        public bool? IncludeComments { get; set; }
+        public string CommentContains { get; set; }
+        public string CommentId { get; set; }
         public int? Offset { get; set; }
     }
 
     public sealed class ListSavedViewpointsResponse
     {
         public int TotalItemCount { get; set; }
+        public int? MatchedItemCount { get; set; }
         public int ReturnedItemCount { get; set; }
         public bool Truncated { get; set; }
         public int? Offset { get; set; }
@@ -56,6 +60,25 @@ namespace NavisHelper.Agent.Contracts
         public bool? ContainsVisibilityOverrides { get; set; }
         public bool? ContainsAppearanceOverrides { get; set; }
         public SavedViewpointAuditInfo Audit { get; set; }
+        public SavedViewpointCommentsInfo Comments { get; set; }
+    }
+
+    public sealed class SavedViewpointCommentsInfo
+    {
+        public int TotalCount { get; set; }
+        public int MatchedCount { get; set; }
+        public int ReturnedCount { get; set; }
+        public bool Truncated { get; set; }
+        public List<SavedViewpointCommentInfo> Items { get; set; } = new List<SavedViewpointCommentInfo>();
+    }
+
+    public sealed class SavedViewpointCommentInfo
+    {
+        public string Id { get; set; }
+        public string Author { get; set; }
+        public string Body { get; set; }
+        public string Status { get; set; }
+        public bool Truncated { get; set; }
     }
 
     public sealed class SavedViewpointAuditInfo

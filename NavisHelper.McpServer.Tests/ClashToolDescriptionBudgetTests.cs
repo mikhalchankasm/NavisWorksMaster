@@ -17,7 +17,8 @@ public sealed class ClashToolDescriptionBudgetTests
     // Served (compacted) bytes of every clash_* tool before the rewrite: 74979 (31 tools).
     // Updated to 67200 when clash_group_by_rules (#558) became the 32nd clash_* tool.
     // #979 adds two nullable number inputs and documents their effect on context.
-    private const int BudgetBytes = 67200 + 2 * 160;
+    // #1080 adds one optional string and documents match preview semantics.
+    private const int BudgetBytes = 67200 + 3 * 160;
 
     [Fact]
     public async Task ClashFamilyFitsItsDescriptionBudget()
@@ -39,7 +40,7 @@ public sealed class ClashToolDescriptionBudgetTests
     // deliberate parameter change updates it. #963 adds checkpointEveryNTests
     // and recoverCheckpointId to clash_run_batch. The two optional side transparencies
     // are pinned explicitly below; the hash continues to pin every pre-existing field.
-    private const string SchemaShapeSha256 = "CB36AB5095FADB595E6A01CDFDF9BF81264EB1F13AE1A0ABED20ABF4FDD6695C";
+    private const string SchemaShapeSha256 = "4C08C9665EF8AD0FC11917FFA466DF961449C9659F9FFB712E1D85E379EFA516";
 
     [Fact]
     public async Task RewriteChangesDescriptionsOnly()

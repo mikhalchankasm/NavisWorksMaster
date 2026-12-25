@@ -59,6 +59,33 @@ Audit/paged responses echo `offset`. Pages also stop at a conservative 512 KiB
 serialized row budget; `nextOffset` advances only over returned rows. A single oversized
 row fails explicitly. Keep the saved tree unchanged while paging.
 
+`includeComments=true` adds `comments` to folders and views, with pages limited to
+100 rows. `commentContains` is a literal, ordinal case-insensitive body substring
+(1..256 characters, not blank); `commentId` is an exact SDK `Comment.Id`, supplied
+as a canonical unsigned decimal **string**, without signs, spaces or leading zeros
+(except `"0"`). IDs cover UInt64, preserving both the 2024–2026 Int64 and 2027 UInt64
+SDK representations without JSON numeric precision loss. Both filters imply comment
+inclusion even if `includeComments=false`; when combined they match the same comment.
+All stored comments are searched before preview truncation, including older comments.
+Internal ignore-rule payloads and `[NavisHelper Ignore] ` records are excluded from
+previews, search and counts. Invalid filters fail with `SCHEMA_VIOLATION`; unreadable
+comment collections or required comment fields fail the call rather than looking empty.
+
+Each `comments` contains `totalCount` (visible comments), `matchedCount` (matching both
+filters, or all visible comments), `returnedCount`, `truncated` and `items` in stored
+order. At most 20 matching comments are returned: each has `id` (decimal string),
+`author` (up to 256 characters), `body` (up to 1000), `status` (up to 128), and
+`truncated` for shortened fields. Body previews include the matching substring,
+with up to 100 preceding characters. Collection truncation also covers shortened
+fields. Author strings and SDK author objects with `DisplayName` are supported.
+
+With filters, `totalItemCount` still counts the original tree; `matchedItemCount`
+counts matching folders/views. `offset`/`nextOffset` count matching rows in original
+tree order. IDs, paths, indices and audit association retain original tree identity,
+including duplicate names. Without filters, existing pagination is unchanged.
+Comment reads never activate a viewpoint or modify the document. L3 is deferred;
+offline tests provide technical acceptance, not Autodesk runtime confirmation.
+
 The audit reads only stored camera `position`, `projection`, `heightField`
 (orthographic vertical span in document units, perspective vertical angle in radians),
 `clippingEnabled` and `clippingMode`. Existing override flags remain on each row.
@@ -443,12 +470,13 @@ a new truncation flag appears on a contract without being documented.
 | --- | --- | --- |
 | `truncated` | `viewpoint_animation_export` (`ExporterPluginOptions`, one per probed plugin) | that plugin reported more than 200 options or option vectors nested deeper than three levels; the listed options are the first ones read |
 | `truncated` | `viewpoints_per_item` (`ItemViewpointsResponse`) | only the first `maxItems` distinct items are planned or processed; `itemCount` includes all distinct input items |
+| `truncated` | `list_saved_viewpoints` stored `comments` and individual `comments.items[]` | more than 20 matching comments or a shortened preview field at collection level, shortened fields at item level |
 | `truncated` | every paged listing -- `list_root_items`, `list_item_children`, `list_selection_sets`, `list_saved_viewpoints`, `selection_copy_names`, `selected_items_preview`/`_ancestry`/`_tree`, `item_appearance`, `get_item_texture_mapping`, the clash listings and reports, viewpoint build and import | fewer rows returned than exist. `dump_subtree_names` does **not** have this flag: its job status reports state and progress counts instead |
 | `itemsTruncated`, `resultsTruncated`, `rowsTruncated` | `selection_property_report`, `selection_export_properties`, clash listings and reports | fewer rows than exist. `selection_export_properties` writes a file, so a truncated export is a report short of rows |
 | `itemsTruncated` | `selection_export_bounding_boxes` | selected items remain after this file's rows (`maxItems` or the request deadline); call again with `offset=nextOffset` and another `outputPath` |
 | `propertiesTruncated` | `item_properties_by_handle`, `selection_property_report`, `selection_export_properties`, `model_color_scheme` item facts | fewer properties per item than the item has |
 | `Coverage.Truncated` | `clash_zones_export` (`ClashZoneCoverage` in zones.json) | the raw scan hit maxResults. Comparison with either run truncated has partial coverage |
-| `commentsTruncated` | `clash_list_results` result summaries | fewer comments returned than `commentCount`, or a returned comment body was shortened |
+| `commentsTruncated` | `clash_list_results` result summaries | fewer comments returned than `commentCount` (or `matchingCommentCount` during search), or a returned comment body was shortened |
 | `testsTruncated` | `clash_pair_tests_create`, `clash_run_batch`, `clash_run_resume`, `clash_run_status`, `cancel_clash_run`, `clash_manage_tests` | per-test rows exceed `maxTestRows`; `totalTestRowCount` and operation counters cover all tests |
 | `valuesTruncated` | `selection_distinct_property_values` | fewer distinct values than exist, so the set is not the full domain |
 | `depthTruncated` | `selected_items_tree` | the tree was cut at `maxDepth`; deeper nodes exist and are absent |
@@ -538,7 +566,7 @@ contract cannot skip that description.
 | `ScanTruncated` | `FindDuplicateGeometryResponse` |
 | `TestsTruncated` | `ClashManageTestsResponse`, `ClashPairTestsCreateResponse`, `ClashRunBatchResponse` |
 | `TraversalTruncated` | `FindItemsByBboxResponse`, `IsolateByBoxResponse` |
-| `Truncated` | `BuildMtrViewpointsResponse`, `ClashCommentSelectionResult`, `ClashGenerateReportResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashListResultsResponse`, `ClashListTestsResponse`, `ClashRenumberResultsResponse`, `ClashRootMatrixResponse`, `ClashSaveViewpointsResponse`, `ClashTestsSnapshotExportResponse`, `ClashZoneCoverage`, `ExporterPluginOptions`, `GetItemTextureMappingResponse`, `ItemAppearanceResponse`, `ItemViewpointsResponse`, `ListItemChildrenResponse`, `ListRootItemsResponse`, `ListSavedViewpointsResponse`, `ListSelectionSetsResponse`, `SavedViewpointsImportResponse`, `SavedViewpointsSnapshotExportResponse`, `SelectedItemsAncestryResponse`, `SelectedItemsPreviewResponse`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionSetsBuildViewpointsResponse`, `SelectionSetsSnapshotExportResponse`, `VisibilityRootSummaryResult` |
+| `Truncated` | `BuildMtrViewpointsResponse`, `ClashCommentSelectionResult`, `ClashGenerateReportResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashListResultsResponse`, `ClashListTestsResponse`, `ClashRenumberResultsResponse`, `ClashRootMatrixResponse`, `ClashSaveViewpointsResponse`, `ClashTestsSnapshotExportResponse`, `ClashZoneCoverage`, `ExporterPluginOptions`, `GetItemTextureMappingResponse`, `ItemAppearanceResponse`, `ItemViewpointsResponse`, `ListItemChildrenResponse`, `ListRootItemsResponse`, `ListSavedViewpointsResponse`, `ListSelectionSetsResponse`, `SavedViewpointCommentInfo`, `SavedViewpointCommentsInfo`, `SavedViewpointsImportResponse`, `SavedViewpointsSnapshotExportResponse`, `SelectedItemsAncestryResponse`, `SelectedItemsPreviewResponse`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionSetsBuildViewpointsResponse`, `SelectionSetsSnapshotExportResponse`, `VisibilityRootSummaryResult` |
 | `ValuesTruncated` | `SelectionDistinctPropertyValuesResponse` |
 
 <!-- END GENERATED TRUNCATION FLAG INVENTORY -->
@@ -1601,6 +1629,7 @@ Inputs:
 | `includeItemPaths` | bool | `false` | Include full `item1Path`/`item2Path` (plus root/sourceFile) for returned page rows. |
 | `includeAssignedTo` | bool | `true` | Include assignee. |
 | `includeComments` | bool | `false` | Include up to 20 newest comments per result, excluding NavisHelper ignore markers. |
+| `commentContains` | string | `""` | Optional ordinal case-insensitive literal body search across all nonblank, non-marker result comments before any preview limits. Omit or use the empty string to disable it. Whitespace-only or more than 256 UTF-16 code units is `schema_violation`. Spaces are literal, without trimming. Implies matching previews even with `includeComments=false`. |
 | `dedupe` | bool | `false` | Fold repeated rows before sorting and paging; requires `includeItemNames=true`, otherwise `SchemaViolation`. Keeps the first row per test name, ordered side A/B name lists, clash point rounded to 6 decimals, and distance rounded to 3 decimals. |
 | `deduplicateByElementPair` | bool | `false` | Keep the first filtered result in traversal order per test and unordered pair of native Item1/Item2 nodes across all points. Missing endpoints stay separate. Mutually exclusive with `dedupe`. |
 | `excludePathSubstrings` | string[] | empty | Exclude a row when either primary item path contains any trimmed, case-insensitive literal. Up to 32 non-blank strings of up to 128 characters. Works with paths and names omitted. |
@@ -1612,9 +1641,10 @@ Outputs:
 | Field | Type | Notes |
 | --- | --- | --- |
 | `requestedTestName` | string | The requested `testName`. |
+| `commentContains` | string, optional | Exact applied nonempty filter. MCP rejects missing/different confirmation as `schema_violation`; update the host rather than accepting unfiltered results from an older plugin. |
 | `matchedTestCount` | int | Tests matched by the request. |
 | `totalResultCount` | int | Results before status filtering. |
-| `matchedResultCount` | int | Results after status filtering, before deduplication. |
+| `matchedResultCount` | int | Results after status, ignored and optional comment filtering, before path exclusion and deduplication. |
 | `excludedPathCount`, `rawCount` | int | Rows removed by path and rows remaining after path filters, respectively. Their sum equals `matchedResultCount`. |
 | `dedupedResultCount` | int | Rows folded by either method. Subtract from `rawCount` for the total available to page. |
 | `uniquePairCount`, `unresolvedPairCount` | int | In pair mode, distinct identified pairs and individual rows with missing endpoints. Their sum is the number available to page. |
@@ -1625,11 +1655,14 @@ Outputs:
 | `warnings[]` | string[] | Non-fatal contract/offset warnings. |
 | `results[]` | array | Includes `resultHandle`, `groupHandle`, `clashPoint`, `distanceMm`, `groupPath`, `status`, `assignedTo`, short item names, `item1Root`/`item2Root`, `item1SourceFile`/`item2SourceFile`, optional `item1Path`/`item2Path` (when `includeItemPaths=true`), and `ignored`. |
 | `results[].resultGuid` | string, optional | Non-empty native `ClashResult.Guid` in hyphenated `D` format, including results inside groups. Omitted when unavailable or `Guid.Empty`; absence means unknown identity. No synthetic identity is supplied. |
-| `results[].comments[]` | array | `body`, `author`, `status`, `createdUtc` (ISO 8601 UTC); last 20 nonblank, non-marker comments in stored order. Bodies over 1000 characters become their first 999 characters plus `:`. Empty when comments are not requested. |
-| `results[].commentCount` | int | Total nonblank, non-marker comments before truncation; zero when comments are not requested. |
-| `results[].commentsTruncated` | bool | A count or body limit cut the returned comments; false when comments are not requested. |
+| `results[].comments[]` | array | `body`, `author`, `status`, `createdUtc` (ISO 8601 UTC); last 20 visible comments in stored order, restricted to matches during search. Each body is at most 1000 UTF-16 code units. Unfiltered long bodies use up to 999 code units plus `…`; search excerpts retain the full first match, including beyond character 1000. Empty when neither comments nor search are requested. |
+| `results[].commentCount` | int | Total nonblank, non-marker comments before matching or preview limits; zero when neither comments nor search are requested. |
+| `results[].matchingCommentCount` | int | Total matching visible comments before preview limits; zero without search. |
+| `results[].commentsTruncated` | bool | A count or body limit cut the eligible previews; filtering out nonmatches does not itself set this flag. False when neither comments nor search are requested. |
 
 Ignored results are excluded by default. Pass `includeIgnored=true` to include results tagged by `clash_ignore_rules`.
+
+Comment search runs after status/ignored filtering and before path exclusion, deduplication, sorting and paging. It preserves original traversal handles, native identity, paths and `totalResultCount`. Failure to read comments during search returns `command_failed`, never a partial match set. No comments or clash data are modified. Offline tests cover the old Cyrillic match and preview bounds; Autodesk runtime verification (L3) is deferred.
 
 After moving or sorting tests, or grouping/ungrouping results, refresh `clash_list_tests` and re-list `clash_list_results` from `resultOffset=0`, following `nextResultOffset` until `hasMoreResults=false`. Within the same document, match a previously recorded non-empty `resultGuid` to a unique row in the refreshed listing and use that row's current `testHandle` and `resultHandle`. Include all relevant statuses and ignored rows and disable both dedupe options when a complete mapping is needed; filters and dedupe can hide rows. Missing or ambiguous matches remain unresolved. Handles retain their positional meaning; GUIDs are output metadata and are not accepted as command selectors. Identity continuity is not promised across reruns, duplicated results, imports, or documents.
 
@@ -3235,6 +3268,17 @@ After a single view is saved, the response returns its actual `path`, `folderPat
 | `worldBoxes` | array of `{min, max}` | `[]` | Optional explicit world boxes to mark in addition to the selection, for example a place a drawing says a pipe should occupy while the model has nothing there. Each `min`/`max` is an `{x, y, z}` point in raw global coordinates of the active document's native units, exactly like `find_items_by_bbox`; no local-origin, grid, rotation, or unit transform is applied. All six values of every box must be finite and each `min` component must not exceed its `max` component, otherwise `schema_violation`. |
 | `preserveSectioning` | bool | `false` | With `autoTopView=true`, keep the current section box or section planes while applying the top camera. The default switches sectioning off. With `autoTopView=false`, sectioning is preserved regardless of this flag. |
 | `minScreenRadiusPixels` | int | `8` | Minimum screen radius per axis (1–200 px) for `worldBoxes` with `autoTopView=false`. Use `2` for small exact-point marks. Independent of `minMarkSizeMm` and the deprecated `minRadiusPixels` alias; top/selection sizing stays unchanged. |
+| `labelText` | string | `""` | Optional native `RedlineText` above each projected mark, including selection groups and world boxes. Null or empty disables labels. Maximum 256 UTF-16 code units; nonblank single-line Unicode (including Cyrillic), with no control characters, Unicode line/paragraph separators or unpaired surrogates. Invalid text fails with `schema_violation` before effects, even in dry-run. Quotes and backslashes are JSON-escaped; text is otherwise preserved verbatim. |
+
+Labels use the mark's color and thickness, with an origin just above its upper-left corner.
+They do not change shapes, arrows, grouping or numbering; `markStyle=target` still works with `arrowCallout=false`.
+The response echoes enabled `labelText` (`label_text` on the wire). Applied labels report `labelCount`
+(`label_count`): the total number of native `RedlineText` entries whose text exactly matches the request,
+read from the actual active view after saving each cluster. A missing, extra or mismatched native text
+entry produces an explicit warning with expected, native and matching counts. Unavailable or malformed
+readback makes the total null with a warning; preview and disabled labels also leave the count null.
+This readback does **not** establish that saved text survives viewpoint reactivation.
+Technical acceptance is offline; runtime and persistence verification remain deferred to L3 (#389 stays open).
 
 Rules for `worldBoxes`:
 

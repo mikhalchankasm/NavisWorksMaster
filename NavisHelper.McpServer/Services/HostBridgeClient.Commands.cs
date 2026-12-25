@@ -229,9 +229,23 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<ClashListTestsResponse>(HostCommandNames.ClashListTests, request, cancellationToken, target);
     }
 
-    public Task<ClashListResultsResponse> ClashListResultsAsync(ClashListResultsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    public async Task<ClashListResultsResponse> ClashListResultsAsync(
+        ClashListResultsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
-        return CallHostAsync<ClashListResultsResponse>(HostCommandNames.ClashListResults, request, cancellationToken, target, 180000);
+        try { ClashCommentSelection.ValidateFilter(request?.CommentContains); }
+        catch (ArgumentException ex) { throw new HostCallException(ErrorCodes.SchemaViolation, ex.Message); }
+        var response = await CallHostAsync<ClashListResultsResponse>(
+            HostCommandNames.ClashListResults, request, cancellationToken, target, 180000).ConfigureAwait(false);
+        ValidateClashCommentFilterResponse(request, response);
+        return response;
+    }
+
+    internal static void ValidateClashCommentFilterResponse(ClashListResultsRequest request, ClashListResultsResponse response)
+    {
+        if (!string.IsNullOrEmpty(request?.CommentContains) &&
+            !string.Equals(request.CommentContains, response?.CommentContains, StringComparison.Ordinal))
+            throw new HostCallException(ErrorCodes.SchemaViolation,
+                "Host did not confirm commentContains. Update the NavisHelper host before searching comments.");
     }
 
     public Task<ClashListClustersResponse> ClashListClustersAsync(ClashListClustersRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
@@ -465,9 +479,13 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<CurrentViewpointInfoResponse>(HostCommandNames.CurrentViewpointInfo, request, cancellationToken, target);
     }
 
-    public Task<ListSavedViewpointsResponse> ListSavedViewpointsAsync(ListSavedViewpointsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    public async Task<ListSavedViewpointsResponse> ListSavedViewpointsAsync(ListSavedViewpointsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
-        return CallHostAsync<ListSavedViewpointsResponse>(HostCommandNames.ListSavedViewpoints, request, cancellationToken, target);
+        var page = await CallHostAsync<ListSavedViewpointsResponse>(
+            HostCommandNames.ListSavedViewpoints, request, cancellationToken, target).ConfigureAwait(false);
+        if ((request?.CommentId != null || request?.CommentContains != null) && page?.MatchedItemCount == null)
+            throw new HostCallException(ErrorCodes.SchemaViolation, "The host did not confirm viewpoint comment filtering. Update NavisHelper.");
+        return page;
     }
 
     public Task<SavedViewpointsExportResponse> SavedViewpointsExportAsync(SavedViewpointsExportRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)

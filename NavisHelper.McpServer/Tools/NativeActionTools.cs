@@ -19,6 +19,74 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
 
     internal static readonly Entry[] Entries =
     [
+        new("Properties", "свойства|свойства выбранных|показать свойства|show properties", "selection_property_report",
+            "itemLimit=100, propertyLimitPerItem=1000, offset=0; read-only current selection, not a UI panel toggle; page with nextOffset when truncated"),
+        new("Quick properties", "быстрые свойства|quick property report", "selection_property_report",
+            "itemLimit=20, propertyLimitPerItem=50; choose categoryFilters/propertyFilters; read-only current selection, not native hover configuration"),
+        new("Property report", "отчет по свойствам|отчет о свойствах|отчет по свойствам выбранных|selection property report", "selection_property_report",
+            "itemLimit=100, rowLimit=10000, offset=0; read-only current selection; page with nextOffset when truncated"),
+        new("Export properties", "экспорт свойств|экспорт свойств в excel|property export|export properties to excel", "selection_export_properties",
+            "outputPath required (.csv/.xlsx), choose format csv or xlsx, apply=false (preview); writes current selection only on apply, overwrite=false"),
+        new("Clash tests", "проверка конфликтов|clash detective|clash detective tests|тесты clash detective|проверки clash detective|тесты коллизий|список проверок|list clash tests",
+            "clash_list_tests",
+            "limit=200, offset=0, includeStatusCounts=true; read-only existing tests, never runs tests; page with nextOffset when truncated"),
+        new("Clash results", "проверка конфликтов|clash detective|clash detective results|результаты clash detective|результаты коллизий|list clash results", "clash_list_results",
+            "choose testName from clash_list_tests (exact else contains; empty means all), includeAllStatuses=true, resultOffset=0; " +
+            "read-only existing results; page with nextResultOffset; handles become stale after grouping"),
+        new("View clash comments", "просмотр комментариев|просмотреть комментарии коллизий|комментарии коллизий|view comments", "clash_list_results",
+            "choose testName from clash_list_tests (exact else contains; empty means all), includeComments=true, includeAllStatuses=true, resultOffset=0; " +
+            "read-only clash comments only, up to 20 latest per result; page with nextResultOffset; not viewpoint comments or tags"),
+        new("Isolate selected", "изолировать выбранное|изолировать выделенное|изоляция|isolation", "isolate_selected",
+            "apply=false (preview); on apply shows all hidden items before hiding unselected items; review previouslyHiddenItemCount and scope summaries"),
+        new("Isolate clash", "изолировать коллизию|изоляция коллизии|изоляция|isolation|isolate clash result", "clash_isolate_result",
+            "choose fresh resultHandle or testHandle plus unique resultName from clash listings, isolatePair=true, apply=false; " +
+            "changes transient camera/clipping/appearance/visibility on apply; restore with clash_reset_isolation"),
+        new("Select by path", "выбор по пути|выбрать по пути|выделить по пути|selection by path", "create_selection_set_from_paths",
+            "paths required (1..5000 exact model-tree paths), apply=false returns matchHandle without selecting; " +
+            "select returned handle separately via select_items (immediate selection change); name plus apply saves a static Selection Set"),
+        new("Clash report", "отчет по коллизиям|отчет clash detective|generate clash report", "clash_generate_report",
+            "choose testName (exact else contains; empty means all), outputDirectory, includeAllStatuses=true, runTests=false, apply=false; " +
+            "on apply creates viewpoints/screenshots and HTML/JSON/BCF files; limit=100, page with nextResultOffset; no PDF or XML report; " +
+            "confirmLargeReport above 10000 filtered clashes only after user confirmation"),
+        new("Clash report status", "статус отчета по коллизиям|состояние отчета по коллизиям|статус формирования отчета|report progress", "clash_report_status",
+            "optional operationId; empty reads active or last clash report; read-only, does not generate a report or change result status"),
+        new("Set clash status", "изменить статус коллизий|задать статус коллизий|change clash status", "clash_set_status",
+            "scope required (results, group or test), status required (New, Active, Reviewed, Approved or Resolved); " +
+            "fresh testHandle and resultHandles/resultNames, groupHandles or testHandles for chosen scope; apply=false; confirmLargeStatusChange for >500 changes"),
+        new("Export clash points", "экспорт точек коллизий|выгрузить точки коллизий|clash points export", "clash_export_points",
+            "outputPath required (.csv/.xlsx), choose testNames/testHandles (empty means all), apply=false; " +
+            "writes coordinates on apply, not model point primitives or test definitions"),
+        new("Export clash tests", "экспорт проверка конфликтов|экспорт тестов|экспорт проверок|экспорт тестов коллизий|clash test definitions|export clash test definitions", "clash_tests_export",
+            "choose testNames/testHandles (empty means all), outputPath (.json), format=navishelper_json, apply=false; " +
+            "portable test definitions only, no XML export, results, viewpoints, comments or history"),
+        new("Import clash tests XML", "импорт тестов xml|импорт проверок xml|импорт тестов коллизий xml|import clash batchtest xml", "clash_batchtest_import",
+            "inputPath required (absolute nw-exchange-12.0 batchtest XML), limit=200, apply=false; " +
+            "only exact lcop_selection_set_tree/full/path locators, at most 500 tests; no test runs or result import"),
+        new("Export image", "изображение|экспорт изображения|экспортировать изображение|сохранить изображение|image|capture image", "capture_current_view",
+            "outputPath required (absolute .png/.jpg/.jpeg/.bmp), screenshotProfile=compact, apply=false; current displayed view only; " +
+            "writes screenshot on apply, overwrite=false; no PDF, TIFF or vector export"),
+        new("Export FBX", "fbx|экспорт fbx|экспортировать fbx|fbx export", "start_fbx_export",
+            "folder required (absolute), choose matchHandles or useSelection=true, depth=0, overwrite=false; " +
+            "immediate file-writing job, no preview; per visible item, max 5000 items, depth 0..20; " +
+            "FBX options from host settings; poll fbx_export_status with returned operation id and host instance"),
+        new("Export NWD", "nwd|экспорт nwd|сохранить nwd|nwd export", "save_document_as",
+            "path required (absolute .nwd), overwrite=false; immediate whole-document save, no preview; optional fileVersion format year"),
+        new("Publish NWD", "публикация|опубликовать|опубликовать nwd|публикация nwd|publish|nwd publish", "save_document_as",
+            "path required (absolute .nwd), embedTextures=true, overwrite=false; immediate whole-document Publish with embedded textures, no preview; " +
+            "resavable NWD only, no password, expiry or full Publish dialog options"),
+        new("Export viewpoints XML", "экспорт всех точек обзора|экспорт точек обзора xml|экспорт xml точек обзора|viewpoint xml export|export viewpoints to xml", "saved_viewpoints_export",
+            "outputPath required (.xml on host), format=xml, overwrite=false; immediate full Saved Viewpoints tree export, no preview; " +
+            "folders/cameras for saved_viewpoints_import, not a full document-state transfer"),
+        new("Import viewpoints XML", "импорт точек обзора xml|импорт xml точек обзора|viewpoint xml import|import viewpoints from xml", "saved_viewpoints_import",
+            "inputPath required (Saved Viewpoints XML), preserveXmlFolders=true, apply=false; folders/cameras and supported redlines only; " +
+            "unsupported redlines, clip planes and hide/material overrides produce warnings"),
+        new("Viewpoint report", "отчет по всем точкам обзора|отчет по точкам обзора|отчет о точках обзора|export viewpoint report", "saved_viewpoints_export",
+            "outputPath required (.csv/.json/.md on host), choose format csv, json or md, includeItemIds=true, overwrite=false; " +
+            "immediate full Saved Viewpoints tree listing export, no preview; no rendered HTML/PDF or screenshot report"),
+        new("Transfer search sets", "экспорт наборов поисковых запросов|перенос поисковых наборов|перенести поисковые наборы|перенос наборов поиска", "transfer_selection_sets",
+            "includeSearchSets=true, includeSelectionSets=false, apply=false; choose sourceInstanceId plus targetInstanceId, " +
+            "sourceInstanceId plus exportPath (.json); optional setNames/folderPath, empty means entire tree; filters do not scope JSON import; " +
+            "navishelper_selection_sets_v1 JSON only, no native Search Sets XML; conflictPolicy=skip, remapIdMode=auto; review remapping before apply"),
         new("Reset temporary appearance", "temporary appearance|reset temporary colors|сбросить временные цвета|сбросить временную раскраску|сбросить временную окраску|" +
             "убери временную окраску оставь постоянную",
             "reset_appearance", "resetAllTemporary=true, apply=false (entire document, preserves permanent materials)"),
@@ -36,7 +104,7 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
             "read available current camera properties; missing fields remain unknown"),
         new("Save viewpoint", "сохрани точку обзора|сохранить точку обзора|save current viewpoint", "create_viewpoint",
             "name required, choose folderPath, apply=false (preview); verify with list_saved_viewpoints after apply"),
-        new("Saved viewpoints", "сохраненные точки обзора|список точек обзора|list saved viewpoints|viewpoint|точка обзора", "list_saved_viewpoints",
+        new("Saved viewpoints", "точки обзора|сохраненные точки обзора|список точек обзора|list saved viewpoints|viewpoint|точка обзора", "list_saved_viewpoints",
             "includeItemIds=true; follow nextOffset while truncated; listing does not activate a view"),
         new("Activate saved viewpoint", "активировать точку обзора|активировать сохраненную точку обзора|открыть точку обзора|activate viewpoint",
             "activate_saved_viewpoint",

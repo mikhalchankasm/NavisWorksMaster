@@ -56,6 +56,7 @@ namespace NavisHelper.Agent.Contracts
         {
             var normalizedStyle = NormalizeStyle(style);
             options = options ?? new MarkupRedlineBuildOptions();
+            var labelText = MarkupLabelTextHelper.Escape(options.LabelText);
             var values = new List<string>();
             arrowCount = 0;
             var rectangleList = (rectangles ?? Enumerable.Empty<MarkupRedlineRect>()).ToList();
@@ -91,6 +92,10 @@ namespace NavisHelper.Agent.Contracts
                         options, index))
                         arrowCount++;
             }
+
+            if (labelText != null)
+                foreach (var rectangle in rectangleList)
+                    values.Add(MarkupLabelTextHelper.BuildNativeText(labelText, rectangle, red, green, blue, thickness));
 
             return "{\"Type\":\"RedlineCollection\",\"Version\":1,\"Values\":[" + string.Join(",", values) + "]}";
         }
@@ -487,6 +492,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class MarkupRedlineBuildOptions
     {
+        public string LabelText { get; set; }
         public Action<int, double, double, double, double> ArrowCreated { get; set; }
         public double? HatchAngleDeg { get; set; }
         public double HatchSpacing { get; set; }
