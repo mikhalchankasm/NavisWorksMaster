@@ -59,6 +59,33 @@ Audit/paged responses echo `offset`. Pages also stop at a conservative 512 KiB
 serialized row budget; `nextOffset` advances only over returned rows. A single oversized
 row fails explicitly. Keep the saved tree unchanged while paging.
 
+`includeComments=true` adds `comments` to folders and views, with pages limited to
+100 rows. `commentContains` is a literal, ordinal case-insensitive body substring
+(1..256 characters, not blank); `commentId` is an exact SDK `Comment.Id`, supplied
+as a canonical unsigned decimal **string**, without signs, spaces or leading zeros
+(except `"0"`). IDs cover UInt64, preserving both the 2024–2026 Int64 and 2027 UInt64
+SDK representations without JSON numeric precision loss. Both filters imply comment
+inclusion even if `includeComments=false`; when combined they match the same comment.
+All stored comments are searched before preview truncation, including older comments.
+Internal ignore-rule payloads and `[NavisHelper Ignore] ` records are excluded from
+previews, search and counts. Invalid filters fail with `SCHEMA_VIOLATION`; unreadable
+comment collections or required comment fields fail the call rather than looking empty.
+
+Each `comments` contains `totalCount` (visible comments), `matchedCount` (matching both
+filters, or all visible comments), `returnedCount`, `truncated` and `items` in stored
+order. At most 20 matching comments are returned: each has `id` (decimal string),
+`author` (up to 256 characters), `body` (up to 1000), `status` (up to 128), and
+`truncated` for shortened fields. Body previews include the matching substring,
+with up to 100 preceding characters. Collection truncation also covers shortened
+fields. Author strings and SDK author objects with `DisplayName` are supported.
+
+With filters, `totalItemCount` still counts the original tree; `matchedItemCount`
+counts matching folders/views. `offset`/`nextOffset` count matching rows in original
+tree order. IDs, paths, indices and audit association retain original tree identity,
+including duplicate names. Without filters, existing pagination is unchanged.
+Comment reads never activate a viewpoint or modify the document. L3 is deferred;
+offline tests provide technical acceptance, not Autodesk runtime confirmation.
+
 The audit reads only stored camera `position`, `projection`, `heightField`
 (orthographic vertical span in document units, perspective vertical angle in radians),
 `clippingEnabled` and `clippingMode`. Existing override flags remain on each row.
@@ -442,6 +469,7 @@ a new truncation flag appears on a contract without being documented.
 | --- | --- | --- |
 | `truncated` | `viewpoint_animation_export` (`ExporterPluginOptions`, one per probed plugin) | that plugin reported more than 200 options or option vectors nested deeper than three levels; the listed options are the first ones read |
 | `truncated` | `viewpoints_per_item` (`ItemViewpointsResponse`) | only the first `maxItems` distinct items are planned or processed; `itemCount` includes all distinct input items |
+| `truncated` | `list_saved_viewpoints` stored `comments` and individual `comments.items[]` | more than 20 matching comments or a shortened preview field at collection level, shortened fields at item level |
 | `truncated` | every paged listing -- `list_root_items`, `list_item_children`, `list_selection_sets`, `list_saved_viewpoints`, `selection_copy_names`, `selected_items_preview`/`_ancestry`/`_tree`, `item_appearance`, `get_item_texture_mapping`, the clash listings and reports, viewpoint build and import | fewer rows returned than exist. `dump_subtree_names` does **not** have this flag: its job status reports state and progress counts instead |
 | `itemsTruncated`, `resultsTruncated`, `rowsTruncated` | `selection_property_report`, `selection_export_properties`, clash listings and reports | fewer rows than exist. `selection_export_properties` writes a file, so a truncated export is a report short of rows |
 | `itemsTruncated` | `selection_export_bounding_boxes` | selected items remain after this file's rows (`maxItems` or the request deadline); call again with `offset=nextOffset` and another `outputPath` |
@@ -537,7 +565,7 @@ contract cannot skip that description.
 | `ScanTruncated` | `FindDuplicateGeometryResponse` |
 | `TestsTruncated` | `ClashManageTestsResponse`, `ClashPairTestsCreateResponse`, `ClashRunBatchResponse` |
 | `TraversalTruncated` | `FindItemsByBboxResponse`, `IsolateByBoxResponse` |
-| `Truncated` | `BuildMtrViewpointsResponse`, `ClashCommentSelectionResult`, `ClashGenerateReportResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashListResultsResponse`, `ClashListTestsResponse`, `ClashRenumberResultsResponse`, `ClashRootMatrixResponse`, `ClashSaveViewpointsResponse`, `ClashTestsSnapshotExportResponse`, `ClashZoneCoverage`, `ExporterPluginOptions`, `GetItemTextureMappingResponse`, `ItemAppearanceResponse`, `ItemViewpointsResponse`, `ListItemChildrenResponse`, `ListRootItemsResponse`, `ListSavedViewpointsResponse`, `ListSelectionSetsResponse`, `SavedViewpointsImportResponse`, `SavedViewpointsSnapshotExportResponse`, `SelectedItemsAncestryResponse`, `SelectedItemsPreviewResponse`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionSetsBuildViewpointsResponse`, `SelectionSetsSnapshotExportResponse`, `VisibilityRootSummaryResult` |
+| `Truncated` | `BuildMtrViewpointsResponse`, `ClashCommentSelectionResult`, `ClashGenerateReportResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashListResultsResponse`, `ClashListTestsResponse`, `ClashRenumberResultsResponse`, `ClashRootMatrixResponse`, `ClashSaveViewpointsResponse`, `ClashTestsSnapshotExportResponse`, `ClashZoneCoverage`, `ExporterPluginOptions`, `GetItemTextureMappingResponse`, `ItemAppearanceResponse`, `ItemViewpointsResponse`, `ListItemChildrenResponse`, `ListRootItemsResponse`, `ListSavedViewpointsResponse`, `ListSelectionSetsResponse`, `SavedViewpointCommentInfo`, `SavedViewpointCommentsInfo`, `SavedViewpointsImportResponse`, `SavedViewpointsSnapshotExportResponse`, `SelectedItemsAncestryResponse`, `SelectedItemsPreviewResponse`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionSetsBuildViewpointsResponse`, `SelectionSetsSnapshotExportResponse`, `VisibilityRootSummaryResult` |
 | `ValuesTruncated` | `SelectionDistinctPropertyValuesResponse` |
 
 <!-- END GENERATED TRUNCATION FLAG INVENTORY -->
