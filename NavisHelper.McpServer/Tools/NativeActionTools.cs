@@ -52,9 +52,24 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Set required", "обязательный|сделать обязательными|назначить обязательность", "required_items", "operation=set, apply=false (selection)"),
         new("Clear required", "снять обязательность|сделать выбранные необязательными|make selected items unrequired|unrequired", "required_items", "operation=clear, apply=false (selection)"),
         new("Reset clash isolation", "сбросить изоляцию коллизии|сбросить изоляцию|reset isolation|clear clash isolation", "clash_reset_isolation", "apply=false"),
-        new("Set section box", "create section box|создать сечение|включить сечение|section box", "section_box", "operation=set, box or min/max required, apply=false"),
-        new("Set section planes", "создать сечение|включить сечение|секущие плоскости|section planes|set section plane",
+        new("Fit Selection", "вписать выбранное|вписать выделенное|сечение по выделению|сделай сечение по выделению|сделать сечение по выделению|" +
+            "fit to selection|section around selection|fit section box to selection|om section fit selection",
+            "section_box", "operation=fit_selection, apply=false (uses current selection at each call, verify readbackMatches after apply)"),
+        new("Set section box", "create section box|создать сечение|включить сечение|section box|box|параллелепипед|секущий параллелепипед",
+            "section_box", "operation=set, box or min/max required, apply=false"),
+        new("Set section planes", "создать сечение|включить сечение|секущие плоскости|section planes|set section plane|plane|planes|плоскость|плоскости",
             "section_planes", "operation=set, planes required, apply=false"),
+        new("Plane settings", "section plane settings|параметры плоскости|параметры секущей плоскости|настройки плоскости|секущая плоскость", "section_planes", "operation=get"),
+        new("Link section planes", "link planes|связать плоскости|связать секущие плоскости",
+            "section_planes", "operation=set, linked=true, apply=false (check active plane mode first)"),
+        new("Unlink section planes", "unlink planes|разъединить плоскости|отвязать плоскости|отвязать секущие плоскости",
+            "section_planes", "operation=set, linked=false, apply=false (check active plane mode first)"),
+        Plane("top", "align top|align to top|выровнять по верху|верхняя плоскость"),
+        Plane("bottom", "align bottom|align to bottom|выровнять по низу|нижняя плоскость"),
+        Plane("north", "align back|align to back|выровнять по задней стороне|северная плоскость"),
+        Plane("south", "align front|align to front|выровнять по передней стороне|южная плоскость"),
+        Plane("east", "align right|align to right|выровнять по правой стороне|восточная плоскость"),
+        Plane("west", "align left|align to left|выровнять по левой стороне|западная плоскость"),
         new("Clear section", "отключить сечение|снять сечение|убрать сечение|clear section box|disable sectioning", "section_box", "operation=clear, apply=false"),
         new("Clear selection", "сними выделение|снять выделение|очистить выделение|deselect all|deselect", "select_items", "clear=true (immediate)"),
         new("Select all", "выдели все|выделить все|выбрать все", "select_items", "mode=all (immediate)"),
@@ -93,6 +108,11 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Selection resolution last object", "последний объект|last object", "selection_resolution", "mode=last_object, apply=false"),
         new("Selection resolution geometry", "уровень выбора геометрия|разрешение выбора геометрия", "selection_resolution", "mode=geometry, apply=false"),
     ];
+
+    private static Entry Plane(string direction, string aliases) =>
+        new(direction + " plane", aliases, "section_planes",
+            "operation=set, planes=[{index: 1-6, direction: " + direction + ", point (document units) or fromSelection: max/min}], " +
+            "apply=false (document axes, confirm cut side and plane index first)");
 
     [McpServerTool]
     [Description("Find a Navisworks action by Russian or English name before suggesting manual steps. Returns MCP routes and profile or read-only limitations. Never executes actions.")]

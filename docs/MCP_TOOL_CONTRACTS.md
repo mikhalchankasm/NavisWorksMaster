@@ -147,15 +147,17 @@ Example: `viewpoints_per_item(section="plane", planeOffsetMm=100, camera="top", 
 
 ## section_box
 
-Sets an explicit section box or disables sectioning in the active view. Requires a host and active document, belongs to `sections`, and declares a `View` effect, so it is unavailable in read-only mode. Inputs: `operation="set"` (case-insensitive `set` or `clear`), `box=null`, `min=null`, `max=null`, `apply=false`, plus standard `instanceId` and `navisworksVersion` targeting.
+Sets an explicit section box, fits a box to the current selection, or disables sectioning in the active view. Requires a host and active document, belongs to `sections`, and declares a `View` effect, so it is unavailable in read-only mode. Inputs: `operation="set"` (case-insensitive `set`, `fit_selection` or `clear`), `box=null`, `min=null`, `max=null`, `apply=false`, plus standard `instanceId` and `navisworksVersion` targeting.
 
 `set` requires exactly one of the canonical `box` returned by `get_current_section_box` or both axis-aligned `min` and `max` vectors. All coordinates use document units; max must be strictly greater than min on every axis. Canonical geometry must pass the existing formatVersion 1, document_global, positive half-extents and right-handed orthonormal axes validation. Its `documentUnits` must match the active document exactly; otherwise `SchemaViolation` reports `box.documentUnits must match the document units.` No unit conversion is performed.
 
+`fit_selection` accepts no `box`, `min` or `max`. It uses the current selection's axis-aligned bounding box in document units and the same strict finite bounds validation as `set`. An empty selection, empty bounds, or a zero extent on any axis returns `SchemaViolation` before writing. Explicit geometry is also refused before writing, including on dry-run. It neither saves a viewpoint nor changes the camera, selection or visibility. Preview again after changing the selection: apply fits the selection current at that call.
+
 `clear` accepts no box, min or max. It disables clipping by changing only the clipping JSON's `Enabled` field and preserves every other key. Unreadable current clipping is refused without writing.
 
-Output: `operation`, `apply` (requested), `applied` (write completed), `enabled` (planned for dry-run, observed after apply), `box` (planned canonical geometry, null for clear), `readback` (observed canonical geometry after applying set; null for dry-run/clear or unreadable geometry), nullable `readbackMatches`, `message`, `warnings`. Dry-run never writes and leaves `readbackMatches=null`. Apply writes through the active view and reads back: set compares center and half-extents with tolerance 1e-6 times the largest planned half-extent, and axis components within 1e-6; clear verifies sectioning is disabled. A readback mismatch or unsupported geometry reports `readbackMatches=false` with warnings; `applied` remains true because the write completed.
+Output: `operation`, `apply` (requested), `applied` (write completed), `enabled` (planned for dry-run, observed after apply), `box` (planned canonical geometry, null for clear), `readback` (observed canonical geometry after applying set/fit_selection; null for dry-run/clear or unreadable geometry), nullable `readbackMatches`, `message`, `warnings`. Dry-run never writes and leaves `readbackMatches=null`. Apply writes through the active view and reads back: set and fit_selection compare center and half-extents with tolerance 1e-6 times the largest planned half-extent, and axis components within 1e-6; clear verifies sectioning is disabled. A readback mismatch or unsupported geometry reports `readbackMatches=false` with warnings; `applied` remains true because the write completed.
 
-Example: `section_box(operation="set", min={"x":0,"y":0,"z":0}, max={"x":10,"y":20,"z":5})` previews an axis-aligned box. Repeat with `apply=true` to write; `section_box(operation="clear", apply=true)` disables sectioning. Runtime round-trip validation awaits an agreed L3 window.
+Example: `section_box(operation="set", min={"x":0,"y":0,"z":0}, max={"x":10,"y":20,"z":5})` previews an axis-aligned box. `section_box(operation="fit_selection")` previews a box around the current selection. Repeat with `apply=true` to write; `section_box(operation="clear", apply=true)` disables sectioning. Runtime round-trip validation, including selection-fit geometry, awaits an agreed L3 window.
 
 ## section_planes
 
@@ -566,6 +568,14 @@ Examples include Append and Merge (`model_files`), Undo and Redo (`document_acti
 Reset transforms and Reset links (`reset_item_overrides`), Select instances
 (`select_items`) and Selection resolution (`selection_resolution`).
 Hints are descriptive text. Check required parameters and scope in the active schema.
+Section actions include `Вписать выбранное` / `Fit Selection` (`section_box`, `operation=fit_selection`, `apply=false`),
+`Параллелепипед` / `Box` (explicit geometry), `Плоскость` / `Plane` (plane specs),
+`Параметры плоскости` / `Plane Settings` (`section_planes`, `operation=get`), and
+`Связать плоскости` / `Link Planes` (`linked=true`; unlink uses `linked=false`).
+Use explicit alignment labels such as `Выровнять по верху` or `Align to top`. Directions use document axes.
+Front/back map to south/north and right/left to east/west. Confirm the cut side and choose a plane index and a position
+in document units or a selection projection and default to `apply=false` for writes.
+All section hints are suppressed when the tool is excluded or read-only, including plane settings.
 An empty array means unknown. Multiple hits require disambiguation. No tool is invoked and no hidden schema is exposed.
 
 ## `model_files`

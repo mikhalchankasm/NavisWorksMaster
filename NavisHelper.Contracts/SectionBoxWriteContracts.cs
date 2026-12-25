@@ -32,10 +32,11 @@ namespace NavisHelper.Agent.Contracts
         {
             var set = string.Equals(request?.Operation, "set", StringComparison.OrdinalIgnoreCase);
             var clear = string.Equals(request?.Operation, "clear", StringComparison.OrdinalIgnoreCase);
-            if (!set && !clear) return "operation must be set or clear.";
-            if (clear)
+            var fit = string.Equals(request?.Operation, "fit_selection", StringComparison.OrdinalIgnoreCase);
+            if (!set && !clear && !fit) return "operation must be set, clear or fit_selection.";
+            if (clear || fit)
                 return request.Box != null || request.Min != null || request.Max != null
-                    ? "clear takes no box, min or max." : null;
+                    ? request.Operation.ToLowerInvariant() + " takes no box, min or max." : null;
             if (request.Box != null ? request.Min != null || request.Max != null : request.Min == null || request.Max == null)
                 return "set needs either box or both min and max.";
             return null;

@@ -6,10 +6,8 @@ using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
 
-// #388 slice 1: a section box comes only from the selection today. section_box sets an explicit box, either
-// the canonical shape get_current_section_box returns (so a captured box round-trips) or an axis-aligned
-// min/max, and clears it. The clipping JSON stores the box as min/max around the centre plus Euler angles,
-// which the plugin gets from new Rotation3D(x, y, z, w).ToEulerAngles().
+// section_box sets explicit geometry, fits the current selection, or clears sectioning.
+// The clipping JSON stores min/max around the centre plus Euler angles from Rotation3D.ToEulerAngles().
 public sealed class SectionBoxSetTests
 {
     private static BoxVector3 V(double x, double y, double z) => new BoxVector3 { X = x, Y = y, Z = z };
@@ -107,7 +105,7 @@ public sealed class SectionBoxSetTests
     }
 
     [Theory]
-    [InlineData("rotate", false, false, false, "operation must be set or clear.")]
+    [InlineData("rotate", false, false, false, "operation must be set, clear or fit_selection.")]
     [InlineData("set", false, false, false, "set needs either box or both min and max.")]
     [InlineData("set", true, true, true, "set needs either box or both min and max.")]
     [InlineData("set", false, true, false, "set needs either box or both min and max.")]
@@ -124,6 +122,66 @@ public sealed class SectionBoxSetTests
         Assert.Equal(message, SectionBoxWriteRules.Describe(request));
         Assert.Null(SectionBoxWriteRules.Describe(new SectionBoxRequest { Operation = "SET", Min = V(0, 0, 0), Max = V(1, 1, 1) }));
         Assert.Null(SectionBoxWriteRules.Describe(new SectionBoxRequest { Operation = "clear" }));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FitSelectionAcceptsNoExplicitGeometryEvenWhenApplying(bool apply)
+    {
+        Assert.Null(SectionBoxWriteRules.Describe(new SectionBoxRequest { Operation = "FIT_SELECTION", Apply = apply }));
+        for (var mask = 1; mask < 8; mask++)
+        {
+            var request = new SectionBoxRequest
+            {
+                Operation = "fit_selection", Apply = apply,
+                Box = (mask & 1) != 0 ? SectionBoxWriteRules.FromMinMax(V(0, 0, 0), V(1, 1, 1), "meters") : null,
+                Min = (mask & 2) != 0 ? V(0, 0, 0) : null,
+                Max = (mask & 4) != 0 ? V(1, 1, 1) : null,
+            };
+            Assert.Equal("fit_selection takes no box, min or max.", SectionBoxWriteRules.Describe(request));
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(1, 0, 1)]
+    [InlineData(1, 1, 0)]
+    [InlineData(-1, 1, 1)]
+    [InlineData(1, -1, 1)]
+    [InlineData(1, 1, -1)]
+    [InlineData(double.NaN, 1, 1)]
+    [InlineData(1, double.PositiveInfinity, 1)]
+    [InlineData(1, 1, double.NegativeInfinity)]
+    public void SelectionBoundsUseStrictFiniteNonDegenerateValidation(double x, double y, double z)
+    {
+        Assert.Throws<ArgumentException>(() => SectionBoxWriteRules.FromMinMax(V(0, 0, 0), V(x, y, z), "meters"));
+    }
+
+    [Fact]
+    public void FitSelectionValidatesBeforeWritingAndUsesTheSharedReadbackWithoutSavingAViewpoint()
+    {
+        var service = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "SectionBoxService.cs"));
+        var write = service.IndexOf("if (!view.TrySetClippingPlanes(", StringComparison.Ordinal);
+        var validation = service.IndexOf("SectionBoxWriteRules.Describe(request)", StringComparison.Ordinal);
+        var fit = service.IndexOf("operation == \"fit_selection\" ? FitSelection(document, units)", StringComparison.Ordinal);
+        var dryRun = service.IndexOf("if (!result.Apply) return result;", StringComparison.Ordinal);
+        var readback = service.IndexOf("result.ReadbackMatches = Matches(planned, result.Readback);", StringComparison.Ordinal);
+        Assert.True(validation >= 0 && validation < fit && fit < dryRun && dryRun < write && write < readback);
+        Assert.Contains("Enabled = operation != \"clear\"", service, StringComparison.Ordinal);
+        var start = service.IndexOf("private static SectionBoxGeometry FitSelection(", StringComparison.Ordinal);
+        var end = service.IndexOf("private static SectionBoxGeometry ReadBox(", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        var selection = service[start..end];
+        Assert.Contains("document.CurrentSelection.SelectedItems", selection, StringComparison.Ordinal);
+        Assert.Contains("if (selection.Count == 0)", selection, StringComparison.Ordinal);
+        Assert.Contains("bounds == null || bounds.IsEmpty", selection, StringComparison.Ordinal);
+        Assert.Contains("throw new ArgumentException", selection, StringComparison.Ordinal);
+        Assert.Contains("SectionBoxWriteRules.FromMinMax(", selection, StringComparison.Ordinal);
+        foreach (var forbidden in new[] { "SavedViewpoints", "CurrentViewpoint", "ZoomBox", "SetClippingPlanes", "CopyFrom", "SetHidden" })
+            Assert.DoesNotContain(forbidden, selection, StringComparison.Ordinal);
+        Assert.DoesNotContain("SavedViewpoints", service, StringComparison.Ordinal);
+        Assert.DoesNotContain("CurrentViewpoint", service, StringComparison.Ordinal);
     }
 
     [Fact]
