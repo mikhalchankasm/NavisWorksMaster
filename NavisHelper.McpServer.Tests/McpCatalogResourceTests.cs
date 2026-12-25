@@ -16,9 +16,9 @@ public sealed class McpStdioCollection { }
 public sealed class McpCatalogResourceTests
 {
     [Theory]
-    [InlineData("all", false, 162)]
+    [InlineData("all", false, 163)]
     [InlineData("core", false, 62)]
-    [InlineData("all", true, 51)]
+    [InlineData("all", true, 52)]
     [InlineData("reports", false, -1)]
     [InlineData("reports", true, -1)]
     [InlineData("core", true, -1)]
@@ -35,6 +35,7 @@ public sealed class McpCatalogResourceTests
         if (profile == "reports")
         {
             Assert.Contains(tools, tool => tool.Name == "timeliner_list_tasks");
+            Assert.Contains(tools, tool => tool.Name == "quantification_list_items");
             Assert.Equal(!readOnly, tools.Any(tool => tool.Name == "timeliner_export_csv"));
         }
         var catalogResult = await client.ReadResourceAsync(McpToolCatalogResources.CatalogUri, cancellationToken: timeout.Token);
@@ -70,6 +71,7 @@ public sealed class McpCatalogResourceTests
     [InlineData("all", true, "print_current_view")]
     [InlineData("all", true, "timeliner_export_csv")]
     [InlineData("core", false, "timeliner_list_tasks")]
+    [InlineData("core", false, "quantification_list_items")]
     [InlineData("core", false, "custom_properties_set")]
     [InlineData("all", false, "unknown_tool")]
     public async Task HiddenOrUnknownToolSchemasAreRefused(string profile, bool readOnly, string name)

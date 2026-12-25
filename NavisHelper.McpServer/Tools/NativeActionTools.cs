@@ -48,6 +48,13 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Export DWF", "dwf|3d dwf|3d dwf dwfx|экспорт dwf|экспорт 3d dwf|export 3d dwf", "save_document_as",
             "path required (absolute .dwf, existing directory), exportDwf=true, overwrite=false; immediate export, no preview; " +
             "DWF subset of 3D DWF/DWFx only, no DWFx; omit embedTextures/fileVersion; verify path, format and fileSizeBytes"),
+        new("Quantification", "quantification workbook|ведомость объемов|книга quantification|количественная оценка|ведомость объемов работ|" +
+            "покажи объемы quantification|найди позицию quantification|покажи переменные позиции quantification|find quantification item|show takeoff variables|" +
+            "покажи позиции quantification|список позиций quantification|" +
+            "позиции quantification|покажи ведомость объемов|list takeoff items|list quantification items|show quantification items", "quantification_list_items",
+            "afterRowId=0, limit=50 (1..100), includeVariables=false; optional nameContains, wbs, rowId; read-only workbook, no UI activation or export; " +
+            "check available/reason, totalItemCount, matchedItemCount, returnedItemCount and items; follow nextAfterRowId while hasMore; " +
+            "use rowId and includeVariables=true for variable display values and activeUnits"),
         new("TimeLiner", "таймлайнер|таймлинер|график timeliner|список задач timeliner|покажи график timeliner|покажи задачи|покажи задачи timeliner|покажи задачи таймлайнера|" +
             "timeliner tasks|list timeliner tasks|show tasks|show timeliner tasks|найди задачу по названию|найди задачу timeliner по названию|" +
             "найди задачу таймлайнера по названию|find task by name|find timeliner task by name", "timeliner_list_tasks",

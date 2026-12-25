@@ -40,7 +40,7 @@
 | Объявленные зависимости пакетов | MCP-сервер: `Microsoft.Extensions.Hosting` 10.0.15 и `ModelContextProtocol` 2.2.0. Конфигуратор MCP: `Tomlyn` 2.10.1. AI-воркер: `Newtonsoft.Json` 13.0.3. Плагин: `Newtonsoft.Json` 13.0.3, `System.ValueTuple` 4.5.0 и `Microsoft.NETFramework.ReferenceAssemblies` 1.0.0. |
 | Необязательные зависимости скриптов | Python используется только некоторыми smoke/check-скриптами, а не MCP runtime. Минимальные версии Python и PowerShell не указаны. <!-- TODO: уточнить --> |
 | Порт HTTP-моста | Отсутствует. MCP-клиент запускает сервер по stdio; сервер подключается к плагину Navisworks через локальный именованный канал Windows. |
-| Доступ к LLM API | Не требуется для 162 зарегистрированных MCP-инструментов. Отдельной функции плагина `AIColorObjects` нужен пользовательский ключ OpenRouter в `OPEN_ROUTER_NW_KEY`; тарификация API зависит от выбранной модели. |
+| Доступ к LLM API | Не требуется для 163 зарегистрированных MCP-инструментов. Отдельной функции плагина `AIColorObjects` нужен пользовательский ключ OpenRouter в `OPEN_ROUTER_NW_KEY`; тарификация API зависит от выбранной модели. |
 | Передача данных в AI | Действие OpenRouter отправляет отображаемые имена выделенных объектов во внешний API OpenRouter с ключом пользователя. Отдельное действие **Применить локальную палитру** ничего не отправляет. Учитывайте это при работе с моделями под NDA. Путь зарегистрированных MCP-инструментов остаётся локальным. |
 
 ## Установка
@@ -106,12 +106,13 @@
 
 ## Доступные инструменты
 
-Текущий сервер регистрирует 162 инструмента. Типы параметров, признаки обязательности и значения по умолчанию ниже взяты из сохранённых схем `tools/list`. Настройки фона, освещения и отображения описаны в [актуальном контракте](../MCP_TOOL_CONTRACTS.md#get_view_display_settings--set_view_display_settings).
+Текущий сервер регистрирует 163 инструмента. Типы параметров, признаки обязательности и значения по умолчанию ниже взяты из сохранённых схем `tools/list`. Настройки фона, освещения и отображения описаны в [актуальном контракте](../MCP_TOOL_CONTRACTS.md#get_view_display_settings--set_view_display_settings).
 
 ### Модель, выделение, видимость и точки обзора
 
 | Инструмент | Описание | Параметры |
 |---|---|---|
+| `quantification_list_items` | Чтение позиций ведомости и переменных с единицами. [Контракт](../MCP_TOOL_CONTRACTS.md#quantification_list_items). | `afterRowId=0`, `limit=50` (1..100), `nameContains=""`, `wbs=""`, `rowId=null`, `includeVariables=false`, `instanceId=""`, `navisworksVersion=""` |
 | `timeliner_list_tasks` | Постраничное чтение графика с хешем полного CSV. [Контракт](../MCP_TOOL_CONTRACTS.md#timeliner_list_tasks--timeliner_export_csv). | `offset=0`, `limit=100`, `nameContains=""`, `taskType=""`, `status=""`, `indexPath=""`, `expectedSha256=""`, `enabled=null`, `instanceId=""`, `navisworksVersion=""` |
 | `timeliner_export_csv` | Просмотр или проверенный экспорт полного CSV; требуется разрешение хоста. | Обязательный `outputPath: string`; `apply=false`, `overwrite=false`, `expectedSha256=""`, `instanceId=""`, `navisworksVersion=""` |
 | `custom_properties_set` | Записывает текстовые свойства по точному ключу и отображаемым именам вкладки/свойства. По умолчанию предварительный просмотр; проверяйте частичные ошибки и счётчики обратного чтения. См. [контракт](../MCP_TOOL_CONTRACTS.md#custom_properties_set). | <code>rows: array&lt;object&gt;</code> [обязательно, 1..10000; key/tab/property/value: обязательный текст]<br><code>keyCategory: string</code> [default=""]<br><code>keyProperty: string</code> [default=""]<br><code>apply: boolean</code> [default=false]<br><code>instanceId: string</code> [default=""]<br><code>navisworksVersion: string</code> [default=""] |

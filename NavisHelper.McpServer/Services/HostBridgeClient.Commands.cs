@@ -10,6 +10,10 @@ namespace NavisHelper.McpServer.Services;
 
 internal sealed partial class HostBridgeClient
 {
+    public Task<QuantificationResponse> QuantificationListItemsAsync(
+        QuantificationRequest request, CancellationToken cancellationToken, HostTargetOptions target = null) =>
+        CallHostAsync<QuantificationResponse>(HostCommandNames.QuantificationListItems, request, cancellationToken, target);
+
     public Task<TimelinerListResponse> TimelinerListTasksAsync(
         TimelinerListRequest request, CancellationToken cancellationToken, HostTargetOptions target = null) =>
         CallHostAsync<TimelinerListResponse>(HostCommandNames.TimelinerListTasks, request, cancellationToken, target);
