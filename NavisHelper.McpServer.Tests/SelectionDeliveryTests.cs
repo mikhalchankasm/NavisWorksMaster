@@ -44,9 +44,9 @@ public sealed class SelectionDeliveryTests
         Assert.Contains("&#39;", html);
         Assert.Contains("@media print", html);
         Assert.Contains("thead{display:table-header-group}", html);
-        Assert.Contains("RowCount: 1; ReturnedItemCount: 2; SelectedItemCount: 3", html);
+        Assert.Contains("Rows · 1  |  Items shown · 2  |  Selected · 3", html);
         Assert.Equal(internalNames, html.Contains("<th>CategoryInternalName</th>", StringComparison.Ordinal));
-        Assert.DoesNotContain("Truncated:", html);
+        Assert.DoesNotContain("Partial report", html);
     }
 
     [Theory]
@@ -92,6 +92,7 @@ public sealed class SelectionDeliveryTests
         Assert.DoesNotContain("From", headers.Keys);
         Assert.All(parts[1].Split("\r\n"), line => Assert.InRange(line.Length, 0, 76));
         var decoded = Convert.FromBase64String(parts[1]);
+        Assert.DoesNotContain((byte)'\n', decoded);
         Assert.Equal(Render(report, true, false), decoded);
         var html = XDocument.Parse(new UTF8Encoding(false, true).GetString(decoded));
         Assert.Contains(report.Rows[0].Value, html.Descendants("td").Select(cell => cell.Value));
@@ -154,7 +155,7 @@ public sealed class SelectionDeliveryTests
         var html = XDocument.Parse(Encoding.UTF8.GetString(Render(new SelectionPropertyReportResponse(), internalNames, false)));
         Assert.Empty(html.Descendants("td"));
         Assert.Equal(internalNames ? 8 : 6, html.Descendants("th").Count());
-        Assert.Equal("RowCount: 0; ReturnedItemCount: 0; SelectedItemCount: 0", html.Descendants("p").Single().Value);
+        Assert.Equal("Rows · 0  |  Items shown · 0  |  Selected · 0", html.Descendants("p").Single().Value);
     }
 
     private static SelectionPropertyReportResponse Report() => new()

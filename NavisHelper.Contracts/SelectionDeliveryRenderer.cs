@@ -33,27 +33,27 @@ namespace NavisHelper.Agent.Contracts
                 + "body{font-family:sans-serif}table{border-collapse:collapse;width:100%}"
                 + "th,td{border:1px solid #888;padding:4px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}"
                 + "@media print{@page{size:landscape;margin:12mm}thead{display:table-header-group}tr{break-inside:avoid}}"
-                + "</style></head><body><h1>Selection Properties</h1><p>RowCount: ");
+                + "</style></head><body><h1>Selection Properties</h1><p>Rows · ");
             writer.Write(report.RowCount.ToString(CultureInfo.InvariantCulture));
-            writer.Write("; ReturnedItemCount: ");
+            writer.Write("  |  Items shown · ");
             writer.Write(report.ReturnedItemCount.ToString(CultureInfo.InvariantCulture));
-            writer.Write("; SelectedItemCount: ");
+            writer.Write("  |  Selected · ");
             writer.Write(report.SelectedItemCount.ToString(CultureInfo.InvariantCulture));
             writer.Write("</p>");
             if (report.ItemsTruncated || report.PropertiesTruncated || report.RowsTruncated || report.BudgetTruncated)
             {
-                writer.Write("<p role=\"note\">Truncated: ");
+                writer.Write("<p role=\"note\">Partial report · ");
                 if (report.ItemsTruncated) writer.Write("itemsTruncated ");
                 if (report.PropertiesTruncated) writer.Write("propertiesTruncated ");
                 if (report.RowsTruncated) writer.Write("rowsTruncated ");
                 if (report.BudgetTruncated) writer.Write("budgetTruncated ");
                 writer.Write("</p>");
             }
-            writer.Write("<table><thead><tr><th>Path</th><th>DisplayName</th><th>Category</th>");
+            writer.Write("<table><thead><tr><th>Path</th><th>Display name</th><th>Category</th>");
             if (internalNames) writer.Write("<th>CategoryInternalName</th>");
             writer.Write("<th>Property</th>");
             if (internalNames) writer.Write("<th>PropertyInternalName</th>");
-            writer.Write("<th>Value</th><th>ValueType</th></tr></thead><tbody>");
+            writer.Write("<th>Value</th><th>Value type</th></tr></thead><tbody>");
             foreach (var row in report.Rows)
             {
                 writer.Write("<tr>");
@@ -84,6 +84,7 @@ namespace NavisHelper.Agent.Contracts
                     case '"': writer.Write("&quot;"); break;
                     case '\'': writer.Write("&#39;"); break;
                     case '\r': writer.Write("&#13;"); break;
+                    case '\n': writer.Write("&#10;"); break;
                     default: writer.Write(c); break;
                 }
             }
@@ -95,7 +96,9 @@ namespace NavisHelper.Agent.Contracts
         {
             private readonly Stream _output;
             private readonly byte[] _buffer = new byte[57];
-            private int _count;
+            private readonly char[] _chars = new char[76];
+            private readonly byte[] _batch = new byte[78 * 64];
+            private int _count, _used;
             public MimeBase64Stream(Stream output) { _output = output; }
             public override bool CanRead => false;
             public override bool CanSeek => false;
@@ -105,7 +108,12 @@ namespace NavisHelper.Agent.Contracts
             public override int Read(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
             public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
             public override void SetLength(long value) { throw new NotSupportedException(); }
-            public override void Flush() { _output.Flush(); }
+            public override void Flush()
+            {
+                if (_used > 0) _output.Write(_batch, 0, _used);
+                _used = 0;
+                _output.Flush();
+            }
             public override void Write(byte[] buffer, int offset, int count)
             {
                 while (count > 0)
@@ -120,13 +128,17 @@ namespace NavisHelper.Agent.Contracts
             }
             private void WriteLine()
             {
-                var line = Encoding.ASCII.GetBytes(Convert.ToBase64String(_buffer, 0, _count) + "\r\n");
-                _output.Write(line, 0, line.Length);
+                var length = Convert.ToBase64CharArray(_buffer, 0, _count, _chars, 0);
+                _used += Encoding.ASCII.GetBytes(_chars, 0, length, _batch, _used);
+                _batch[_used++] = 13;
+                _batch[_used++] = 10;
+                if (_used == _batch.Length) Flush();
                 _count = 0;
             }
             protected override void Dispose(bool disposing)
             {
                 if (disposing && _count > 0) WriteLine();
+                if (disposing && _used > 0) Flush();
                 base.Dispose(disposing);
             }
         }
