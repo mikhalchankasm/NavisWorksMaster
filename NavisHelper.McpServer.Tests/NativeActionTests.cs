@@ -142,7 +142,7 @@ public sealed class NativeActionTests
             "Поиск", "Search", "Find items", "Поиск элементов", "Метки", "Tags", "Комментарии точек обзора", "Viewpoint comments",
             "Экспорт тестов XML", "Export clash tests XML", "Export search sets XML", "Импорт поисковых наборов XML",
             "Export properties to PDF", "Экспорт изображения TIFF", "Export image to SVG", "Viewpoint HTML report",
-            "Не экспортировать FBX", "Do not publish NWD", "Quick properties and print", "Publish NWD with password" })
+            "Экспорт точки обзора", "Отчет по точке обзора", "Не экспортировать FBX", "Do not publish NWD", "Quick properties and print", "Publish NWD with password" })
             Assert.Empty(Find(label));
         var comments = Assert.Single(Find("Просмотр комментариев")).Parameters;
         Assert.Contains("read-only clash comments only", comments);

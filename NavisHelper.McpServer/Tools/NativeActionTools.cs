@@ -33,10 +33,10 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Clash results", "проверка конфликтов|clash detective|clash detective results|результаты clash detective|результаты коллизий|list clash results", "clash_list_results",
             "choose testName from clash_list_tests (exact else contains; empty means all), includeAllStatuses=true, resultOffset=0; " +
             "read-only existing results; page with nextResultOffset; handles become stale after grouping"),
-        new("View clash comments", "просмотр комментариев|просмотреть комментарии коллизий|комментарии коллизий|view comments|view clash comments", "clash_list_results",
+        new("View clash comments", "просмотр комментариев|просмотреть комментарии коллизий|комментарии коллизий|view comments", "clash_list_results",
             "choose testName from clash_list_tests (exact else contains; empty means all), includeComments=true, includeAllStatuses=true, resultOffset=0; " +
             "read-only clash comments only, up to 20 latest per result; page with nextResultOffset; not viewpoint comments or tags"),
-        new("Isolate selected", "изолировать выбранное|изолировать выделенное|изоляция|isolation|isolate selected", "isolate_selected",
+        new("Isolate selected", "изолировать выбранное|изолировать выделенное|изоляция|isolation", "isolate_selected",
             "apply=false (preview); on apply shows all hidden items before hiding unselected items; review previouslyHiddenItemCount and scope summaries"),
         new("Isolate clash", "изолировать коллизию|изоляция коллизии|изоляция|isolation|isolate clash result", "clash_isolate_result",
             "choose fresh resultHandle or testHandle plus unique resultName from clash listings, isolatePair=true, apply=false; " +
@@ -74,16 +74,16 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Publish NWD", "публикация|опубликовать|опубликовать nwd|публикация nwd|publish|nwd publish", "save_document_as",
             "path required (absolute .nwd), embedTextures=true, overwrite=false; immediate whole-document Publish with embedded textures, no preview; " +
             "resavable NWD only, no password, expiry or full Publish dialog options"),
-        new("Export viewpoints XML", "экспорт точки обзора|экспорт точек обзора xml|экспорт xml точек обзора|viewpoint xml export|export viewpoints to xml", "saved_viewpoints_export",
+        new("Export viewpoints XML", "экспорт всех точек обзора|экспорт точек обзора xml|экспорт xml точек обзора|viewpoint xml export|export viewpoints to xml", "saved_viewpoints_export",
             "outputPath required (.xml on host), format=xml, overwrite=false; immediate full Saved Viewpoints tree export, no preview; " +
             "folders/cameras for saved_viewpoints_import, not a full document-state transfer"),
         new("Import viewpoints XML", "импорт точек обзора xml|импорт xml точек обзора|viewpoint xml import|import viewpoints from xml", "saved_viewpoints_import",
             "inputPath required (Saved Viewpoints XML), preserveXmlFolders=true, apply=false; folders/cameras and supported redlines only; " +
             "unsupported redlines, clip planes and hide/material overrides produce warnings"),
-        new("Viewpoint report", "отчет по точке обзора|отчет по точкам обзора|отчет о точках обзора|export viewpoint report", "saved_viewpoints_export",
+        new("Viewpoint report", "отчет по всем точкам обзора|отчет по точкам обзора|отчет о точках обзора|export viewpoint report", "saved_viewpoints_export",
             "outputPath required (.csv/.json/.md on host), choose format csv, json or md, includeItemIds=true, overwrite=false; " +
             "immediate full Saved Viewpoints tree listing export, no preview; no rendered HTML/PDF or screenshot report"),
-        new("Transfer search sets", "экспорт наборов поисковых запросов|перенос поисковых наборов|перенести поисковые наборы|перенос наборов поиска|transfer search sets", "transfer_selection_sets",
+        new("Transfer search sets", "экспорт наборов поисковых запросов|перенос поисковых наборов|перенести поисковые наборы|перенос наборов поиска", "transfer_selection_sets",
             "includeSearchSets=true, includeSelectionSets=false, apply=false; choose sourceInstanceId plus targetInstanceId, " +
             "sourceInstanceId plus exportPath (.json), or importPath (.json) plus targetInstanceId; optional setNames/folderPath, empty means entire tree; " +
             "navishelper_selection_sets_v1 JSON only, no native Search Sets XML; conflictPolicy=skip, remapIdMode=auto; review remapping before apply"),
