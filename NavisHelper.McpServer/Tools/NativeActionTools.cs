@@ -48,6 +48,20 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Export DWF", "dwf|3d dwf|3d dwf dwfx|экспорт dwf|экспорт 3d dwf|export 3d dwf", "save_document_as",
             "path required (absolute .dwf, existing directory), exportDwf=true, overwrite=false; immediate export, no preview; " +
             "DWF subset of 3D DWF/DWFx only, no DWFx; omit embedTextures/fileVersion; verify path, format and fileSizeBytes"),
+        new("TimeLiner", "таймлайнер|таймлинер|график timeliner|список задач timeliner|покажи график timeliner|покажи задачи|покажи задачи timeliner|покажи задачи таймлайнера|" +
+            "timeliner tasks|list timeliner tasks|show tasks|show timeliner tasks|найди задачу по названию|найди задачу timeliner по названию|" +
+            "найди задачу таймлайнера по названию|find task by name|find timeliner task by name", "timeliner_list_tasks",
+            "offset=0, limit=100; read-only TimeLiner schedule, no UI activation; optional nameContains (literal case-insensitive substring), " +
+            "taskType/status (exact case-sensitive), indexPath (exact zero-based slash path), enabled (nullable boolean); " +
+            "pass scheduleSha256 as expectedSha256 on nextOffset pages while hasMore; digest covers the complete schedule even when filtered; " +
+            "check available/reason, totalTaskCount, matchedTaskCount, returnedTaskCount and tasks"),
+        new("TimeLiner CSV", "таймлайнер csv|timeliner export csv|export timeliner to csv|export timeliner schedule to csv|" +
+            "экспорт timeliner csv|экспорт задач timeliner в csv|выгрузи задачи timeliner в csv|export timeliner csv|export timeliner tasks to csv|" +
+            "выгрузи график в csv|выгрузи график timeliner в csv|выгрузи график таймлайнера в csv|export schedule to csv", "timeliner_export_csv",
+            "outputPath required (absolute .csv in an existing directory), apply=false, overwrite=false; " +
+            "protected host approval even for preview; complete TimeLiner schedule only, no filters or schedule edits; " +
+            "apply=true requires exact lowercase expectedSha256 from preview sha256 or listing scheduleSha256; " +
+            "check available/reason; verify applied, verified, outputPath, taskCount, sha256 and fileSizeBytes"),
         new("Clash tests", "проверка конфликтов|clash detective|clash detective tests|тесты clash detective|проверки clash detective|тесты коллизий|список проверок|list clash tests",
             "clash_list_tests",
             "limit=200, offset=0, includeStatusCounts=true; read-only existing tests, never runs tests; page with nextOffset when truncated"),
