@@ -36,7 +36,7 @@ public sealed class SelectionDeliveryTests
         Assert.Contains("&#39;", html);
         Assert.Contains("@media print", html);
         Assert.Contains("thead{display:table-header-group}", html);
-        Assert.Contains("Rows · 1  |  Items shown · 2  |  Selected · 3", html);
+        Assert.Equal("Rows · 1  |  Items shown · 2  |  Selected · 3", document.Descendants("p").Single().Value);
         Assert.Equal(internalNames, html.Contains("<th>Category ID</th>", StringComparison.Ordinal));
         Assert.DoesNotContain("Partial report", html);
     }
