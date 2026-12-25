@@ -24,6 +24,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\NavisHelper\Agent\Services\ClashPointExportWriter.cs"
+             Link="Services\ClashPointExportWriter.cs" />
     <Compile Include="..\NavisHelper.AutomationRunner\DatasmithExportArguments.cs"
              Link="AutomationRunner\DatasmithExportArguments.cs" />
     <Compile Include="..\NavisHelper.AutomationRunner\NwdCopyArguments.cs"
