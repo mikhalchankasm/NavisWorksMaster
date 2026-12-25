@@ -15,6 +15,152 @@ public sealed class NativeActionTests
     }
 
     [Theory]
+    [InlineData("Свойства", "selection_property_report", "itemLimit=100", true)]
+    [InlineData("Properties", "selection_property_report", "current selection", true)]
+    [InlineData("Быстрые свойства", "selection_property_report", "propertyLimitPerItem=50", true)]
+    [InlineData("Quick properties", "selection_property_report", "not native hover configuration", true)]
+    [InlineData("Отчет по свойствам", "selection_property_report", "nextOffset", true)]
+    [InlineData("Property report", "selection_property_report", "rowLimit=10000", true)]
+    [InlineData("Экспорт свойств", "selection_export_properties", "csv or xlsx", false)]
+    [InlineData("Export properties", "selection_export_properties", "current selection only", false)]
+    [InlineData("Экспорт свойств в Excel", "selection_export_properties", "apply=false", false)]
+    [InlineData("Тесты Clash Detective", "clash_list_tests", "never runs tests", true)]
+    [InlineData("Clash tests", "clash_list_tests", "includeStatusCounts=true", true)]
+    [InlineData("Clash Detective tests", "clash_list_tests", "read-only existing tests", true)]
+    [InlineData("Результаты коллизий", "clash_list_results", "includeAllStatuses=true", true)]
+    [InlineData("Clash results", "clash_list_results", "nextResultOffset", true)]
+    [InlineData("Clash Detective results", "clash_list_results", "read-only existing results", true)]
+    [InlineData("Просмотр комментариев", "clash_list_results", "includeComments=true", true)]
+    [InlineData("View comments", "clash_list_results", "up to 20 latest per result", true)]
+    [InlineData("Изолировать выбранное", "isolate_selected", "previouslyHiddenItemCount", false)]
+    [InlineData("Isolate selected", "isolate_selected", "shows all hidden items", false)]
+    [InlineData("Изолировать коллизию", "clash_isolate_result", "isolatePair=true", false)]
+    [InlineData("Isolate clash", "clash_isolate_result", "unique resultName", false)]
+    [InlineData("Выбрать по пути", "create_selection_set_from_paths", "without selecting", false)]
+    [InlineData("Select by path", "create_selection_set_from_paths", "1..5000 exact model-tree paths", false)]
+    [InlineData("Отчет по коллизиям", "clash_generate_report", "runTests=false", false)]
+    [InlineData("Clash report", "clash_generate_report", "HTML/JSON/BCF", false)]
+    [InlineData("Статус отчета по коллизиям", "clash_report_status", "active or last", true)]
+    [InlineData("Clash report status", "clash_report_status", "optional operationId", true)]
+    [InlineData("Изменить статус коллизий", "clash_set_status", "scope required", false)]
+    [InlineData("Set clash status", "clash_set_status", "confirmLargeStatusChange", false)]
+    [InlineData("Экспорт точек коллизий", "clash_export_points", ".csv/.xlsx", false)]
+    [InlineData("Export clash points", "clash_export_points", "testNames/testHandles", false)]
+    [InlineData("Экспорт тестов", "clash_tests_export", "format=navishelper_json", false)]
+    [InlineData("Export clash tests", "clash_tests_export", "no XML export", false)]
+    [InlineData("Импорт тестов XML", "clash_batchtest_import", "nw-exchange-12.0", false)]
+    [InlineData("Import clash tests XML", "clash_batchtest_import", "at most 500 tests", false)]
+    [InlineData("Изображение", "capture_current_view", ".png/.jpg/.jpeg/.bmp", false)]
+    [InlineData("Export image", "capture_current_view", "current displayed view only", false)]
+    [InlineData("Экспорт FBX", "start_fbx_export", "choose matchHandles or useSelection=true", false)]
+    [InlineData("FBX", "start_fbx_export", "max 5000 items", false)]
+    [InlineData("Экспорт NWD", "save_document_as", "absolute .nwd", false)]
+    [InlineData("Export NWD", "save_document_as", "whole-document save", false)]
+    [InlineData("Публикация NWD", "save_document_as", "embedTextures=true", false)]
+    [InlineData("Publish", "save_document_as", "no password, expiry", false)]
+    [InlineData("Экспорт точек обзора XML", "saved_viewpoints_export", "format=xml", false)]
+    [InlineData("Export viewpoints XML", "saved_viewpoints_export", "full Saved Viewpoints tree", false)]
+    [InlineData("Импорт точек обзора XML", "saved_viewpoints_import", "preserveXmlFolders=true", false)]
+    [InlineData("Import viewpoints XML", "saved_viewpoints_import", "produce warnings", false)]
+    [InlineData("Отчет по точкам обзора", "saved_viewpoints_export", "csv, json or md", false)]
+    [InlineData("Viewpoint report", "saved_viewpoints_export", "no rendered HTML/PDF", false)]
+    [InlineData("Перенос поисковых наборов", "transfer_selection_sets", "includeSelectionSets=false", false)]
+    [InlineData("Transfer search sets", "transfer_selection_sets", "no native Search Sets XML", false)]
+    public void ReviewAndExportLabelsRespectContractsAndAvailability(string label, string tool, string hint, bool inspection)
+    {
+        var entry = Assert.Single(Find(label));
+        Assert.Equal(tool, entry.Tool);
+        Assert.Equal("available", entry.Status);
+        Assert.Contains(hint, entry.Parameters);
+        var mapping = Assert.Single(NativeActionTools.Entries, e => e.Action == entry.Action);
+        foreach (var alias in mapping.Labels)
+            Assert.Contains(Find(alias), e => e.Action == entry.Action && e.Tool == tool);
+        Assert.Equal("available", Assert.Single(Find(label, entry.Group)).Status);
+        var readOnly = Assert.Single(Find(label, "all", true));
+        Assert.Equal(inspection ? "available" : "read_only", readOnly.Status);
+        if (inspection) Assert.Equal(entry.Parameters, readOnly.Parameters);
+        else Assert.Null(readOnly.Parameters);
+        foreach (var restricted in new[] { false, true })
+        {
+            var excluded = Assert.Single(Find(label, "meta", restricted));
+            Assert.Equal(restricted && !inspection ? "read_only" : "profile_excluded", excluded.Status);
+            Assert.Null(excluded.Parameters);
+        }
+    }
+
+    [Theory]
+    [InlineData("Export FBX", "start_fbx_export")]
+    [InlineData("Export NWD", "save_document_as")]
+    [InlineData("Publish NWD", "save_document_as")]
+    [InlineData("Export viewpoints XML", "saved_viewpoints_export")]
+    [InlineData("Viewpoint report", "saved_viewpoints_export")]
+    public void ImmediateExportsNeverAdvertiseAPreview(string label, string tool)
+    {
+        var hint = Assert.Single(Find(label)).Parameters;
+        Assert.Contains("immediate", hint);
+        Assert.Contains("no preview", hint);
+        Assert.DoesNotContain("apply=", hint);
+        var method = McpReadOnlyMode.RegisteredToolMethods().Single(m => McpReadOnlyMode.ToolName(m) == tool);
+        Assert.DoesNotContain(method.GetParameters(), p => p.Name == "apply");
+    }
+
+    [Theory]
+    [InlineData("Export properties")]
+    [InlineData("Isolate selected")]
+    [InlineData("Isolate clash")]
+    [InlineData("Select by path")]
+    [InlineData("Clash report")]
+    [InlineData("Set clash status")]
+    [InlineData("Export clash points")]
+    [InlineData("Export clash tests")]
+    [InlineData("Import clash tests XML")]
+    [InlineData("Export image")]
+    [InlineData("Import viewpoints XML")]
+    [InlineData("Transfer search sets")]
+    public void PreviewRoutesRequireAnExplicitApply(string label)
+    {
+        var entry = Assert.Single(Find(label));
+        Assert.Contains("apply=false", entry.Parameters);
+        var method = McpReadOnlyMode.RegisteredToolMethods().Single(m => McpReadOnlyMode.ToolName(m) == entry.Tool);
+        var apply = Assert.Single(method.GetParameters(), p => p.Name == "apply");
+        Assert.False(Assert.IsType<bool>(apply.DefaultValue));
+    }
+
+    [Fact]
+    public void ReviewActionAmbiguityAndUnsupportedRequestsRemainConservative()
+    {
+        Assert.Equal("list_saved_viewpoints", Assert.Single(Find("Точки обзора")).Tool);
+        foreach (var label in new[] { "Clash Detective", "Проверка конфликтов" })
+            Assert.Equal(new[] { "clash_list_tests", "clash_list_results" }, Find(label).Select(e => e.Tool));
+        foreach (var label in new[] { "Изоляция", "Isolation" })
+            Assert.Equal(new[] { "isolate_selected", "clash_isolate_result" }, Find(label).Select(e => e.Tool));
+        Assert.Equal("set_view_display_settings", Assert.Single(Find("Точки")).Tool);
+        Assert.Equal("hide_unselected", Assert.Single(Find("Isolate selection")).Tool);
+        Assert.Equal("hide_unselected", Assert.Single(Find("Изолировать выделение")).Tool);
+        foreach (var label in new[] { "Экспорт", "Export", "Отчет", "Report", "XML", "Экспорт XML", "Статус", "Status",
+            "Печать", "Print", "Печать отчета по коллизиям", "Print clash report", "Email", "Отправить по почте",
+            "Поиск", "Search", "Find items", "Поиск элементов", "Метки", "Tags", "Комментарии точек обзора", "Viewpoint comments",
+            "Экспорт тестов XML", "Export clash tests XML", "Export search sets XML", "Импорт поисковых наборов XML",
+            "Export properties to PDF", "Экспорт изображения TIFF", "Export image to SVG", "Viewpoint HTML report",
+            "Экспорт точки обзора", "Отчет по точке обзора", "Не экспортировать FBX", "Do not publish NWD", "Quick properties and print", "Publish NWD with password" })
+            Assert.Empty(Find(label));
+        var comments = Assert.Single(Find("Просмотр комментариев")).Parameters;
+        Assert.Contains("read-only clash comments only", comments);
+        Assert.Contains("not viewpoint comments or tags", comments);
+        var paths = Assert.Single(Find("Select by path")).Parameters;
+        Assert.Contains("apply=false returns matchHandle without selecting", paths);
+        Assert.Contains("select_items (immediate selection change)", paths);
+        Assert.Contains("name plus apply saves a static Selection Set", paths);
+        var transfer = Assert.Single(Find("Transfer search sets")).Parameters;
+        Assert.Contains("includeSearchSets=true, includeSelectionSets=false", transfer);
+        Assert.Contains("navishelper_selection_sets_v1 JSON only", transfer);
+        Assert.Contains("empty means entire tree", transfer);
+        Assert.Contains("review remapping before apply", transfer);
+        Assert.DoesNotContain("importPath", transfer);
+        Assert.Contains("filters do not scope JSON import", transfer);
+    }
+
+    [Theory]
     [InlineData("Сбросить временную раскраску")]
     [InlineData("reset temporary appearance")]
     [InlineData("Убери временную окраску, оставь постоянную")]
