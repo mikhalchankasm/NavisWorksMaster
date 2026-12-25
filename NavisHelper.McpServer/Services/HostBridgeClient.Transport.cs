@@ -175,11 +175,8 @@ internal sealed partial class HostBridgeClient
                 var ok = root.GetProperty("ok").GetBoolean();
                 if (!ok)
                 {
-                    var errorCode = GetOptionalString(root, "error_code") ?? ErrorCodes.SchemaViolation;
-                    var errorMessage = GetOptionalString(root, "error_message") ?? "Unknown host error.";
-                    if (trackSubmission != null && IsCorrelatedPrintRefusal(root, requestId))
-                        trackSubmission(false); // A correlated, explicit refusal before the printer call.
-                    if (CanRetryBusy(command, errorCode))
+                    var failure = ReadHostFailure(root, requestId, trackSubmission);
+                    if (CanRetryBusy(command, failure.ErrorCode))
                     {
                         var retryDelayMs = GetHostBusyRetryDelayMs(hostBusyRetryCount);
                         if (stopwatch.ElapsedMilliseconds + retryDelayMs < effectiveTimeoutMs - HostTimeoutMarginMs)
@@ -210,7 +207,7 @@ internal sealed partial class HostBridgeClient
                         }
                     }
 
-                    throw new HostCallException(errorCode, errorMessage);
+                    throw failure;
                 }
 
                 var responseRequestId = GetRequiredString(root, "request_id");
@@ -246,7 +243,16 @@ internal sealed partial class HostBridgeClient
         }
     }
 
-    internal static bool IsCorrelatedPrintRefusal(JsonElement response, string requestId) =>
+    internal static HostCallException ReadHostFailure(JsonElement root, string requestId, Action<bool> trackSubmission)
+    {
+        var errorCode = GetOptionalString(root, "error_code") ?? ErrorCodes.SchemaViolation;
+        var errorMessage = GetOptionalString(root, "error_message") ?? "Unknown host error.";
+        if (trackSubmission != null && IsCorrelatedPrintRefusal(root, requestId))
+            trackSubmission(false);
+        return new HostCallException(errorCode, errorMessage);
+    }
+
+    private static bool IsCorrelatedPrintRefusal(JsonElement response, string requestId) =>
         !string.IsNullOrWhiteSpace(requestId) && response.ValueKind == JsonValueKind.Object &&
         response.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.False &&
         response.TryGetProperty("request_id", out var id) && id.ValueKind == JsonValueKind.String &&

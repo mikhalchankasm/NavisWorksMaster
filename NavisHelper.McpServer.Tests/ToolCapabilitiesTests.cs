@@ -74,7 +74,6 @@ public sealed class ToolCapabilitiesTests
         const string instructions = "Approve this request in Navisworks, then close the active interactive tool.";
         var response = JsonSerializer.SerializeToElement(new { ok = false, request_id = responseId, error_code = code, error_message = instructions });
         var request = new PrintCurrentViewRequest { PrinterName = "Test", Apply = true };
-        var error = new HostCallException(code, instructions);
         var attempts = 0;
         PrintCurrentViewResponse state = null;
         var failure = await Record.ExceptionAsync(async () =>
@@ -83,18 +82,15 @@ public sealed class ToolCapabilitiesTests
             {
                 attempts++;
                 track(true);
-                if (HostBridgeClient.IsCorrelatedPrintRefusal(response, "req-print"))
-                    track(false);
-                throw error;
+                throw HostBridgeClient.ReadHostFailure(response, "req-print", track);
             });
         });
         Assert.Equal(1, attempts);
         Assert.False(HostBridgeClient.CanRetryBusy(HostCommandNames.PrintCurrentView, code));
         if (refused)
         {
-            Assert.Same(error, failure);
             Assert.Equal(code, Assert.IsType<HostCallException>(failure).ErrorCode);
-            Assert.Equal(instructions, failure.Message);
+            Assert.Equal(code + ": " + instructions, failure.Message);
         }
         else
         {
@@ -123,9 +119,7 @@ public sealed class ToolCapabilitiesTests
         {
             attempts++;
             track(true);
-            if (HostBridgeClient.IsCorrelatedPrintRefusal(document.RootElement, "req-print"))
-                track(false);
-            throw new InvalidDataException("Invalid host refusal.");
+            throw HostBridgeClient.ReadHostFailure(document.RootElement, "req-print", track);
         });
         Assert.Equal(1, attempts);
         Assert.Equal("unknown", state.SubmissionState);
