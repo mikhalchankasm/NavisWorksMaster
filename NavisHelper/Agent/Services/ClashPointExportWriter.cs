@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security;
 using System.Text;
+using System.Xml;
 using NavisHelper.Agent.Contracts;
 
 namespace NavisHelper.Agent.Services
@@ -36,18 +37,21 @@ namespace NavisHelper.Agent.Services
                     .ToArray());
             }
 
-            using (var stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
+            AtomicExport.Write(path, overwrite: true, serialize: stream =>
             {
-                WriteEntry(archive, "[Content_Types].xml", ContentTypesXml());
-                WriteEntry(archive, "_rels/.rels", RootRelationshipsXml());
-                WriteEntry(archive, "xl/workbook.xml", WorkbookXml());
-                WriteEntry(archive, "xl/_rels/workbook.xml.rels", WorkbookRelationshipsXml());
-                WriteEntry(archive, "xl/styles.xml", StylesXml());
-                WriteEntry(archive, "xl/worksheets/sheet1.xml", WorksheetXml(new[] { headers }.Concat(source.Select(row => ClashPointExportFormatter.ToValues(row, includeItemPaths)))));
-                WriteEntry(archive, "xl/worksheets/sheet2.xml", WorksheetXml(new[] { new[] { "Level", "ClashCount" } }.Concat(byLevel)));
-                WriteEntry(archive, "xl/worksheets/sheet3.xml", WorksheetXml(matrix));
-            }
+                using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    WriteEntry(archive, "[Content_Types].xml", ContentTypesXml());
+                    WriteEntry(archive, "_rels/.rels", RootRelationshipsXml());
+                    WriteEntry(archive, "xl/workbook.xml", WorkbookXml());
+                    WriteEntry(archive, "xl/_rels/workbook.xml.rels", WorkbookRelationshipsXml());
+                    WriteEntry(archive, "xl/styles.xml", StylesXml());
+                    WriteEntry(archive, "xl/worksheets/sheet1.xml", WorksheetXml(new[] { headers }
+                        .Concat(source.Select(row => ClashPointExportFormatter.ToValues(row, includeItemPaths)))));
+                    WriteEntry(archive, "xl/worksheets/sheet2.xml", WorksheetXml(new[] { new[] { "Level", "ClashCount" } }.Concat(byLevel)));
+                    WriteEntry(archive, "xl/worksheets/sheet3.xml", WorksheetXml(matrix));
+                }
+            });
         }
 
         private static string WorksheetXml(IEnumerable<string[]> rows)
@@ -63,6 +67,7 @@ namespace NavisHelper.Agent.Services
                 foreach (var value in row ?? new string[0])
                 {
                     columnIndex++;
+                    XmlConvert.VerifyXmlChars(value ?? string.Empty);
                     xml.Append("<c r=\"").Append(ColumnName(columnIndex)).Append(rowIndex).Append("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
                         .Append(SecurityElement.Escape(value ?? string.Empty)).Append("</t></is></c>");
                 }

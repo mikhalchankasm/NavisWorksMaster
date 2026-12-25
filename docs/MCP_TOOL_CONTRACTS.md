@@ -2177,6 +2177,9 @@ selection-scoped calls after one.
 - `clash_group_by_rules` groups clashes in a single Navisworks transaction using tiered distance (`alwaysMergeDistanceMm`, default `300`, and `sharedElementMergeDistanceMm`, default `400`), same-pair / compact-element rules (with `stripElementNameSuffixes` defaulting to `[" ИЗОЛ"]`), template naming (`{index:0000}_{testName}`), configurable sorting (`depth_desc` default), and ordered name-mask `statusRules` (`Approved` + comment/assignee). Defaults to dry-run.
 - `clash_ignore_rules` supports `action=list|add|remove|reset`, persists its JSON payload inside the Navisworks document under `__NavisHelper_Data/Clash Ignore Rules`, approves matches with a reason comment, and re-applies after test runs. Use `action=reset` (`apply=true`, dry-run by default) to clear or recover a corrupt ignore-rule store without reverting previously Approved results.
 - `clash_export_points` writes `.csv` or `.xlsx`; XLSX includes collision rows, a level summary, and a grid-by-level matrix.
+  Both formats stage in the destination directory and replace an existing file only after serialization and flush succeed.
+  Serialization failures preserve the previous file and clean up the staged file; XLSX rejects invalid XML characters before replacement.
+  CSV remains streamed UTF-8 with BOM; columns, escaping, source item paths, and live result-handle semantics are unchanged.
 
 ## `clash_zones_export`
 

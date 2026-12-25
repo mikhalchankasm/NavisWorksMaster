@@ -96,21 +96,23 @@ namespace NavisHelper.Agent.Contracts
         public static int StreamCsv(string path, IEnumerable<ClashPointExportRow> rows, bool includeItemPaths)
         {
             var count = 0;
-            using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 65536))
-            using (var writer = new StreamWriter(stream, new UTF8Encoding(true), 65536))
+            AtomicExport.Write(path, overwrite: true, serialize: stream =>
             {
-                WriteCsvHeader(writer, includeItemPaths);
-                if (rows != null)
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(true), 65536, leaveOpen: true))
                 {
-                    foreach (var row in rows)
+                    WriteCsvHeader(writer, includeItemPaths);
+                    if (rows != null)
                     {
-                        if (row == null)
-                            continue;
-                        WriteCsvRow(writer, row, includeItemPaths);
-                        count++;
+                        foreach (var row in rows)
+                        {
+                            if (row == null)
+                                continue;
+                            WriteCsvRow(writer, row, includeItemPaths);
+                            count++;
+                        }
                     }
                 }
-            }
+            });
             return count;
         }
 
