@@ -109,6 +109,7 @@ public sealed class DwfExportTests : IDisposable
     [Theory]
     [InlineData("missing")]
     [InlineData("empty")]
+    [InlineData("header")]
     [InlineData("invalid")]
     [InlineData("exception")]
     [InlineData("argumentException")]
@@ -119,7 +120,7 @@ public sealed class DwfExportTests : IDisposable
         var export = failure == "unavailable" ? DwfExport.CreateExporter(new object()) : Exporter(staged =>
         {
             if (failure == "missing") return;
-            File.WriteAllText(staged, failure == "empty" ? "" : "PK invalid DWF");
+            File.WriteAllText(staged, failure == "empty" ? "" : failure == "header" ? Dwf[..12] : "PK invalid DWF");
             if (failure == "exception") throw new InvalidOperationException("SDK failure");
             if (failure == "argumentException") throw new ArgumentException("SDK failure");
         });
@@ -162,10 +163,27 @@ public sealed class DwfExportTests : IDisposable
     }
 
     [Fact]
-    public void DestinationRaceWithoutOverwritePreservesCompetingWriter()
+    public void FileIdentityProtectsAliasesAndConcurrentUpdates()
+    {
+        File.WriteAllText(Target, "original");
+        Assert.Throws<ArgumentException>(() => DwfExport.Export(Request, "source.dwf",
+            Exporter(_ => Assert.Fail("SDK called")), _ => "1:2:3/size/time"));
+        Assert.Throws<IOException>(() => DwfExport.Export(Request, "", Exporter(staged =>
+        {
+            File.WriteAllText(staged, Dwf);
+            File.WriteAllText(Target, "other");
+        }), File.ReadAllText));
+        Assert.Equal("other", File.ReadAllText(Target));
+        Assert.Single(_folder.GetFiles());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DestinationRacePreservesCompetingWriter(bool overwrite)
     {
         var request = Request;
-        request.Overwrite = false;
+        request.Overwrite = overwrite;
         Assert.Throws<IOException>(() => DwfExport.Export(request, "", Exporter(staged =>
         {
             File.WriteAllText(staged, Dwf);

@@ -30,7 +30,7 @@ namespace NavisHelper.Agent.Services
             {
                 try
                 {
-                    return DwfExport.Export(request, document.FileName, DwfExport.CreateExporter(document));
+                    return DwfExport.Export(request, document.FileName, DwfExport.CreateExporter(document), Host.ModelFilesService.Inspect);
                 }
                 catch (ArgumentException ex)
                 {

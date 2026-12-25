@@ -22,7 +22,7 @@ namespace NavisHelper.Agent.Contracts
             };
         }
 
-        public static SaveDocumentResponse Export(SaveDocumentAsRequest request, string sourcePath, Action<string> export)
+        public static SaveDocumentResponse Export(SaveDocumentAsRequest request, string sourcePath, Action<string> export, Func<string, string> inspect = null)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (request.ExportDwf != true || request.EmbedTextures == true || !string.IsNullOrWhiteSpace(request.FileVersion))
@@ -34,6 +34,13 @@ namespace NavisHelper.Agent.Contracts
             var existed = File.Exists(path);
             if (existed && request.Overwrite != true)
                 throw new ArgumentException("The target file already exists. Pass overwrite=true to replace it.");
+            var original = existed ? inspect?.Invoke(path) : null;
+            if (existed && !string.IsNullOrWhiteSpace(sourcePath))
+            {
+                var source = inspect?.Invoke(sourcePath);
+                if (source == null || original == null || source.Split('/')[0] == original.Split('/')[0])
+                    throw new ArgumentException("Cannot establish that the destination is distinct from the source document.");
+            }
             if (export == null)
                 throw new NotSupportedException("This Navisworks version has no public Document.ExportAsDwf(string).");
 
@@ -48,16 +55,18 @@ namespace NavisHelper.Agent.Contracts
                 {
                     // DWF package header: (DWF Vxx.xx). A ZIP or DWFX alone is not a DWF export.
                     var header = new byte[12];
-                    if (input.Read(header, 0, header.Length) != header.Length ||
+                    if (input.Length <= header.Length || input.Read(header, 0, header.Length) != header.Length ||
                         System.Text.Encoding.ASCII.GetString(header, 0, 6) != "(DWF V" ||
                         header[6] < '0' || header[6] > '9' || header[7] < '0' || header[7] > '9' ||
                         header[8] != '.' || header[9] < '0' || header[9] > '9' ||
                         header[10] < '0' || header[10] > '9' || header[11] != ')')
                         throw new IOException("The SDK did not produce a nonempty file with a DWF signature.");
                     input.Position = 0;
-                    AtomicExport.Write(path, request.Overwrite == true, output =>
+                    AtomicExport.Write(path, existed, output =>
                     {
                         input.CopyTo(output);
+                        if (existed && (inspect == null ? !File.Exists(path) : inspect(path) != original))
+                            throw new IOException("The export destination changed during DWF generation.");
                         CheckDeadline();
                     });
                 }

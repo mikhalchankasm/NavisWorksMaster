@@ -36,7 +36,7 @@ namespace NavisHelper.Agent.Host
         private static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle handle,
             [System.Runtime.InteropServices.Out] uint[] fields);
 
-        private static string Inspect(string path)
+        internal static string Inspect(string path)
         {
             if (!File.Exists(path)) return null;
             using (var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
