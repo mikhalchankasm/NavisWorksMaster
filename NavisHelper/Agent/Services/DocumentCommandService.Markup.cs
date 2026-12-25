@@ -5,6 +5,7 @@ using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.Interop;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.Core;
+using Newtonsoft.Json.Linq;
 
 namespace NavisHelper.Agent.Services
 {
@@ -27,6 +28,10 @@ namespace NavisHelper.Agent.Services
             var name = NormalizeMarkupViewpointName(request.Name);
             if (string.IsNullOrWhiteSpace(name))
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "Viewpoint name is required.");
+
+            string labelText;
+            try { labelText = MarkupLabelTextHelper.Validate(request.LabelText); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
 
             var worldBoxes = ValidateMarkupWorldBoxes(request);
             var hasWorldBoxes = worldBoxes.Count > 0;
@@ -65,6 +70,7 @@ namespace NavisHelper.Agent.Services
                 request.HatchThickness,
                 request.HatchLinesPerZone,
                 request.MinHatchLinesPerZone);
+            style.LabelText = labelText;
             var clusterPlan = SelectionViewpointClusterService.Build(selectionItems, request);
             if (!hasWorldBoxes && (clusterPlan.Clusters.Count == 0 || clusterPlan.Clusters.Any(cluster => cluster.Bounds == null)))
                 throw new AgentCommandException(ErrorCodes.NoSelection, "Unable to determine the bounding box of the active selection.");
@@ -129,6 +135,8 @@ namespace NavisHelper.Agent.Services
 
             var response = new MarkupSelectionResponse
             {
+                LabelText = labelText,
+                LabelCount = apply && labelText != null ? (int?)0 : null,
                 Apply = apply,
                 Name = name,
                 FolderPath = folderPath,
@@ -219,6 +227,26 @@ namespace NavisHelper.Agent.Services
                 RedlineJsonSanitizer.SetSupportedRedlines(document.ActiveView, geometry.RedlinesJson, response.Warnings);
                 document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
                 var saved = SaveCurrentViewpointUsingCreateViewpointPath(document, folderPath, viewpointNames[index], overwrite, targetNode?.Item as SavedViewpoint);
+                if (labelText != null)
+                {
+                    try
+                    {
+                        var readback = JObject.Parse(document.ActiveView.GetRedlines());
+                        var values = readback["Values"] as JArray;
+                        if ((string)readback["Type"] != "RedlineCollection" || values == null)
+                            throw new InvalidOperationException("Native redline collection is unavailable.");
+                        var texts = values.OfType<JObject>().Where(value => (string)value["Type"] == "RedlineText")
+                            .Select(value => value["Text"]?.Type == JTokenType.String ? (string)value["Text"] : null);
+                        var count = MarkupLabelTextHelper.CountReadbackMatches(labelText, texts, geometry.MarkCount, out var warning);
+                        response.LabelCount = response.LabelCount.HasValue ? response.LabelCount + count : null;
+                        if (warning != null) AddUniqueWarning(response.Warnings, warning);
+                    }
+                    catch (Exception ex)
+                    {
+                        response.LabelCount = null;
+                        AddUniqueWarning(response.Warnings, "Active-view label readback unavailable: " + ex.Message);
+                    }
+                }
                 if (clusterPlan.Clusters.Count == 1)
                 {
                     response.ItemId = saved.ItemId;
@@ -239,6 +267,8 @@ namespace NavisHelper.Agent.Services
 
             response.CreatedFolderCount = createdFolderCount;
             response.Created = true;
+            if (labelText != null)
+                response.Warnings.Add("Label readback covers only the active view; saved text after reactivation has not been verified (L3 deferred).");
             response.Warnings.Add("Viewpoint was saved through the create_viewpoint-compatible path and then updated with the active redlines. Verify redlines by activating it in a clean session.");
             if (response.SkippedItemCount.GetValueOrDefault() > 0)
                 response.Warnings.Add(response.SkippedItemCount.Value.ToString() + " selected item(s) had no usable bounding box or were outside the camera projection and received no frame.");

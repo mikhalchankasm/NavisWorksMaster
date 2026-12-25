@@ -24,6 +24,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class MarkupSelectionRequest : SelectionClusteringOptions
     {
+        public string LabelText { get; set; }
         public string Name { get; set; }
         public string ItemId { get; set; }
         public string FolderPath { get; set; }
@@ -88,6 +89,8 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class MarkupSelectionResponse
     {
+        public string LabelText { get; set; }
+        public int? LabelCount { get; set; }
         public string StableItemId { get; set; }
         public bool Apply { get; set; }
         public string Name { get; set; }

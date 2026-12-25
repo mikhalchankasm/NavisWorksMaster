@@ -3220,6 +3220,17 @@ After a single view is saved, the response returns its actual `path`, `folderPat
 | `worldBoxes` | array of `{min, max}` | `[]` | Optional explicit world boxes to mark in addition to the selection, for example a place a drawing says a pipe should occupy while the model has nothing there. Each `min`/`max` is an `{x, y, z}` point in raw global coordinates of the active document's native units, exactly like `find_items_by_bbox`; no local-origin, grid, rotation, or unit transform is applied. All six values of every box must be finite and each `min` component must not exceed its `max` component, otherwise `schema_violation`. |
 | `preserveSectioning` | bool | `false` | With `autoTopView=true`, keep the current section box or section planes while applying the top camera. The default switches sectioning off. With `autoTopView=false`, sectioning is preserved regardless of this flag. |
 | `minScreenRadiusPixels` | int | `8` | Minimum screen radius per axis (1–200 px) for `worldBoxes` with `autoTopView=false`. Use `2` for small exact-point marks. Independent of `minMarkSizeMm` and the deprecated `minRadiusPixels` alias; top/selection sizing stays unchanged. |
+| `labelText` | string | `""` | Optional native `RedlineText` above each projected mark, including selection groups and world boxes. Null or empty disables labels. Maximum 256 UTF-16 code units; nonblank single-line Unicode (including Cyrillic), with no control characters, Unicode line/paragraph separators or unpaired surrogates. Invalid text fails with `schema_violation` before effects, even in dry-run. Quotes and backslashes are JSON-escaped; text is otherwise preserved verbatim. |
+
+Labels use the mark's color and thickness, with an origin just above its upper-left corner.
+They do not change shapes, arrows, grouping or numbering; `markStyle=target` still works with `arrowCallout=false`.
+The response echoes enabled `labelText` (`label_text` on the wire). Applied labels report `labelCount`
+(`label_count`): the total number of native `RedlineText` entries whose text exactly matches the request,
+read from the actual active view after saving each cluster. A missing, extra or mismatched native text
+entry produces an explicit warning with expected, native and matching counts. Unavailable or malformed
+readback makes the total null with a warning; preview and disabled labels also leave the count null.
+This readback does **not** establish that saved text survives viewpoint reactivation.
+Technical acceptance is offline; runtime and persistence verification remain deferred to L3 (#389 stays open).
 
 Rules for `worldBoxes`:
 

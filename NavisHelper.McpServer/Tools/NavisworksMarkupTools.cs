@@ -155,10 +155,13 @@ internal sealed class NavisworksMarkupTools : NavisworksToolBase
             + "Default is 8; use 2 for small point markers. Independent of minMarkSizeMm and the deprecated minRadiusPixels alias.")] int minScreenRadiusPixels = 8,
         [Description("Optional stableItemId or positional itemId from list_saved_viewpoints. Requires overwrite=true, one cluster, "
             + "and exact name/folderPath. Invalid targets fail even in preview; this mode never creates a view.")] string itemId = "",
+        [Description("Optional native text above every projected mark. Empty disables labels (default). Maximum 256 UTF-16 code units; "
+            + "nonblank single-line Unicode without control characters. Active-view readback does not verify saved text after reactivation.")] string labelText = "",
         CancellationToken cancellationToken = default)
     {
         return _hostBridgeClient.MarkupSelectionAsync(new MarkupSelectionRequest
         {
+            LabelText = labelText,
             Name = name,
             ItemId = itemId,
             FolderPath = folderPath,
