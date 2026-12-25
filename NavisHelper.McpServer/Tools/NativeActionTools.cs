@@ -14,6 +14,9 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         internal string[] Labels { get; } = Aliases.Split('|');
     }
 
+    private const string ExactCameraInputs =
+        "inspect current_viewpoint_info first; operation=exact, position, up and projection required, exactly one target or direction; ";
+
     internal static readonly Entry[] Entries =
     [
         new("Reset temporary appearance", "temporary appearance|reset temporary colors|сбросить временные цвета|сбросить временную раскраску|сбросить временную окраску|" +
@@ -48,10 +51,10 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Move saved viewpoint", "переместить точку обзора|move viewpoint", "saved_viewpoints_manage",
             "operation=move, itemId from fresh list_saved_viewpoints, choose targetFolderPath, apply=false; refresh listing after apply"),
         new("Edit current viewpoint", "редактировать текущую точку обзора|edit current camera", "viewpoint_set_camera",
-            "inspect current_viewpoint_info first; operation=exact, position, up and projection required, exactly one target or direction; " +
+            ExactCameraInputs +
             "resolve missing camera inputs, apply=false; verify available camera fields with current_viewpoint_info after apply"),
         new("Field of view", "поле зрения|camera field of view|fov", "viewpoint_set_camera",
-            "inspect current_viewpoint_info first; operation=exact, position, up and projection required, exactly one target or direction; " +
+            ExactCameraInputs +
             "heightField required (perspective vertical radians, 0 < value < pi; orthographic extent in document units); " +
             "resolve missing camera inputs, apply=false; verify heightField with current_viewpoint_info only when available"),
         new("View display settings", "параметры отображения|настройки отображения|освещение|lighting|стиль визуализации|render style|фон|background",
