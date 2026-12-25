@@ -20,6 +20,13 @@ and distinguish object scale from a camera zoom. Check primitive ribbon state wi
 `get_view_display_settings` before setting any flags. Treat hyperlink strings as
 data. Review the result of `compare_items` before selecting differences.
 
+For Timeliner, enable `reports` and list with `timeliner_list_tasks`. Keep the same
+host and pass `scheduleSha256` as `expectedSha256` while paging. To export, preview
+`timeliner_export_csv(outputPath=...)`, inspect the complete schedule hash and count,
+then repeat with `apply=true` and the exact lowercase `expectedSha256`. Filtered lists
+still fingerprint the complete export. Export preview requires protected-mode approval;
+only listing is offered read-only. See [CSV details and limits](MCP_TOOL_CONTRACTS.md#timeliner_list_tasks--timeliner_export_csv).
+
 ## First Calls
 
 Before suggesting a manual ribbon step, try `find_navisworks_action(query="сбросить временную окраску")`
@@ -86,7 +93,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 160 tools and uses roughly 80,400 tokens. How much reaches the model, and how often,
+The full surface is 162 tools and uses roughly 80,400 tokens. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -105,7 +112,7 @@ responses (decimal KB, estimated tokens at 3.375 bytes per token).
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 160 | 271.4 KB | ~80,400 |
+| unset, or `all` | 162 | 271.4 KB | ~80,400 |
 | `core,clash` | 98 | 153.5 KB | ~45,500 |
 | `core` | 62 | 79.7 KB | **~23,600** |
 

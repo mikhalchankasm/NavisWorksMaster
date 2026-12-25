@@ -16,9 +16,11 @@ public sealed class McpStdioCollection { }
 public sealed class McpCatalogResourceTests
 {
     [Theory]
-    [InlineData("all", false, 160)]
+    [InlineData("all", false, 162)]
     [InlineData("core", false, 62)]
-    [InlineData("all", true, 50)]
+    [InlineData("all", true, 51)]
+    [InlineData("reports", false, -1)]
+    [InlineData("reports", true, -1)]
     [InlineData("core", true, -1)]
     public async Task CatalogMatchesAdvertisedToolsAndReturnsExactSchema(string profile, bool readOnly, int count)
     {
@@ -30,6 +32,11 @@ public sealed class McpCatalogResourceTests
         Assert.Contains(templates, resource => resource.UriTemplate == McpToolCatalogResources.CatalogUri + "/{name}");
 
         var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
+        if (profile == "reports")
+        {
+            Assert.Contains(tools, tool => tool.Name == "timeliner_list_tasks");
+            Assert.Equal(!readOnly, tools.Any(tool => tool.Name == "timeliner_export_csv"));
+        }
         var catalogResult = await client.ReadResourceAsync(McpToolCatalogResources.CatalogUri, cancellationToken: timeout.Token);
         var content = Assert.Single(catalogResult.Contents.OfType<TextResourceContents>());
         Assert.Equal("application/json", content.MimeType);
@@ -61,6 +68,8 @@ public sealed class McpCatalogResourceTests
     [InlineData("all", true, "create_viewpoint")]
     [InlineData("all", true, "custom_properties_set")]
     [InlineData("all", true, "print_current_view")]
+    [InlineData("all", true, "timeliner_export_csv")]
+    [InlineData("core", false, "timeliner_list_tasks")]
     [InlineData("core", false, "custom_properties_set")]
     [InlineData("all", false, "unknown_tool")]
     public async Task HiddenOrUnknownToolSchemasAreRefused(string profile, bool readOnly, string name)

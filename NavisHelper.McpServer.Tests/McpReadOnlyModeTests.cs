@@ -29,8 +29,8 @@ public sealed class McpReadOnlyModeTests
     {
         var methods = McpReadOnlyMode.RegisteredToolMethods().ToList();
         var mode = new McpReadOnlyMode(true, methods);
-        Assert.Equal(160, methods.Count);
-        Assert.Equal(50, methods.Count(method => method.GetCustomAttribute<ToolCapabilitiesAttribute>().Effects == ToolEffects.None));
+        Assert.Equal(162, methods.Count);
+        Assert.Equal(51, methods.Count(method => method.GetCustomAttribute<ToolCapabilitiesAttribute>().Effects == ToolEffects.None));
         foreach (var method in methods)
         {
             var name = System.Text.RegularExpressions.Regex.Replace(
