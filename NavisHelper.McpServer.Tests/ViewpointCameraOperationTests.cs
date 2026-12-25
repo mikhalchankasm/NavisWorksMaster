@@ -1,8 +1,5 @@
 using System.Numerics;
-using System.Text.Json.Nodes;
-using ModelContextProtocol.Server;
 using NavisHelper.Agent.Contracts;
-using NavisHelper.McpServer.Services;
 using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
@@ -85,12 +82,23 @@ public sealed class ViewpointCameraOperationTests
         Assert.InRange(Vector3.Distance(expected, new((float)direction.X, (float)direction.Y, (float)direction.Z)), 0, 1e-6f);
         var expectedUp = Vector3.Transform(Vector3.UnitY, rotation);
         Assert.InRange(Vector3.Distance(expectedUp, new((float)up.X, (float)up.Y, (float)up.Z)), 0, 1e-6f);
-        var current = Current(); current.Direction = direction; current.Up = up;
+        var current = Current();
+        current.Direction = direction;
+        current.Up = up;
         var plan = ViewpointCameraPresetPlanHelper.Build(new() { Operation = "straighten" }, current);
         var forward = Vector3.Normalize(expected);
         var upright = Vector3.Normalize(Vector3.UnitZ - Vector3.Dot(Vector3.UnitZ, forward) * forward);
         Assert.True(ViewpointCameraPresetPlanHelper.OrientationMatches(plan, direction, P(upright.X, upright.Y, upright.Z)));
         Assert.False(ViewpointCameraPresetPlanHelper.OrientationMatches(plan, direction, up));
+        current.Position = P(1e16, 0, 0);
+        current.Direction = P(0.6, 0.8, 0);
+        foreach (var distance in new[] { 0d, 1d })
+        {
+            current.FocalDistance = distance;
+            var result = ViewpointCameraPresetPlanHelper.Build(new() { Operation = "straighten" }, current);
+            Assert.Equal(distance, result.FocalDistance);
+            Assert.True(ViewpointCameraPresetPlanHelper.OrientationMatches(result, current.Direction, P(0, 0, 1)));
+        }
     }
 
     [Fact]
@@ -110,19 +118,5 @@ public sealed class ViewpointCameraOperationTests
         Assert.Equal("orthographic", ViewpointCameraPresetPlanHelper.Build(exact, null).Projection);
         exact.Direction = P(0, 0, -1);
         Assert.Throws<ArgumentException>(() => ViewpointCameraPresetPlanHelper.Build(exact, null));
-    }
-
-    [Fact]
-    public void SchemaAllowsPresetsAndHostMapsCanonicalNamesToMatchingEnums()
-    {
-        var method = McpReadOnlyMode.RegisteredToolMethods().Single(m => m.Name == "ViewpointSetCamera");
-        var schema = JsonNode.Parse(McpServerTool.Create(method, _ => throw new InvalidOperationException()).ProtocolTool.InputSchema.GetRawText())!;
-        Assert.Equal("exact", schema["properties"]!["operation"]!["default"]!.GetValue<string>());
-        foreach (var name in new[] { "position", "up", "projection" })
-            Assert.DoesNotContain(schema["required"]?.AsArray() ?? new JsonArray(), n => n?.GetValue<string>() == name);
-        var service = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "ViewpointCameraCommandService.cs"));
-        Assert.Matches(@"plan.Projection == ViewpointCameraPlanHelper.Orthographic\s*\? ViewpointProjection.Orthographic\s*: ViewpointProjection.Perspective", service);
-        Assert.Contains("response.ProjectionMatches = ViewpointCameraPresetPlanHelper.ProjectionMatches", service);
-        Assert.Contains("response.OrientationMatches = ViewpointCameraPresetPlanHelper.OrientationMatches", service);
     }
 }

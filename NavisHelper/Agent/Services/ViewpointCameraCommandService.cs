@@ -168,6 +168,11 @@ namespace NavisHelper.Agent.Services
             var position = ToPoint(plan.Position);
             var up = ToVector(plan.Up);
 
+            if (operation == "straighten")
+            {
+                viewpoint.AlignUp(up);
+                return;
+            }
             if (operation != "projection") viewpoint.Position = position;
             viewpoint.Projection = plan.Projection == ViewpointCameraPlanHelper.Orthographic
                 ? ViewpointProjection.Orthographic

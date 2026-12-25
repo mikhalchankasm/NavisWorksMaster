@@ -8,12 +8,9 @@ namespace NavisHelper.Agent.Contracts
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             var operation = (request.Operation ?? "exact").Trim().ToLowerInvariant();
-            switch (operation)
-            {
-                case "exact": case "projection": case "top": case "align_x": case "align_y": case "align_z": case "straighten":
-                    return operation;
-                default: throw new ArgumentException("Unknown camera operation.", nameof(request));
-            }
+            if (operation == "exact" || operation == "projection" || operation == "top" || operation == "straighten" ||
+                operation == "align_x" || operation == "align_y" || operation == "align_z") return operation;
+            throw new ArgumentException("Unknown camera operation.", nameof(request));
         }
 
         public static ViewpointCameraPlan Build(ViewpointSetCameraRequest request, ViewpointCameraPlan current)
@@ -45,24 +42,26 @@ namespace NavisHelper.Agent.Contracts
             var projection = operation == "projection" ? ViewpointCameraPlanHelper.NormalizeProjection(request.Projection) :
                 operation == "top" ? "orthographic" : current.Projection;
             if (projection == null) throw new ArgumentException("projection must be perspective, orthographic, or ortho.");
-            var height = ConvertHeight(current.Projection, projection, current.HeightField.Value, distance);
+            var keep = operation == "projection" || operation == "straighten";
+            var noFocus = keep && projection == current.Projection && distance == 0;
+            var height = ConvertHeight(current.Projection, projection, current.HeightField.Value, noFocus ? 1 : distance);
             var up = current.Up;
             if (operation == "top" || operation == "align_z") direction = Point(0, 0, -1);
             if (operation == "align_x") direction = Point(-1, 0, 0);
             if (operation == "align_y") direction = Point(0, -1, 0);
             if (operation != "projection") up = Math.Abs(direction.Z) > 1 - 1e-6 ? Point(0, 1, 0) : Point(0, 0, 1);
-            // Validate projection-only plans in camera-relative coordinates to avoid losing a small displacement at large origins.
-            var keep = operation == "projection";
+            // Validate unchanged camera positions in camera-relative coordinates to avoid losing a small displacement at large origins.
             var plan = ViewpointCameraPlanHelper.Build(new ViewpointSetCameraRequest
             {
                 Position = keep ? Point(0, 0, 0) : Add(focus, Scale(direction, -distance)),
-                Target = keep ? Scale(direction, distance) : focus, Up = up, Projection = projection, HeightField = height,
+                Target = keep ? Scale(direction, noFocus ? 1 : distance) : focus, Up = up, Projection = projection, HeightField = height,
                 SaveName = request.SaveName, SaveFolderPath = request.SaveFolderPath,
             });
             if (keep)
             {
                 plan.Position = current.Position;
-                plan.Target = ViewpointCameraPlanHelper.IsFinitePoint(focus) ? focus : null;
+                plan.Target = !noFocus && ViewpointCameraPlanHelper.IsFinitePoint(focus) ? focus : null;
+                plan.FocalDistance = distance;
             }
             return plan;
         }
