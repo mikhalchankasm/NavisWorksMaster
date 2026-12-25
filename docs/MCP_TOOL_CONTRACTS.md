@@ -578,6 +578,34 @@ in document units or a selection projection and default to `apply=false` for wri
 All section hints are suppressed when the tool is excluded or read-only, including plane settings.
 An empty array means unknown. Multiple hits require disambiguation. No tool is invoked and no hidden schema is exposed.
 
+View/display labels keep inspection separate from previewed mutations:
+
+| RU / EN label | Route and hint |
+|---|---|
+| `Текущая точка обзора` / `Current viewpoint` | `current_viewpoint_info`; unavailable camera fields remain unknown. |
+| `Сохранить точку обзора` / `Save viewpoint` | `create_viewpoint`; ask for `name`, choose `folderPath`, preview with `apply=false`, then verify through `list_saved_viewpoints`. |
+| `Сохраненные точки обзора` / `Saved viewpoints` | `list_saved_viewpoints`; request current-tree IDs and follow pagination, without activation. |
+| `Активировать сохраненную точку обзора` / `Activate saved viewpoint` | `activate_saved_viewpoint`; resolve an exact path or unique name from the listing, preview, then inspect `current_viewpoint_info`. |
+| `Управление сохраненными точками обзора` / `Manage saved viewpoints` | `saved_viewpoints_manage`; choose an operation and its required fields explicitly. Rename, delete and move labels supply their respective operation, default to preview and require a fresh listing. |
+| `Редактировать текущую точку обзора` / `Edit current viewpoint` | `viewpoint_set_camera`; inspect current camera first, require position, up, projection and exactly one target/direction; ask for missing inputs, preview and verify available camera fields. |
+| `Поле зрения` / `Field of view` | Same camera route and required inputs, plus `heightField`: perspective vertical radians in `(0, pi)`, orthographic extent in document units. Verify this field only when available. |
+| `Освещение` / `Lighting`, `Стиль визуализации` / `Render style`, `Фон` / `Background` | `get_view_display_settings`; reads lighting/style, explicitly reports background readback unavailable. |
+| `Изменить фон` / `Set background` | `set_view_display_settings`; choose mode/colors and preview. `plain` takes 1 color, `graduated` 2, `horizon` 4 and requires perspective 3D; colors are `#RRGGBB`. No background readback: setter completion needs a visual check. |
+| `Полное освещение` / `Full lights` | `set_view_display_settings`, `lighting=full_lights`. |
+| `Освещение сцены` / `Scene lights` | Same setter, `lighting=scene_lights`. |
+| `Лобовое освещение` / `Head Light` | Same setter, `lighting=headlight`. |
+| `Отключить освещение` / `No lights` | Same setter, `lighting=none`. |
+| `Полная визуализация` / `Full render` | Same setter, `renderStyle=full_render`. |
+| `Предварительная визуализация` / `Preview` | Same setter, `renderStyle=preview`. |
+| `Со скрытием линий` / `Hidden line` | Same setter, `renderStyle=hidden_line`. |
+| `Тонированный` / `Shaded` | Same setter, `renderStyle=shaded`. |
+| `Каркас` / `Wireframe` | Same setter, `renderStyle=wireframe`. |
+
+Every lighting/style hint defaults to `apply=false` and names `get_view_display_settings` for post-apply verification.
+`Точка обзора` / `Viewpoint` offers current-camera inspection and the saved listing as alternatives.
+Only entire normalized labels match; negated, compound or parameterized requests do not select a mutation.
+Read-only mode retains inspections; unavailable routes omit parameter and verification hints.
+
 ## `model_files`
 
 Use `operation=append` or `merge` with 1–64 distinct absolute drive `paths` (no UNC). Preview by default.
