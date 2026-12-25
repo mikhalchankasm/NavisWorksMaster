@@ -84,8 +84,8 @@ namespace NavisHelper.Agent.Contracts
             if (string.IsNullOrWhiteSpace(outputPath))
                 return "outputPath is required.";
 
-            if (normalizedFormat != "csv" && normalizedFormat != "xlsx")
-                return "Only csv and xlsx formats are supported.";
+            if (normalizedFormat != "csv" && normalizedFormat != "xlsx" && normalizedFormat != "html" && normalizedFormat != "eml")
+                return "Only csv, xlsx, html and eml formats are supported.";
 
             var expectedExtension = "." + normalizedFormat;
             var actualExtension = Path.GetExtension(outputPath.Trim()) ?? string.Empty;

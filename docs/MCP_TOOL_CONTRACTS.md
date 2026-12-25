@@ -497,6 +497,12 @@ a new truncation flag appears on a contract without being documented.
 
 `selection_copy_names` and `selection_property_report` accept `offset` (default 0; negative values are a schema violation) and return `offset`, `nextOffset` and `budgetTruncated`. An offset at or beyond the selection returns an empty page. `truncated` (names) and `itemsTruncated` (report) mean `nextOffset` is present. Report `itemIndex` is the 1-based absolute selection position. An item that `rowLimit` would cut after the first item of a page is left out of that page and starts the next one, so following `nextOffset` never returns a row twice; a page whose only item is cut by `rowLimit` keeps its rows and moves past it with `rowsTruncated=true`, so following `nextOffset` always ends (raise `rowLimit` or narrow the filters to get its other rows). `selection_export_properties` keeps its existing limits and all rows within them, without offset or byte paging.
 
+`selection_export_properties` accepts `format=csv|xlsx|html|eml` (default `csv`); `outputPath` must have the matching extension, case-insensitively.
+HTML is a standalone UTF-8 printable table with escaped fields, item paths, row/item counts, truncation flags and optional internal names (`includeInternalNames`).
+Inline print CSS repeats table headers; the report uses no external resources. EML is an unsent, address-free MIME draft (`X-Unsent: 1`) containing the same HTML as UTF-8/base64 with folded lines and fixed headers.
+Neither format launches an application, sends mail or accesses a printer. Rendering streams through `AtomicExport`; `overwrite=false` protects existing files and failed serialization preserves existing bytes.
+Dry-run (`apply=false`) writes nothing; response counts, limits, truncation flags and `fileSizeBytes` retain their existing meaning. Technical acceptance is offline; L3 is deferred.
+
 **Only a preview is short.** The operation's own counts are complete; what is abridged is
 the human-readable sample beside them:
 

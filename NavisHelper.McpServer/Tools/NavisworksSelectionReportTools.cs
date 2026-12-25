@@ -41,17 +41,17 @@ internal sealed class NavisworksSelectionReportTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Exports the current Navisworks selection property report to an explicit CSV or XLSX file path. Defaults to dry-run; pass apply=true to write.")]
+    [Description("Exports the current Navisworks selection property report to an explicit CSV, XLSX, printable HTML or unsent EML file path. Defaults to dry-run; pass apply=true to write.")]
     [ToolCapabilities(ToolEffects.Files, RequiresHost = true, RequiresDocument = true)]
     public Task<SelectionExportPropertiesResponse> SelectionExportProperties(
-        [Description("Absolute or relative output CSV path. Required.")] string outputPath,
-        [Description("Export format: csv or xlsx. Default is csv.")] string format = "csv",
+        [Description("Absolute or relative output CSV, XLSX, HTML or EML path matching the format extension. Required.")] string outputPath,
+        [Description("Export format: csv, xlsx, html or eml. Default is csv.")] string format = "csv",
         [Description("False previews row counts and target path, true writes the file. Default is false/dry-run.")] bool apply = false,
         [Description("Allow replacing an existing output file. Default is false.")] bool overwrite = false,
         [Description("Maximum selected items to inspect. Default is 100, maximum is 10000.")] int itemLimit = 100,
         [Description("Maximum properties per selected item. Default is 1000, maximum is 20000.")] int propertyLimitPerItem = 1000,
         [Description("Maximum total report rows. Default is 10000, maximum is 200000.")] int rowLimit = 10000,
-        [Description("Include internal category/property names in the CSV. Default is false.")] bool includeInternalNames = false,
+        [Description("Include internal category/property names in the CSV, XLSX, HTML or EML report. Default is false.")] bool includeInternalNames = false,
         [Description("Include rows with empty property values. Default is false.")] bool includeEmptyValues = false,
         [Description("Optional category display/internal name filters. Contains-match, case-insensitive.")] List<string> categoryFilters = null,
         [Description("Optional property display/internal name filters. Contains-match, case-insensitive.")] List<string> propertyFilters = null,
