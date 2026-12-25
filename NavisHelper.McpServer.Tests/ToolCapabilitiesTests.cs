@@ -24,6 +24,34 @@ public sealed class ToolCapabilitiesTests
     }
 
     [Fact]
+    public async Task PrintViewNeverRetriesAndSeparatesRefusalFromAmbiguousDispatch()
+    {
+        var request = new PrintCurrentViewRequest { PrinterName = "Test", Apply = true };
+        Assert.False(HostBridgeClient.CanRetryBusy(HostCommandNames.PrintCurrentView, ErrorCodes.HostBusy));
+        Assert.True(HostBridgeClient.CanRetryBusy(HostCommandNames.HostStatus, ErrorCodes.HostBusy));
+        foreach (var failure in new Exception[] { new EndOfStreamException(), new OperationCanceledException(),
+            new HostCallException(ErrorCodes.SchemaViolation, "request_id mismatch."), new HostCallException(ErrorCodes.RequestTimeout, "timeout") })
+        {
+            var attempts = 0;
+            var state = await HostBridgeClient.SendPrintOnceAsync(request, track =>
+            {
+                attempts++;
+                track(true);
+                throw failure;
+            });
+            Assert.Equal(1, attempts);
+            Assert.Equal("unknown", state.SubmissionState);
+        }
+        await Assert.ThrowsAsync<IOException>(() => HostBridgeClient.SendPrintOnceAsync(request, _ => throw new IOException()));
+        await Assert.ThrowsAsync<HostCallException>(() => HostBridgeClient.SendPrintOnceAsync(request, track =>
+        {
+            track(true);
+            track(false);
+            throw new HostCallException(ErrorCodes.HostBusy, "refused");
+        }));
+    }
+
+    [Fact]
     public void PrintViewIsProtectedInViewProfileAndExcludedFromReadOnly()
     {
         var method = typeof(PrintCurrentViewTools).GetMethod(nameof(PrintCurrentViewTools.PrintCurrentView))!;
