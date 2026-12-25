@@ -15,15 +15,17 @@ namespace NavisHelper.Agent.Services
             var name = request?.PrinterName;
             if (string.IsNullOrWhiteSpace(name) || name != name.Trim() || name.Any(char.IsControl))
                 throw new ArgumentException("printerName must be an exact installed printer name.");
-            if (request.Apply && !string.Equals(name, request.ConfirmedPrinterName, StringComparison.Ordinal))
+            var apply = request.Apply;
+            if (apply && submit == null) throw new ArgumentNullException(nameof(submit));
+            if (apply && !string.Equals(name, request.ConfirmedPrinterName, StringComparison.Ordinal))
                 throw new ArgumentException("confirmedPrinterName must exactly match printerName when apply=true.");
             CheckDeadline();
             var matches = installedPrinters().Where(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (matches.Length != 1 || !string.Equals(matches[0], name, StringComparison.Ordinal))
                 throw new ArgumentException("printerName is not an exact, unambiguous installed printer name.");
-            var response = new PrintCurrentViewResponse { PrinterName = name, Apply = request.Apply, SubmissionState = "preview" };
+            var response = new PrintCurrentViewResponse { PrinterName = name, Apply = apply, SubmissionState = "preview" };
             CheckDeadline();
-            if (!request.Apply) return response;
+            if (!apply) return response;
             // Nothing fallible goes between this check and the single external effect. Never retry.
             try
             {

@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using ModelContextProtocol.Server;
+using NavisHelper.Agent.Contracts;
 using NavisHelper.McpServer.Services;
 using NavisHelper.McpServer.Tools;
 using Xunit;
@@ -9,6 +10,31 @@ namespace NavisHelper.McpServer.Tests;
 
 public sealed class ToolCapabilitiesTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(" nw-1 ")]
+    public async Task ExplicitInstanceIsRequiredBeforeAnyHostCall(string instance)
+    {
+        var bridge = new HostBridgeClient(null);
+        var error = await Assert.ThrowsAsync<HostCallException>(() => bridge.PrintCurrentViewAsync(
+            new PrintCurrentViewRequest { Apply = true }, default, new HostTargetOptions { InstanceId = instance }));
+        Assert.Equal(ErrorCodes.SchemaViolation, error.ErrorCode);
+    }
+
+    [Fact]
+    public void PrintViewIsProtectedInViewProfileAndExcludedFromReadOnly()
+    {
+        var method = typeof(PrintCurrentViewTools).GetMethod(nameof(PrintCurrentViewTools.PrintCurrentView))!;
+        Assert.Equal(ToolEffects.Host, method.GetCustomAttribute<ToolCapabilitiesAttribute>()!.Effects);
+        Assert.True(HostCommandEffects.RequiresApproval(HostCommandNames.PrintCurrentView));
+        Assert.Contains("print_current_view", McpToolProfile.Sets["view"]);
+        Assert.False(new McpReadOnlyMode(true, [method]).IsAllowed("print_current_view"));
+        var schema = McpServerTool.Create(method, _ => throw new InvalidOperationException()).ProtocolTool.InputSchema;
+        Assert.Equal(new[] { "printerName", "instanceId" }, schema.GetProperty("required").EnumerateArray().Select(p => p.GetString()));
+    }
+
     private static IReadOnlyList<MethodInfo> ToolMethods => typeof(NavisworksHostTools).Assembly
         .GetTypes()
         .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))

@@ -1,14 +1,10 @@
-using System.Reflection;
-using ModelContextProtocol.Server;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.Agent.Services;
-using NavisHelper.McpServer.Services;
-using NavisHelper.McpServer.Tools;
 using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
 
-public sealed class PrintCurrentViewTests
+public sealed class PrintCurrentViewPolicyTests
 {
     private readonly FakePrinter _printer = new();
     private static PrintCurrentViewRequest Request(bool apply = false) => new()
@@ -129,29 +125,15 @@ public sealed class PrintCurrentViewTests
         Assert.Equal(0, _printer.Submissions);
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData(" ")]
-    [InlineData(" nw-1 ")]
-    public async Task ExplicitInstanceIsRequiredBeforeAnyHostCall(string instance)
-    {
-        var bridge = new HostBridgeClient(null);
-        var error = await Assert.ThrowsAsync<HostCallException>(() => bridge.PrintCurrentViewAsync(
-            Request(true), default, new HostTargetOptions { InstanceId = instance }));
-        Assert.Equal(ErrorCodes.SchemaViolation, error.ErrorCode);
-    }
-
     [Fact]
-    public void PrintViewIsProtectedInViewProfileAndExcludedFromReadOnly()
+    public void PrinterEnumerationCannotTurnPreviewIntoSubmission()
     {
-        var method = typeof(PrintCurrentViewTools).GetMethod(nameof(PrintCurrentViewTools.PrintCurrentView))!;
-        Assert.Equal(ToolEffects.Host, method.GetCustomAttribute<ToolCapabilitiesAttribute>()!.Effects);
-        Assert.True(HostCommandEffects.RequiresApproval(HostCommandNames.PrintCurrentView));
-        Assert.Contains("print_current_view", McpToolProfile.Sets["view"]);
-        Assert.False(new McpReadOnlyMode(true, [method]).IsAllowed("print_current_view"));
-        var schema = McpServerTool.Create(method, _ => throw new InvalidOperationException()).ProtocolTool.InputSchema;
-        Assert.Equal(new[] { "printerName", "instanceId" }, schema.GetProperty("required").EnumerateArray().Select(p => p.GetString()));
+        var request = Request(false);
+        _printer.OnList = () => request.Apply = true;
+        Assert.Equal("preview", _printer.Run(request).SubmissionState);
+        Assert.Equal(0, _printer.Submissions);
+        Assert.Throws<ArgumentNullException>(() =>
+            new PrintCurrentViewService().Execute(Request(true), true, true, () => ["Office"], null));
     }
 
     private sealed class FakePrinter
