@@ -67,15 +67,16 @@ namespace NavisHelper.Agent.Contracts
         {
             if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
             if (request == null) throw new ArgumentNullException(nameof(request));
+            // The caller owns the request exclusively during capture, before deadline callbacks or file access.
+            var outputPath = request.OutputPath;
+            var apply = request.Apply;
+            var overwrite = request.Overwrite;
+            var expected = request.ExpectedSha256;
             CheckDeadline();
             if (!snapshot.Available)
                 return new TimelinerExportResponse { Reason = snapshot.Reason ?? "Timeliner snapshot is unavailable." };
 
-            // Capture the request once; later mutations cannot change publication authorization.
-            var path = ValidatePath(request.OutputPath);
-            var apply = request.Apply;
-            var overwrite = request.Overwrite;
-            var expected = request.ExpectedSha256;
+            var path = ValidatePath(outputPath);
             if (apply && (expected == null || expected.Length != 64 ||
                 expected.Trim("0123456789abcdef".ToCharArray()).Length != 0))
                 throw new ArgumentException("Apply requires a lowercase SHA-256 fingerprint.", nameof(request));
@@ -164,11 +165,11 @@ namespace NavisHelper.Agent.Contracts
                 AppendRecord(csv, fields, true);
             }
             CheckDeadline();
-            var payload = Utf8.GetBytes(csv.ToString());
+            var payload = csv.ToString();
             var preamble = Utf8.GetPreamble();
-            var bytes = new byte[preamble.Length + payload.Length];
+            var bytes = new byte[preamble.Length + Utf8.GetByteCount(payload)];
             Buffer.BlockCopy(preamble, 0, bytes, 0, preamble.Length);
-            Buffer.BlockCopy(payload, 0, bytes, preamble.Length, payload.Length);
+            Utf8.GetBytes(payload, 0, payload.Length, bytes, preamble.Length);
             CheckDeadline();
             return bytes;
         }

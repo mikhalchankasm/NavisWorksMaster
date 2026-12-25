@@ -291,6 +291,22 @@ public sealed class TimelinerCsvTests : IDisposable
     }
 
     [Fact]
+    public void DeadlineCallbackCannotTurnPreviewIntoOverwrite()
+    {
+        var snapshot = Snapshot();
+        var request = Request(false, TimelinerCsv.Fingerprint(snapshot), false);
+        File.WriteAllText(Target, "previous");
+        using var deadline = HostRequestDeadline.Begin(100, () =>
+        {
+            request.Apply = request.Overwrite = true;
+            return 0;
+        });
+        Assert.False(TimelinerCsv.Export(snapshot, request).Applied);
+        Assert.True(request.Apply);
+        Assert.Equal("previous", File.ReadAllText(Target));
+    }
+
+    [Fact]
     public void SourceMutationAfterStagingIsRejectedBeforePublication()
     {
         var snapshot = Snapshot();
