@@ -30,8 +30,8 @@ public sealed class ClashPointExportWriterTests : IDisposable
             row.TestName = new string('x', 150000); // Exceed the CSV buffer before failing.
             yield return row;
             Assert.Equal(Original, File.ReadAllBytes(path));
-            var staged = Assert.Single(_folder.GetFiles().Where(file => file.FullName != path));
-            Assert.True(staged.Length > 0);
+            // NTFS may delay length metadata until close. Verify the staging entry and original bytes.
+            Assert.Single(_folder.GetFiles(), file => file.FullName != path);
             throw failure;
         }
 
