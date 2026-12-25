@@ -58,7 +58,6 @@ NavisHelper.McpServer/Tools/NavisworksSubtreeBoundingBoxTools.cs=1:292
 NavisHelper.McpServer/Tools/NavisworksSubtreeDumpTools.cs=4:338
 NavisHelper.McpServer/Tools/NavisworksTextureMappingTools.cs=1:223
 NavisHelper.McpServer/Tools/NavisworksTransferTools.cs=24:616
-NavisHelper.McpServer/Tools/NavisworksViewDisplaySettingsTools.cs=1:303
 NavisHelper.McpServer/Tools/NavisworksViewpointTools.cs=4:295
 NavisHelper.McpServer/Tools/NavisworksVisibilityTools.cs=4:353
 NavisHelper.McpServer/Tools/NavisworksWorldMarkerTools.cs=6:581

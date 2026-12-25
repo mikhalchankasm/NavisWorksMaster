@@ -349,4 +349,41 @@ public sealed class NativeActionTests
                 Assert.True(properties.TryGetProperty(hint.Groups[1].Value, out _), entry.Action + " " + hint.Value);
         }
     }
+
+    [Theory]
+    [InlineData("Системы сеток")]
+    [InlineData("Уровни")]
+    [InlineData("Grid systems")]
+    [InlineData("Levels")]
+    public void GridReaderRespectsProfilesAndRemainsAvailableReadOnly(string label)
+    {
+        Assert.Equal("get_view_display_settings", Assert.Single(Find(label, "view", true)).Tool);
+        Assert.Equal("available", Assert.Single(Find(label, "core", true)).Status);
+        var excluded = Assert.Single(Find(label, "clash"));
+        Assert.Equal("profile_excluded", excluded.Status);
+        Assert.Null(excluded.Parameters);
+    }
+
+    [Theory]
+    [InlineData("Выше и ниже", "Above and below", "AboveAndBelow")]
+    [InlineData("Выше", "Above", "Above")]
+    [InlineData("Ниже", "Below", "Below")]
+    [InlineData("Все", "All", "All")]
+    [InlineData("Фиксированный", "Locked", "Locked")]
+    [InlineData("Фиксиров", "Fixed", "Locked")]
+    public void GridModesOfferPreviewRoutesAndReportLimitedProfiles(string russian, string english, string mode)
+    {
+        foreach (var label in new[] { russian, english })
+        {
+            var entry = Assert.Single(Find(label, "view"));
+            Assert.Equal("set_view_display_settings", entry.Tool);
+            Assert.Contains("mode: " + mode, entry.Parameters);
+            Assert.Contains("apply=false", entry.Parameters);
+            if (mode == "Locked") Assert.Contains("lockedLevelId", entry.Parameters);
+            Assert.Equal("read_only", Assert.Single(Find(label, "view", true)).Status);
+            Assert.Null(Assert.Single(Find(label, "view", true)).Parameters);
+            Assert.Equal("profile_excluded", Assert.Single(Find(label, "clash")).Status);
+            Assert.Null(Assert.Single(Find(label, "clash")).Parameters);
+        }
+    }
 }

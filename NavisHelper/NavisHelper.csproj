@@ -587,6 +587,7 @@
     <Compile Include="Agent\Services\DocumentCommandService.ViewportCommands.cs" />
     <Compile Include="Agent\Services\ViewpointCameraCommandService.cs" />
     <Compile Include="Agent\Services\ViewDisplaySettingsService.cs" />
+    <Compile Include="Agent\Services\GridDisplaySettingsService.cs" />
     <Compile Include="Agent\Services\SaveDocumentJobService.cs" />
     <Compile Include="Agent\Services\FbxLevelExportJobService.cs" />
     <Compile Include="Agent\Services\FindItemsJobService.cs" />

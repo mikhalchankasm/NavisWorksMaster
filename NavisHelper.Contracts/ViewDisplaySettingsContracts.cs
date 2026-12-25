@@ -12,6 +12,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ViewDisplaySettingsRequest
     {
+        public GridDisplaySettings Grids { get; set; }
         public PrimitiveVisibility Primitives { get; set; }
         public ViewBackgroundSettings Background { get; set; }
         public string Lighting { get; set; }
@@ -21,6 +22,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ViewDisplaySettingsState
     {
+        public GridDisplayState Grids { get; set; }
         public PrimitiveVisibility Primitives { get; set; }
         public string Lighting { get; set; }
         public string RenderStyle { get; set; }
@@ -105,6 +107,14 @@ namespace NavisHelper.Agent.Contracts
                 Lighting = Normalize(request.Lighting, "lighting", "none", "scene_lights", "headlight", "full_lights"),
                 RenderStyle = Normalize(request.RenderStyle, "renderStyle", "full_render", "preview", "shaded", "wireframe", "hidden_line"),
             };
+            if (request.Grids != null)
+            {
+                if (request.Primitives != null || request.Background != null || request.Lighting != null || request.RenderStyle != null)
+                    throw new ArgumentException("Set grids in a separate request.");
+                result.Grids = new GridDisplaySettings
+                { SystemId = request.Grids.SystemId, Mode = request.Grids.Mode, LockedLevelId = request.Grids.LockedLevelId };
+                return result;
+            }
             if (request.Primitives != null)
             {
                 if (request.Background != null || request.Lighting != null || request.RenderStyle != null)
@@ -137,7 +147,7 @@ namespace NavisHelper.Agent.Contracts
                 result.Background = new ViewBackgroundSettings { Mode = mode, Colors = colors };
             }
             if (result.Background == null && result.Lighting == null && result.RenderStyle == null)
-                throw new ArgumentException("Supply at least one of background, lighting or renderStyle.");
+                throw new ArgumentException("Supply at least one of background, lighting, renderStyle, primitives or grids.");
             return result;
         }
 
@@ -149,6 +159,60 @@ namespace NavisHelper.Agent.Contracts
             if (Array.IndexOf(allowed, normalized) < 0)
                 throw new ArgumentException(field + " must be one of: " + string.Join(", ", allowed) + ".");
             return normalized;
+        }
+    }
+
+    public sealed class GridDisplayState
+    {
+        public List<GridSystemState> Systems { get; set; } = new List<GridSystemState>();
+        public bool Available => Systems.Count > 0;
+        public string ActiveSystemId { get; set; }
+        public string Mode { get; set; }
+        public string LockedLevelId { get; set; }
+        public string ElevationUnits { get; set; }
+    }
+
+    public sealed class GridSystemState
+    {
+        public string Id { get; set; }
+        public string DisplayName { get; set; }
+        public string LockedLevelId { get; set; }
+        public List<GridLevelState> Levels { get; set; } = new List<GridLevelState>();
+    }
+
+    public sealed class GridLevelState
+    {
+        public string Id { get; set; }
+        public string DisplayName { get; set; }
+        public double Elevation { get; set; }
+    }
+
+    public sealed class GridDisplaySettings
+    {
+        public string SystemId { get; set; }
+        public string Mode { get; set; }
+        public string LockedLevelId { get; set; }
+
+        // Resolve the entire plan before invoking any SDK setter, including on preview.
+        public GridDisplaySettings Execute(bool apply, GridDisplayState state, Action<GridDisplaySettings> write)
+        {
+            if (state == null || !state.Available) throw new ArgumentException("The document has no grid systems.");
+            if (SystemId == null && Mode == null && LockedLevelId == null)
+                throw new ArgumentException("Specify a grid system, display mode or locked level.");
+            var system = state.Systems.Find(item => item.Id == (SystemId ?? state.ActiveSystemId));
+            if (system == null) throw new ArgumentException("Unknown grid system ID; read the current grids first.");
+            var mode = Mode == null ? state.Mode : Mode.Trim();
+            var modes = new[] { "AboveAndBelow", "Above", "Below", "All", "Locked" };
+            int index = Array.FindIndex(modes, value => string.Equals(value, mode, StringComparison.OrdinalIgnoreCase));
+            if (index < 0) throw new ArgumentException("Grid mode must be AboveAndBelow, Above, Below, All or Locked.");
+            var level = LockedLevelId ?? system.LockedLevelId;
+            if (level != null && !system.Levels.Exists(item => item.Id == level))
+                throw new ArgumentException("Locked level does not belong to the chosen grid system.");
+            if (modes[index] == "Locked" && level == null)
+                throw new ArgumentException("Locked mode requires a level in the chosen grid system.");
+            var plan = new GridDisplaySettings { SystemId = system.Id, Mode = modes[index], LockedLevelId = level };
+            if (apply) write(plan);
+            return plan;
         }
     }
 }

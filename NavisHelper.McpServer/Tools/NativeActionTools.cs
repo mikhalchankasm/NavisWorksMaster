@@ -167,6 +167,14 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Selection resolution last unique", "последний уникальный|последний уникальный объект|last unique", "selection_resolution", "mode=last_unique, apply=false"),
         new("Selection resolution last object", "последний объект|last object", "selection_resolution", "mode=last_object, apply=false"),
         new("Selection resolution geometry", "уровень выбора геометрия|разрешение выбора геометрия", "selection_resolution", "mode=geometry, apply=false"),
+        new("Grid systems", "системы сеток|уровни|уровни сетки|покажи уровни|grid levels|list grid systems|levels", "get_view_display_settings"),
+        new("Above and below", "выше и ниже|aboveandbelow|сетки выше и ниже", "set_view_display_settings",
+            "grids={mode: AboveAndBelow, systemId: ID}, apply=false"),
+        new("Above", "выше|сетки выше", "set_view_display_settings", "grids={mode: Above, systemId: ID}, apply=false"),
+        new("Below", "ниже|сетки ниже", "set_view_display_settings", "grids={mode: Below, systemId: ID}, apply=false"),
+        new("All", "все|все уровни|покажи все уровни|all levels|все сетки", "set_view_display_settings", "grids={mode: All, systemId: ID}, apply=false"),
+        new("Locked", "fixed|fixed level|фиксиров|фиксированный|зафиксированный|заблокировано|сетки фиксированный", "set_view_display_settings",
+            "grids={mode: Locked, systemId: ID, lockedLevelId: ID}, apply=false"),
     ];
 
     private static Entry Plane(string direction, string aliases) =>

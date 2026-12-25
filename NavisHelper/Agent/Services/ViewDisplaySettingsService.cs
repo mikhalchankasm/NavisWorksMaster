@@ -39,7 +39,9 @@ namespace NavisHelper.Agent.Services
         private const string BackgroundWarning = "The public SDK does not expose full background mode/color readback. " +
             "Background setter completion is not visual verification; inspect the view. No previous background is inferred or cached.";
 
-        public ViewDisplaySettingsState Read(Document document)
+        public ViewDisplaySettingsState Read(Document document) => Read(document, null);
+
+        private static ViewDisplaySettingsState Read(Document document, GridDisplayState verifiedGrids)
         {
             EnsureView(document);
             using (var view = document.CurrentViewpoint.CreateCopy())
@@ -54,6 +56,15 @@ namespace NavisHelper.Agent.Services
                     DocumentModified = document.IsModified,
                 };
                 state.Warnings.Add(BackgroundWarning);
+                try
+                {
+                    state.Grids = verifiedGrids ?? GridDisplaySettingsService.Read(document);
+                    if (!state.Grids.Available) state.Warnings.Add("The document has no grid systems.");
+                }
+                catch (Exception exception) when (!(exception is OperationCanceledException))
+                {
+                    state.Warnings.Add("Grid state unavailable: " + exception.Message);
+                }
                 return state;
             }
         }
@@ -66,6 +77,38 @@ namespace NavisHelper.Agent.Services
             catch (ArgumentException exception) { throw new AgentCommandException(ErrorCodes.SchemaViolation, exception.Message); }
             var response = new ViewDisplaySettingsResponse { Apply = plan.Apply == true, Requested = plan, Before = before };
             response.Warnings.Add(BackgroundWarning);
+            if (plan.Grids != null)
+            {
+                GridDisplayState verified = null;
+                if (before.Grids == null) throw new AgentCommandException(ErrorCodes.CommandFailed, "Grid state is unavailable.");
+                try
+                {
+                    plan.Grids = plan.Grids.Execute(response.Apply, before.Grids, resolved =>
+                    {
+                        try { verified = GridDisplaySettingsService.Apply(document, resolved); }
+                        catch (Exception exception) when (!(exception is OperationCanceledException))
+                        {
+                            throw new AgentCommandException(ErrorCodes.CommandFailed, exception.Message +
+                                " Grid changes may be partial; read the current grids before retrying.");
+                        }
+                    });
+                }
+                catch (ArgumentException exception) { throw new AgentCommandException(ErrorCodes.SchemaViolation, exception.Message); }
+                if (response.Apply)
+                {
+                    response.Applied = true;
+                    try
+                    {
+                        document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
+                        response.After = Read(document, verified);
+                    }
+                    catch (Exception exception)
+                    {
+                        response.Warnings.Add("Grid settings applied; post-apply redraw/readback failed: " + exception.Message);
+                    }
+                }
+                return response;
+            }
             if (plan.Primitives != null)
             {
                 try
