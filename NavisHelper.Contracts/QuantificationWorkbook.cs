@@ -52,7 +52,7 @@ namespace NavisHelper.Agent.Contracts
     /// <summary>
     /// Reads public SDK metadata without loading SDK assemblies or owning the connection.
     /// Counts cover the entire workbook and all filter matches, independently of AfterRowId.
-    /// NameContains uses ordinal ignore-case; Wbs uses ordinal equality (null disables it).
+    /// NameContains uses ordinal ignore-case; Wbs uses ordinal equality (null or empty disables it).
     /// Missing capability returns unavailable; invalid data, limits and cancellation throw.
     /// No result escapes until the single ordered scan and requested variables are verified.
     /// </summary>
@@ -121,7 +121,7 @@ namespace NavisHelper.Agent.Contracts
                                 Wbs = Text(reader.GetValue(2), ref characters), Name = Text(reader.GetValue(3), ref characters)
                             };
                             if ((request.RowId.HasValue && request.RowId.Value != id)
-                                || (request.Wbs != null && !string.Equals(request.Wbs, row.Wbs, StringComparison.Ordinal))
+                                || (!string.IsNullOrEmpty(request.Wbs) && !string.Equals(request.Wbs, row.Wbs, StringComparison.Ordinal))
                                 || (!string.IsNullOrEmpty(request.NameContains)
                                     && (row.Name == null || row.Name.IndexOf(request.NameContains, StringComparison.OrdinalIgnoreCase) < 0)))
                                 continue;
@@ -137,7 +137,7 @@ namespace NavisHelper.Agent.Contracts
                 {
                     var row = response.Items[i];
                     var rowBytes = 256 + TextBytes(row.Wbs) + TextBytes(row.Name);
-                    if (request.IncludeVariables)
+                    if (request.IncludeVariables && pageBytes + rowBytes <= MaximumPageBytes)
                         row.Variables = Variables(items, row.RowId, ref characters, ref rowBytes);
                     if (pageBytes + rowBytes > MaximumPageBytes)
                     {
@@ -243,8 +243,11 @@ namespace NavisHelper.Agent.Contracts
         {
             CheckDeadline();
             if (target == null) throw new NotSupportedException();
-            var method = target.GetType().GetMethod(name, BindingFlags.Public | BindingFlags.Instance, null, types, null);
+            var method = target.GetType().GetMethod(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.ExactBinding, null, types, null);
             if (method == null) throw new NotSupportedException();
+            var parameters = method.GetParameters();
+            for (var i = 0; i < types.Length; i++)
+                if (parameters[i].ParameterType != types[i]) throw new NotSupportedException();
             return Invoke(() => method.Invoke(target, arguments));
         }
 

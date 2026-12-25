@@ -83,7 +83,7 @@ public sealed class QuantificationWorkbookTests
         Assert.Equal(12, Assert.Single(QuantificationWorkbook.List(doc, new() { RowId = 12 }).Items).RowId);
         Assert.Empty(QuantificationWorkbook.List(doc, new() { RowId = 12, NameContains = "pipe" }).Items);
         Assert.Empty(QuantificationWorkbook.List(doc, new() { RowId = 12, AfterRowId = 12 }).Items);
-        Assert.Empty(QuantificationWorkbook.List(doc, new() { Wbs = "" }).Items);
+        Assert.Equal(5, QuantificationWorkbook.List(doc, new() { Wbs = "" }).MatchedItemCount);
         Assert.Equal(5, QuantificationWorkbook.List(doc, new() { NameContains = "" }).ReturnedItemCount);
         Assert.DoesNotContain("W1' OR 1=1--", doc.Connection.Sql);
     }
@@ -262,11 +262,11 @@ public sealed class QuantificationWorkbookTests
         var disposed = false;
         IEnumerable Broken(long id)
         {
-            try { yield return new Variable(); if (id == 2) throw new InvalidOperationException("variables failed"); }
-            finally { disposed = true; }
+            try { yield return new Variable(); if (id == 2) yield return null; }
+            finally { if (id == 2) disposed = true; }
         }
         doc.Takeoff!.Items.VariableSource = Broken;
-        Assert.Throws<InvalidOperationException>(() => QuantificationWorkbook.List(doc, new() { IncludeVariables = true }));
+        Assert.Throws<InvalidDataException>(() => QuantificationWorkbook.List(doc, new() { IncludeVariables = true }));
         Assert.True(disposed);
         doc.Takeoff.Items.VariableSource = _ => new object?[] { new Variable(), null };
         Assert.Throws<InvalidDataException>(() => QuantificationWorkbook.List(doc, new() { IncludeVariables = true }));
@@ -366,13 +366,27 @@ public sealed class QuantificationWorkbookTests
     }
     public sealed class Database { public DbConnection Value { get; } = new Connection(); }
     public sealed class Column { public string Name { get; set; } = ""; }
-    public sealed class Items
+    [Fact]
+    public void RejectLossyVariableLookup()
+    {
+        var doc = Rows(Row(9007199254740993L, "exact"));
+        var takeoff = new { HasDatabaseInitialized = true, Items = new IncompatibleItems(), Database = doc.Takeoff!.Database };
+        Unavailable(QuantificationWorkbook.List(new { Takeoff = takeoff }, new() { IncludeVariables = true }));
+    }
+    public sealed class IncompatibleItems : Columns
+    {
+        public IEnumerable SelectVariables(double id) => throw new InvalidOperationException("Lossy lookup");
+    }
+    public class Columns
     {
         public string DbTableName { get; set; } = "native_items";
         public Column RowId { get; } = new() { Name = "key_id" };
         public Column Parent { get; } = new() { Name = "parent_key" };
         public Column WBS { get; } = new() { Name = "wbs_code" };
         public Column Name { get; } = new() { Name = "item_title" };
+    }
+    public sealed class Items : Columns
+    {
         public List<long> VariableIds { get; } = new();
         public Func<long, IEnumerable> VariableSource { get; set; } = _ => throw new InvalidOperationException("Unrequested variables");
         public IEnumerable SelectVariables(long id) { VariableIds.Add(id); return VariableSource(id); }
@@ -404,7 +418,11 @@ public sealed class QuantificationWorkbookTests
         public override string ServerVersion => "1";
         public override void Open() => throw new InvalidOperationException("Must not open");
         public override void Close() => throw new InvalidOperationException("Must not close");
-        protected override void Dispose(bool disposing) => throw new InvalidOperationException("Must not dispose connection");
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) throw new InvalidOperationException("Must not dispose connection");
+            base.Dispose(false);
+        }
         public override void ChangeDatabase(string databaseName) => throw new InvalidOperationException();
         protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel) => throw new InvalidOperationException();
         protected override DbCommand CreateDbCommand() { Commands++; return new Command(this); }
