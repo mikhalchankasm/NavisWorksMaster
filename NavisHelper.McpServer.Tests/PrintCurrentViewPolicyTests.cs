@@ -125,6 +125,17 @@ public sealed class PrintCurrentViewPolicyTests
         Assert.Equal(0, _printer.Submissions);
     }
 
+    [Fact]
+    public void PrinterEnumerationCannotTurnPreviewIntoSubmission()
+    {
+        var request = Request(false);
+        _printer.OnList = () => request.Apply = true;
+        Assert.Equal("preview", _printer.Run(request).SubmissionState);
+        Assert.Equal(0, _printer.Submissions);
+        Assert.Throws<ArgumentNullException>(() =>
+            new PrintCurrentViewService().Execute(Request(true), true, true, () => ["Office"], null));
+    }
+
     private sealed class FakePrinter
     {
         internal string[] Names = ["Office"];
