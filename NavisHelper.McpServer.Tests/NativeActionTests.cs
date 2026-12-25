@@ -119,13 +119,19 @@ public sealed class NativeActionTests
     [InlineData("Transfer search sets")]
     public void PreviewRoutesRequireAnExplicitApply(string label)
     {
-        Assert.Contains("apply=false", Assert.Single(Find(label)).Parameters);
+        var entry = Assert.Single(Find(label));
+        Assert.Contains("apply=false", entry.Parameters);
+        var method = McpReadOnlyMode.RegisteredToolMethods().Single(m => McpReadOnlyMode.ToolName(m) == entry.Tool);
+        var apply = Assert.Single(method.GetParameters(), p => p.Name == "apply");
+        Assert.False(Assert.IsType<bool>(apply.DefaultValue));
     }
 
     [Fact]
     public void ReviewActionAmbiguityAndUnsupportedRequestsRemainConservative()
     {
-        Assert.Equal(new[] { "clash_list_tests", "clash_list_results" }, Find("Clash Detective").Select(e => e.Tool));
+        Assert.Equal("list_saved_viewpoints", Assert.Single(Find("Точки обзора")).Tool);
+        foreach (var label in new[] { "Clash Detective", "Проверка конфликтов" })
+            Assert.Equal(new[] { "clash_list_tests", "clash_list_results" }, Find(label).Select(e => e.Tool));
         foreach (var label in new[] { "Изоляция", "Isolation" })
             Assert.Equal(new[] { "isolate_selected", "clash_isolate_result" }, Find(label).Select(e => e.Tool));
         Assert.Equal("set_view_display_settings", Assert.Single(Find("Точки")).Tool);
