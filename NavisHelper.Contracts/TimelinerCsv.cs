@@ -42,6 +42,7 @@ namespace NavisHelper.Agent.Contracts
     /// Preview is read-only and Verified=false. Apply requires the exact lowercase SHA-256
     /// of the complete CSV bytes including BOM, and sets Verified only after staged readback.
     /// Fingerprint uses the identical serializer; unavailable snapshots cannot be fingerprinted.
+    /// Callers must retain exclusive ownership of the input snapshot for the entire synchronous operation.
     /// Paths must be fully qualified .csv files in existing directories, with no device paths,
     /// traversal components, Windows reserved names, trailing dots/spaces or alternate streams.
     /// Preview may describe an existing destination; only apply enforces Overwrite (default false).
@@ -112,7 +113,7 @@ namespace NavisHelper.Agent.Contracts
                     position += read;
                 }
                 if (stream.ReadByte() != -1) throw new InvalidDataException("Staged CSV has trailing bytes.");
-                // Check the live source again inside AtomicExport, before it can publish.
+                // Recheck the private request snapshot. No live document is accessed during publication.
                 if (!string.Equals(Fingerprint(snapshot), digest, StringComparison.Ordinal))
                     throw new InvalidDataException("Timeliner snapshot changed during export.");
                 CheckDeadline();
@@ -235,6 +236,14 @@ namespace NavisHelper.Agent.Contracts
 
         private static string ValidatePath(string path)
         {
+            var full = NormalizePath(path);
+            if (!Directory.Exists(Path.GetDirectoryName(full)) || Directory.Exists(full))
+                throw new ArgumentException("The CSV path requires a .csv file in an existing directory.");
+            return full;
+        }
+
+        internal static string NormalizePath(string path)
+        {
             if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("An absolute .csv path is required.");
             path = path.Replace('/', Path.DirectorySeparatorChar);
             if (!Path.IsPathRooted(path) || path.StartsWith(@"\\?\", StringComparison.Ordinal) ||
@@ -245,7 +254,10 @@ namespace NavisHelper.Agent.Contracts
                 throw new ArgumentException("The CSV path must be fully qualified.");
             var characters = 0;
             ValidateText(path, ref characters);
-            foreach (var part in path.Substring(root.Length).Split(new[] { '\\', '/' }))
+            // UNC roots can omit the separator after the share.
+            var start = root.Length;
+            if (start < path.Length && path[start] == Path.DirectorySeparatorChar && root.StartsWith(@"\\", StringComparison.Ordinal)) start++;
+            foreach (var part in path.Substring(start).Split(new[] { '\\', '/' }))
             {
                 var name = part.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
                 if (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal) || part.EndsWith(" ", StringComparison.Ordinal) ||
@@ -256,8 +268,7 @@ namespace NavisHelper.Agent.Contracts
                     throw new ArgumentException("The CSV path contains a malformed component.");
             }
             var fullPath = Path.GetFullPath(path);
-            if (!string.Equals(Path.GetExtension(fullPath), ".csv", StringComparison.OrdinalIgnoreCase) ||
-                !Directory.Exists(Path.GetDirectoryName(fullPath)) || Directory.Exists(fullPath))
+            if (!string.Equals(Path.GetExtension(fullPath), ".csv", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("The CSV path requires a .csv file in an existing directory.");
             return fullPath;
         }

@@ -197,6 +197,15 @@ public sealed class TimelinerCsvTests : IDisposable
     }
 
     [Fact]
+    public void UncPathNormalizationIsLexicalAndPreservesTheShareRoot()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        const string path = @"\\server\share\reports\schedule.csv";
+        Assert.Equal(path, TimelinerCsv.NormalizePath(path));
+        Assert.Throws<ArgumentException>(() => TimelinerCsv.NormalizePath(@"\\server\share\..\schedule.csv"));
+    }
+
+    [Fact]
     public void DirectoryCannotBeUsedAsCsvDestination()
     {
         Directory.CreateDirectory(Target);
@@ -230,6 +239,7 @@ public sealed class TimelinerCsvTests : IDisposable
             case 12: snapshot.Tasks[0].Name = new string('x', 4 * 1024 * 1024); break;
             case 13: snapshot.Tasks = Enumerable.Repeat(snapshot.Tasks[0], 100001).ToList(); break;
         }
+        Assert.Throws<InvalidDataException>(() => TimelinerCsv.Fingerprint(snapshot));
         File.WriteAllText(Target, "previous");
         Assert.Throws<InvalidDataException>(() => TimelinerCsv.Export(snapshot, request));
         Assert.Equal("previous", File.ReadAllText(Target));
@@ -260,9 +270,12 @@ public sealed class TimelinerCsvTests : IDisposable
         var request = Request(true, TimelinerCsv.Fingerprint(snapshot), true);
         File.WriteAllText(Target, "previous");
         using var cancellation = new CancellationTokenSource();
+        // Windows directory listings can report zero length until the staging handle closes.
+        // This fixture fits in one write. The next poll after writing starts the readback.
+        var stagedChecks = 0;
         using var deadline = HostRequestDeadline.Begin(100, () =>
         {
-            if (!_folder.GetFiles().Any(f => f.FullName != Target && f.Length > 0)) return 0;
+            if (!_folder.GetFiles().Any(f => f.FullName != Target) || ++stagedChecks < 2) return 0;
             if (cancelled) cancellation.Cancel();
             return cancelled ? 0 : 100;
         }, cancellation.Token);
@@ -280,7 +293,7 @@ public sealed class TimelinerCsvTests : IDisposable
         var mutated = false;
         using var deadline = HostRequestDeadline.Begin(100, () =>
         {
-            if (_folder.GetFiles().Any(f => f.FullName != Target && f.Length > 0))
+            if (_folder.GetFiles().Any(f => f.FullName != Target))
             {
                 snapshot.Tasks[0].Name = "changed during export";
                 mutated = true;
