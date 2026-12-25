@@ -37,7 +37,7 @@ namespace NavisHelper.Agent.Contracts
     /// </summary>
     public static class TimelinerQuery
     {
-        // Compact JSON: even escaping every UTF-16 code unit as \uXXXX fits this bound.
+        // Compact JSON: reserve six bytes for each potentially escaped UTF-16 code unit.
         // Fixed reserves cover property names, punctuation, nulls, booleans and numeric values.
         private const long PageBytes = 1024 * 1024 - 1;
         private const long EnvelopeBytes = 2048;
@@ -179,7 +179,20 @@ namespace NavisHelper.Agent.Contracts
             return !value.HasValue || (!double.IsNaN(value.Value) && !double.IsInfinity(value.Value));
         }
 
-        private static long TextBytes(string text) { return text == null ? 4 : 2 + 6L * text.Length; }
+        private static long TextBytes(string text)
+        {
+            if (text == null) return 4;
+            long bytes = 2;
+            foreach (var c in text)
+            {
+                // Plain printable ASCII is one byte in both JSON serializers.
+                // Budget for HTML-sensitive characters and non-ASCII escapes as well.
+                var plain = c >= ' ' && c <= '~' && c != '"' && c != '\\' && c != '/'
+                    && c != '&' && c != '\'' && c != '<' && c != '>' && c != '+' && c != '`';
+                bytes += plain ? 1 : 6;
+            }
+            return bytes;
+        }
 
         private static void CheckDeadline()
         {

@@ -217,6 +217,18 @@ public sealed class TimelinerQueryTests
     }
 
     [Fact]
+    public void LongAsciiNamesFitAndDoNotBlockOtherPages()
+    {
+        var snapshot = Snapshot(2);
+        snapshot.Tasks[1].Name = new string('a', 200000);
+        var first = TimelinerQuery.List(snapshot, new TimelinerListRequest { Limit = 1 }, Digest);
+        Assert.Equal(1, first.NextOffset);
+        var next = TimelinerQuery.List(snapshot, new TimelinerListRequest { Offset = 1 }, Digest);
+        Assert.Equal(snapshot.Tasks[1].Name, Assert.Single(next.Tasks).Name);
+        Assert.True(Encoding.UTF8.GetByteCount(JsonConvert.SerializeObject(next)) < 1024 * 1024);
+    }
+
+    [Fact]
     public void EscapedTextByteCapTruncatesPagesWithoutGaps()
     {
         var snapshot = Snapshot(40);
