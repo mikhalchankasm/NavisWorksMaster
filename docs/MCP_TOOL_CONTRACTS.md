@@ -2727,16 +2727,17 @@ Example preview: `{"name":"Plan","folderPath":"Zone A","updateExisting":true,
 
 ## `viewpoint_set_camera`
 
-Sets the active Navisworks camera from exact document-global coordinates without
+Sets the active Navisworks camera from exact coordinates or explicit presets without
 searching or traversing model items. It defaults to dry-run and changes neither
 selection, visibility, nor Section Box state.
 
 | Input | Type | Default | Meaning |
 |---|---|---:|---|
-| `position` | `Point3Info` | required | Exact camera position in document units. |
-| `target` / `direction` | `Point3Info` | exactly one required | Look-at point or direction vector. A target must differ from position; a direction must be non-zero. |
-| `up` | `Point3Info` | required | Finite non-zero vector that is not parallel to the view direction. |
-| `projection` | string | required | `perspective`, `orthographic`, or alias `ortho`. |
+| `operation` | string | `exact` | `exact`, `projection`, `top`, `align_x`, `align_y`, `align_z`, or `straighten`. |
+| `position` | `Point3Info` | required for exact | Exact camera position in document units. |
+| `target` / `direction` | `Point3Info` | exactly one for exact | Look-at point or direction vector. A target must differ from position; a direction must be non-zero. |
+| `up` | `Point3Info` | required for exact | Finite non-zero vector that is not parallel to the view direction. |
+| `projection` | string | required for exact/projection | `perspective`, `orthographic`, or alias `ortho`; omit for other operations. |
 | `heightField` | double? | `null` | Positive value. Perspective uses a vertical angle in radians below pi; orthographic uses document units. |
 | `zoomTo` | object? | `null` | Orthographic only. Exactly one of `point` plus positive `pointHalfSize`, or a strict `boundingBox.min/max`, all in document units. The point or box center must equal `target`, preventing exact orientation from undoing Navisworks framing. It uses `Viewpoint.ZoomBox` without model traversal. |
 | `saveName` | string | `""` | Optional Saved Viewpoint name. Existing-name conflict follows `create_viewpoint` semantics and blocks apply before camera mutation. |
@@ -2744,6 +2745,25 @@ selection, visibility, nor Section Box state.
 | `saveAppearanceOverrides` | bool | `false` | Capture runtime visibility/materials when saving, retaining the resulting active camera and section. |
 | `highlightSelection` / `highlightColor` | bool / RGB array | `false` / red | Save a temporary selection highlight through the shared `create_viewpoint` capture path. |
 | `apply` | bool | `false` | Apply the validated camera and optional save. |
+
+Preset operations reject `position`, `target`, `direction`, `up`, and `heightField`.
+Only `projection` accepts a projection name; only `top` accepts `zoomTo`, restricted
+to the existing `zoomTo.boundingBox.min/max`. The host computes its center from the bounds.
+For `section_box(operation="fit_selection")`, compute min and max componentwise as
+`box.center - box.halfExtents` and `box.center + box.halfExtents` in document units.
+This conversion applies only to the axis-aligned result. Camera framing is independent of selection. Saving with highlighting can still use selection.
+Axis alignment, a change between projection types and top without a box require a positive current focal distance.
+Without a box, `top` uses the current focus (position + forward * focal distance).
+It looks along -Z, with +Y up, using orthographic projection. Axis alignments look
+along -X, -Y, or -Z; up is +Z for X/Y and +Y for Z. They retain the current projection.
+`straighten` retains forward and focus, removing roll by projecting world +Z into
+the view plane; near vertical (abs(forward.Z) > 1 - 1e-6), it uses world +Y instead.
+`projection` preserves position, orientation, focal distance, and camera offsets
+on the viewpoint copy. It converts heightField using h = 2*d*tan(angle/2) or its
+inverse to retain the vertical framing at the focal plane. Other presets retain
+that framing unless a top bounding box requests ZoomBox framing.
+Example preview: `{"operation":"top","apply":false}`. The RU/EN action search
+resolves "Посмотри сверху" / "Top view" to this preview route.
 
 The host builds and validates the full plan before mutation. For apply it works
 on a copy of the current viewpoint, then copies the finished camera into the
@@ -2763,8 +2783,13 @@ viewpoint after the new camera is copied in; it is where Navisworks actually
 holds the camera, not a restatement of the request. `warnings` is a string
 list that is never null. In orthographic projection Navisworks chooses the
 camera's place on its line of sight itself, so `effectivePosition` may differ
-from the requested `position`; when it differs, a warning says so and confirms
-that the view direction, up vector, and `heightField` are as requested.
+from the requested `position`; when it differs, a warning requests inspection
+of readback. `observedProjection`, `observedDirection`, and
+`observedUp` come from the applied viewpoint; `projectionMatches` and
+`orientationMatches` compare them with the plan (unit direction and orthogonalized
+up, tolerance 1e-6). Mismatches add a warning. These observed fields and nullable
+match flags remain null in previews. `operation` echoes the canonical operation.
+L3 runtime verification of the preset behavior is deferred.
 
 ## `refresh_document`
 

@@ -39,6 +39,27 @@ public sealed class NativeActionTests
         Assert.Null(entry.Parameters);
     }
 
+    [Theory]
+    [InlineData("all", false, "available")]
+    [InlineData("view", false, "available")]
+    [InlineData("core", false, "available")]
+    [InlineData("sections", false, "profile_excluded")]
+    [InlineData("all", true, "read_only")]
+    public void CameraPreviewRespectsProfiles(string profile, bool readOnly, string status)
+    {
+        foreach (var label in new[] { "Посмотри сверху", "Top view", "Perspective projection", "перспективная проекция",
+            "Orthographic projection", "ортографическая проекция", "Align X", "выровнять по y", "Align Z", "выпрямить вид" })
+        {
+            var entry = Assert.Single(Find(label, profile, readOnly));
+            Assert.Equal("viewpoint_set_camera", entry.Tool);
+            Assert.Equal("view", entry.Group);
+            Assert.Equal(status, entry.Status);
+            if (status == "available") Assert.Contains("apply=false", entry.Parameters);
+            else Assert.Null(entry.Parameters);
+        }
+        if (status == "available") Assert.Contains("operation=top", Assert.Single(Find("Посмотри сверху", profile)).Parameters);
+    }
+
     [Fact]
     public void UnknownAndAmbiguousQueriesDoNotChooseOneAction()
     {
