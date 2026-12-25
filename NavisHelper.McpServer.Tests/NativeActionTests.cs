@@ -50,6 +50,26 @@ public sealed class NativeActionTests
     [InlineData("Print", "print_current_view", "never proves printed pages", false)]
     [InlineData("3D DWF/DWFx", "save_document_as", "DWF subset", false)]
     [InlineData("Export DWF", "save_document_as", "exportDwf=true", false)]
+    [InlineData("TimeLiner", "timeliner_list_tasks", "read-only TimeLiner schedule", true)]
+    [InlineData("Таймлайнер", "timeliner_list_tasks", "offset=0, limit=100", true)]
+    [InlineData("Список задач TimeLiner", "timeliner_list_tasks", "scheduleSha256", true)]
+    [InlineData("List TimeLiner tasks", "timeliner_list_tasks", "nameContains", true)]
+    [InlineData("Экспорт TimeLiner CSV", "timeliner_export_csv", "apply=false", false)]
+    [InlineData("Export TimeLiner tasks to CSV", "timeliner_export_csv", "taskCount", false)]
+    [InlineData("Покажи задачи", "timeliner_list_tasks", "no UI activation", true)]
+    [InlineData("Show tasks", "timeliner_list_tasks", "nextOffset", true)]
+    [InlineData("Покажи задачи TimeLiner", "timeliner_list_tasks", "expectedSha256", true)]
+    [InlineData("Show TimeLiner tasks", "timeliner_list_tasks", "totalTaskCount", true)]
+    [InlineData("Найди задачу по названию", "timeliner_list_tasks", "nameContains (literal case-insensitive substring)", true)]
+    [InlineData("Find task by name", "timeliner_list_tasks", "taskType/status (exact case-sensitive)", true)]
+    [InlineData("Найди задачу Таймлайнера по названию", "timeliner_list_tasks", "indexPath (exact zero-based slash path)", true)]
+    [InlineData("Find TimeLiner task by name", "timeliner_list_tasks", "enabled (nullable boolean)", true)]
+    [InlineData("TimeLiner CSV", "timeliner_export_csv", "complete TimeLiner schedule only", false)]
+    [InlineData("Таймлайнер CSV", "timeliner_export_csv", "protected host approval even for preview", false)]
+    [InlineData("Выгрузи график в CSV", "timeliner_export_csv", "exact lowercase expectedSha256", false)]
+    [InlineData("Export schedule to CSV", "timeliner_export_csv", "no filters or schedule edits", false)]
+    [InlineData("Выгрузи график TimeLiner в CSV", "timeliner_export_csv", "apply=false", false)]
+    [InlineData("Export TimeLiner schedule to CSV", "timeliner_export_csv", "overwrite=false", false)]
     [InlineData("Выбрать сторону А", "clash_isolate_result", "returns matchHandleA", false)]
     [InlineData("Выдели сторону В", "clash_isolate_result", "returns matchHandleB", false)]
     [InlineData("Select clash side B", "clash_isolate_result", "returns matchHandleB", false)]
@@ -144,6 +164,7 @@ public sealed class NativeActionTests
     [InlineData("Export image")]
     [InlineData("Import viewpoints XML")]
     [InlineData("Transfer search sets")]
+    [InlineData("TimeLiner CSV")]
     [InlineData("Переслать")]
     [InlineData("Печать")]
     [InlineData("Print property report")]
@@ -158,6 +179,98 @@ public sealed class NativeActionTests
         var method = McpReadOnlyMode.RegisteredToolMethods().Single(m => McpReadOnlyMode.ToolName(m) == entry.Tool);
         var apply = Assert.Single(method.GetParameters(), p => p.Name == "apply");
         Assert.False(Assert.IsType<bool>(apply.DefaultValue));
+    }
+
+    [Theory]
+    [InlineData("all", false, "available", "available")]
+    [InlineData("reports", false, "available", "available")]
+    [InlineData("all", true, "available", "read_only")]
+    [InlineData("reports", true, "available", "read_only")]
+    [InlineData("core", false, "profile_excluded", "profile_excluded")]
+    [InlineData("core", true, "profile_excluded", "read_only")]
+    [InlineData("query", false, "profile_excluded", "profile_excluded")]
+    [InlineData("sections", true, "profile_excluded", "read_only")]
+    [InlineData("clash", false, "profile_excluded", "profile_excluded")]
+    [InlineData("all,-reports", false, "profile_excluded", "profile_excluded")]
+    public void TimelinerRoutesRespectReportsAndIndependentReadOnlyGating(
+        string profile, bool readOnly, string listStatus, string exportStatus)
+    {
+        foreach (var (label, tool, status) in new[]
+        {
+            ("TimeLiner", "timeliner_list_tasks", listStatus),
+            ("TimeLiner CSV", "timeliner_export_csv", exportStatus),
+        })
+        {
+            var entry = Assert.Single(Find(label, profile, readOnly));
+            Assert.Equal(tool, entry.Tool);
+            Assert.Equal("reports", entry.Group);
+            Assert.Equal(status, entry.Status);
+            if (status == "available") Assert.Equal(Assert.Single(Find(label)).Parameters, entry.Parameters);
+            else Assert.Null(entry.Parameters);
+        }
+    }
+
+    [Theory]
+    [InlineData("TimeLiner", false)]
+    [InlineData("TimeLiner CSV", true)]
+    public void TimelinerRoutesUseActual1109SignaturesAndFullScheduleScope(string label, bool export)
+    {
+        var entry = Assert.Single(Find(label, "reports"));
+        var method = Assert.Single(McpReadOnlyMode.RegisteredToolMethods(), m => McpReadOnlyMode.ToolName(m) == entry.Tool);
+        var schema = ModelContextProtocol.Server.McpServerTool.Create(method, _ => throw new InvalidOperationException())
+            .ProtocolTool.InputSchema;
+        var fields = export
+            ? new[] { "outputPath", "apply", "overwrite", "expectedSha256", "instanceId", "navisworksVersion" }
+            : new[] { "offset", "limit", "nameContains", "taskType", "status", "indexPath", "enabled", "expectedSha256",
+                "instanceId", "navisworksVersion" };
+        Assert.Equal(fields.Order(), schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order());
+        var required = schema.TryGetProperty("required", out var value)
+            ? value.EnumerateArray().Select(p => p.GetString()).ToArray() : [];
+        Assert.Equal(export ? new[] { "outputPath" } : Array.Empty<string>(), required);
+        Assert.Contains("expectedSha256", entry.Parameters);
+        Assert.Contains("complete", entry.Parameters);
+        if (export)
+        {
+            Assert.Contains("from preview sha256 or listing scheduleSha256", entry.Parameters);
+            Assert.Contains("verify applied, verified, outputPath, taskCount, sha256 and fileSizeBytes", entry.Parameters);
+            foreach (var parameter in new[] { "apply", "overwrite" })
+                Assert.Equal(false, method.GetParameters().Single(p => p.Name == parameter).DefaultValue);
+            foreach (var filter in new[] { "nameContains", "taskType", "status", "indexPath", "enabled" })
+                Assert.DoesNotContain(filter, entry.Parameters);
+        }
+        else
+        {
+            Assert.Contains("digest covers the complete schedule even when filtered", entry.Parameters);
+            Assert.Contains("while hasMore", entry.Parameters);
+            Assert.Equal(0, method.GetParameters().Single(p => p.Name == "offset").DefaultValue);
+            Assert.Equal(100, method.GetParameters().Single(p => p.Name == "limit").DefaultValue);
+        }
+    }
+
+    [Theory]
+    [InlineData("CSV")]
+    [InlineData("Export CSV")]
+    [InlineData("Экспорт CSV")]
+    [InlineData("Выгрузи CSV")]
+    [InlineData("Export properties to CSV")]
+    [InlineData("Export clash results to CSV")]
+    [InlineData("Tasks")]
+    [InlineData("Задачи")]
+    [InlineData("Show Windows tasks")]
+    [InlineData("Покажи задачи Windows")]
+    [InlineData("Do not show TimeLiner tasks")]
+    [InlineData("Не выгружай график TimeLiner в CSV")]
+    [InlineData("Import TimeLiner CSV")]
+    [InlineData("Импорт графика TimeLiner")]
+    [InlineData("Edit TimeLiner task")]
+    [InlineData("Измени задачу Таймлайнера")]
+    [InlineData("Run TimeLiner simulation")]
+    [InlineData("Запусти симуляцию Таймлайнера")]
+    [InlineData("Open TimeLiner window")]
+    [InlineData("Открой окно Таймлайнера")]
+    public void TimelinerMatchingDoesNotCaptureUnrelatedOrUnsupportedRequests(string query)
+    {
+        Assert.Empty(Find(query));
     }
 
     [Fact]
