@@ -195,7 +195,7 @@ public sealed class ViewDisplaySettingsTests
         Assert.Equal("system/0", new GridDisplaySettings { Mode = "All" }.Execute(false, state, _ => { }).SystemId);
         foreach (var mixed in new ViewDisplaySettingsRequest[]
         {
-            new() { Grids = new(), Background = new() }, new() { Grids = new(), Primitives = new() { Lines = true } },
+            new() { Grids = new(), Navigation = "walk" }, new() { Grids = new(), Background = new() }, new() { Grids = new(), Primitives = new() { Lines = true } },
             new() { Grids = new(), Lighting = "none" }, new() { Grids = new(), RenderStyle = "shaded" }
         })
             Assert.Throws<ArgumentException>(() => ViewDisplaySettingsValidation.Validate(mixed, false));
@@ -226,6 +226,7 @@ public sealed class ViewDisplaySettingsTests
         {
             var schema = tools.Single(tool => tool.Name == "set_view_display_settings").ProtocolTool.InputSchema;
             Assert.False(schema.GetProperty("properties").GetProperty("apply").GetProperty("default").GetBoolean());
+            Assert.True(schema.GetProperty("properties").TryGetProperty("navigation", out _));
             Assert.True(schema.GetProperty("properties").GetProperty("primitives").GetProperty("properties").TryGetProperty("snapPoints", out _));
             var grids = schema.GetProperty("properties").GetProperty("grids").GetProperty("properties");
             foreach (var field in new[] { "systemId", "mode", "lockedLevelId" }) Assert.True(grids.TryGetProperty(field, out _));
@@ -238,5 +239,89 @@ public sealed class ViewDisplaySettingsTests
         var mode = new McpReadOnlyMode(readOnly, McpReadOnlyMode.RegisteredToolMethods());
         Assert.True(mode.IsAllowed("get_view_display_settings"));
         Assert.Equal(!readOnly, mode.IsAllowed("set_view_display_settings"));
+    }
+
+    [Theory]
+    [InlineData("pan", "CommonPan")]
+    [InlineData("zoom", "CommonZoom")]
+    [InlineData("zoom_window", "CommonZoomWindow")]
+    [InlineData("orbit", "CommonOrbit")]
+    [InlineData("free_orbit", "CommonFreeOrbit")]
+    [InlineData("constrained_orbit", "CommonConstrainedOrbit")]
+    [InlineData("look_around", "CommonLookAround")]
+    [InlineData("look_at", "CommonLookAt")]
+    [InlineData("walk", "CommonWalk")]
+    [InlineData("fly", "NavigateFly")]
+    public void NavigationModesHaveExactNativeMappingsAndPreviewWithoutWrites(string mode, string tool)
+    {
+        var plan = ViewDisplaySettingsValidation.Validate(new() { Navigation = " " + mode.ToUpperInvariant() + " " }, false);
+        Assert.Equal(mode, plan.Navigation);
+        Assert.False(plan.Apply);
+        Assert.Equal(tool, NavigationModes.NativeTool(plan.Navigation));
+        Assert.Equal(mode, NavigationModes.FromTool(tool));
+        NavigationModes.Execute(plan.Navigation, false, () => throw new Exception("read"), _ => throw new Exception("write"), () => false);
+    }
+
+    [Fact]
+    public void NavigationIsAStandaloneSetting()
+    {
+        var request = new ViewDisplaySettingsRequest { Navigation = "walk", Apply = true };
+        Assert.True(ViewDisplaySettingsValidation.Validate(request, false).Apply);
+        foreach (var mixed in new ViewDisplaySettingsRequest[]
+        {
+            new() { Navigation = "walk", Lighting = "headlight" },
+            new() { Navigation = "walk", RenderStyle = "shaded" },
+            new() { Navigation = "walk", Background = new() { Mode = "plain", Colors = new[] { "#FFFFFF" } } },
+            new() { Navigation = "walk", Primitives = new() { Lines = false } }
+        })
+            Assert.Throws<ArgumentException>(() => ViewDisplaySettingsValidation.Validate(mixed, true));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("CommonPan")]
+    [InlineData("Select")]
+    [InlineData("walk;fly")]
+    public void UnknownNavigationFailsBeforeAnyWrite(string mode)
+    {
+        Assert.Throws<ArgumentException>(() => ViewDisplaySettingsValidation.Validate(new() { Navigation = mode, Apply = true }, false));
+        foreach (var apply in new[] { false, true })
+            Assert.Throws<ArgumentException>(() => NavigationModes.Execute(mode, apply,
+                () => throw new Exception("read"), _ => throw new Exception("write"), () => false));
+    }
+
+    [Fact]
+    public void NavigationApplyReadsNativeToolAndDoesNotRepeatSatisfiedWrites()
+    {
+        var current = "Select";
+        var writes = new List<string>();
+        void Apply() => NavigationModes.Execute("walk", true, () => current, tool => { writes.Add(tool); current = tool; }, () => false);
+        Apply();
+        Apply();
+        Assert.Equal(new[] { "CommonWalk" }, writes);
+        Assert.Equal("walk", NavigationModes.FromTool(current));
+        Assert.Null(NavigationModes.FromTool("Select"));
+        Assert.Null(NavigationModes.FromTool("CustomToolPlugin"));
+    }
+
+    [Fact]
+    public void NavigationMismatchAndCancellationCannotReportVerifiedMode()
+    {
+        var writes = 0;
+        var stopped = false;
+        Assert.Throws<InvalidOperationException>(() => NavigationModes.Execute("walk", true,
+            () => { stopped = true; return "CommonWalk"; }, _ => ++writes, () => stopped));
+        Assert.Equal(0, writes);
+        Assert.Throws<InvalidOperationException>(() => NavigationModes.Execute("walk", true,
+            () => "NavigateFly", _ => ++writes, () => false));
+        Assert.Equal(1, writes);
+        Assert.Throws<OperationCanceledException>(() => NavigationModes.Execute("fly", true,
+            () => "Select", _ => ++writes, () => true));
+        Assert.Equal(1, writes);
+        var reads = 0;
+        Assert.Throws<OperationCanceledException>(() => NavigationModes.Execute("fly", true,
+            () => { ++reads; return "Select"; }, _ => ++writes, () => reads > 0));
+        Assert.Equal(1, writes);
     }
 }

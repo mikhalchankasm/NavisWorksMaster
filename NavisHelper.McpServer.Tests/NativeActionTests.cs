@@ -386,4 +386,63 @@ public sealed class NativeActionTests
             Assert.Null(Assert.Single(Find(label, "clash")).Parameters);
         }
     }
+
+    [Theory]
+    [InlineData("Pan", "pan")]
+    [InlineData("Панорамирование", "pan")]
+    [InlineData("Zoom", "zoom")]
+    [InlineData("Зум", "zoom")]
+    [InlineData("Zoom Window", "zoom_window")]
+    [InlineData("Масштаб рамкой", "zoom_window")]
+    [InlineData("Орбита", "orbit")]
+    [InlineData("Orbit", "orbit")]
+    [InlineData("Free Orbit", "free_orbit")]
+    [InlineData("Свободная орбита", "free_orbit")]
+    [InlineData("Constrained Orbit", "constrained_orbit")]
+    [InlineData("Зависимая орбита", "constrained_orbit")]
+    [InlineData("Look Around", "look_around")]
+    [InlineData("Осмотр", "look_around")]
+    [InlineData("Look At", "look_at")]
+    [InlineData("Смотреть на", "look_at")]
+    [InlineData("Обход", "walk")]
+    [InlineData("Walk", "walk")]
+    [InlineData("Fly", "fly")]
+    [InlineData("Полёт", "fly")]
+    public void NavigationLabelsOfferDistinctProfileAwarePreviews(string label, string mode)
+    {
+        foreach (var profile in new[] { "all", "core", "view" })
+        {
+            var entry = Assert.Single(Find(label, profile));
+            Assert.Equal("available", entry.Status);
+            Assert.Equal("view", entry.Group);
+            Assert.Equal("set_view_display_settings", entry.Tool);
+            Assert.Contains("navigation=" + mode + ",", entry.Parameters);
+            Assert.Contains("apply=false", entry.Parameters);
+        }
+        foreach (var (profile, readOnly, status) in new[] { ("clash", false, "profile_excluded"), ("all", true, "read_only") })
+        {
+            var entry = Assert.Single(Find(label, profile, readOnly));
+            Assert.Equal(status, entry.Status);
+            Assert.Null(entry.Parameters);
+        }
+    }
+
+    [Theory]
+    [InlineData("Zoom to selection", "zoom_to_selection")]
+    [InlineData("Масштаб по выделению", "zoom_to_selection")]
+    [InlineData("Focus on selection", "focus_on_selection")]
+    [InlineData("Фокус на выделении", "focus_on_selection")]
+    [InlineData("Fit all", "fit_all")]
+    [InlineData("Вписать всё", "fit_all")]
+    public void NavigationCameraActionsKeepDirectRoutes(string label, string tool)
+    {
+        var entry = Assert.Single(Find(label, "view"));
+        Assert.Equal("available", entry.Status);
+        Assert.Equal(tool, entry.Tool);
+        Assert.Contains("immediate camera", entry.Parameters);
+        Assert.DoesNotContain("navigation=", entry.Parameters);
+        var unavailable = Assert.Single(Find(label, "all", true));
+        Assert.Equal("read_only", unavailable.Status);
+        Assert.Null(unavailable.Parameters);
+    }
 }

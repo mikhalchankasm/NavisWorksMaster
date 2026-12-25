@@ -83,7 +83,21 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Translate items", "переместить|переместить объекты|move object|translate", "transform_items", "operation=translate, values required (offset mm), apply=false"),
         new("Rotate items", "поворот|поворот объекта|повернуть объект|rotate", "transform_items", "operation=rotate, values, axis and pivotMm required, apply=false"),
         new("Scale items", "масштаб|масштаб объекта|масштабировать|scale", "transform_items", "operation=scale, values and pivotMm required, apply=false"),
-        new("Zoom to selection", "масштаб|масштаб по выделению|приблизить выделение", "zoom_to_selection", "immediate camera zoom"),
+        new("Zoom to selection", "масштаб|масштаб по выделению|приблизить выделение|zoom selection|zoom selected|зумировать выбранное",
+            "zoom_to_selection", "immediate camera zoom"),
+        new("Focus on selection", "фокусирование|фокусировка на объекте|фокус на выделении|фокус на выбранном|центрировать выделение|focus selection",
+            "focus_on_selection", "immediate camera centering"),
+        new("Fit all", "зумировать все|вписать все|вписать всю модель|показать всю модель|zoom all|zoom extents", "fit_all", "immediate camera fit"),
+        Navigation("pan", "pan|панорамирование"),
+        Navigation("zoom", "zoom|зум|увеличение|увеличить уменьшить"),
+        Navigation("zoom_window", "зумировать окно|zoom window|zoom box|масштаб рамкой|увеличение рамкой"),
+        Navigation("orbit", "orbit|орбита"),
+        Navigation("free_orbit", "free orbit|свободная орбита"),
+        Navigation("constrained_orbit", "constrained orbit|зависимая орбита|ограниченная орбита"),
+        Navigation("look_around", "look around|осмотр|осмотреться"),
+        Navigation("look_at", "вид на объект|look at|смотреть на|посмотреть на"),
+        Navigation("walk", "walk|обход|прогулка"),
+        Navigation("fly", "fly|облет|полет|включи облет"),
         new("Perspective projection", "включи перспективу|включить перспективу|перспектива|перспективная проекция|perspective", "viewpoint_set_camera",
             "operation=projection, projection=perspective, apply=false"),
         new("Orthographic projection", "включи ортогональную проекцию|ортографическая проекция|ортогональная проекция|orthographic|ortho", "viewpoint_set_camera",
@@ -185,6 +199,10 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new(direction + " plane", aliases, "section_planes",
             "operation=set, planes=[{index: 1-6, direction: " + direction + ", point (document units) or fromSelection: max/min}], " +
             "apply=false (document axes, confirm cut side and plane index first)");
+
+    private static Entry Navigation(string mode, string aliases) =>
+        new("Navigation " + mode, aliases, "set_view_display_settings",
+            "navigation=" + mode + ", apply=false (select native tool only; does not move the camera)");
 
     [McpServerTool]
     [Description("Find a Navisworks action by Russian or English name before suggesting manual steps. Returns MCP routes and profile or read-only limitations. Never executes actions.")]
