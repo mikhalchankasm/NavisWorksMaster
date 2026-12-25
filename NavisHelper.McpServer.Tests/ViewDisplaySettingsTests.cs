@@ -143,6 +143,78 @@ public sealed class ViewDisplaySettingsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void GridValidationRejectsInvalidTargetsBeforeAnyWrite(bool apply)
+    {
+        var state = GridState();
+        var writes = 0;
+        foreach (var request in new GridDisplaySettings[]
+        {
+            new(), new() { SystemId = "duplicate" }, new() { SystemId = "system/2" },
+            new() { Mode = "0" }, new() { Mode = "invisible" }, new() { Mode = " " },
+            new() { SystemId = "system/1", Mode = "Locked", LockedLevelId = "system/0/level/0" },
+            new() { LockedLevelId = "system/0/level/9" }
+        })
+            Assert.Throws<ArgumentException>(() => request.Execute(apply, state, _ => writes++));
+        Assert.Throws<ArgumentException>(() => new GridDisplaySettings { Mode = "All" }.Execute(apply, new(), _ => writes++));
+        state.Systems[1].LockedLevelId = null;
+        Assert.Throws<ArgumentException>(() => new GridDisplaySettings { SystemId = "system/1", Mode = "Locked" }
+            .Execute(apply, state, _ => writes++));
+        state.ActiveSystemId = null;
+        Assert.Throws<ArgumentException>(() => new GridDisplaySettings { Mode = "All" }.Execute(apply, state, _ => writes++));
+        Assert.Equal(0, writes);
+    }
+
+    [Theory]
+    [InlineData("AboveAndBelow")]
+    [InlineData("Above")]
+    [InlineData("Below")]
+    [InlineData("All")]
+    [InlineData("Locked")]
+    public void GridPreviewResolvesDuplicateNamesAndApplyUsesTheSamePlan(string mode)
+    {
+        var state = GridState();
+        var request = new ViewDisplaySettingsRequest
+        { Grids = new() { SystemId = "system/1", Mode = mode.ToLowerInvariant(), LockedLevelId = "system/1/level/1" } };
+        var validated = ViewDisplaySettingsValidation.Validate(request, false);
+        request.Grids.SystemId = "invalid";
+        var preview = validated.Grids.Execute(false, state, _ => throw new Exception("Preview wrote"));
+        GridDisplaySettings written = null;
+        var applied = validated.Grids.Execute(true, state, plan => written = plan);
+        Assert.Same(applied, written);
+        Assert.Equal("system/1", preview.SystemId);
+        Assert.Equal(mode, preview.Mode);
+        Assert.Equal("system/1/level/1", preview.LockedLevelId);
+        Assert.Equal(preview.SystemId, written.SystemId);
+        Assert.Equal(preview.Mode, written.Mode);
+        Assert.Equal(preview.LockedLevelId, written.LockedLevelId);
+        Assert.Equal("system/0", state.ActiveSystemId);
+        Assert.Equal("Above", state.Mode);
+        var systemOnly = new GridDisplaySettings { SystemId = "system/1" }.Execute(false, state, _ => { });
+        Assert.Equal("Above", systemOnly.Mode);
+        Assert.Equal("system/1/level/0", systemOnly.LockedLevelId);
+        Assert.Equal("system/0", new GridDisplaySettings { Mode = "All" }.Execute(false, state, _ => { }).SystemId);
+        foreach (var mixed in new ViewDisplaySettingsRequest[]
+        {
+            new() { Grids = new(), Background = new() }, new() { Grids = new(), Primitives = new() { Lines = true } },
+            new() { Grids = new(), Lighting = "none" }, new() { Grids = new(), RenderStyle = "shaded" }
+        })
+            Assert.Throws<ArgumentException>(() => ViewDisplaySettingsValidation.Validate(mixed, false));
+    }
+
+    private static GridDisplayState GridState() => new()
+    {
+        ActiveSystemId = "system/0", Mode = "Above", LockedLevelId = "system/0/level/0", ElevationUnits = "Meters",
+        Systems = Enumerable.Range(0, 2).Select(s => new GridSystemState
+        {
+            Id = $"system/{s}", DisplayName = "duplicate", LockedLevelId = $"system/{s}/level/0",
+            Levels = Enumerable.Range(0, 2).Select(l => new GridLevelState
+            { Id = $"system/{s}/level/{l}", DisplayName = "duplicate", Elevation = 12.5 + l }).ToList()
+        }).ToList()
+    };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task ViewProfileAndReadOnlyModeExposeTheCorrectTools(bool readOnly)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -155,6 +227,8 @@ public sealed class ViewDisplaySettingsTests
             var schema = tools.Single(tool => tool.Name == "set_view_display_settings").ProtocolTool.InputSchema;
             Assert.False(schema.GetProperty("properties").GetProperty("apply").GetProperty("default").GetBoolean());
             Assert.True(schema.GetProperty("properties").GetProperty("primitives").GetProperty("properties").TryGetProperty("snapPoints", out _));
+            var grids = schema.GetProperty("properties").GetProperty("grids").GetProperty("properties");
+            foreach (var field in new[] { "systemId", "mode", "lockedLevelId" }) Assert.True(grids.TryGetProperty(field, out _));
             var background = schema.GetProperty("properties").GetProperty("background").GetProperty("properties");
             Assert.Contains(background.GetProperty("mode").GetProperty("type").EnumerateArray(), type => type.GetString() == "string");
             var colors = background.GetProperty("colors");

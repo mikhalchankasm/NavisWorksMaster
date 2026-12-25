@@ -2664,6 +2664,22 @@ triangles, snapPoints and text. Only differing flags are toggled on explicit app
 Readback reflects the native controls, not a rendered frame. Updates are sequential.
 Re-read after cancellation, errors or mismatch. Never blindly repeat a toggle.
 
+`grids` in the getter reports `available`, `systems[]` with IDs, display names and
+`levels[]` (IDs, display names, SDK elevations in `elevationUnits`), `activeSystemId`,
+`mode`, and `lockedLevelId`. Each system also reports its own `lockedLevelId`.
+IDs such as `system/0` and `system/0/level/1` are positional within the current
+document listing, not persistent identifiers. Read again after model/grid changes;
+duplicate names are safe because selection uses exact IDs, never names.
+Preview `set_view_display_settings(grids={"systemId":"system/0","mode":"Locked",
+"lockedLevelId":"system/0/level/1"}, apply=false)` separately from other settings.
+Modes are `AboveAndBelow`, `Above`, `Below`, `All`, `Locked` (case-insensitive).
+Omitted fields preserve the active system, current mode and chosen system's lock.
+Missing grids, unknown IDs, a level outside the chosen system, and Locked without
+a level fail before any write, also in preview. Apply reads back all three fields.
+Native failures can leave partial grid changes; re-read before retrying. Global
+application grid options are unchanged, including whether grids are enabled.
+L3 runtime/visual verification is deferred; readback is not rendered verification.
+
 Both tools belong to `view` (also `core`). The getter reads actual `lighting`,
 `renderStyle`, `supportsHorizon` and `documentModified` without mutation.
 `backgroundReadbackAvailable=false` is explicit: the public SDK has setters but
