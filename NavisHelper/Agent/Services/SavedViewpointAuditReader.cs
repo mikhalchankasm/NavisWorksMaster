@@ -24,21 +24,22 @@ namespace NavisHelper.Agent.Services
             var limit = Math.Max(1, Math.Min(audit || includeComments ? 100 : 1000, request.Limit.GetValueOrDefault(200)));
             var indices = new List<int>();
             var comments = new Dictionary<int, SavedViewpointCommentsInfo>();
-            for (var i = 0; i < rows.Count; i++)
+            if (filtered)
             {
-                if (filtered)
+                for (var i = 0; i < rows.Count; i++)
                 {
                     var review = readComments(i);
                     if (review.MatchedCount == 0) continue;
                     if (indices.Count >= offset && indices.Count - offset < limit) comments.Add(i, review);
+                    indices.Add(i);
                 }
-                indices.Add(i);
             }
+            var count = filtered ? indices.Count : rows.Count;
             var items = new List<SavedViewpointItemInfo>();
             var bytes = 0;
-            for (var i = offset; i < indices.Count && items.Count < limit; i++)
+            for (var i = offset; i < count && items.Count < limit; i++)
             {
-                var index = indices[i];
+                var index = filtered ? indices[i] : i;
                 var row = rows[index];
                 row.Audit = audit && row.Type == "SavedViewpoint" ? readAudit(index) : null;
                 row.Comments = includeComments ? (filtered ? comments[index] : readComments(index)) : null;
@@ -53,14 +54,14 @@ namespace NavisHelper.Agent.Services
                 bytes += size;
                 items.Add(row);
             }
-            var next = Math.Min(offset, indices.Count) + items.Count;
+            var next = Math.Min(offset, count) + items.Count;
             return new ListSavedViewpointsResponse
             {
                 TotalItemCount = rows.Count, ReturnedItemCount = items.Count, Items = items,
                 MatchedItemCount = filtered ? (int?)indices.Count : null,
-                Truncated = next < indices.Count,
+                Truncated = next < count,
                 Offset = audit || includeComments || request.Offset.HasValue ? (int?)offset : null,
-                NextOffset = next < indices.Count ? (int?)next : null,
+                NextOffset = next < count ? (int?)next : null,
             };
         }
 
@@ -94,13 +95,14 @@ namespace NavisHelper.Agent.Services
                     var match = request.CommentContains == null ? 0 : body.IndexOf(request.CommentContains, StringComparison.OrdinalIgnoreCase);
                     if (match < 0 || (request.CommentId != null && request.CommentId != id)) continue;
                     result.MatchedCount++;
-                    if (result.Items.Count == 20) { result.Truncated = true; continue; }
                     var author = CommentField(comment, "Author");
                     var display = author?.GetType().GetProperty("DisplayName");
                     var authorText = author as string ?? (display?.GetValue(author, null) as string) ?? author?.ToString() ?? string.Empty;
                     var status = CommentField(comment, "Status")?.ToString() ?? string.Empty;
+                    if (result.Items.Count == 20) { result.Truncated = true; continue; }
                     var start = Math.Max(0, match - 100);
-                    var excerpt = body.Substring(start, Math.Min(1000, body.Length - start));
+                    if (start > 0 && char.IsLowSurrogate(body[start])) start++;
+                    var excerpt = Bound(body, 1000, start);
                     var truncated = start > 0 || body.Length > excerpt.Length || authorText.Length > 256 || status.Length > 128;
                     result.Items.Add(new SavedViewpointCommentInfo
                     {
@@ -117,7 +119,12 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static string Bound(string text, int length) => text.Length <= length ? text : text.Substring(0, length);
+        private static string Bound(string text, int length, int start = 0)
+        {
+            if (text.Length - start <= length) return text.Substring(start);
+            if (char.IsHighSurrogate(text[start + length - 1])) length--;
+            return text.Substring(start, length);
+        }
 
         private static object CommentField(object instance, string name)
         {

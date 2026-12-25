@@ -442,9 +442,13 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<CurrentViewpointInfoResponse>(HostCommandNames.CurrentViewpointInfo, request, cancellationToken, target);
     }
 
-    public Task<ListSavedViewpointsResponse> ListSavedViewpointsAsync(ListSavedViewpointsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    public async Task<ListSavedViewpointsResponse> ListSavedViewpointsAsync(ListSavedViewpointsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
-        return CallHostAsync<ListSavedViewpointsResponse>(HostCommandNames.ListSavedViewpoints, request, cancellationToken, target);
+        var page = await CallHostAsync<ListSavedViewpointsResponse>(
+            HostCommandNames.ListSavedViewpoints, request, cancellationToken, target).ConfigureAwait(false);
+        if ((request?.CommentId != null || request?.CommentContains != null) && page?.MatchedItemCount == null)
+            throw new HostCallException(ErrorCodes.SchemaViolation, "The host did not confirm viewpoint comment filtering. Update NavisHelper.");
+        return page;
     }
 
     public Task<SavedViewpointsExportResponse> SavedViewpointsExportAsync(SavedViewpointsExportRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)

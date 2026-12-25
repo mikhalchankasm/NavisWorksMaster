@@ -131,6 +131,17 @@ public sealed class ViewpointCommentTests
         Assert.Throws<InvalidOperationException>(() => SavedViewpointAuditReader.ReadComments(new { Comments = new[] { new Comment { Author = new ThrowingAuthor() } } }, new()));
     }
 
+    [Fact]
+    public void ExcerptsStayValidUnicodeAndLateMetadataErrorsSurface()
+    {
+        var note = new Comment { Body = new string('x', 999) + "😀", Author = new string('x', 255) + "🌍" };
+        var row = Assert.Single(SavedViewpointAuditReader.ReadComments(new { Comments = new[] { note } }, new()).Items);
+        Assert.Equal(999, row.Body.Length);
+        Assert.Equal(255, row.Author.Length);
+        var late = Enumerable.Repeat(note, 20).Append(new Comment { Author = new ThrowingAuthor() });
+        Assert.Throws<InvalidOperationException>(() => SavedViewpointAuditReader.ReadComments(new { Comments = late }, new()));
+    }
+
     private sealed class Comment
     {
         public object Id { get; set; } = 0L;

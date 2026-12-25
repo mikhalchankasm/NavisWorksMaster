@@ -30,7 +30,7 @@ internal sealed class NavisworksViewpointTools : NavisworksToolBase
         [Description("Maximum saved viewpoint/folder records to return. Default is 200, maximum is 1000.")] int limit = 200,
         [Description("Include duplicate-safe itemId values for later saved_viewpoints_manage/reorder calls. Default is true.")] bool includeItemIds = true,
         [Description("Include stored camera, clipping and markup counts; unavailable fields stay unknown. Audit pages contain at most 100 rows.")] bool includeAudit = false,
-        [Description("Zero-based row offset (matching rows when filtered); use nextOffset for the next page. Default is 0.")] int offset = 0,
+        [Description("Zero-based tree row offset (matching rows when filtered); use nextOffset for the next page. Default is 0.")] int offset = 0,
         [Description("Include bounded stored comments on views and folders, without activation. Comment pages contain at most 100 rows.")] bool includeComments = false,
         [Description("Literal case-insensitive body substring (1..256 nonblank characters). Implies includeComments; filters before paging.")] string commentContains = null,
         [Description("Exact SDK Comment.Id as a canonical unsigned decimal string. Implies includeComments; both filters match the same comment.")] string commentId = null,
