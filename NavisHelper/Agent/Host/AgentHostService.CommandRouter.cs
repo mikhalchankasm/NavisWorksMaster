@@ -981,10 +981,13 @@ namespace NavisHelper.Agent.Host
     {
         internal static PrintCurrentViewResponse Execute(Document document, PrintCurrentViewRequest request)
         {
+            if (document == null || document.IsClear)
+                throw new AgentCommandException(ErrorCodes.NoActiveDocument, "Printing requires an active document.");
+            if (document.ActiveView == null)
+                throw new AgentCommandException(ErrorCodes.NoActiveView, "Printing requires an active view.");
             try
             {
-                return new PrintCurrentViewService().Execute(request, document != null && !document.IsClear,
-                    document?.ActiveView != null,
+                return new PrintCurrentViewService().Execute(request, true, true,
                     () => System.Drawing.Printing.PrinterSettings.InstalledPrinters.Cast<string>(),
                     printer => Autodesk.Navisworks.Api.Application.Automation.Print(printer));
             }

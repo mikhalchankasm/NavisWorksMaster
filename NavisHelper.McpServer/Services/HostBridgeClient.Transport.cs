@@ -36,7 +36,8 @@ internal sealed partial class HostBridgeClient
 
     internal static JsonSerializerOptions RequestJsonOptions => JsonOptions;
 
-    private async Task<TResponse> CallHostAsync<TResponse>(string command, object payload, CancellationToken cancellationToken, HostTargetOptions target = null, int timeoutMs = DefaultTimeoutMs)
+    private async Task<TResponse> CallHostAsync<TResponse>(string command, object payload, CancellationToken cancellationToken,
+        HostTargetOptions target = null, int timeoutMs = DefaultTimeoutMs, Action onDispatch = null)
     {
         var stopwatch = Stopwatch.StartNew();
         InstanceDiscoveryRecord record = null;
@@ -113,6 +114,8 @@ internal sealed partial class HostBridgeClient
                 string responseJson;
                 try
                 {
+                    timeoutCts.Token.ThrowIfCancellationRequested();
+                    onDispatch?.Invoke();
                     await WriteFrameAsync(client, requestJson, timeoutCts.Token).ConfigureAwait(false);
                     responseJson = await ReadFrameAsync(client, timeoutCts.Token).ConfigureAwait(false);
                 }
