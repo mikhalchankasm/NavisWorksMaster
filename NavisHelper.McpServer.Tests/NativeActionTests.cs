@@ -176,6 +176,121 @@ public sealed class NativeActionTests
     }
 
     [Theory]
+    [InlineData("Текущая точка обзора", "current_viewpoint_info", "missing fields remain unknown")]
+    [InlineData("Current viewpoint", "current_viewpoint_info", "missing fields remain unknown")]
+    [InlineData("Сохранить точку обзора", "create_viewpoint", "name required")]
+    [InlineData("Save viewpoint", "create_viewpoint", "name required")]
+    [InlineData("Сохраненные точки обзора", "list_saved_viewpoints", "includeItemIds=true")]
+    [InlineData("Saved viewpoints", "list_saved_viewpoints", "includeItemIds=true")]
+    [InlineData("Активировать сохраненную точку обзора", "activate_saved_viewpoint", "pathOrName required")]
+    [InlineData("Activate saved viewpoint", "activate_saved_viewpoint", "pathOrName required")]
+    [InlineData("Управление сохраненными точками обзора", "saved_viewpoints_manage", "choose operation:")]
+    [InlineData("Manage saved viewpoints", "saved_viewpoints_manage", "choose operation:")]
+    [InlineData("Переименовать точку обзора", "saved_viewpoints_manage", "operation=rename")]
+    [InlineData("Rename saved viewpoint", "saved_viewpoints_manage", "operation=rename")]
+    [InlineData("Удалить точку обзора", "saved_viewpoints_manage", "operation=delete")]
+    [InlineData("Delete saved viewpoint", "saved_viewpoints_manage", "operation=delete")]
+    [InlineData("Переместить точку обзора", "saved_viewpoints_manage", "operation=move")]
+    [InlineData("Move saved viewpoint", "saved_viewpoints_manage", "operation=move")]
+    [InlineData("Редактировать текущую точку обзора", "viewpoint_set_camera", "inspect current_viewpoint_info first")]
+    [InlineData("Edit current viewpoint", "viewpoint_set_camera", "inspect current_viewpoint_info first")]
+    [InlineData("Параметры фона", "set_view_display_settings", "background required")]
+    [InlineData("Управление точками обзора", "saved_viewpoints_manage", "choose operation")]
+    [InlineData("Поле зрения", "viewpoint_set_camera", "heightField required")]
+    [InlineData("Field of view", "viewpoint_set_camera", "heightField required")]
+    [InlineData("Освещение", "get_view_display_settings", "read lighting and renderStyle")]
+    [InlineData("Lighting", "get_view_display_settings", "read lighting and renderStyle")]
+    [InlineData("Стиль визуализации", "get_view_display_settings", "read lighting and renderStyle")]
+    [InlineData("Render style", "get_view_display_settings", "read lighting and renderStyle")]
+    [InlineData("Фон", "get_view_display_settings", "background readback unavailable")]
+    [InlineData("Background", "get_view_display_settings", "background readback unavailable")]
+    [InlineData("Изменить фон", "set_view_display_settings", "background required")]
+    [InlineData("Set background", "set_view_display_settings", "background required")]
+    [InlineData("Полное освещение", "set_view_display_settings", "lighting=full_lights")]
+    [InlineData("Full lights", "set_view_display_settings", "lighting=full_lights")]
+    [InlineData("Освещение сцены", "set_view_display_settings", "lighting=scene_lights")]
+    [InlineData("Scene lights", "set_view_display_settings", "lighting=scene_lights")]
+    [InlineData("Лобовое освещение", "set_view_display_settings", "lighting=headlight")]
+    [InlineData("Head Light", "set_view_display_settings", "lighting=headlight")]
+    [InlineData("Отключить освещение", "set_view_display_settings", "lighting=none")]
+    [InlineData("No lights", "set_view_display_settings", "lighting=none")]
+    [InlineData("Полная визуализация", "set_view_display_settings", "renderStyle=full_render")]
+    [InlineData("Full render", "set_view_display_settings", "renderStyle=full_render")]
+    [InlineData("Предварительная визуализация", "set_view_display_settings", "renderStyle=preview")]
+    [InlineData("Preview", "set_view_display_settings", "renderStyle=preview")]
+    [InlineData("Со скрытием линий", "set_view_display_settings", "renderStyle=hidden_line")]
+    [InlineData("Hidden line", "set_view_display_settings", "renderStyle=hidden_line")]
+    [InlineData("Тонированный", "set_view_display_settings", "renderStyle=shaded")]
+    [InlineData("Shaded", "set_view_display_settings", "renderStyle=shaded")]
+    [InlineData("Каркас", "set_view_display_settings", "renderStyle=wireframe")]
+    [InlineData("Wireframe", "set_view_display_settings", "renderStyle=wireframe")]
+    public void ViewDisplayLabelsRouteAndRespectAvailability(string label, string tool, string hint)
+    {
+        var entry = Assert.Single(Find(label));
+        var inspection = tool is "current_viewpoint_info" or "list_saved_viewpoints" or "get_view_display_settings";
+        Assert.Equal(tool, entry.Tool);
+        Assert.Equal("available", entry.Status);
+        Assert.Equal(tool == "saved_viewpoints_manage" ? "viewpoints" : "view", entry.Group);
+        Assert.Contains(hint, entry.Parameters);
+        if (inspection) Assert.DoesNotContain("apply=", entry.Parameters);
+        else Assert.Contains("apply=false", entry.Parameters);
+        var restricted = Assert.Single(Find(label, "all", true));
+        Assert.Equal(inspection ? "available" : "read_only", restricted.Status);
+        if (inspection) Assert.Equal(entry.Parameters, restricted.Parameters);
+        else Assert.Null(restricted.Parameters);
+        foreach (var readOnly in new[] { false, true })
+        {
+            var excluded = Assert.Single(Find(label, "all,-view,-viewpoints", readOnly));
+            Assert.Equal(tool, excluded.Tool);
+            Assert.Equal(readOnly && !inspection ? "read_only" : "profile_excluded", excluded.Status);
+            Assert.Null(excluded.Parameters);
+        }
+    }
+
+    [Theory]
+    [InlineData("Редактировать текущую точку обзора")]
+    [InlineData("Поле зрения")]
+    public void ViewDisplayCameraHintsRequireCompleteInputsAndOnlyAvailableReadback(string label)
+    {
+        var hint = Assert.Single(Find(label)).Parameters;
+        Assert.Contains("position, up and projection required", hint);
+        Assert.Contains("exactly one target or direction", hint);
+        Assert.Contains("resolve missing camera inputs", hint);
+        if (label != "Поле зрения") return;
+        Assert.Contains("perspective vertical radians, 0 < value < pi", hint);
+        Assert.Contains("orthographic extent in document units", hint);
+        Assert.Contains("verify heightField with current_viewpoint_info only when available", hint);
+    }
+
+    [Fact]
+    public void ViewDisplayVerificationHintsDoNotClaimBackgroundReadback()
+    {
+        var save = Assert.Single(Find("Сохранить точку обзора")).Parameters;
+        Assert.Contains("apply=false (preview)", save);
+        Assert.Contains("verify with list_saved_viewpoints after apply", save);
+        var background = Assert.Single(Find("Изменить фон")).Parameters;
+        Assert.Contains("plain with 1 color, graduated with 2 colors, horizon with 4 colors", background);
+        Assert.Contains("perspective 3D only", background);
+        Assert.Contains("#RRGGBB", background);
+        Assert.Contains("no background readback", background);
+        Assert.Contains("backgroundSetterCompleted is setter completion only, verify visually", background);
+        foreach (var label in new[] { "Full lights", "Scene lights", "Headlight", "No lights",
+            "Full render", "Preview", "Hidden line", "Shaded", "Wireframe" })
+            Assert.Contains("with get_view_display_settings after apply", Assert.Single(Find(label)).Parameters);
+    }
+
+    [Fact]
+    public void ViewDisplayAmbiguityAndLongerRequestsDoNotChooseAMutation()
+    {
+        foreach (var label in new[] { "Точка обзора", "Viewpoint" })
+            Assert.Equal(new[] { "current_viewpoint_info", "list_saved_viewpoints" }, Find(label).Select(e => e.Tool));
+        foreach (var label in new[] { "Вид", "View", "Изменить точку обзора", "Edit viewpoint", "Не сохранять точку обзора",
+            "Do not save viewpoint", "Полное освещение и каркас", "Shaded or wireframe", "Set field of view to 60" })
+            Assert.Empty(Find(label));
+        Assert.DoesNotContain("operation=", Assert.Single(Find("Manage saved viewpoints")).Parameters);
+    }
+
+    [Theory]
     [InlineData("Сравнение", "compare_items", "leftHandle")]
     [InlineData("Поверхности", "set_view_display_settings", "triangles")]
     [InlineData("Линии", "set_view_display_settings", "lines")]
