@@ -10,7 +10,7 @@ namespace NavisHelper.Agent.Services
         private const string OrthographicPlacementWarning =
             "Navisworks holds the camera at effectivePosition instead of the requested position. " +
             "In orthographic projection Navisworks chooses the camera's place on its line of sight; " +
-            "the view direction, up vector, and heightField are as requested.";
+            "inspect projectionMatches and orientationMatches for camera readback.";
 
         private readonly DocumentCommandService _viewpointCommands;
 
@@ -29,7 +29,8 @@ namespace NavisHelper.Agent.Services
             ViewpointCameraPlan plan;
             try
             {
-                plan = ViewpointCameraPlanHelper.Build(request);
+                plan = ViewpointCameraPresetPlanHelper.Build(request,
+                    ViewpointCameraPresetPlanHelper.Operation(request) == "exact" ? null : ReadCamera(document.CurrentViewpoint.Value));
             }
             catch (ArgumentException exception)
             {
@@ -39,6 +40,7 @@ namespace NavisHelper.Agent.Services
             var apply = request.Apply == true;
             var savePreview = PreviewSave(document, plan, request);
             var response = BuildResponse(plan, apply, savePreview);
+            response.Operation = ViewpointCameraPresetPlanHelper.Operation(request);
             if (!apply)
                 return response;
             if (savePreview != null && savePreview.NameConflict)
@@ -48,12 +50,20 @@ namespace NavisHelper.Agent.Services
             try
             {
                 var candidate = original.CreateCopy();
-                ApplyPlan(candidate, plan);
+                ApplyPlan(candidate, plan, response.Operation);
                 document.CurrentViewpoint.CopyFrom(candidate);
                 document.ActiveView.RequestDelayedRedraw(ViewRedrawRequests.All);
 
                 var applied = document.CurrentViewpoint.CreateCopy();
                 response.EffectivePosition = ToPointInfo(applied.Position);
+                var observed = ReadCamera(applied);
+                response.ObservedProjection = observed.Projection;
+                response.ObservedDirection = observed.Direction;
+                response.ObservedUp = observed.Up;
+                response.ProjectionMatches = ViewpointCameraPresetPlanHelper.ProjectionMatches(plan, observed.Projection);
+                response.OrientationMatches = ViewpointCameraPresetPlanHelper.OrientationMatches(plan, observed.Direction, observed.Up);
+                if (response.ProjectionMatches != true || response.OrientationMatches != true)
+                    response.Warnings.Add("Camera readback does not match the requested projection or orientation.");
                 if (!ViewpointCameraPlanHelper.PointsNearlyEqual(response.EffectivePosition, plan.Position))
                     response.Warnings.Add(OrthographicPlacementWarning);
 
@@ -138,16 +148,36 @@ namespace NavisHelper.Agent.Services
             };
         }
 
-        private static void ApplyPlan(Viewpoint viewpoint, ViewpointCameraPlan plan)
+        private static ViewpointCameraPlan ReadCamera(Viewpoint viewpoint)
+        {
+            using (var rotation = viewpoint.Rotation)
+            {
+                Point3Info direction, up;
+                ViewpointCameraPresetPlanHelper.Orientation(rotation.A, rotation.B, rotation.C, rotation.D, out direction, out up);
+                return new ViewpointCameraPlan
+                {
+                    Position = ToPointInfo(viewpoint.Position), Direction = direction, Up = up,
+                    FocalDistance = viewpoint.HasFocalDistance ? viewpoint.FocalDistance : 0, HeightField = viewpoint.HeightField,
+                    Projection = viewpoint.Projection == ViewpointProjection.Orthographic ? "orthographic" : "perspective",
+                };
+            }
+        }
+
+        private static void ApplyPlan(Viewpoint viewpoint, ViewpointCameraPlan plan, string operation)
         {
             var position = ToPoint(plan.Position);
             var target = ToPoint(plan.Target);
             var up = ToVector(plan.Up);
 
-            viewpoint.Position = position;
+            if (operation != "projection") viewpoint.Position = position;
             viewpoint.Projection = plan.Projection == ViewpointCameraPlanHelper.Orthographic
                 ? ViewpointProjection.Orthographic
                 : ViewpointProjection.Perspective;
+            if (operation == "projection")
+            {
+                viewpoint.HeightField = plan.HeightField.Value;
+                return;
+            }
             PointAndAlign(viewpoint, target, up, plan.FocalDistance);
 
             if (plan.ZoomBox != null)
