@@ -42,6 +42,20 @@ namespace NavisHelper.Agent.Contracts
             return null;
         }
 
+        public static SectionBoxGeometry PlanBox(SectionBoxRequest request, string units, Func<SectionBoxGeometry> fitSelection)
+        {
+            var error = Describe(request);
+            if (error != null) throw new ArgumentException(error);
+            if (request.Operation.Equals("clear", StringComparison.OrdinalIgnoreCase)) return null;
+            var box = request.Operation.Equals("fit_selection", StringComparison.OrdinalIgnoreCase)
+                ? fitSelection()
+                : request.Box ?? FromMinMax(request.Min, request.Max, units);
+            SectionBoxGeometryRules.Validate(box);
+            if (!string.Equals(box.DocumentUnits, units, StringComparison.Ordinal))
+                throw new ArgumentException("box.documentUnits must match the document units.");
+            return box;
+        }
+
         public static SectionBoxGeometry FromMinMax(BoxVector3 min, BoxVector3 max, string units)
         {
             // Validate each endpoint independently before checking strict ordering.

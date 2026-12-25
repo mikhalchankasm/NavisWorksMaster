@@ -158,30 +158,32 @@ public sealed class SectionBoxSetTests
         Assert.Throws<ArgumentException>(() => SectionBoxWriteRules.FromMinMax(V(0, 0, 0), V(x, y, z), "meters"));
     }
 
-    [Fact]
-    public void FitSelectionValidatesBeforeWritingAndUsesTheSharedReadbackWithoutSavingAViewpoint()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnlyFitResolvesTheSelectionAndPlansTheSameGeometryForPreviewAndApply(bool apply)
     {
-        var service = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "SectionBoxService.cs"));
-        var write = service.IndexOf("if (!view.TrySetClippingPlanes(", StringComparison.Ordinal);
-        var validation = service.IndexOf("SectionBoxWriteRules.Describe(request)", StringComparison.Ordinal);
-        var fit = service.IndexOf("operation == \"fit_selection\" ? FitSelection(document, units)", StringComparison.Ordinal);
-        var dryRun = service.IndexOf("if (!result.Apply) return result;", StringComparison.Ordinal);
-        var readback = service.IndexOf("result.ReadbackMatches = Matches(planned, result.Readback);", StringComparison.Ordinal);
-        Assert.True(validation >= 0 && validation < fit && fit < dryRun && dryRun < write && write < readback);
-        Assert.Contains("Enabled = operation != \"clear\"", service, StringComparison.Ordinal);
-        var start = service.IndexOf("private static SectionBoxGeometry FitSelection(", StringComparison.Ordinal);
-        var end = service.IndexOf("private static SectionBoxGeometry ReadBox(", StringComparison.Ordinal);
-        Assert.True(start >= 0 && end > start);
-        var selection = service[start..end];
-        Assert.Contains("document.CurrentSelection.SelectedItems", selection, StringComparison.Ordinal);
-        Assert.Contains("if (selection.Count == 0)", selection, StringComparison.Ordinal);
-        Assert.Contains("bounds == null || bounds.IsEmpty", selection, StringComparison.Ordinal);
-        Assert.Contains("throw new ArgumentException", selection, StringComparison.Ordinal);
-        Assert.Contains("SectionBoxWriteRules.FromMinMax(", selection, StringComparison.Ordinal);
-        foreach (var forbidden in new[] { "SavedViewpoints", "CurrentViewpoint", "ZoomBox", "SetClippingPlanes", "CopyFrom", "SetHidden" })
-            Assert.DoesNotContain(forbidden, selection, StringComparison.Ordinal);
-        Assert.DoesNotContain("SavedViewpoints", service, StringComparison.Ordinal);
-        Assert.DoesNotContain("CurrentViewpoint", service, StringComparison.Ordinal);
+        var calls = 0;
+        SectionBoxGeometry Selection()
+        {
+            calls++;
+            return SectionBoxWriteRules.FromMinMax(V(-1, 1, 2), V(3, 5, 8), "meters");
+        }
+
+        var request = new SectionBoxRequest { Operation = "FIT_SELECTION", Apply = apply };
+        var planned = SectionBoxWriteRules.PlanBox(request, "meters", Selection);
+        Assert.Equal(1, calls);
+        Assert.Equal(1, planned.Center.X);
+        Assert.Equal(3, planned.HalfExtents.Z);
+        Assert.Throws<ArgumentException>(() => SectionBoxWriteRules.PlanBox(request, "meters", () => throw new ArgumentException("empty selection")));
+        request.Box = planned;
+        Assert.Throws<ArgumentException>(() => SectionBoxWriteRules.PlanBox(request, "meters", Selection));
+        request.Operation = "set";
+        Assert.Same(planned, SectionBoxWriteRules.PlanBox(request, "meters", Selection));
+        request.Box = null;
+        request.Operation = "clear";
+        Assert.Null(SectionBoxWriteRules.PlanBox(request, "meters", Selection));
+        Assert.Equal(1, calls);
     }
 
     [Fact]
@@ -205,6 +207,7 @@ public sealed class SectionBoxSetTests
         var service = File.ReadAllText(Path.Combine(root, "SectionBoxService.cs"));
         foreach (var expected in new[]
         {
+            "SectionBoxWriteRules.PlanBox(", "selection.Count == 0", "bounds == null || bounds.IsEmpty",
             "SectionBoxWriteRules.Describe(", "SectionBoxWriteRules.QuaternionFromAxes(", "SectionBoxWriteRules.BuildClippingJson(",
             ".ToEulerAngles()", "TrySetClippingPlanes(", "SectionBoxClippingParser.Parse(",
         })

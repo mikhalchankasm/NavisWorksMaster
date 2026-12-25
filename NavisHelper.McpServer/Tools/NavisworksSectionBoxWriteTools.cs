@@ -16,7 +16,7 @@ internal sealed class NavisworksSectionBoxWriteTools : NavisworksToolBase
     [ToolCapabilities(ToolEffects.View, RequiresHost = true, RequiresDocument = true)]
     public Task<SectionBoxResponse> SectionBox(
         [Description("set (default) sets an explicit box; fit_selection fits current selection bounds; clear disables sectioning. " +
-            "fit_selection and clear take no box, min or max.")] string operation = "set",
+            "Each of fit_selection and clear takes no box, min or max.")] string operation = "set",
         [Description("Canonical box from get_current_section_box, with matching documentUnits. Specify box or both min and max.")] SectionBoxGeometry box = null,
         [Description("Axis-aligned minimum X/Y/Z in document units; requires max and no box.")] BoxVector3 min = null,
         [Description("Axis-aligned maximum X/Y/Z, strictly greater than min on every axis.")] BoxVector3 max = null,

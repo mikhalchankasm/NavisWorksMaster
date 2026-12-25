@@ -30,11 +30,7 @@ namespace NavisHelper.Agent.Services
                 try
                 {
                     var units = SectionBoxCaptureService.NormalizeUnits(document.Units);
-                    planned = operation == "fit_selection" ? FitSelection(document, units) :
-                        request.Box ?? SectionBoxWriteRules.FromMinMax(request.Min, request.Max, units);
-                    SectionBoxGeometryRules.Validate(planned);
-                    if (!string.Equals(planned.DocumentUnits, units, StringComparison.Ordinal))
-                        throw new ArgumentException("box.documentUnits must match the document units.");
+                    planned = SectionBoxWriteRules.PlanBox(request, units, () => FitSelection(document, units));
                     var q = SectionBoxWriteRules.QuaternionFromAxes(planned.Axes);
                     using (var rotation = new Rotation3D(q[0], q[1], q[2], q[3]))
                     {
