@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 
 namespace NavisHelper.Agent.Contracts
@@ -10,7 +11,7 @@ namespace NavisHelper.Agent.Contracts
         {
             var method = document.GetType().GetMethod("ExportAsDwf", BindingFlags.Instance | BindingFlags.Public,
                 null, new[] { typeof(string) }, null);
-            if (method == null) return null;
+            if (method == null || method.GetParameters()[0].ParameterType != typeof(string) || method.ReturnType != typeof(void)) return null;
             return path =>
             {
                 try { method.Invoke(document, new object[] { path }); }
@@ -62,6 +63,17 @@ namespace NavisHelper.Agent.Contracts
                         header[10] < '0' || header[10] > '9' || header[11] != ')')
                         throw new IOException("The SDK did not produce a nonempty file with a DWF signature.");
                     input.Position = 0;
+                    try
+                    {
+                        using (var archive = new ZipArchive(input, ZipArchiveMode.Read, true))
+                        {
+                            var manifest = archive.GetEntry("manifest.xml");
+                            if (manifest == null || manifest.Length == 0) throw new IOException("Missing DWF manifest.");
+                            using (var content = manifest.Open()) content.CopyTo(Stream.Null);
+                        }
+                    }
+                    catch (InvalidDataException ex) { throw new IOException("Incomplete DWF package.", ex); }
+                    input.Position = 0;
                     AtomicExport.Write(path, existed, output =>
                     {
                         input.CopyTo(output);
@@ -112,7 +124,7 @@ namespace NavisHelper.Agent.Contracts
             var name = part.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
             return name == "CON" || name == "PRN" || name == "AUX" || name == "NUL" ||
                 (name.Length == 4 && (name.StartsWith("COM", StringComparison.Ordinal) || name.StartsWith("LPT", StringComparison.Ordinal)) &&
-                    name[3] >= '1' && name[3] <= '9');
+                    "123456789¹²³".IndexOf(name[3]) >= 0);
         }
 
         private static void CheckDeadline()

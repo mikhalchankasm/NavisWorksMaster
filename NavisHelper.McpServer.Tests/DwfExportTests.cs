@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using System.IO.Compression;
 using ModelContextProtocol.Server;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.McpServer.Services;
@@ -8,7 +9,16 @@ namespace NavisHelper.McpServer.Tests;
 
 public sealed class DwfExportTests : IDisposable
 {
-    private const string Dwf = "(DWF V06.00)payload";
+    private static readonly byte[] Dwf = Package();
+    private static byte[] Package()
+    {
+        using var output = new MemoryStream();
+        output.Write("(DWF V06.00)"u8);
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true))
+        using (var manifest = zip.CreateEntry("manifest.xml").Open())
+            manifest.Write("<Manifest/>"u8);
+        return output.ToArray();
+    }
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("nh-dwf-");
     private string Target => Path.Combine(_folder.FullName, "model.dwf");
     private SaveDocumentAsRequest Request => new() { Path = Target, ExportDwf = true, Overwrite = true };
@@ -58,6 +68,7 @@ public sealed class DwfExportTests : IDisposable
     [InlineData("model.nwd")]
     [InlineData("bad?.dwf")]
     [InlineData("CON.dwf")]
+    [InlineData("COM².dwf")]
     [InlineData("LPT1.dwf")]
     [InlineData("bad.dwf:stream.dwf")]
     [InlineData("bad\0.dwf")]
@@ -93,7 +104,7 @@ public sealed class DwfExportTests : IDisposable
         {
             Assert.Equal(".dwf", Path.GetExtension(staged));
             Assert.NotEqual(Target, staged);
-            File.WriteAllText(staged, Dwf);
+            File.WriteAllBytes(staged, Dwf);
         }));
         Assert.Equal(Target, response.Path);
         Assert.Equal("dwf", response.Format);
@@ -102,7 +113,7 @@ public sealed class DwfExportTests : IDisposable
         Assert.False(response.Published);
         Assert.False(response.TexturesEmbedded);
         Assert.Null(response.FileVersion);
-        Assert.Equal(Dwf, File.ReadAllText(Target));
+        Assert.Equal(Dwf, File.ReadAllBytes(Target));
         Assert.Single(_folder.GetFiles());
     }
 
@@ -110,6 +121,7 @@ public sealed class DwfExportTests : IDisposable
     [InlineData("missing")]
     [InlineData("empty")]
     [InlineData("header")]
+    [InlineData("short")]
     [InlineData("invalid")]
     [InlineData("exception")]
     [InlineData("argumentException")]
@@ -120,7 +132,7 @@ public sealed class DwfExportTests : IDisposable
         var export = failure == "unavailable" ? DwfExport.CreateExporter(new object()) : Exporter(staged =>
         {
             if (failure == "missing") return;
-            File.WriteAllText(staged, failure == "empty" ? "" : failure == "header" ? Dwf[..12] : "PK invalid DWF");
+            File.WriteAllText(staged, failure == "empty" ? "" : failure == "header" ? "(DWF V06.00)" : failure == "short" ? "(DWF V06.00)X" : "PK invalid DWF");
             if (failure == "exception") throw new InvalidOperationException("SDK failure");
             if (failure == "argumentException") throw new ArgumentException("SDK failure");
         });
@@ -155,7 +167,7 @@ public sealed class DwfExportTests : IDisposable
         Assert.Throws<OperationCanceledException>(() => DwfExport.Export(Request, "", Exporter(staged =>
         {
             called = true;
-            File.WriteAllText(staged, Dwf);
+            File.WriteAllBytes(staged, Dwf);
         })));
         Assert.Equal(stopCheck > 1, called);
         Assert.Equal("original", File.ReadAllText(Target));
@@ -170,7 +182,7 @@ public sealed class DwfExportTests : IDisposable
             Exporter(_ => Assert.Fail("SDK called")), _ => "1:2:3/size/time"));
         Assert.Throws<IOException>(() => DwfExport.Export(Request, "", Exporter(staged =>
         {
-            File.WriteAllText(staged, Dwf);
+            File.WriteAllBytes(staged, Dwf);
             File.WriteAllText(Target, "other");
         }), File.ReadAllText));
         Assert.Equal("other", File.ReadAllText(Target));
@@ -186,7 +198,7 @@ public sealed class DwfExportTests : IDisposable
         request.Overwrite = overwrite;
         Assert.Throws<IOException>(() => DwfExport.Export(request, "", Exporter(staged =>
         {
-            File.WriteAllText(staged, Dwf);
+            File.WriteAllBytes(staged, Dwf);
             File.WriteAllText(Target, "other");
         })));
         Assert.Equal("other", File.ReadAllText(Target));
