@@ -4,21 +4,16 @@ using System.Linq;
 using Autodesk.Navisworks.Api;
 using NavisHelper.Agent.Contracts;
 using NavisHelper.Agent.Services;
-#if NAVISHELPER_ANIMATOR_WRITE
 using Autodesk.Navisworks.Api.Interop;
-#endif
 
 namespace NavisHelper.Agent.Host
 {
     internal static class AnimatorCreateHandler
     {
-#if NAVISHELPER_ANIMATOR_WRITE
         private static readonly AnimatorCreatePreview Preview = new AnimatorCreatePreview();
         private static Action _unwatch;
-#endif
         internal static AnimatorCreateResponse Execute(Document document, AnimatorCreateRequest request)
         {
-#if NAVISHELPER_ANIMATOR_WRITE
             try
             {
                 if (request == null || !request.Apply) { Preview.Clear(); Unwatch(); }
@@ -30,11 +25,7 @@ namespace NavisHelper.Agent.Host
             }
             catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
             finally { if (request != null && request.Apply) Unwatch(); }
-#else
-            throw new AgentCommandException(ErrorCodes.CommandFailed, "animator_create_scene requires the verified Navisworks 2026/2027 SDK.");
-#endif
         }
-#if NAVISHELPER_ANIMATOR_WRITE
         private static void Unwatch() { var release = _unwatch; _unwatch = null; release?.Invoke(); }
         private static AnimatorCreateResponse Prepare(Document document, AnimatorCreateRequest request)
         {
@@ -150,6 +141,5 @@ namespace NavisHelper.Agent.Host
             }
             return false;
         }
-#endif
     }
 }
