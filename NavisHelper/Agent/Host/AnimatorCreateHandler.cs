@@ -188,8 +188,14 @@ namespace NavisHelper.Agent.Host
                 {
                     AnimatorSceneQuery.CheckDeadline();
                     var item = pending.Pop();
-                    if (!visited.Add(item)) continue;
+                    if (!visited.Add(item))
+                    {
+                        if (request.StationaryPaths != null) throw new ArgumentException("Overlapping moving scope.");
+                        continue;
+                    }
                     if (item.HasGeometry) geometry.Add(item);
+                    else if (request.StationaryPaths != null && !item.Children.Any())
+                        throw new ArgumentException("Moving scope contains unsupported leaves.");
                     foreach (var child in item.Children)
                     {
                         if (--budget < 0) throw new ArgumentException("Animator geometry traversal is too large.");
@@ -209,6 +215,8 @@ namespace NavisHelper.Agent.Host
                 }
                 return AnimatorPlayback.Measure(initial, current, scale, restoring);
             }
+            var pathCheck = request.StationaryPaths == null ? null :
+                new AnimatorPathHost(document, request, geometry, visited, initial, Pose, scale);
             using (var player = new LcAnPlayer(document.State))
             {
                 var engine = player.GetEngine();
@@ -216,10 +224,15 @@ namespace NavisHelper.Agent.Host
                 var ready = false;
                 var result = AnimatorPlayback.Run(request, duration,
                     () => { ready = player.SetAnimation(scene, scene, duration); if (!ready) throw new InvalidOperationException("Native Animator setup failed."); },
-                    time => { player.SetPosition(time); var sample = Measure(false); sample.TimeSeconds = player.GetPosition(); return sample; },
+                    time =>
+                    {
+                        player.SetPosition(time); var sample = Measure(false); sample.TimeSeconds = player.GetPosition();
+                        pathCheck?.Sample(sample); return sample;
+                    },
                     () => { try { if (ready) player.SetPosition(0); } finally { player.OnStop(); } },
-                    () => { Measure(true); return true; });
+                    () => { Measure(true); pathCheck?.CheckState(); return true; });
                 result.GeometryCount = geometry.Count;
+                result.PathCheck = pathCheck?.Complete(result);
                 return result;
             }
         }

@@ -8,6 +8,7 @@ namespace NavisHelper.Agent.Contracts
     {
         public string SceneId { get; set; }
         public int Steps { get; set; } = 24;
+        public string[] StationaryPaths { get; set; }
     }
     public sealed class AnimatorPlaySample
     {
@@ -27,6 +28,7 @@ namespace NavisHelper.Agent.Contracts
         public double EndMm { get; set; }
         public bool MovementObserved { get; set; }
         public bool Restored { get; set; }
+        public AnimatorPathResult PathCheck { get; set; }
     }
     public static class AnimatorPlayback
     {
@@ -59,6 +61,7 @@ namespace NavisHelper.Agent.Contracts
             if (request == null || request.SceneId == null || request.SceneId.Length != 68 ||
                 !Regex.IsMatch(request.SceneId, "\\AREF:[0-9A-F]{64}\\z") || request.Steps < 2 || request.Steps > 100)
                 throw new ArgumentException("Use a listed sceneId and 2-100 sampling intervals.");
+            if (request.StationaryPaths != null) AnimatorPathCheck.ValidatePaths(request.StationaryPaths, 100);
         }
         public static AnimatorPlayResponse Run(AnimatorPlayRequest request, double duration, Action start,
             Func<double, AnimatorPlaySample> sampleAtSeconds, Action stop, Func<bool> restored)
