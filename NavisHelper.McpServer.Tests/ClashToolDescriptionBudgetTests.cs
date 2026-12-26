@@ -18,7 +18,8 @@ public sealed class ClashToolDescriptionBudgetTests
     // Updated to 67200 when clash_group_by_rules (#558) became the 32nd clash_* tool.
     // #979 adds two nullable number inputs and documents their effect on context.
     // #1080 adds one optional string and documents match preview semantics.
-    private const int BudgetBytes = 67200 + 3 * 160;
+    // #1128 adds a four-field side pair and its preview digest (68,117 served bytes).
+    private const int BudgetBytes = 67200 + 3 * 160 + 480;
 
     [Fact]
     public async Task ClashFamilyFitsItsDescriptionBudget()

@@ -39,17 +39,23 @@ namespace NavisHelper.Agent.Contracts
             var found = values.Take(2).ToList();
             if (ambiguousCategory || found.Count > 1) return "ambiguous";
             if (found.Count == 0) return "missing";
-            return string.IsNullOrWhiteSpace(found[0]) ? "empty" : "value:" + found[0];
+            return string.IsNullOrEmpty(found[0]) ? "empty" : "value:" + found[0];
         }
 
-        public static ClashPropertyPairPlan Build(string testGuid, ClashGroupCustomRequest request, IList<ClashPropertyPairRow> rows,
-            IEnumerable<string> existingGroups = null)
+        public static void ValidateSelectors(ClashGroupCustomRequest request)
         {
             var pair = request.PropertyPair;
             if (pair == null || new[] { pair.CategoryA, pair.PropertyA, pair.CategoryB, pair.PropertyB }.Any(string.IsNullOrWhiteSpace))
                 throw new ArgumentException("propertyPair requires categoryA, propertyA, categoryB and propertyB display names.");
             if (request.Groups?.Count > 0 || request.ResultHandles?.Count > 0 || request.ResultNames?.Count > 0 || !string.IsNullOrEmpty(request.GroupName))
                 throw new ArgumentException("propertyPair is exclusive with groups, groupName, resultHandles and resultNames.");
+        }
+
+        public static ClashPropertyPairPlan Build(string testGuid, ClashGroupCustomRequest request, IList<ClashPropertyPairRow> rows,
+            IEnumerable<string> existingGroups = null)
+        {
+            ValidateSelectors(request);
+            var pair = request.PropertyPair;
             if (string.IsNullOrEmpty(testGuid) || rows.Any(r => string.IsNullOrEmpty(r.ResultGuid)) ||
                 rows.Select(r => r.ResultGuid).Distinct(StringComparer.Ordinal).Count() != rows.Count)
                 throw new ArgumentException("Persistent test and unique result GUIDs are required.");

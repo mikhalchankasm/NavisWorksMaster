@@ -117,6 +117,11 @@ namespace NavisHelper.Agent.Services
             int testIndex;
             var test = ResolveRequiredClashTestHandle(tests, request.TestHandle, out testIndex);
             var pair = request.PropertyPair;
+            try { ClashPropertyPairPlanner.ValidateSelectors(request); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+            var groups = BuildIndexedClashGroups(test, testIndex);
+            if (groups.Any(g => g.Group.Guid == Guid.Empty) || groups.Select(g => g.Group.Guid).Distinct().Count() != groups.Count)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Unique persistent group identities are required.");
             var rows = BuildIndexedClashResults(test, testIndex).Select(item => new ClashPropertyPairRow
             {
                 ResultGuid = ClashResultGuidHelper.Read(() => item.Result.Guid),
@@ -125,7 +130,7 @@ namespace NavisHelper.Agent.Services
                 B = ClashGroupMutationService.ReadPairProperty(item.Result.Item2, item.Result.Selection2, pair.CategoryB, pair.PropertyB)
             }).ToList();
             ClashPropertyPairPlan plan;
-            var groupState = BuildIndexedClashGroups(test, testIndex).Select(g => g.Group.Guid.ToString("D") + ":" +
+            var groupState = groups.Select(g => g.Group.Guid.ToString("D") + ":" +
                 g.Path.Length.ToString(CultureInfo.InvariantCulture) + ":" + g.Path + ":" +
                 string.Join(",", g.Group.Children.OfType<ClashResult>().Select(r => r.Guid.ToString("D")).OrderBy(id => id, StringComparer.Ordinal)));
             try { plan = ClashPropertyPairPlanner.Build(ClashResultGuidHelper.Read(() => test.Guid), request, rows, groupState); }
@@ -141,7 +146,7 @@ namespace NavisHelper.Agent.Services
             response.TestName = test.DisplayName;
             response.PlanSha256 = plan.PlanSha256;
             response.PropertyValueCounts = plan.Counts;
-            response.PropertyPairSamples = plan.Samples;
+            if (!response.Applied) response.PropertyPairSamples = plan.Samples;
             return response;
         }
 
