@@ -16,6 +16,128 @@ public sealed class TimelinerSimulationTests
             Displacement = new AnimatorPlaySample { XMm = date == start.AddSeconds(2) ? motion : 0 } };
     private static Tuple<DateTime, DateTime> Range() => Tuple.Create(Start.AddDays(-2), Start.AddDays(10));
 
+    private static TimelinerSimulationSample Stationary(DateTime requested) => new()
+    {
+        ObservedDate = Range().Item1,
+        TaskActive = requested >= Start && requested < Start.AddSeconds(4),
+        Displacement = new AnimatorPlaySample { XMm = Math.Max(0, Math.Min(2000, (requested - Start).TotalSeconds * 500)) }
+    };
+
+    [Fact]
+    public void ColdNativeActivationInitializesClockWhileSeeksDriveOnlyActivityAndGeometry()
+    {
+        var clock = new DateTime(1970, 1, 1); var stopped = false;
+        var result = TimelinerSimulation.Run(Request(), Start, Start.AddSeconds(4),
+            () => { clock = Range().Item1; return Range(); }, date =>
+            {
+                var sample = Stationary(date); sample.ObservedDate = clock; return sample;
+            }, () => stopped = true, () => stopped, () => clock);
+        Assert.Equal("success", result.Status); Assert.True(result.Restored); Assert.True(result.ClockInitialized);
+        Assert.Equal(new DateTime(1970, 1, 1), result.ClockBefore); Assert.Equal(Range().Item1, result.ClockAfter);
+        Assert.False(result.DatesVerified); Assert.Equal("stationary_range_start", result.ClockMode);
+    }
+
+    [Fact]
+    public void NativeStationaryUiClockKeepsRawDatesAndRequiresIndependentEvidence()
+    {
+        var result = TimelinerSimulation.Run(Request(24), Start, Start.AddSeconds(4), Range, Stationary, () => { }, () => true);
+        Assert.Equal("success", result.Status); Assert.True(result.Restored);
+        Assert.Equal("stationary_range_start", result.ClockMode); Assert.False(result.DatesVerified);
+        Assert.All(result.Samples, sample => Assert.Equal(Range().Item1, sample.ObservedDate));
+        Assert.False(result.Samples[0].TaskActive); Assert.True(result.Samples[1].TaskActive);
+        Assert.True(result.Samples[13].TaskActive); Assert.Equal(1000, result.Samples[13].Displacement.XMm);
+        Assert.False(result.Samples[25].TaskActive); Assert.False(result.Samples[26].TaskActive);
+        var exact = TimelinerSimulation.Run(Request(), Start, Start.AddSeconds(4), Range,
+            date => Sample(date, Start), () => { }, () => true);
+        Assert.Equal("exact", exact.ClockMode); Assert.True(exact.DatesVerified);
+    }
+
+    [Theory]
+    [InlineData("zero")] [InlineData("constant")] [InlineData("start")] [InlineData("interior")] [InlineData("end")]
+    public void StationaryClockCannotSucceedWithoutMotionAndCompleteActivityTransitions(string missing)
+    {
+        var result = TimelinerSimulation.Run(Request(4), Start, Start.AddSeconds(4), Range, date =>
+        {
+            var sample = Stationary(date);
+            if (missing == "zero" || missing == "constant") sample.Displacement.XMm = missing == "zero" ? 0 : 10;
+            if ((missing == "start" && date == Start) || (missing == "interior" && date == Start.AddSeconds(1))) sample.TaskActive = false;
+            if (missing == "end" && date == Start.AddSeconds(4)) sample.TaskActive = true;
+            return sample;
+        }, () => { }, () => true);
+        Assert.Equal("unobserved_motion", result.Status); Assert.True(result.Restored); Assert.False(result.DatesVerified);
+    }
+
+    [Theory]
+    [InlineData("exact_then_stationary")] [InlineData("stationary_then_exact")] [InlineData("drift")]
+    [InlineData("unexpected_constant")] [InlineData("active_before")] [InlineData("active_after")]
+    public void NativeClockMismatchOrOutsideActivityFailsAndRestores(string fault)
+    {
+        var calls = 0; var stopped = false; var verified = false;
+        Assert.Throws<InvalidOperationException>(() => TimelinerSimulation.Run(Request(), Start, Start.AddSeconds(4), Range, date =>
+        {
+            var sample = Stationary(date); calls++;
+            if (fault == "exact_then_stationary" && calls == 1 || fault == "stationary_then_exact" && calls > 1) sample.ObservedDate = date;
+            if (fault == "drift") sample.ObservedDate = Range().Item1.AddTicks(calls);
+            if (fault == "unexpected_constant") sample.ObservedDate = Start;
+            if (fault == "active_before" && date < Start || fault == "active_after" && date > Start.AddSeconds(4)) sample.TaskActive = true;
+            return sample;
+        }, () => stopped = true, () => { verified = true; return true; }));
+        Assert.True(stopped); Assert.True(verified);
+    }
+
+    [Theory]
+    [InlineData("cold", "range", true, true)] [InlineData("warm", "same", true, false)]
+    [InlineData("warm", "range", false, false)] [InlineData("cold", "unexpected", false, false)]
+    [InlineData("near_epoch", "range", false, false)] [InlineData("cold", "same", true, false)]
+    public void OnlyExactWarmRestorationOrVerifiedColdInitializationIsAccepted(string initial, string final, bool accepted, bool initialized)
+    {
+        var before = initial == "cold" ? new DateTime(1970, 1, 1) : initial == "near_epoch" ? new DateTime(1970, 1, 1).AddTicks(1) : Start;
+        var clock = before;
+        TimelinerSimulationResponse Run() => TimelinerSimulation.Run(Request(), Start, Start.AddSeconds(4), Range, Stationary,
+            () => clock = final == "range" ? Range().Item1 : final == "same" ? before : Start.AddDays(20), () => true, () => clock);
+        if (!accepted) { Assert.Throws<InvalidOperationException>(Run); return; }
+        var result = Run();
+        Assert.True(result.Restored); Assert.Equal(initialized, result.ClockInitialized);
+        Assert.Equal(before, result.ClockBefore); Assert.Equal(clock, result.ClockAfter);
+    }
+
+    [Theory]
+    [InlineData("unknown_range")] [InlineData("geometry")] [InlineData("busy")]
+    public void ColdClockExceptionRequiresKnownRangeAndStoppedInactiveRestoredGeometry(string fault)
+    {
+        var clock = new DateTime(1970, 1, 1); var stopped = false; var verified = false; var reads = 0;
+        var error = Assert.Throws<InvalidOperationException>(() => TimelinerSimulation.Run(Request(), Start, Start.AddSeconds(4),
+            () => fault == "unknown_range" ? throw new InvalidOperationException("begin") : Range(), Stationary,
+            () => { stopped = true; clock = Range().Item1; }, () => {
+                verified = true;
+                if (fault == "geometry") throw new InvalidOperationException("Geometry not restored");
+                return fault == "unknown_range";
+            }, () => { reads++; return clock; }));
+        Assert.Equal(2, reads);
+        Assert.Contains("not restored", error.Message); Assert.True(stopped); Assert.True(verified);
+    }
+
+    [Theory]
+    [InlineData("sample")] [InlineData("mismatch")] [InlineData("stop")] [InlineData("cancellation")]
+    public void ColdStationaryClockFailuresAndCancellationAlwaysStopAndVerifyGeometryAndClock(string fault)
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var deadline = HostRequestDeadline.Begin(1000, () => 0, cancellation.Token);
+        var clock = new DateTime(1970, 1, 1); var stopped = false; var verified = false; var reads = 0;
+        var error = Assert.ThrowsAny<Exception>(() => TimelinerSimulation.Run(Request(), Start, Start.AddSeconds(4), Range, date =>
+        {
+            if (fault == "sample") throw new InvalidOperationException("sample");
+            if (fault == "cancellation") cancellation.Cancel();
+            var sample = Stationary(date);
+            if (fault == "mismatch") sample.ObservedDate = date.AddDays(1);
+            return sample;
+        }, () => { stopped = true; clock = Range().Item1; if (fault == "stop") throw new InvalidOperationException("stop"); },
+            () => { verified = true; return true; }, () => { reads++; return clock; }));
+        Assert.Equal(fault == "cancellation" ? typeof(OperationCanceledException) : typeof(InvalidOperationException), error.GetType());
+        Assert.DoesNotContain("not restored", error.Message);
+        Assert.True(stopped); Assert.True(verified); Assert.Equal(2, reads);
+    }
+
     [Fact]
     public void DatesFollowScheduleShiftAndIncludeBeforeInteriorAfterEvidence()
     {

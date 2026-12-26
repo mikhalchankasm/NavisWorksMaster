@@ -72,13 +72,14 @@ namespace NavisHelper.Agent.Host
                 var engine = player.GetEngine();
                 if (engine == null) throw new NotSupportedException();
                 if (engine.IsActive() || engine.IsPlaying()) throw new InvalidOperationException("Animator is already active or busy.");
-                var time = helper.GetSimulationTime();
                 var view = helper.GetViewType();
                 using (HostRequestDeadline.BeginWithCap(15000))
                 {
                     var result = TimelinerSimulation.Run(request, task.PlannedStartDate, task.PlannedEndDate,
                         () =>
                         {
+                            // Reset a cold clock before native activation. Manual seeks can leave the UI at the range start.
+                            if (helper.GetSimulationTime() == new DateTime(1970, 1, 1)) helper.Stop();
                             helper.SetGUIActive(true);
                             helper.Pause();
                             if (helper.GetViewType() != LcTlSimulationHelperViewType.ePLANNED || !helper.GetTimeControlsValid())
@@ -96,9 +97,9 @@ namespace NavisHelper.Agent.Host
                         () =>
                         {
                             measure(true);
-                            return !helper.IsGUIActive() && helper.GetSimulationState() == state && helper.GetSimulationTime() == time &&
+                            return !helper.IsGUIActive() && helper.GetSimulationState() == state &&
                                 helper.GetViewType() == view && !engine.IsActive() && !engine.IsPlaying();
-                        });
+                        }, () => helper.GetSimulationTime());
                     result.GeometryCount = count;
                     return result;
                 }
