@@ -341,8 +341,8 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | --- | --- | --- | --- | --- |
 | `activate_saved_viewpoint` | View | Yes | Yes | Yes |
 | `active_model_context` | None | Yes | Yes | No |
-| `animator_list_scenes` | None | Yes | Yes | No |
 | `animator_create_scene` | Document | Yes | Yes | Yes |
+| `animator_list_scenes` | None | Yes | Yes | No |
 | `appearance_profile_apply` | Document | Yes | Yes | Yes |
 | `background_job_status` | None | No | No | No |
 | `build_mtr_viewpoints` | View, Document | Yes | Yes | Yes |
