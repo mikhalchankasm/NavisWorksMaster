@@ -186,6 +186,35 @@ limit, malformed data and I/O failures never return a partial successful schedul
 Missing or unsupported Timeliner/module dependencies return `available=false` and
 `reason`, with no fingerprint or file writes. Technical acceptance is offline; L3 is deferred.
 
+## `timeliner_bind_animation` / `timeliner_simulate_animation`
+
+Both tools belong to `reports`, require a host/document on Manage 2026/2027, and accept
+`instanceId=""`, `navisworksVersion=""`. Use `reports,viewpoints` for schedule and scene
+discovery together. Both are hidden/refused in read-only mode and excluded profiles.
+Required inputs: exact canonical task `indexPath` from `timeliner_list_tasks` and
+`sceneId` from `animator_list_scenes` (`REF:` plus exactly 64 uppercase hex digits).
+IDs must belong to the same unchanged host/document; names alone are insufficient.
+
+Binding has `Document` effects and requires host approval, including preview. Inputs:
+`apply=false`, `previewToken=""`; explicit apply requires the matching token (32 lowercase
+hex digits), single use within 2 minutes. Preview returns `available`, `reason`, `task`,
+`scene`, `priorSceneName`, `priorBehavior`, `readbackBehavior`, `previewToken`, `applied`,
+`verified`. Review the exact task/scene and existing link before confirming. Check
+`applied/verified`, then re-preview the same pair to reread the link. A different existing
+link cannot be replaced. This persists a native link; it is not a general schedule editor.
+
+Simulation has transient `View` effects, no apply/token, and `steps=24` (integer 2..50).
+It requires one enabled linked animation with Scale behavior, one object translation,
+planned view, no active user simulation, and room for dates 1 second before and after
+the task. Returns `indexPath`, `sceneId`, `status` (`success` or `unobserved_motion`),
+`geometryCount`, `restored`, `samples` with `requestedDate`, `observedDate`, `taskActive`,
+`displacement`. These measure dated geometry motion; metadata or a verified link alone
+does not prove motion. Inspect dates, activity and displacement together; unobserved motion
+is not success. Restoration is independent of displacement. No saving, movie or clearance test.
+Malformed inputs fail before dispatch. Cancellation and host errors propagate without retry;
+after timeout/disconnect inspect `last_operation_status` on that host before any new action.
+Runtime acceptance of this MCP workflow remains pending an agreed curator L3 window.
+
 ## `saved_viewpoints_manage` — `rename_many`
 
 Pass `operation="rename_many"`, `items=[{itemId, newName}, {pathOrName, newName}, ...]`
@@ -535,8 +564,10 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `start_navisworks` | Host | No | No | No |
 | `start_save_document` | Document, Files | Yes | Yes | No |
 | `start_subtree_names_dump` | Files, LocalState | Yes | Yes | No |
+| `timeliner_bind_animation` | Document | Yes | Yes | Yes |
 | `timeliner_export_csv` | Files | Yes | Yes | Yes |
 | `timeliner_list_tasks` | None | Yes | Yes | No |
+| `timeliner_simulate_animation` | View | Yes | Yes | No |
 | `transfer_clash_tests` | Document, Files, Host | Yes | Yes | Yes |
 | `transfer_project_data` | Document, Host | Yes | Yes | Yes |
 | `transfer_saved_viewpoints` | Document, Files, Host | Yes | Yes | Yes |

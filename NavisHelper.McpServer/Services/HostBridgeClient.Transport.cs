@@ -264,6 +264,7 @@ internal sealed partial class HostBridgeClient
 
     internal static bool CanRetryBusy(string command, string errorCode) =>
         command != HostCommandNames.PrintCurrentView && command != HostCommandNames.AnimatorPlayScene &&
+        command != HostCommandNames.TimelinerBindAnimation && command != HostCommandNames.TimelinerSimulateAnimation &&
         string.Equals(errorCode, ErrorCodes.HostBusy, StringComparison.OrdinalIgnoreCase);
 
     private static int GetHostBusyRetryDelayMs(int retryCount)

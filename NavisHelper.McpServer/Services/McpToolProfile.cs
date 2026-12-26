@@ -163,6 +163,8 @@ internal static class McpToolProfile
 
             ["reports"] = new[]
             {
+                "timeliner_bind_animation",
+                "timeliner_simulate_animation",
                 "quantification_list_items",
                 "timeliner_list_tasks",
                 "timeliner_export_csv",
