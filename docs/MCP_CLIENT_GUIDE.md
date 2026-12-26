@@ -99,6 +99,23 @@ over 1 second and return over the next second. Preview first; apply only after m
    on the same host/document. No automatic save or playback. Creation does not prove motion
    or clearance; live verification requires an agreed L3 window on the private copy.
 
+### Recipe: measure an Animator scene's playback
+
+1. Discover with `find_navisworks_action(query="Play Animator scene")` or
+   `"Воспроизвести сцену аниматора"` / `"воспроизведи сцену аниматора"`.
+   Enable `viewpoints` with read-only mode off. Choose one unchanged host/document on
+   Navisworks 2026/2027; 2024/2025 explicitly fail. Bare `Animator` still discovers listing.
+2. List scenes with `animator_list_scenes` and retain the fresh `sceneId`; duplicate names
+   are not identities. Only one explicit object translation track is supported.
+3. Call `animator_play_scene(sceneId=SCENE_ID, steps=24, instanceId=HOST)` (2..100 steps).
+   No apply, preview or panel activation. Inspect `geometryCount`, `samples`, `peakMm` and
+   `movementObserved` for measured geometry motion. `endMm` describes final displacement
+   before stopping; `restored` independently verifies restoration after stopping. Zero end
+   displacement alone does not prove restoration; nonzero end displacement can be restored.
+4. Report host errors. After timeout/disconnect inspect `last_operation_status`; never retry
+   an uncertain playback. This is stepped playback and measurements, not a movie, real-time
+   player or clearance test; no selection change or saving. Native acceptance requires agreed L3.
+
 ### Recipe: inspect Quantification Workbook items
 
 1. Discover with `find_navisworks_action(query="Quantification Workbook")`,
@@ -230,7 +247,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 165 tools and includes 53 read-only tools. How much reaches the model, and how often,
+The full surface is 166 tools and includes 53 read-only tools. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -249,7 +266,7 @@ responses (decimal KB, estimated tokens at 3.375 bytes per token).
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 165 | not remeasured | not remeasured |
+| unset, or `all` | 166 | not remeasured | not remeasured |
 | `core,clash` | 98 | 157.4 KB | ~46,600 |
 | `core` | 62 | 83.5 KB | **~24,700**
 | `reports` | 28 | 36.1 KB | ~10,700 |
