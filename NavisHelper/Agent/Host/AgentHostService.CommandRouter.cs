@@ -982,6 +982,7 @@ namespace NavisHelper.Agent.Host
                         if (request.ResultKind != "none")
                         {
                             var groups = new[] { matchedA, matchedB, differentA, differentB, unmatchedA, unmatchedB };
+                            var pending = new System.Collections.Generic.List<ModelItem>();
                             var stamps = new[] { store.Generation, left.InstanceGuid.ToString(), right.InstanceGuid.ToString() }
                                 .Concat(document.Models.Select(model => model.Guid.ToString()));
                             CompareItemsCommand.Inspect(request, result, stamps, (group, index) =>
@@ -993,8 +994,13 @@ namespace NavisHelper.Agent.Host
                             {
                                 if (Stop()) throw new OperationCanceledException();
                                 var item = groups[group][index];
-                                return new CompareItemRow { Identifier = Identity(document, item), Name = item.DisplayName, Handle = store.Add(new[] { item }) };
+                                pending.Add(item);
+                                return new CompareItemRow { Identifier = Identity(document, item), Name = item.DisplayName };
                             });
+                            if (Stop()) throw new OperationCanceledException();
+                            for (int i = 0; i < pending.Count; i++)
+                                result.Rows[i].Handle = store.Add(new[] { pending[i] });
+                            return result;
                         }
                         result.Selected = CompareItemsCommand.Select(request.Apply, (long)first.Count + second.Count, Stop, () =>
                         {

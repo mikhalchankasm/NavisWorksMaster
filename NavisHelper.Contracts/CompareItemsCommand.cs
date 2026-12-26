@@ -67,8 +67,8 @@ namespace NavisHelper.Agent.Contracts
                 throw new ArgumentException("Choose name, unique_id or geometry as the matching rule.");
             if (request.Select != "none" && request.Select != "different" && request.Select != "unmatched")
                 throw new ArgumentException("Choose none, different or unmatched.");
-            if (request.Apply && request.Select == "none")
-                throw new ArgumentException("Specify an explicit selection target to apply.");
+            if (request.Apply && (request.Select == "none" || request.ResultKind != "none"))
+                throw new ArgumentException("Apply requires a selection target and a separate, non-paged call.");
             if ((request.ResultKind != "none" && request.ResultKind != "different" && request.ResultKind != "unmatched") ||
                 (request.Side != "left" && request.Side != "right") || request.Offset < 0 || request.PageSize < 1 || request.PageSize > 200 ||
                 (request.ResultKind == "none" && (request.Offset > 0 || !string.IsNullOrEmpty(request.Fingerprint))) ||
@@ -119,7 +119,7 @@ namespace NavisHelper.Agent.Contracts
             var counts = response.Matched.Concat(response.Different).Concat(response.Unmatched).ToArray();
             var stamps = inputIdentity.ToArray();
             var fields = new[] { response.Left.Identifier, response.Right.Identifier, request.MatchBy, string.Join(",", criteria), stamps.Length.ToString() }
-                .Concat(stamps).Concat(Enumerable.Range(0, 6).SelectMany(group =>
+                .Concat(new[] { request.ResultKind, request.Side }).Concat(stamps).Concat(Enumerable.Range(0, 6).SelectMany(group =>
                     new[] { counts[group].ToString() }.Concat(Enumerable.Range(0, counts[group]).Select(i => identifier(group, i)))));
             int selected = (request.ResultKind == "different" ? 2 : 4) + (request.Side == "right" ? 1 : 0);
             Page(request, response, Digest(fields), counts[selected], i => row(selected, i));

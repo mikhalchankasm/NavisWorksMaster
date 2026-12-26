@@ -111,6 +111,13 @@ public sealed class CompareItemsBehaviorTests
         var first = Inspect(r, Groups()); r.Offset = 2;
         Assert.Throws<ArgumentException>(() => Inspect(r, Groups(), () => throw new Exception()));
         r.Fingerprint = first.Fingerprint;
+        r.Side = "right";
+        Assert.Throws<InvalidOperationException>(() => Inspect(r, Groups()));
+        r.Side = "left"; r.ResultKind = "unmatched";
+        Assert.Throws<InvalidOperationException>(() => Inspect(r, Groups()));
+        r.ResultKind = "different"; r.Apply = true; r.Select = "different";
+        Assert.Throws<ArgumentException>(() => Inspect(r, Groups()));
+        r.Apply = false; r.Select = "none";
         Assert.Equal("d2", Assert.Single(Inspect(r, Groups()).Rows).Identifier);
         r.Offset = 3; Assert.Empty(Inspect(r, Groups()).Rows);
         r.Offset = 4; Assert.Throws<ArgumentException>(() => Inspect(r, Groups(), () => throw new Exception()));

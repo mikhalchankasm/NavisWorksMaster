@@ -813,7 +813,8 @@ For inspection, request `resultKind=different|unmatched`, `side=left|right`,
 single-item `handle` values usable by existing item tools; handle TTL/eviction apply.
 `total`, `truncated`, `nextOffset` describe only that side and kind, independently
 of asymmetric counts. Continue with `nextOffset` and the returned `fingerprint`.
-Each call reruns comparison; input identity, criteria or result membership/order
+Page requests require `apply=false`. Apply selection separately with `resultKind=none`.
+Each call reruns comparison; side, kind, input identity, criteria or result membership/order
 changes reject continuation as `StaleMatchReference` before selection changes.
 Restart at offset zero without a fingerprint. Pages never infer partner links or
 field-level reasons. Native collections are inspected before disposal, not cached.

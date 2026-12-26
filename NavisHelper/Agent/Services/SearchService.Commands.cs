@@ -618,8 +618,7 @@ namespace NavisHelper.Agent.Services
                     {
                         var info = ToRootItemInfo(candidate, includeAliases);
                         if (info.Depth == 0)
-                            info.ModelIndex = Enumerable.Range(0, document.Models.Count)
-                                .Where(i => document.Models[i].RootItem.Equals(candidate.Item)).Select(i => (int?)i).SingleOrDefault();
+                            info.ModelIndex = document.Models.CreatePathId(candidate.Item).ModelIndex;
                         return info;
                     })
                     .ToList(),
