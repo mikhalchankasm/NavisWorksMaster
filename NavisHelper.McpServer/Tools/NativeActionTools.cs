@@ -48,6 +48,12 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Export DWF", "dwf|3d dwf|3d dwf dwfx|экспорт dwf|экспорт 3d dwf|export 3d dwf", "save_document_as",
             "path required (absolute .dwf, existing directory), exportDwf=true, overwrite=false; immediate export, no preview; " +
             "DWF subset of 3D DWF/DWFx only, no DWFx; omit embedTextures/fileVersion; verify path, format and fileSizeBytes"),
+        new("Animator", "аниматор|сцены аниматора|покажи сцены аниматора|список сцен аниматора|анимация объектов|" +
+            "animator scenes|list animator scenes|show animator scenes|object animation scenes", "animator_list_scenes",
+            "offset=0, limit=50 (1..100); read-only scene identity, no panel activation, playback or edits; " +
+            "check status/message, total, scenes and kind (object, mixed, camera, section, unknown); " +
+            "retain sceneId, document identity and index for duplicate names; follow nextOffset while hasMore on the unchanged document; " +
+            "unavailable is not empty; camera/section/unknown are not object scenes; mixed needs selectionCount > 0 for an object track; no proof of motion or clearance"),
         new("Quantification", "quantification workbook|ведомость объемов|книга quantification|количественная оценка|ведомость объемов работ|" +
             "покажи объемы quantification|найди позицию quantification|покажи переменные позиции quantification|find quantification item|show takeoff variables|" +
             "покажи позиции quantification|список позиций quantification|" +

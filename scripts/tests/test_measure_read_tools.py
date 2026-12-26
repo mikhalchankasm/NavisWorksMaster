@@ -113,6 +113,7 @@ MAX_EXTRAS = {
     "selected_items_tree": {"format": "flat"},
     "timeliner_list_tasks": {"limit": 200},
     "quantification_list_items": {"limit": 100, "includeVariables": True},
+    "animator_list_scenes": {"limit": 100},
 }
 
 
