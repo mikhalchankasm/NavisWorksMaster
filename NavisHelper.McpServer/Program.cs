@@ -57,6 +57,7 @@ builder.Services
     .WithTools<TimelinerTools>()
     .WithTools<QuantificationTools>()
     .WithTools<AnimatorTools>()
+    .WithTools<AnimatorPathTools>()
     .WithTools<NavisworksSubtreeDumpTools>()
     .WithTools<NavisworksViewNavigationTools>()
     .WithTools<NavisworksViewpointCameraTools>()

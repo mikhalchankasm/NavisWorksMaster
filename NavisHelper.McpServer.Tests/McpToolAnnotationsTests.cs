@@ -28,7 +28,7 @@ public sealed class McpToolAnnotationsTests
 
         McpToolAnnotations.Apply(tools);
 
-        Assert.Equal(166, tools.Count);
+        Assert.Equal(167, tools.Count);
         var mismatches = new List<string>();
         for (var index = 0; index < tools.Count; index++)
         {

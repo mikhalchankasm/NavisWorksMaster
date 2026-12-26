@@ -116,6 +116,24 @@ over 1 second and return over the next second. Preview first; apply only after m
    an uncertain playback. This is stepped playback and measurements, not a movie, real-time
    player or clearance test; no selection change or saving. Native acceptance requires agreed L3.
 
+### Recipe: sample an Animator removal or installation path
+
+1. Discover `"Check Animator path"`, `"Проверить препятствия на пути насоса"` or
+   `"проверка пересечений при демонтаже"` with `find_navisworks_action`.
+   Enable `viewpoints` with read-only mode off. Pin an explicit host ID and unchanged
+   document; discover a fresh translation `sceneId` with `animator_list_scenes`.
+2. Choose stationary obstacles explicitly from fresh model index paths. For example,
+   `animator_check_path(sceneId=SCENE_ID, stationaryPaths=["0/2/4"], instanceId=HOST, steps=24)`
+   samples 25 positions including both endpoints. It does not search the whole model.
+3. Inspect `ok`, `evidence.samples` for actual mm positions and seconds, and
+   `evidence.pathCheck` for affected leaf pairs, initial contacts, unconfirmed candidates,
+   coverage/completeness and restoration. Report incomplete evidence as failure;
+   require both restoration flags. Old hosts cannot silently fall back to ordinary playback.
+4. Describe this as discrete surface sampling, never continuous clearance, fit between
+   samples or engineering approval. See [limits](MCP_TOOL_CONTRACTS.md#animator_check_path).
+   After timeout/disconnect inspect `last_operation_status`; never retry uncertain playback.
+   Native behavior requires an agreed L3 window; offline tests do not establish feasibility.
+
 ### Recipe: inspect Quantification Workbook items
 
 1. Discover with `find_navisworks_action(query="Quantification Workbook")`,
@@ -247,7 +265,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 166 tools and includes 53 read-only tools. How much reaches the model, and how often,
+The full surface is 167 tools and includes 53 read-only tools. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -266,7 +284,7 @@ responses (decimal KB, estimated tokens at 3.375 bytes per token).
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 166 | not remeasured | not remeasured |
+| unset, or `all` | 167 | not remeasured | not remeasured |
 | `core,clash` | 98 | 157.4 KB | ~46,600 |
 | `core` | 62 | 83.5 KB | **~24,700**
 | `reports` | 28 | 36.1 KB | ~10,700 |

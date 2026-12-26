@@ -188,6 +188,23 @@ public sealed class AnimatorPlaybackStdioTests
         var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
         var available = !readOnly && profile is "all" or "viewpoints";
         Assert.Equal(available, tools.Any(t => t.Name == "animator_play_scene"));
+        Assert.Equal(available, tools.Any(t => t.Name == "animator_check_path"));
+        if (available)
+            Assert.Equal(new[] { "instanceId", "sceneId", "stationaryPaths" }, tools.Single(t => t.Name == "animator_check_path")
+                .ProtocolTool.InputSchema.GetProperty("required").EnumerateArray().Select(p => p.GetString()).Order());
+        if (readOnly)
+        {
+            var refusal = await client.CallToolAsync("animator_check_path", new Dictionary<string, object?>
+                { ["sceneId"] = "REF:" + new string('A', 64), ["stationaryPaths"] = new[] { "0/2" }, ["instanceId"] = "host" },
+                cancellationToken: timeout.Token);
+            Assert.True(refusal.IsError);
+            Assert.Contains(ErrorCodes.ReadOnlyMode, Assert.Single(refusal.Content.OfType<TextContentBlock>()).Text);
+        }
+        if (available)
+            await client.ReadResourceAsync(McpToolCatalogResources.CatalogUri + "/animator_check_path", cancellationToken: timeout.Token);
+        else
+            await Assert.ThrowsAsync<McpProtocolException>(() => client.ReadResourceAsync(
+                McpToolCatalogResources.CatalogUri + "/animator_check_path", cancellationToken: timeout.Token).AsTask());
         if (available)
         {
             var schema = tools.Single(t => t.Name == "animator_play_scene").ProtocolTool.InputSchema;
@@ -197,14 +214,15 @@ public sealed class AnimatorPlaybackStdioTests
         else
             await Assert.ThrowsAsync<McpProtocolException>(() => client.ReadResourceAsync(
                 McpToolCatalogResources.CatalogUri + "/animator_play_scene", cancellationToken: timeout.Token).AsTask());
-        foreach (var phrase in new[] { "Play Animator scene", "Воспроизвести сцену аниматора" })
+        foreach (var phrase in new[] { "Play Animator scene", "Воспроизвести сцену аниматора", "Check Animator path", "Проверить препятствия на пути насоса" })
         {
             var result = await client.CallToolAsync("find_navisworks_action", new Dictionary<string, object?> { ["query"] = phrase },
                 cancellationToken: timeout.Token);
             Assert.False(result.IsError is true);
             using var json = JsonDocument.Parse(Assert.Single(result.Content.OfType<TextContentBlock>(), c => c.Text.StartsWith('[')).Text);
             var route = Assert.Single(json.RootElement.EnumerateArray());
-            Assert.Equal("animator_play_scene", route.GetProperty("tool").GetString());
+            Assert.Equal(phrase is "Check Animator path" or "Проверить препятствия на пути насоса" ? "animator_check_path" : "animator_play_scene",
+                route.GetProperty("tool").GetString());
             Assert.Equal(readOnly ? "read_only" : available ? "available" : "profile_excluded", route.GetProperty("status").GetString());
         }
     }

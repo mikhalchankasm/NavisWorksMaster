@@ -40,7 +40,7 @@ Navisworks Manage plugin and local MCP server for design engineers and BIM coord
 | Declared package dependencies | MCP server: `Microsoft.Extensions.Hosting` 10.0.15 and `ModelContextProtocol` 2.2.0. MCP configurator: `Tomlyn` 2.10.1. AI worker: `Newtonsoft.Json` 13.0.3. Plugin: `Newtonsoft.Json` 13.0.3, `System.ValueTuple` 4.5.0, and `Microsoft.NETFramework.ReferenceAssemblies` 1.0.0. |
 | Optional script dependencies | Python is used only by some smoke/check scripts, not by the MCP runtime. The minimum Python and PowerShell versions are not specified. <!-- TODO: уточнить --> |
 | HTTP bridge port | None. The MCP client starts the server over stdio; the server connects to the Navisworks plugin through a local Windows named pipe. |
-| LLM API access | Not required for the 166 registered MCP tools. The separate `AIColorObjects` function connects a user-provided OpenRouter key from the Settings tab and stores it in the user-scoped `OPEN_ROUTER_NW_KEY`; API billing depends on the selected model. |
+| LLM API access | Not required for the 167 registered MCP tools. The separate `AIColorObjects` function connects a user-provided OpenRouter key from the Settings tab and stores it in the user-scoped `OPEN_ROUTER_NW_KEY`; API billing depends on the selected model. |
 | AI data egress | The OpenRouter action sends selected objects’ display names to the external OpenRouter API under the user’s key. The separate **Apply local palette** action sends nothing. Account for this when working with NDA-controlled models. The registered MCP tool path remains local. |
 
 ## Installation
@@ -106,12 +106,13 @@ This is a local stdio server configuration. Do not add a host, URL, or port. The
 
 ## Available tools
 
-The current server registers 166 tools. Parameter types, required markers, and defaults below are taken from the recorded `tools/list` schemas. For display settings, see [the current contract](../MCP_TOOL_CONTRACTS.md#get_view_display_settings--set_view_display_settings).
+The current server registers 167 tools. Parameter types, required markers, and defaults below are taken from the recorded `tools/list` schemas. For display settings, see [the current contract](../MCP_TOOL_CONTRACTS.md#get_view_display_settings--set_view_display_settings).
 
 ### Core model, selection, visibility, and viewpoints
 
 | Tool | Description | Parameters |
 |---|---|---|
+| `animator_check_path` | Discrete surface intersection samples against explicit obstacles; inspect complete/restored evidence. [Contract](../MCP_TOOL_CONTRACTS.md#animator_check_path). | `sceneId`, `stationaryPaths` (1..100 non-root index paths), explicit `instanceId`, `steps=24` (2..100), `navisworksVersion=""` |
 | `animator_create_scene` | Create a native selection translation scene; preview then matching token apply. [Contract](../MCP_TOOL_CONTRACTS.md#animator_create_scene). | `name`, `keyframes` (2..100 typed keys: `timeSeconds`, `xMm`, `yMm`, `zMm`), `apply=false`, `previewToken=""`, `instanceId=""`, `navisworksVersion=""` |
 | `animator_list_scenes` | Read Animator scenes and track kinds. [Contract](../MCP_TOOL_CONTRACTS.md#animator_list_scenes). | `offset=0`, `limit=50` (1..100), `instanceId=""`, `navisworksVersion=""` |
 | `animator_play_scene` | Stepped object motion measurements; final displacement and post-stop restoration are separate. [Contract](../MCP_TOOL_CONTRACTS.md#animator_play_scene). | `sceneId`, `steps=24` (2..100), `instanceId=""`, `navisworksVersion=""` |
