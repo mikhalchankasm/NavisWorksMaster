@@ -11,6 +11,7 @@ namespace NavisHelper.Agent.Contracts
         private static readonly Dictionary<string, bool> ApprovalTable =
             new Dictionary<string, bool>(StringComparer.Ordinal)
             {
+                { HostCommandNames.AnimatorListScenes, false },
                 { HostCommandNames.QuantificationListItems, false },
                 { HostCommandNames.TimelinerListTasks, false },
                 { HostCommandNames.TimelinerExportCsv, true },
