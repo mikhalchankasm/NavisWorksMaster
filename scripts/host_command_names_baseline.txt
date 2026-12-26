@@ -7,6 +7,7 @@ quantification_list_items
 timeliner_list_tasks
 timeliner_export_csv
 timeliner_bind_animation
+timeliner_simulate_animation
 custom_properties_set
 find_items
 start_find_items

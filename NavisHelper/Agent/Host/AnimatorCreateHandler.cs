@@ -154,12 +154,35 @@ namespace NavisHelper.Agent.Host
             AnimatorPlayback.Validate(request);
             if (document == null || document.IsDisposed || document.IsClear)
                 throw new AgentCommandException(ErrorCodes.NoActiveDocument, "Animator requires an active document.");
-            var scene = AnimatorSceneReader.Resolve(document, request.SceneId) as LcAnScene;
+            var Measure = Prepare(document, request, out var scene, out var duration, out var count, out var pathCheck);
+            using (var player = new LcAnPlayer(document.State))
+            {
+                var engine = player.GetEngine();
+                if (engine == null || engine.IsActive() || engine.IsPlaying()) throw new ArgumentException("Animator playback is busy or unavailable.");
+                var ready = false;
+                var result = AnimatorPlayback.Run(request, duration,
+                    () => { ready = player.SetAnimation(scene, scene, duration); if (!ready) throw new InvalidOperationException("Native Animator setup failed."); },
+                    time =>
+                    {
+                        player.SetPosition(time); var sample = Measure(false); sample.TimeSeconds = player.GetPosition();
+                        pathCheck?.Sample(sample); return sample;
+                    },
+                    () => { try { if (ready) player.SetPosition(0); } finally { player.OnStop(); } },
+                    () => { Measure(true); pathCheck?.CheckState(); return true; });
+                result.GeometryCount = count;
+                result.PathCheck = pathCheck?.Complete(result);
+                return result;
+            }
+        }
+        internal static Func<bool, AnimatorPlaySample> Prepare(Document document, AnimatorPlayRequest request,
+            out LcAnScene scene, out double duration, out int count, out AnimatorPathHost pathCheck)
+        {
+            scene = AnimatorSceneReader.Resolve(document, request.SceneId) as LcAnScene;
             var track = scene?.Children.Count == 1 ? scene.Children[0] as LcAnSelectionAnim : null;
             if (scene == null || !scene.IsActive() || scene.IsInfinite() || track == null || !track.IsActive() ||
                 track.Children.Count < 2 || track.Children.Count > 100)
                 throw new ArgumentException("Playback requires one active translation-only object track.");
-            var duration = scene.CalcDuration(true);
+            duration = scene.CalcDuration(true);
             var scale = UnitConversion.ScaleFactor(document.Units, Units.Millimeters);
             if (!(duration > 0 && duration <= 3600) || !(scale > 0) || double.IsInfinity(scale)) throw new ArgumentException("Invalid duration or units.");
             double previous = -1;
@@ -215,26 +238,10 @@ namespace NavisHelper.Agent.Host
                 }
                 return AnimatorPlayback.Measure(initial, current, scale, restoring);
             }
-            var pathCheck = request.StationaryPaths == null ? null :
+            pathCheck = request.StationaryPaths == null ? null :
                 new AnimatorPathHost(document, request, geometry, visited, initial, Pose, scale);
-            using (var player = new LcAnPlayer(document.State))
-            {
-                var engine = player.GetEngine();
-                if (engine == null || engine.IsActive() || engine.IsPlaying()) throw new ArgumentException("Animator playback is busy or unavailable.");
-                var ready = false;
-                var result = AnimatorPlayback.Run(request, duration,
-                    () => { ready = player.SetAnimation(scene, scene, duration); if (!ready) throw new InvalidOperationException("Native Animator setup failed."); },
-                    time =>
-                    {
-                        player.SetPosition(time); var sample = Measure(false); sample.TimeSeconds = player.GetPosition();
-                        pathCheck?.Sample(sample); return sample;
-                    },
-                    () => { try { if (ready) player.SetPosition(0); } finally { player.OnStop(); } },
-                    () => { Measure(true); pathCheck?.CheckState(); return true; });
-                result.GeometryCount = geometry.Count;
-                result.PathCheck = pathCheck?.Complete(result);
-                return result;
-            }
+            count = geometry.Count;
+            return Measure;
         }
         private static double[] Pose(ModelItem item)
         {

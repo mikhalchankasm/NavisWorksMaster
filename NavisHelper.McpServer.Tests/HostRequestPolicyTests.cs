@@ -6,6 +6,124 @@ using Xunit;
 
 namespace NavisHelper.McpServer.Tests;
 
+public sealed class TimelinerSimulationTests
+{
+    private static readonly DateTime Start = new DateTime(2030, 2, 3);
+    private static TimelinerSimulationRequest Request(int steps = 2, string path = "0/1") =>
+        new TimelinerSimulationRequest { IndexPath = path, SceneId = "REF:" + new string('A', 64), Steps = steps };
+    private static TimelinerSimulationSample Sample(DateTime date, DateTime start, bool active = true, double motion = 10) =>
+        new TimelinerSimulationSample { ObservedDate = date, TaskActive = active && date >= start && date <= start.AddSeconds(4),
+            Displacement = new AnimatorPlaySample { XMm = date == start.AddSeconds(2) ? motion : 0 } };
+    private static Tuple<DateTime, DateTime> Range() => Tuple.Create(Start.AddDays(-2), Start.AddDays(10));
+
+    [Fact]
+    public void DatesFollowScheduleShiftAndIncludeBeforeInteriorAfterEvidence()
+    {
+        TimelinerSimulationResponse Run(DateTime start) => TimelinerSimulation.Run(Request(), start, start.AddSeconds(4),
+            Range, date => Sample(date, start), () => { }, () => true);
+        var original = Run(Start); var shifted = Run(Start.AddDays(3));
+        Assert.Equal("success", original.Status); Assert.Equal("success", shifted.Status); Assert.True(shifted.Restored);
+        Assert.Equal(5, shifted.Samples.Count);
+        for (var i = 0; i < original.Samples.Count; i++)
+        {
+            Assert.Equal(original.Samples[i].RequestedDate.AddDays(3), shifted.Samples[i].RequestedDate);
+            Assert.Equal(shifted.Samples[i].RequestedDate, shifted.Samples[i].ObservedDate);
+        }
+        Assert.Equal(Start.AddDays(3).AddSeconds(-1), shifted.Samples[0].RequestedDate);
+        Assert.Equal(Start.AddDays(3).AddSeconds(5), shifted.Samples[4].RequestedDate);
+        Assert.False(shifted.Samples[0].TaskActive); Assert.True(shifted.Samples[2].TaskActive);
+        Assert.Equal(10, shifted.Samples[2].Displacement.XMm); Assert.False(shifted.Samples[4].TaskActive);
+        Assert.False(HostCommandEffects.RequiresApproval(HostCommandNames.TimelinerSimulateAnimation));
+        Assert.False(HostRequestPolicy.IsRequestGateBypassCommand(HostCommandNames.TimelinerSimulateAnimation));
+    }
+
+    [Fact]
+    public void DefaultIntervalsPreserveExactMidpointAndConstantOffsetsDoNotProveMotion()
+    {
+        var exact = TimelinerSimulation.Run(Request(24), Start, Start.AddSeconds(4), Range,
+            date => Sample(date, Start), () => { }, () => true);
+        Assert.Equal("success", exact.Status);
+        Assert.Equal(Start.AddSeconds(2), exact.Samples[13].ObservedDate);
+        var flat = TimelinerSimulation.Run(Request(), Start, Start.AddSeconds(4), Range,
+            date => { var s = Sample(date, Start); s.Displacement.XMm = 10; return s; }, () => { }, () => true);
+        Assert.Equal("unobserved_motion", flat.Status);
+    }
+
+    [Theory]
+    [InlineData(false, 10)] [InlineData(true, 0)]
+    public void SuccessRequiresMotionAndActiveTaskAtTheSameInteriorDate(bool active, double motion)
+    {
+        var result = TimelinerSimulation.Run(Request(), Start, Start.AddSeconds(4), Range,
+            date => Sample(date, Start, active, motion), () => { }, () => true);
+        Assert.Equal("unobserved_motion", result.Status); Assert.True(result.Restored);
+    }
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)]
+    public void FailureAtBeginSampleObservedDateRangeOrStopStillCleansUpAndVerifies(int failure)
+    {
+        var stopped = false; var verified = false;
+        var error = Assert.ThrowsAny<Exception>(() => TimelinerSimulation.Run(Request(), Start, Start.AddSeconds(4),
+            () => failure == 0 ? throw new InvalidOperationException("begin") : failure == 3 ? Tuple.Create(Start, Start) : Range(),
+            date => failure == 1 ? throw new InvalidOperationException("sample") : Sample(failure == 2 ? date.AddTicks(1) : date, Start),
+            () => { stopped = true; if (failure == 4) throw new InvalidOperationException("stop"); },
+            () => { verified = true; return true; }));
+        Assert.Equal(failure == 3 ? typeof(ArgumentException) : typeof(InvalidOperationException), error.GetType());
+        Assert.True(stopped); Assert.True(verified);
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void CancellationBeforeOrDuringSimulationCleansUpOnlyOwnedWork(bool before)
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var deadline = HostRequestDeadline.Begin(1000, () => 0, cancellation.Token);
+        var began = false; var stopped = false; var verified = false;
+        if (before) cancellation.Cancel();
+        Assert.Throws<OperationCanceledException>(() => TimelinerSimulation.Run(Request(), Start, Start.AddSeconds(4),
+            () => { began = true; return Range(); },
+            date => { cancellation.Cancel(); return Sample(date, Start); },
+            () => stopped = true, () => { verified = true; return true; }));
+        Assert.Equal(!before, began); Assert.Equal(!before, stopped); Assert.Equal(!before, verified);
+    }
+
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)]
+    public void InvalidDatesDoNotStartSimulation(int invalid)
+    {
+        DateTime? start = invalid == 0 ? null : invalid == 1 ? DateTime.MinValue : Start;
+        var end = invalid == 2 ? DateTime.MaxValue : invalid == 3 ? Start : Start.AddSeconds(4);
+        var began = false;
+        Assert.Throws<ArgumentException>(() => TimelinerSimulation.Run(Request(), start, end,
+            () => { began = true; return Range(); }, date => Sample(date, Start), () => { }, () => true));
+        Assert.False(began);
+    }
+
+    [Theory]
+    [InlineData(1, "0")] [InlineData(51, "0")] [InlineData(2, "00")] [InlineData(2, "0//1")] [InlineData(2, "2147483648")]
+    public void RejectsUnboundedIntervalsAndNoncanonicalTaskPaths(int steps, string path) =>
+        Assert.Throws<ArgumentException>(() => TimelinerSimulation.Validate(Request(steps, path)));
+
+    [Fact]
+    public void FailedRestorationCannotReturnSuccess()
+    {
+        Assert.Throws<InvalidOperationException>(() => TimelinerSimulation.Run(Request(), Start, Start.AddSeconds(4), Range,
+            date => Sample(date, Start), () => { }, () => false));
+    }
+
+    [Theory]
+    [InlineData(2)] [InlineData(50)]
+    public void BoundedSamplingIncludesEndpointsButEndpointMotionCannotProveSuccess(int steps)
+    {
+        var result = TimelinerSimulation.Run(Request(steps), Start, Start.AddSeconds(4), Range,
+            date => { var sample = Sample(date, Start, true, 0);
+                if (date == Start || date == Start.AddSeconds(4)) sample.Displacement.XMm = 10;
+                return sample; }, () => { }, () => true);
+        Assert.Equal(steps + 3, result.Samples.Count); Assert.Equal("unobserved_motion", result.Status);
+        Assert.Equal(Start, result.Samples[1].RequestedDate); Assert.Equal(Start.AddSeconds(4), result.Samples[steps + 1].RequestedDate);
+    }
+}
+
 public sealed class RequiredItemsTests
 {
     private readonly List<string> _writes = new();
@@ -622,7 +740,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(147, commands.Length);
+        Assert.Equal(148, commands.Length);
         Assert.Equal(
             new[]
             {

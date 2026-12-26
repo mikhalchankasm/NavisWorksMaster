@@ -32,6 +32,8 @@ namespace NavisHelper.Agent.Host
                 DeserializePayload<TimelinerExportRequest>, TimelinerRoute.Export);
             router.Register<TimelinerAnimationRequest>(HostCommandNames.TimelinerBindAnimation, true,
                 DeserializePayload<TimelinerAnimationRequest>, TimelinerAnimationHandler.Execute);
+            router.Register<TimelinerSimulationRequest>(HostCommandNames.TimelinerSimulateAnimation, true,
+                DeserializePayload<TimelinerSimulationRequest>, TimelinerSimulationHandler.Execute);
 
             router.Register<PrintCurrentViewRequest>(HostCommandNames.PrintCurrentView, true,
                 DeserializePayload<PrintCurrentViewRequest>, PrintCurrentViewRoute.Execute);
