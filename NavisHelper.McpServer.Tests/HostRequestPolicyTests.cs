@@ -622,7 +622,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(146, commands.Length);
+        Assert.Equal(147, commands.Length);
         Assert.Equal(
             new[]
             {
