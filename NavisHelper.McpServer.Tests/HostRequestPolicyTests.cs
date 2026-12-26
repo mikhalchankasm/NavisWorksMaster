@@ -1051,3 +1051,17 @@ public class AnimatorCreateAcceptance
         Assert.Contains("Register<AnimatorCreateRequest>(HostCommandNames.AnimatorCreateScene, true,", router);
     }
 }
+
+public sealed class AnimatorPlaybackAcceptance
+{
+    [Fact]
+    public void SamplingFailureStillStopsThenVerifiesRestoration()
+    {
+        var events = new List<string>();
+        var request = new AnimatorPlayRequest { SceneId = "REF:" + new string('A', 64), Steps = 2 };
+        Assert.Throws<OperationCanceledException>(() => AnimatorPlayback.Run(request, 3,
+            () => events.Add("start"), t => throw new OperationCanceledException(),
+            () => events.Add("stop"), () => { events.Add("check"); return true; }));
+        Assert.Equal(new[] { "start", "stop", "check" }, events);
+    }
+}
