@@ -14,6 +14,9 @@ namespace NavisHelper.Agent.Host
         {
             var router = new CommandRouter();
 
+            router.Register<AnimatorCreateRequest>(HostCommandNames.AnimatorCreateScene, true,
+                DeserializePayload<AnimatorCreateRequest>, AnimatorCreateHandler.Execute);
+
             router.Register<AnimatorScenesRequest>(HostCommandNames.AnimatorListScenes, true,
                 DeserializePayload<AnimatorScenesRequest>, AnimatorSceneReader.List);
 

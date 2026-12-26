@@ -204,6 +204,16 @@
     <LangVersion>7.3</LangVersion>
     <ErrorReport>prompt</ErrorReport>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'Release' Or '$(Configuration)' == 'Debug2026' Or '$(Configuration)' == 'Release2026' Or '$(Configuration)' == 'Debug2027' Or '$(Configuration)' == 'Release2027'">
+    <AnimatorSdkYear>2026</AnimatorSdkYear>
+    <AnimatorSdkYear Condition="'$(Configuration)' == 'Debug2027' Or '$(Configuration)' == 'Release2027'">2027</AnimatorSdkYear>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(AnimatorSdkYear)' != ''">
+    <Reference Include="navisworks.animator.clr">
+      <HintPath>C:\Program Files\Autodesk\Navisworks Manage $(AnimatorSdkYear)\navisworks.animator.clr.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
   <ItemGroup>
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.Security" />
@@ -485,6 +495,8 @@
     <Compile Include="Agent\Host\AgentHostService.ClashTransfer.cs" />
     <Compile Include="Agent\Host\CommandRouter.cs" />
     <Compile Include="Agent\Host\AnimatorSceneReader.cs" />
+    <Compile Include="Agent\Host\AnimatorCreateHandler.cs" Condition="'$(AnimatorSdkYear)' != ''" />
+    <Compile Include="Agent\Host\AnimatorCreateUnsupported.cs" Condition="'$(AnimatorSdkYear)' == ''" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.Grouping.cs" />
     <Compile Include="Agent\Services\ClashRootMatrixService.cs" />
