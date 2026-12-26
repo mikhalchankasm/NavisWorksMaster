@@ -8,8 +8,8 @@ namespace NavisHelper.McpServer.Tests;
 public sealed class AnimatorSceneDiscoveryAcceptance
 {
     [Theory]
-    [InlineData("Animator")]
-    [InlineData("Сцены аниматора")]
+    [InlineData("  ANIMATOR!  ")]
+    [InlineData("Сцены   аниматора?")]
     public void DiscoverReadOnlyObjectSceneListing(string label)
     {
         var methods = McpReadOnlyMode.RegisteredToolMethods().ToList();
@@ -17,5 +17,7 @@ public sealed class AnimatorSceneDiscoveryAcceptance
         var route = Assert.Single(NativeActionTools.Search(label, active.ToolNames, new McpReadOnlyMode(true, methods)));
         Assert.Equal("animator_list_scenes", route.Tool);
         Assert.Equal("available", route.Status);
+        Assert.Contains("selectionCount", route.Parameters);
+        Assert.Contains("sceneId", route.Parameters);
     }
 }
