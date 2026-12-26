@@ -48,6 +48,12 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Export DWF", "dwf|3d dwf|3d dwf dwfx|экспорт dwf|экспорт 3d dwf|export 3d dwf", "save_document_as",
             "path required (absolute .dwf, existing directory), exportDwf=true, overwrite=false; immediate export, no preview; " +
             "DWF subset of 3D DWF/DWFx only, no DWFx; omit embedTextures/fileVersion; verify path, format and fileSizeBytes"),
+        new("Create Animator scene", "создать сцену аниматора|создай сцену аниматора|анимировать выделение|animate selection", "animator_create_scene",
+            "name and 2..100 keyframes required (timeSeconds, xMm/yMm/zMm in mm); zero first key, increasing finite times; " +
+            "Navisworks 2026/2027 only, 2024/2025 fail; apply=false previews current selection; " +
+            "confirm then apply=true with matching previewToken on the same host/document/selection/name/keys within 2 minutes; " +
+            "one pending preview per host; changed selection requires a new preview; duplicate names, missing/expired/replayed tokens fail; " +
+            "on timeout inspect last_operation_status, never retry; verify applied/verified then separately animator_list_scenes; no automatic saving or playback"),
         new("Animator", "аниматор|сцены аниматора|покажи сцены аниматора|список сцен аниматора|анимация объектов|" +
             "animator scenes|list animator scenes|show animator scenes|object animation scenes", "animator_list_scenes",
             "offset=0, limit=50 (1..100); read-only scene identity, no panel activation, playback or edits; " +
