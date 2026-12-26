@@ -457,6 +457,17 @@ namespace NavisHelper.Agent.Services
                 ExcludedResultCount = exclusion.ExcludedCount,
                 LargeStatusChangeThreshold = LargeClashStatusChangeThreshold,
             };
+            Dictionary<Guid, string> bepComments = null;
+            if (request.Bep != null)
+            {
+                var review = PreviewClashBep(document, tests, request, out bepComments);
+                response.BepEvidence = review.BepEvidence;
+                response.BepPreviewToken = review.BepPreviewToken;
+                response.BepCounts = review.BepCounts;
+                targets = targets.Where(t => bepComments.ContainsKey(t.Guid)).ToList();
+                response.AffectedResultCount = targets.Count;
+                if (targets.Count == 0) { response.Message = "No authorized BEP matches. No changes applied."; return response; }
+            }
             foreach (var target in targets)
             {
                 var transition = target.Status + " -> " + status;
@@ -480,13 +491,77 @@ namespace NavisHelper.Agent.Services
 
             using (var transaction = document.BeginTransaction("NavisHelper MCP Clash Status"))
             {
-                ClashWorkflowService.ApplyResultUpdates(testsData, targets, status, request.AssignedTo, request.Comment);
+                if (bepComments == null)
+                    ClashWorkflowService.ApplyResultUpdates(testsData, targets, status, request.AssignedTo, request.Comment);
+                else
+                    foreach (var target in targets)
+                        ClashWorkflowService.ApplyResultUpdates(testsData, new[] { target }, status, request.AssignedTo, bepComments[target.Guid]);
+                if (request.Bep != null)
+                {
+                    int verifiedTestIndex;
+                    var actual = ClashWorkflowService.EnumerateResults(ResolveRequiredClashTestHandle(
+                        ClashApiCompat.GetClashTests(clash).ToList(), request.TestHandle, out verifiedTestIndex)).ToDictionary(r => r.Guid);
+                    if (targets.Any(t => !actual.ContainsKey(t.Guid) || actual[t.Guid].Status != status ||
+                        actual[t.Guid].Comments?.Any(c => c.Body?.Replace("\r\n", "\n") == bepComments[t.Guid].Replace("\r\n", "\n")) != true))
+                        throw new AgentCommandException(ErrorCodes.CommandFailed, "BEP status or comment verification failed; transaction not committed.");
+                }
                 transaction.Commit();
             }
             response.Applied = true;
             response.Message = "Updated " + targets.Count.ToString(CultureInfo.InvariantCulture) + " clash result(s).";
             return response;
         }
+
+        private static ClashSetStatusResponse PreviewClashBep(Document document, IList<ClashTest> tests,
+            ClashSetStatusRequest request, out Dictionary<Guid, string> comments)
+        {
+            int testIndex;
+            var test = ResolveRequiredClashTestHandle(tests, request.TestHandle, out testIndex);
+            var indexed = BuildIndexedClashResults(test, testIndex).ToDictionary(r => r.Result.Guid, r => r.Handle);
+            if (test.Guid == Guid.Empty || indexed.ContainsKey(Guid.Empty))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "BEP review requires unique test and result identities.");
+            var rows = new List<ClashBepEvidence>();
+            var groups = BuildIndexedClashGroups(test, testIndex).Where(g =>
+                (request.GroupHandles ?? new List<string>()).Any(h => string.Equals(h?.Trim(), g.Handle, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (groups.Any(g => g.Group.Guid == Guid.Empty || !ClashWorkflowService.EnumerateResults(g.Group).Any()))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "BEP requires nonempty groups with stable identities.");
+            foreach (var group in groups)
+                foreach (var result in ClashWorkflowService.EnumerateResults(group.Group))
+                    rows.Add(new ClashBepEvidence
+                    {
+                        ResultHandle = indexed[result.Guid], GroupHandle = group.Handle, CurrentStatus = result.Status.ToString(),
+                        Item1Name = result.Selection1?.Count == 1 ? result.Selection1[0]?.DisplayName : null,
+                        Item2Name = result.Selection2?.Count == 1 ? result.Selection2[0]?.DisplayName : null,
+                        Fingerprint = ClashBepPlanner.Fingerprint(group.Group.Guid.ToString(), group.Path, result.Guid.ToString(),
+                            result.DisplayName, ClashReportService.GetClashAssignee(result.AssignedTo), BuildItemPath(result.Item1), BuildItemPath(result.Item2),
+                            BepItems(result.Selection1), BepItems(result.Selection2),
+                            result.Distance.ToString("R", CultureInfo.InvariantCulture), result.Center.ToString(),
+                            ClashBepPlanner.Fingerprint(result.Comments?.Select(c => c.Body).ToArray() ?? new string[0])),
+                    });
+            var context = ClashBepPlanner.Fingerprint(document.FileName,
+                System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(document).ToString(CultureInfo.InvariantCulture),
+                string.Join(",", document.Models.Select(m => m.Guid.ToString())), test.Guid.ToString(), test.DisplayName, test.TestType.ToString(),
+                BepSideFingerprint(document, test.SelectionA), BepSideFingerprint(document, test.SelectionB));
+            ClashSetStatusResponse review;
+            try
+            {
+                review = ClashBepPlanner.Preview(request,
+                    ClashToleranceUnitConverter.ToMillimeters(test.Tolerance, document.Units.ToString()), context, rows);
+            }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+            var byHandle = indexed.ToDictionary(r => r.Value, r => r.Key);
+            comments = review.BepEvidence.Where(r => ClashBepPlanner.IsAuthorized(request.Bep, r))
+                .ToDictionary(r => byHandle[r.ResultHandle], r => (ClashBepPlanner.Comment(r) +
+                    (string.IsNullOrWhiteSpace(request.Comment) ? "" : "\n" + request.Comment)).Trim());
+            return review;
+        }
+
+        private static string BepSideFingerprint(Document document, ClashSelection side) => ClashBepPlanner.Fingerprint(
+            side.SelfIntersect.ToString(), side.PrimitiveTypes.ToString(),
+            BepItems(side.Selection.GetSelectedItems(document)));
+        private static string BepItems(ModelItemCollection items) => items == null ? null :
+            ClashBepPlanner.Fingerprint(items.Select(item =>
+                ClashBepPlanner.Fingerprint(item.InstanceGuid.ToString(), BuildItemPath(item))).OrderBy(x => x, StringComparer.Ordinal).ToArray());
 
         public ClashGroupByProximityResponse ClashGroupByProximity(Document document, ClashGroupByProximityRequest request)
         {

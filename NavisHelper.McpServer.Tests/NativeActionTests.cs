@@ -708,6 +708,8 @@ public sealed class NativeActionTests
     [InlineData("Поворот", "transform_items", "operation=rotate")]
     [InlineData("Масштаб", "transform_items", "operation=scale")]
     [InlineData("Выполнить привязку элемента", "transform_items", "operation=snap")]
+    [InlineData("Проверка коллизий по BEP", "clash_set_status", "toleranceMm")]
+    [InlineData("Group clashes by properties", "clash_group_custom", "propertyPair")]
     [InlineData("Добавить ссылку", "item_hyperlinks", "operation=add")]
     [InlineData("Редактировать ссылки", "item_hyperlinks", "operation=edit")]
     public void WaveTwoLabelsHaveScopedHints(string label, string tool, string hint)

@@ -145,6 +145,7 @@ internal sealed class NavisworksClashResultTools : NavisworksToolBase
         [Description("Optional comment.")] string comment = "",
         [Description("False previews; true mutates.")] bool apply = false,
         [Description("Confirm >500 result changes.")] bool confirmLargeStatusChange = false,
+        [Description("Optional exact BEP group review: toleranceMm, rules, authorizedRuleIds, previewToken. Preview before apply.")] ClashBepReview bep = null,
         [Description("Host instance_id.")] string instanceId = "",
         [Description("Navisworks version.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -163,6 +164,7 @@ internal sealed class NavisworksClashResultTools : NavisworksToolBase
             Comment = comment,
             Apply = apply,
             ConfirmLargeStatusChange = confirmLargeStatusChange,
+            Bep = bep,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 
