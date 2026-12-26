@@ -26,6 +26,14 @@ internal sealed partial class HostBridgeClient
         QuantificationRequest request, CancellationToken cancellationToken, HostTargetOptions target = null) =>
         CallHostAsync<QuantificationResponse>(HostCommandNames.QuantificationListItems, request, cancellationToken, target);
 
+    public Task<TimelinerAnimationResponse> TimelinerBindAnimationAsync(
+        TimelinerAnimationRequest request, CancellationToken cancellationToken, HostTargetOptions target = null) =>
+        CallHostAsync<TimelinerAnimationResponse>(HostCommandNames.TimelinerBindAnimation, request, cancellationToken, target);
+
+    public Task<TimelinerSimulationResponse> TimelinerSimulateAnimationAsync(
+        TimelinerSimulationRequest request, CancellationToken cancellationToken, HostTargetOptions target = null) =>
+        CallHostAsync<TimelinerSimulationResponse>(HostCommandNames.TimelinerSimulateAnimation, request, cancellationToken, target);
+
     public Task<TimelinerListResponse> TimelinerListTasksAsync(
         TimelinerListRequest request, CancellationToken cancellationToken, HostTargetOptions target = null) =>
         CallHostAsync<TimelinerListResponse>(HostCommandNames.TimelinerListTasks, request, cancellationToken, target);

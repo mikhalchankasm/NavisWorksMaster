@@ -58,6 +58,14 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
             "animator_check_path", "sceneId, stationaryPaths (1..100 non-root index paths) and explicit instanceId required; steps=24 (2..100); " +
             "Navisworks 2026/2027; inspect evidence.pathCheck, positions, timing, initial contacts, candidates, complete and restored; " +
             "incomplete or unsupported evidence fails; no continuous clearance, fit between samples or engineering approval; never retry"),
+        new("Bind Animator scene", "привязать сцену к задаче", "timeliner_bind_animation",
+            "indexPath from timeliner_list_tasks and sceneId from animator_list_scenes, same host/document; reports,viewpoints profile; " +
+            "preview apply=false, inspect task/scene/prior link, explicitly confirm apply=true with previewToken (single use, 2 minutes); " +
+            "check applied/verified, re-preview to read back; persistent link, no replacement of a different link or saving; Manage 2026/2027; never retry"),
+        new("Simulate TimeLiner animation", "проверить движение по датам", "timeliner_simulate_animation",
+            "indexPath and linked sceneId required, steps=24 (2..50), same host/document; reports,viewpoints profile; " +
+            "transient planned simulation; inspect status, samples requestedDate/observedDate/taskActive/displacement, geometryCount and restored; " +
+            "one enabled Scale link and one object translation, no active user simulation; Manage 2026/2027; no clearance claim or saving; never retry"),
         new("Play Animator scene", "воспроизвести сцену аниматора|воспроизведи сцену аниматора", "animator_play_scene",
             "sceneId required from animator_list_scenes on the same unchanged host/document; steps=24 (2..100); " +
             "Navisworks 2026/2027 only, 2024/2025 fail; immediate stepped playback of one explicit object translation track; " +

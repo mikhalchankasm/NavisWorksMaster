@@ -134,6 +134,28 @@ over 1 second and return over the next second. Preview first; apply only after m
    After timeout/disconnect inspect `last_operation_status`; never retry uncertain playback.
    Native behavior requires an agreed L3 window; offline tests do not establish feasibility.
 
+### Recipe: bind an Animator scene and check dated TimeLiner motion
+
+1. Enable `--tools=reports,viewpoints` with read-only off. Choose one Manage 2026/2027
+   host/document, keeping `instanceId=HOST` on every call. Discover with
+   `find_navisworks_action(query="Bind Animator scene")` / `"Привязать сцену к задаче"`
+   and `"Simulate TimeLiner animation"` / `"Проверить движение по датам"`.
+2. Call `timeliner_list_tasks(instanceId=HOST)` and `animator_list_scenes(instanceId=HOST)`;
+   finish paging and check availability. Choose exact `TASK_PATH` and fresh `SCENE_ID`;
+   inspect names, dates and scene kinds. Duplicate names are not identities.
+3. Call `timeliner_bind_animation(indexPath=TASK_PATH, sceneId=SCENE_ID, instanceId=HOST)`.
+   Review `available/reason`, `task`, `scene`, `priorSceneName/priorBehavior`. Obtain explicit
+   confirmation for this persistent link, then call the same tool with `apply=true` and
+   its `previewToken` within 2 minutes. Tokens are single use; different links cannot be replaced.
+4. Require `applied/verified`; re-preview the same pair to reread `readbackBehavior`.
+   Call `timeliner_simulate_animation(indexPath=TASK_PATH, sceneId=SCENE_ID, steps=24,
+   instanceId=HOST)` (2..50). Require one enabled Scale link, one object translation,
+   planned view, no user simulation and room for dates 1 second before/after the task.
+5. Inspect `status`, `geometryCount`, `samples` requested/observed dates, task activity,
+   displacement and `restored`. Report `unobserved_motion` honestly. No save or clearance
+   claim. After errors/cancellation report the failure; after timeout/disconnect inspect
+   `last_operation_status`, never retry an uncertain bind/simulation. Runtime proof awaits L3.
+
 ### Recipe: inspect Quantification Workbook items
 
 1. Discover with `find_navisworks_action(query="Quantification Workbook")`,

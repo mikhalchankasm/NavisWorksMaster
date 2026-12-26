@@ -137,6 +137,7 @@ More in [security and compatibility](docs/SECURITY_AND_COMPATIBILITY.md).
 | Read product details, the comparison and verification results | [Project details](docs/reference/PROJECT_DETAILS.md) |
 | Create a saved viewpoint animation from a route | [viewpoint_animation contract](docs/MCP_TOOL_CONTRACTS.md#viewpoint_animation) |
 | Check an animation export and list the exporter's options | [viewpoint_animation_export contract](docs/MCP_TOOL_CONTRACTS.md#viewpoint_animation_export) |
+| Bind an Animator scene to a task and check dated motion | [TimeLiner workflow](docs/MCP_CLIENT_GUIDE.md#recipe-bind-an-animator-scene-and-check-dated-timeliner-motion) |
 | Copy a ready-made fly-through, section tour or clash walkthrough request, with quality presets and MP4 compression | [animation prompts (Russian and English)](docs/prompts/animation/README.md) |
 
 </details>
@@ -146,7 +147,7 @@ More in [security and compatibility](docs/SECURITY_AND_COMPATIBILITY.md).
 <details>
 <summary>Tool count, contracts, architecture, building</summary>
 
-The source registers **167 distinct MCP tools** (53 read-only). `scripts/check_mcp_command_catalog.py` derives their names from the 167 `[McpServerTool]` methods and verifies the generated 167-row index. Inputs, outputs and limits of every tool are in the [tool contracts](docs/MCP_TOOL_CONTRACTS.md); the design is in the [architecture](docs/MCP_ARCHITECTURE.md). Building and contributing: [Contributing](CONTRIBUTING.md) and the [build rules](BUILD_BUNDLE_RULES.md).
+The source registers **169 distinct MCP tools** (53 read-only). `scripts/check_mcp_command_catalog.py` derives their names from the 169 `[McpServerTool]` methods and verifies the generated 169-row index. Inputs, outputs and limits of every tool are in the [tool contracts](docs/MCP_TOOL_CONTRACTS.md); the design is in the [architecture](docs/MCP_ARCHITECTURE.md). Building and contributing: [Contributing](CONTRIBUTING.md) and the [build rules](BUILD_BUNDLE_RULES.md).
 
 </details>
 

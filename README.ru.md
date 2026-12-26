@@ -137,6 +137,7 @@ Start-Process $installer -Wait
 | Подробности о продукте, сравнение, проверки | [Подробности о проекте](docs/reference/PROJECT_DETAILS.ru.md) |
 | Создать анимацию из сохранённых точек маршрута | [Контракт viewpoint_animation](docs/MCP_TOOL_CONTRACTS.md#viewpoint_animation) |
 | Проверить экспорт анимации и узнать опции экспортёра | [Контракт viewpoint_animation_export](docs/MCP_TOOL_CONTRACTS.md#viewpoint_animation_export) |
+| Привязать сцену Animator к задаче и проверить движение по датам | [Сценарий TimeLiner](docs/MCP_CLIENT_GUIDE.md#recipe-bind-an-animator-scene-and-check-dated-timeliner-motion) |
 | Взять готовый запрос: облёт трассы, обход с подрезами, проход по коллизиям, с пресетами качества и сжатием в MP4 | [Готовые запросы для анимации](docs/prompts/animation/README.md) |
 
 </details>
@@ -146,7 +147,7 @@ Start-Process $installer -Wait
 <details>
 <summary>Число инструментов, контракты, архитектура, сборка</summary>
 
-В исходниках зарегистрировано **167 разных MCP-инструментов**. `scripts/check_mcp_command_catalog.py` выводит их имена из 167 методов `[McpServerTool]` и проверяет сгенерированный индекс из 167 строк. Входы, выходы и ограничения каждого описаны в [контрактах инструментов](docs/MCP_TOOL_CONTRACTS.md), устройство — в [архитектуре](docs/MCP_ARCHITECTURE.md). Сборка и правила вклада — в [Contributing](CONTRIBUTING.md) и [правилах сборки](BUILD_BUNDLE_RULES.md).
+В исходниках зарегистрировано **169 разных MCP-инструментов**. `scripts/check_mcp_command_catalog.py` выводит их имена из 169 методов `[McpServerTool]` и проверяет сгенерированный индекс из 169 строк. Входы, выходы и ограничения каждого описаны в [контрактах инструментов](docs/MCP_TOOL_CONTRACTS.md), устройство — в [архитектуре](docs/MCP_ARCHITECTURE.md). Сборка и правила вклада — в [Contributing](CONTRIBUTING.md) и [правилах сборки](BUILD_BUNDLE_RULES.md).
 
 </details>
 
