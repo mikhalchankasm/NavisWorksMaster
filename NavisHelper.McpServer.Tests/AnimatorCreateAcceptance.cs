@@ -54,7 +54,12 @@ public class AnimatorCreateAcceptance
         var options = NavisHelper.McpServer.Services.HostBridgeClient.RequestJsonOptions;
         var wire = System.Text.Json.JsonSerializer.Serialize(request, options);
         using var json = System.Text.Json.JsonDocument.Parse(wire);
-        foreach (var key in new[] { "timeSeconds", "xMm", "yMm", "zMm" }) Assert.True(json.RootElement.GetProperty("keyframes")[0].TryGetProperty(key, out _));
+        var first = json.RootElement.GetProperty("keyframes")[0];
+        foreach (var key in new[] { "time_seconds", "x_mm", "y_mm", "z_mm" })
+            Assert.True(first.TryGetProperty(key, out _), key);
+        var client = System.Text.Json.JsonSerializer.SerializeToElement(request.Keyframes[0], System.Text.Json.JsonSerializerOptions.Web);
+        foreach (var key in new[] { "timeSeconds", "xMm", "yMm", "zMm" })
+            Assert.True(client.TryGetProperty(key, out _), key);
         var restored = Newtonsoft.Json.JsonConvert.DeserializeObject<AnimatorCreateRequest>(wire,
             NavisHelper.Agent.Host.HostRequestJsonParser.CreateJsonSettings())!;
         Assert.Equal(request.Keyframes[99].YMm, restored.Keyframes[99].YMm);
