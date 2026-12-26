@@ -7,6 +7,7 @@ using System.Text;
 using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.Interop;
 using NavisHelper.Agent.Contracts;
+using NavisHelper.Agent.Services;
 
 namespace NavisHelper.Agent.Host
 {

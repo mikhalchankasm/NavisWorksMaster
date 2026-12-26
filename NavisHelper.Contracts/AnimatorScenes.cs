@@ -38,8 +38,10 @@ namespace NavisHelper.Agent.Contracts
     {
         public static string Classify(int selectionCount, int cameraCount, int sectionCount, int unknownCount)
         {
-            if (selectionCount < 0 || cameraCount < 0 || sectionCount < 0 || unknownCount < 0)
-                throw new ArgumentOutOfRangeException(nameof(selectionCount));
+            if (selectionCount < 0) throw new ArgumentOutOfRangeException(nameof(selectionCount));
+            if (cameraCount < 0) throw new ArgumentOutOfRangeException(nameof(cameraCount));
+            if (sectionCount < 0) throw new ArgumentOutOfRangeException(nameof(sectionCount));
+            if (unknownCount < 0) throw new ArgumentOutOfRangeException(nameof(unknownCount));
             if (unknownCount > 0) return "unknown";
             var kinds = (selectionCount > 0 ? 1 : 0) + (cameraCount > 0 ? 1 : 0) + (sectionCount > 0 ? 1 : 0);
             return kinds > 1 ? "mixed" : selectionCount > 0 ? "object" : cameraCount > 0 ? "camera" : sectionCount > 0 ? "section" : "unknown";
@@ -143,7 +145,7 @@ namespace NavisHelper.Agent.Contracts
                 return new AnimatorScenesResponse { Status = rows.Count == 0 ? "empty" : "ok", Total = rows.Count,
                     Scenes = rows.GetRange(start, end - start), HasMore = end < rows.Count, NextOffset = end < rows.Count ? (int?)end : null };
             }
-            catch (Exception ex) when (ex is InvalidOperationException || ex is NotSupportedException || ex is InvalidDataException
+            catch (Exception ex) when (ex is ArgumentException || ex is MissingMemberException || ex is InvalidOperationException || ex is NotSupportedException || ex is InvalidDataException
                 || ex is ExternalException || ex is TypeLoadException || ex is TypeInitializationException || ex is DllNotFoundException
                 || ex is EntryPointNotFoundException || ex is BadImageFormatException || ex is FileNotFoundException || ex is FileLoadException)
             {

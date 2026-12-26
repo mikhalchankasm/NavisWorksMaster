@@ -57,6 +57,7 @@ public sealed class AnimatorSceneTests
         var unavailable = AnimatorSceneQuery.List(request, () => throw new NotSupportedException("private data"));
         Assert.Equal("unavailable", unavailable.Status);
         Assert.DoesNotContain("private data", unavailable.Message);
+        Assert.Equal("unavailable", AnimatorSceneQuery.List(request, () => throw new ArgumentException("Invalid saved item")).Status);
         Assert.Empty(unavailable.Scenes);
         var unknown = AnimatorSceneQuery.List(request, () => [Row(0)]);
         Assert.Equal("ok", unknown.Status);
@@ -128,7 +129,7 @@ public sealed class AnimatorSceneTests
     public void TracksUseItemEqualityAndNearestSceneWhileOpaqueGroupsAndCyclesStaySafe()
     {
         var parents = new Dictionary<string, string> { ["selection"] = "folder", ["folder"] = new string('a', 1), ["selection2"] = "opaque",
-            ["camA"] = "a", ["camB"] = "b", ["b"] = "a", ["section"] = "c" };
+            ["camA"] = "a", ["camB"] = "b", ["b"] = "a", ["section"] = "c", ["opaque"] = "c" };
         var children = new Dictionary<string, IEnumerable<string>> { ["a"] = ["folder", "camA", "b"],
             ["folder"] = ["selection"], ["b"] = ["camB"], ["c"] = ["opaque", "section"], ["opaque"] = ["selection2"] };
         AnimatorScenesResponse Read() => AnimatorSceneQuery.List(new(), () => AnimatorSceneSnapshot.Read<string>(["a", "b", "c"],
