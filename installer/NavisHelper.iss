@@ -1,7 +1,7 @@
 #define AppName "NavisHelper"
 #define AutoConfigureClients "claude-code,codex,cursor,opencode,kimi,zcode,antigravity,deepseek,qwen"
 #ifndef AppVersion
-#define AppVersion "2.45.0.0"
+#define AppVersion "2.46.0.0"
 #endif
 #ifndef SourceDir
 #define SourceDir "..\artifacts\distribution\NavisHelper-full-win-x64-framework-dependent-installer-source"
