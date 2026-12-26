@@ -4,6 +4,13 @@ using NavisHelper.Agent.Services;
 
 namespace NavisHelper.Agent.Host
 {
+    internal static class TimelinerAnimationHandler
+    {
+        internal static TimelinerAnimationResponse Execute(Document document, TimelinerAnimationRequest request)
+        {
+            return new TimelinerAnimationResponse { Reason = "TimeLiner animation binding requires Navisworks Manage 2026 or 2027." };
+        }
+    }
     // Included instead of the native writer in SDK targets without the Animator assembly.
     internal static class AnimatorCreateHandler
     {
