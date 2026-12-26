@@ -24,7 +24,8 @@ namespace NavisHelper.Agent.Services
         public static void VerifyMembership(ClashTest test, string name, IList<ClashResult> expected)
         {
             var group = FindGroup(test, name);
-            if (group == null || !string.Equals(group.DisplayName, name, StringComparison.Ordinal) ||
+            // Resolve the same destination as FindOrCreateGroup, including numbered existing groups.
+            if (group == null ||
                 !EnumerateClashResultLocations(group).Select(r => r.Result.Guid).OrderBy(g => g)
                     .SequenceEqual(expected.Select(r => r.Guid).OrderBy(g => g)))
                 throw new InvalidOperationException("Property pair group membership readback failed.");

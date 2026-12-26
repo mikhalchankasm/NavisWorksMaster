@@ -19,6 +19,14 @@ public sealed class ClashGroupPropertyPairTests
     };
 
     [Fact]
+    public void ExistingPairDestinationCanKeepItsNumberAndCase()
+    {
+        const string existing = "42 - MODEL + Layer";
+        Assert.Equal(existing, ClashGroupNameHelper.FindMatchingGroupName(new[] { existing }, "Model + Layer"));
+        Assert.Null(ClashGroupNameHelper.FindMatchingGroupName(new[] { existing }, "Model + Other"));
+    }
+
+    [Fact]
     public void ClashGroupPropertyPairAccountsFor7804ResultsWithoutMutatingInput()
     {
         var rows = Enumerable.Range(1, 7804).Select(i =>
