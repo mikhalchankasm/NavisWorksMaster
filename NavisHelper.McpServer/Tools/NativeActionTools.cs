@@ -55,7 +55,7 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
             "one pending preview per host; changed selection requires a new preview; duplicate names, missing/expired/replayed tokens fail; " +
             "on timeout inspect last_operation_status, never retry; verify applied/verified then separately animator_list_scenes; no automatic saving or playback"),
         new("Play Animator scene", "воспроизвести сцену аниматора|воспроизведи сцену аниматора", "animator_play_scene",
-            "sceneId from animator_list_scenes on the same unchanged host/document required; steps=24 (2..100); " +
+            "sceneId required from animator_list_scenes on the same unchanged host/document; steps=24 (2..100); " +
             "Navisworks 2026/2027 only, 2024/2025 fail; immediate stepped playback of one explicit object translation track; " +
             "inspect samples, geometryCount, peakMm and movementObserved for actual motion, endMm for final displacement, restored for post-stop restoration; " +
             "no panel activation, selection change, movie, real-time player, clearance test or saving; never retry an uncertain playback"),
