@@ -614,7 +614,14 @@ namespace NavisHelper.Agent.Services
                 Truncated = index.Candidates.Count > limit,
                 Items = index.Candidates
                     .Take(limit)
-                    .Select(candidate => ToRootItemInfo(candidate, includeAliases))
+                    .Select(candidate =>
+                    {
+                        var info = ToRootItemInfo(candidate, includeAliases);
+                        if (info.Depth == 0)
+                            info.ModelIndex = Enumerable.Range(0, document.Models.Count)
+                                .Where(i => document.Models[i].RootItem.Equals(candidate.Item)).Select(i => (int?)i).SingleOrDefault();
+                        return info;
+                    })
                     .ToList(),
             };
 

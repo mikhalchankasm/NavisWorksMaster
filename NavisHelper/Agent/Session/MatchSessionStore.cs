@@ -14,6 +14,7 @@ namespace NavisHelper.Agent.Session
         private readonly Dictionary<string, Entry> _entries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         private readonly MatchHandleLedger _ledger = new MatchHandleLedger();
         private long _sequence;
+        internal string Generation { get; private set; } = Guid.NewGuid().ToString("N");
 
         public string Add(IList<ModelItem> items)
         {
@@ -66,6 +67,7 @@ namespace NavisHelper.Agent.Session
                 foreach (var handle in _entries.Keys)
                     _ledger.RecordCleared(handle);
                 _entries.Clear();
+                Generation = Guid.NewGuid().ToString("N");
             }
         }
 

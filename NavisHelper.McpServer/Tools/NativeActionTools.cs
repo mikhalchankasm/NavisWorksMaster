@@ -170,7 +170,9 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Point visibility", "точки|points", "set_view_display_settings", "primitives={points: boolean}, apply=false"),
         new("Snap point visibility", "точки привязки|snap points", "set_view_display_settings", "primitives={snapPoints: boolean}, apply=false"),
         new("Text visibility", "текст|отображение текста|text visibility", "set_view_display_settings", "primitives={text: boolean}, apply=false"),
-        new("Compare items", "сравнение|сравнить|сравнить объекты|compare", "compare_items", "leftHandle and rightHandle required, apply=false"),
+        new("Compare items", "сравнение|сравнить|сравнить объекты|compare", "compare_items",
+            "leftHandle/rightHandle OR leftRootIndex/rightRootIndex (list_root_items depth-0 modelIndex) OR useSelection=true (exactly two); " +
+            "apply=false; resultKind=different|unmatched, side=left|right for pages; continue with nextOffset and fingerprint"),
         new("Current viewpoint", "текущая точка обзора|информация о текущей точке обзора|viewpoint|точка обзора", "current_viewpoint_info",
             "read available current camera properties; missing fields remain unknown"),
         new("Save viewpoint", "сохрани точку обзора|сохранить точку обзора|save current viewpoint", "create_viewpoint",

@@ -796,12 +796,29 @@ the active measure tool or add annotations. Use measure_min_distance for clearan
 
 ## `compare_items`
 
-Preview a native comparison of two distinct single-item handles. Choose matchBy
+Preview a native comparison of two distinct single-item handles (legacy mode),
+two roots by `leftRootIndex`/`rightRootIndex` (zero-based active `document.Models`
+order, from `list_root_items` depth-0 rows' `modelIndex`; depth-1 rows have null), or `useSelection=true` with exactly
+two selected items in selection enumeration order. Modes are mutually exclusive;
+indices distinguish duplicate root names. `left`/`right` return actual input names
+and identifiers (slash-separated SDK index paths within this document). Choose matchBy
 (name, unique_id, geometry) and compare criteria (geometry, properties by default,
 or name, type, transform and material overrides). Counts for matched, unmatched
 and different are ordered left, right. No saved sets or material changes.
 Select different or unmatched with apply to replace selection on both sides
 (1–5000 items). Preview runs the comparison. The native call cannot be interrupted.
+`resultKind=none` (default) keeps the fast count path without walking results.
+For inspection, request `resultKind=different|unmatched`, `side=left|right`,
+`offset=0`, `pageSize=100` (1–200). `rows` contain identifiers, names and current
+single-item `handle` values usable by existing item tools; handle TTL/eviction apply.
+`total`, `truncated`, `nextOffset` describe only that side and kind, independently
+of asymmetric counts. Continue with `nextOffset` and the returned `fingerprint`.
+Each call reruns comparison; input identity, criteria or result membership/order
+changes reject continuation as `StaleMatchReference` before selection changes.
+Restart at offset zero without a fingerprint. Pages never infer partner links or
+field-level reasons. Native collections are inspected before disposal, not cached.
+Offline coverage does not establish parity with the native Compare dialog; L3
+must compare both sides using the same two files and options in an agreed window.
 
 ## `find_items`
 
