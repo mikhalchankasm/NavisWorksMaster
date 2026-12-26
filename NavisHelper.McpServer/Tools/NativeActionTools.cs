@@ -120,6 +120,10 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
             "confirmLargeReport above 10000 filtered clashes only after user confirmation"),
         new("Clash report status", "статус отчета по коллизиям|состояние отчета по коллизиям|статус формирования отчета|report progress", "clash_report_status",
             "optional operationId; empty reads active or last clash report; read-only, does not generate a report or change result status"),
+        new("Group clashes by properties", "группировка коллизий по свойствам|сгруппировать коллизии по свойствам|group clashes by property", "clash_group_custom",
+            "testHandle, propertyPair with independent categoryA/propertyA and categoryB/propertyB; preview then use expectedPlanSha256"),
+        new("Review BEP rules", "правила bep|проверка коллизий по bep|проверить коллизии по bep|bep review", "clash_set_status",
+            "scope=group, testHandle, groupHandles, status and bep with toleranceMm and rules; preview with explicitly authorizedRuleIds before apply with bep.previewToken"),
         new("Set clash status", "изменить статус коллизий|задать статус коллизий|change clash status", "clash_set_status",
             "scope required (results, group or test), status required (New, Active, Reviewed, Approved or Resolved); " +
             "fresh testHandle and resultHandles/resultNames, groupHandles or testHandles for chosen scope; apply=false; confirmLargeStatusChange for >500 changes"),

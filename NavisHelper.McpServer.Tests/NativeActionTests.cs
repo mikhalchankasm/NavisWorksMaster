@@ -691,6 +691,8 @@ public sealed class NativeActionTests
 
     [Theory]
     [InlineData("Сравнение", "compare_items", "leftHandle")]
+    [InlineData("Проверка коллизий по BEP", "clash_set_status", "toleranceMm")]
+    [InlineData("Group clashes by properties", "clash_group_custom", "propertyPair")]
     [InlineData("Поверхности", "set_view_display_settings", "triangles")]
     [InlineData("Линии", "set_view_display_settings", "lines")]
     [InlineData("Точки", "set_view_display_settings", "points")]

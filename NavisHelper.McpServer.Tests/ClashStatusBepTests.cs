@@ -23,6 +23,8 @@ public sealed class ClashStatusBepTests
         var request = Request();
         request.Bep.Rules.Add(Rule("BEP-5", "Waterproofing"));
         request.Bep.AuthorizedRuleIds.Clear();
+        Assert.Empty(new ClashBepReview().AuthorizedRuleIds);
+        Assert.NotEqual(true, request.Apply);
         var result = Preview(request, Row(), Row("Waterproofing", "clash-result:1:2", "clash-group:1:2"));
         Assert.False(result.Applied);
         Assert.Equal(0, result.AffectedResultCount);
