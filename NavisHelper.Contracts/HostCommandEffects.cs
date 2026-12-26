@@ -18,6 +18,7 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.TimelinerListTasks, false },
                 { HostCommandNames.TimelinerExportCsv, true },
                 { HostCommandNames.TimelinerBindAnimation, true },
+                { HostCommandNames.TimelinerSimulateAnimation, false },
                 { HostCommandNames.PrintCurrentView, true },
                 { HostCommandNames.CustomPropertiesSet, true },
                 { HostCommandNames.FindItems, false },

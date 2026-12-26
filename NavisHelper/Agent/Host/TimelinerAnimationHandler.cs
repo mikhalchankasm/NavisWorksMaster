@@ -10,6 +10,102 @@ using NavisHelper.Agent.Services;
 
 namespace NavisHelper.Agent.Host
 {
+    internal static class TimelinerSimulationHandler
+    {
+        internal static TimelinerSimulationResponse Execute(Document document, TimelinerSimulationRequest request)
+        {
+            try { return Run(document, request); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+            catch (NotSupportedException) { throw new AgentCommandException(ErrorCodes.CommandFailed, "Native TimeLiner simulation is unavailable."); }
+        }
+        private static TimelinerSimulationResponse Run(Document document, TimelinerSimulationRequest request)
+        {
+            TimelinerSimulation.Validate(request);
+            if (document == null || document.IsDisposed || document.IsClear)
+                throw new AgentCommandException(ErrorCodes.NoActiveDocument, "TimeLiner requires an active document.");
+            var timeliner = DocumentTimeliner.TimelinerInstance(document);
+            var helper = LcTlSimulationHelper.Instance;
+            if (timeliner == null || helper == null) throw new NotSupportedException();
+            var state = helper.GetSimulationState();
+            if (helper.IsGUIActive() || state != LcTlSimulationHelperSimulationState.eSTOPPED_AT_START)
+                throw new InvalidOperationException("TimeLiner simulation is already active or busy.");
+            TimelinerTask task = null;
+            var tasks = timeliner.Tasks.Cast<TimelinerTask>();
+            var remaining = 10000;
+            foreach (var segment in request.IndexPath.Split('/'))
+            {
+                AnimatorSceneQuery.CheckDeadline();
+                var slot = int.Parse(segment, CultureInfo.InvariantCulture);
+                if (slot >= remaining) throw new ArgumentException("TimeLiner lookup exceeds 10000 tasks.");
+                remaining -= slot + 1;
+                task = tasks.ElementAtOrDefault(slot);
+                if (task == null) throw new ArgumentException("TimeLiner task indexPath does not exist.");
+                tasks = task.Children.Cast<TimelinerTask>();
+            }
+            var measure = AnimatorPlayHandler.Prepare(document, new AnimatorPlayRequest { SceneId = request.SceneId }, out var scene, out _, out var count, out _);
+            if (!task.IsEnabled || task.AnimationPath == null || task.AnimationPath.IsNull || !Equals(document.ResolveReference(task.AnimationPath), scene) ||
+                task.AnimationBehavior != AnimationBehavior.Scale)
+                throw new InvalidOperationException("TimeLiner animation link is missing, stale, disabled or not Scale.");
+            var pending = new Stack<TimelinerTask>();
+            var visited = new HashSet<TimelinerTask>();
+            void Add(IEnumerable<TimelinerTask> children)
+            {
+                foreach (var child in children)
+                {
+                    AnimatorSceneQuery.CheckDeadline();
+                    if (pending.Count + visited.Count >= 10000) throw new ArgumentException("TimeLiner tree is too large.");
+                    pending.Push(child);
+                }
+            }
+            Add(timeliner.Tasks.Cast<TimelinerTask>());
+            while (pending.Count > 0)
+            {
+                AnimatorSceneQuery.CheckDeadline();
+                var other = pending.Pop();
+                if (!visited.Add(other) || visited.Count > 10000) throw new ArgumentException("TimeLiner tree is too large or cyclic.");
+                if (!Equals(other, task) && other.IsEnabled && other.AnimationPath != null && !other.AnimationPath.IsNull)
+                    throw new InvalidOperationException("Another TimeLiner animation could drive motion.");
+                Add(other.Children.Cast<TimelinerTask>());
+            }
+            using (var player = new LcAnPlayer(document.State))
+            {
+                var engine = player.GetEngine();
+                if (engine == null) throw new NotSupportedException();
+                if (engine.IsActive() || engine.IsPlaying()) throw new InvalidOperationException("Animator is already active or busy.");
+                var time = helper.GetSimulationTime();
+                var view = helper.GetViewType();
+                using (HostRequestDeadline.BeginWithCap(15000))
+                {
+                    var result = TimelinerSimulation.Run(request, task.PlannedStartDate, task.PlannedEndDate,
+                        () =>
+                        {
+                            helper.SetGUIActive(true);
+                            helper.Pause();
+                            if (helper.GetViewType() != LcTlSimulationHelperViewType.ePLANNED || !helper.GetTimeControlsValid())
+                                throw new NotSupportedException();
+                            return Tuple.Create(helper.GetStartTime(), helper.GetEndTime());
+                        },
+                        date =>
+                        {
+                            helper.SetSimulationTime(date);
+                            var observed = helper.GetSimulationTime();
+                            return new TimelinerSimulationSample { ObservedDate = observed,
+                                TaskActive = helper.IsActiveTask(task), Displacement = measure(false) };
+                        },
+                        () => { try { helper.Stop(); } finally { helper.SetGUIActive(false); } },
+                        () =>
+                        {
+                            measure(true);
+                            return !helper.IsGUIActive() && helper.GetSimulationState() == state && helper.GetSimulationTime() == time &&
+                                helper.GetViewType() == view && !engine.IsActive() && !engine.IsPlaying();
+                        });
+                    result.GeometryCount = count;
+                    return result;
+                }
+            }
+        }
+    }
+
     internal static class TimelinerAnimationHandler
     {
         private static readonly TimelinerAnimationPreview Preview = new TimelinerAnimationPreview();
