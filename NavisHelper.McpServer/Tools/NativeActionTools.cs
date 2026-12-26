@@ -54,6 +54,10 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
             "confirm then apply=true with matching previewToken on the same host/document/selection/name/keys within 2 minutes; " +
             "one pending preview per host; changed selection requires a new preview; duplicate names, missing/expired/replayed tokens fail; " +
             "on timeout inspect last_operation_status, never retry; verify applied/verified then separately animator_list_scenes; no automatic saving or playback"),
+        new("Check Animator path", "проверить препятствия на пути насоса|проверка пересечений при демонтаже|проверка пересечений при монтаже",
+            "animator_check_path", "sceneId, stationaryPaths (1..100 non-root index paths) and explicit instanceId required; steps=24 (2..100); " +
+            "Navisworks 2026/2027; inspect evidence.pathCheck, positions, timing, initial contacts, candidates, complete and restored; " +
+            "incomplete or unsupported evidence fails; no continuous clearance, fit between samples or engineering approval; never retry"),
         new("Play Animator scene", "воспроизвести сцену аниматора|воспроизведи сцену аниматора", "animator_play_scene",
             "sceneId required from animator_list_scenes on the same unchanged host/document; steps=24 (2..100); " +
             "Navisworks 2026/2027 only, 2024/2025 fail; immediate stepped playback of one explicit object translation track; " +

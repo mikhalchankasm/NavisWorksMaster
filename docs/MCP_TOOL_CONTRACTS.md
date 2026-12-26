@@ -64,6 +64,31 @@ activate Animator, change view/selection/document, play or edit scenes, or prove
 motion, simulation or clearance. `viewpoint_animation` keeps its existing camera
 animation contract. Native API/version support and L3 acceptance belong to #1144.
 
+## `animator_check_path`
+
+Transient `View` effect in `viewpoints`; hidden/refused in read-only mode. Requires
+Navisworks 2026/2027 and #1165 host support. Inputs: fresh `sceneId`, required explicit
+`instanceId` (no automatic selection or doc/title aliases), `stationaryPaths` (1..100
+canonical non-root index paths such as `0/2/4`), `steps=24` (2..100 intervals),
+`navisworksVersion=""`. Keep the document unchanged between discovery and this call.
+Uses the existing playback bridge with explicit stationary scope; legacy playback is unchanged.
+
+Returns JSON `{ok, errorCode, message, evidence}`; `evidence` is the complete
+`AnimatorPlayResponse`, including measured positions/times and `pathCheck` with
+`method`, `coverage`, moving/stationary leaf paths, pair/triangle counts, `samples`,
+`complete` and `restored`. Path samples contain `timeSeconds`, `intersections` and
+`candidates`; each pair has `movingPath`, `stationaryPath`, `initialIntersection`.
+Candidates are never confirmed intersections. Both endpoints are included (steps+1 samples).
+Missing/old-host, incomplete, mismatched scene/scope/timing or unverified restoration
+returns MCP `isError=true`, `ok=false`, retaining available evidence, including restoration flags.
+Runtime errors and cancellation propagate without retries. Inspect `last_operation_status`
+after timeout/disconnect; never retry uncertain playback. Native L3 acceptance is pending.
+
+Surface triangles only, with 1e-6 mm projection tolerance; limits are 10,000 pair-samples,
+32,768 total triangles, 8,192 triangles per leaf and 2,000,000 work units. Unsupported or
+incomplete checks fail. Samples establish neither continuous clearance nor fit between
+samples, solid containment, engineering approval or removal/installation feasibility.
+
 ## `animator_play_scene`
 
 Transient `View` effect in `viewpoints`, requiring a host and active document; hidden/refused
@@ -361,6 +386,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | --- | --- | --- | --- | --- |
 | `activate_saved_viewpoint` | View | Yes | Yes | Yes |
 | `active_model_context` | None | Yes | Yes | No |
+| `animator_check_path` | View | Yes | Yes | No |
 | `animator_create_scene` | Document | Yes | Yes | Yes |
 | `animator_list_scenes` | None | Yes | Yes | No |
 | `animator_play_scene` | View | Yes | Yes | No |
