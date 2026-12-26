@@ -18,7 +18,8 @@ public sealed class ClashToolDescriptionBudgetTests
     // Updated to 67200 when clash_group_by_rules (#558) became the 32nd clash_* tool.
     // #979 adds two nullable number inputs and documents their effect on context.
     // #1080 adds one optional string and documents match preview semantics.
-    private const int BudgetBytes = 67200 + 3 * 160;
+    // #1128 adds a four-field side pair and its preview digest (68,117 served bytes).
+    private const int BudgetBytes = 67200 + 3 * 160 + 480;
 
     [Fact]
     public async Task ClashFamilyFitsItsDescriptionBudget()
@@ -54,6 +55,21 @@ public sealed class ClashToolDescriptionBudgetTests
         {
             var schema = JsonNode.Parse(tool.ProtocolTool.InputSchema.GetRawText())!;
             StripDescriptions(schema);
+            if (tool.Name == "clash_group_custom")
+            {
+                // Pin the new optional pair selectors before comparing all pre-existing schema fields.
+                var properties = schema["properties"]!.AsObject();
+                var pair = properties["propertyPair"]!["properties"]!.AsObject();
+                Assert.Equal(new[] { "categoryA", "categoryB", "propertyA", "propertyB" }, pair.Select(p => p.Key).Order());
+                foreach (var field in pair)
+                    Assert.Contains("\"string\"", field.Value!["type"]!.ToJsonString(), StringComparison.Ordinal);
+                Assert.True(JsonNode.DeepEquals(JsonNode.Parse("{\"type\":\"string\"}"), properties["expectedPlanSha256"]));
+                foreach (var name in new[] { "propertyPair", "expectedPlanSha256" })
+                {
+                    Assert.DoesNotContain(schema["required"]?.AsArray() ?? new JsonArray(), node => node?.GetValue<string>() == name);
+                    properties.Remove(name);
+                }
+            }
             if (tool.Name == "clash_isolate_result")
             {
                 var properties = schema["properties"]!.AsObject();

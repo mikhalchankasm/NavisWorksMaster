@@ -28,6 +28,10 @@ namespace NavisHelper.Agent.Services
             request = request ?? new ClashGroupCustomRequest();
             var testsData = document.GetClash().TestsData;
             var tests = ClashApiCompat.GetClashTests(document.GetClash()).ToList();
+            if (request.PropertyPair != null)
+                return ClashGroupCustomByPropertyPair(document, testsData, tests, request);
+            if (!string.IsNullOrEmpty(request.ExpectedPlanSha256))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "expectedPlanSha256 requires propertyPair.");
             if (request.Groups != null && request.Groups.Count > 0)
                 return ClashGroupCustomBatch(document, testsData, tests, request);
 
@@ -104,6 +108,45 @@ namespace NavisHelper.Agent.Services
             response.GroupHandle = FindClashGroupHandle(test, testIndex, group);
             response.Warnings.Add(PositionalHandlesChangedWarning);
             response.Message = "Grouped " + resolvedResults.Count.ToString(CultureInfo.InvariantCulture) + " clash result(s).";
+            return response;
+        }
+
+        private ClashGroupCustomResponse ClashGroupCustomByPropertyPair(
+            Document document, DocumentClashTests testsData, IList<ClashTest> tests, ClashGroupCustomRequest request)
+        {
+            int testIndex;
+            var test = ResolveRequiredClashTestHandle(tests, request.TestHandle, out testIndex);
+            var pair = request.PropertyPair;
+            try { ClashPropertyPairPlanner.ValidateSelectors(request); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+            var groups = BuildIndexedClashGroups(test, testIndex);
+            if (groups.Any(g => g.Group.Guid == Guid.Empty) || groups.Select(g => g.Group.Guid).Distinct().Count() != groups.Count)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "Unique persistent group identities are required.");
+            var rows = BuildIndexedClashResults(test, testIndex).Select(item => new ClashPropertyPairRow
+            {
+                ResultGuid = ClashResultGuidHelper.Read(() => item.Result.Guid),
+                ResultHandle = item.Handle,
+                A = ClashGroupMutationService.ReadPairProperty(item.Result.Item1, item.Result.Selection1, pair.CategoryA, pair.PropertyA),
+                B = ClashGroupMutationService.ReadPairProperty(item.Result.Item2, item.Result.Selection2, pair.CategoryB, pair.PropertyB)
+            }).ToList();
+            ClashPropertyPairPlan plan;
+            var groupState = groups.Select(g => g.Group.Guid.ToString("D") + ":" +
+                g.Path.Length.ToString(CultureInfo.InvariantCulture) + ":" + g.Path + ":" +
+                string.Join(",", g.Group.Children.OfType<ClashResult>().Select(r => r.Guid.ToString("D")).OrderBy(id => id, StringComparer.Ordinal)));
+            try { plan = ClashPropertyPairPlanner.Build(ClashResultGuidHelper.Read(() => test.Guid), request, rows, groupState); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+            var response = plan.Groups.Count == 0
+                ? new ClashGroupCustomResponse { Message = "No eligible results; ambiguous values are explicitly excluded." }
+                : ClashGroupCustomBatch(document, testsData, tests, new ClashGroupCustomRequest
+                {
+                    TestHandle = request.TestHandle, Groups = plan.Groups, Apply = request.Apply,
+                    OverwriteExisting = request.OverwriteExisting, PropertyPair = pair
+                });
+            response.TestHandle = request.TestHandle;
+            response.TestName = test.DisplayName;
+            response.PlanSha256 = plan.PlanSha256;
+            response.PropertyValueCounts = plan.Counts;
+            if (!response.Applied) response.PropertyPairSamples = plan.Samples;
             return response;
         }
 
@@ -237,7 +280,7 @@ namespace NavisHelper.Agent.Services
                 AddBatchGroupResult(response, itemResult);
             }
 
-            if (request.Apply != true)
+            if (request.Apply != true || (request.PropertyPair != null && response.FailedGroupCount > 0))
             {
                 response.Message = "Dry-run only: " + resolvedPlans.Count.ToString(CultureInfo.InvariantCulture)
                     + " of " + request.Groups.Count.ToString(CultureInfo.InvariantCulture)
@@ -271,6 +314,15 @@ namespace NavisHelper.Agent.Services
                     {
                         ClashWorkflowService.ApplyMetadata(testsData, targets, spec.AssignedTo, spec.Comment);
                     }
+                }
+                if (request.PropertyPair != null)
+                {
+                    foreach (var plan in resolvedPlans)
+                        ClashGroupMutationService.VerifyMembership(plan.Item2, plan.Item4.GroupName, plan.Item3);
+                    foreach (var entry in indexedCache)
+                        if (!entry.Value.Select(r => r.Result.Guid).OrderBy(g => g).SequenceEqual(
+                            BuildIndexedClashResults(tests[entry.Key - 1], entry.Key).Select(r => r.Result.Guid).OrderBy(g => g)))
+                            throw new InvalidOperationException("Property pair grouping changed the source result inventory.");
                 }
                 transaction.Commit();
             }

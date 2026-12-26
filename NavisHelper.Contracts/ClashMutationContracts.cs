@@ -294,6 +294,8 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ClashGroupCustomRequest
     {
+        public ClashPropertyPair PropertyPair { get; set; }
+        public string ExpectedPlanSha256 { get; set; }
         public string TestHandle { get; set; }
         public List<string> ResultHandles { get; set; } = new List<string>();
         public List<string> ResultNames { get; set; } = new List<string>();
@@ -305,6 +307,9 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ClashGroupCustomResponse
     {
+        public string PlanSha256 { get; set; }
+        public Dictionary<string, int> PropertyValueCounts { get; set; } = new Dictionary<string, int>();
+        public List<ClashPropertyPairRow> PropertyPairSamples { get; set; } = new List<ClashPropertyPairRow>();
         public bool Applied { get; set; }
         public string TestHandle { get; set; }
         public string TestName { get; set; }
