@@ -25,3 +25,21 @@ public sealed class AnimatorAuthoringAcceptance
         Assert.Equal("available", listing.Status);
     }
 }
+
+public sealed class AnimatorPlaybackDiscoveryAcceptance
+{
+    [Theory]
+    [InlineData("Воспроизвести сцену аниматора")]
+    [InlineData("Play Animator scene")]
+    public void PlayIsDistinctFromListingAuthoringAndCamera(string phrase)
+    {
+        var methods = McpReadOnlyMode.RegisteredToolMethods().ToList();
+        var active = McpToolProfile.Resolve("viewpoints", methods.Select(McpReadOnlyMode.ToolName).ToList());
+        var hit = Assert.Single(NativeActionTools.Search(phrase, active.ToolNames, new McpReadOnlyMode(false, methods)));
+        Assert.Equal("animator_play_scene", hit.Tool);
+        Assert.Equal("available", hit.Status);
+        Assert.Contains("sceneId", hit.Parameters);
+        var blocked = Assert.Single(NativeActionTools.Search(phrase, active.ToolNames, new McpReadOnlyMode(true, methods)));
+        Assert.Equal("read_only", blocked.Status);
+    }
+}
