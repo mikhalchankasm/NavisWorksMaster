@@ -12,4 +12,11 @@ namespace NavisHelper.Agent.Host
             throw new AgentCommandException(ErrorCodes.CommandFailed, "animator_create_scene requires Navisworks 2026 or 2027.");
         }
     }
+    internal static class AnimatorPlayHandler
+    {
+        internal static AnimatorPlayResponse Execute(Document document, AnimatorPlayRequest request)
+        {
+            throw new AgentCommandException(ErrorCodes.CommandFailed, "animator_play_scene requires Navisworks 2026 or 2027.");
+        }
+    }
 }

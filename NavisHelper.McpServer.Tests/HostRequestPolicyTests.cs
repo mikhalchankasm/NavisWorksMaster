@@ -622,7 +622,7 @@ public sealed class HostRequestPolicyTests
             .Select(field => (string)field.GetRawConstantValue()!)
             .ToArray();
 
-        Assert.Equal(145, commands.Length);
+        Assert.Equal(146, commands.Length);
         Assert.Equal(
             new[]
             {
@@ -1049,5 +1049,138 @@ public class AnimatorCreateAcceptance
         Assert.False(HostRequestPolicy.IsRequestGateBypassCommand(HostCommandNames.AnimatorCreateScene));
         var router = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper/Agent/Host/AgentHostService.CommandRouter.cs"));
         Assert.Contains("Register<AnimatorCreateRequest>(HostCommandNames.AnimatorCreateScene, true,", router);
+    }
+}
+
+public sealed class AnimatorPlaybackAcceptance
+{
+    [Fact]
+    public void SamplingFailureStillStopsThenVerifiesRestoration()
+    {
+        var events = new List<string>();
+        var request = new AnimatorPlayRequest { SceneId = "REF:" + new string('A', 64), Steps = 2 };
+        Assert.Throws<OperationCanceledException>(() => AnimatorPlayback.Run(request, 3,
+            () => events.Add("start"), t => throw new OperationCanceledException(),
+            () => events.Add("stop"), () => { events.Add("check"); return true; }));
+        Assert.Equal(new[] { "start", "stop", "check" }, events);
+    }
+}
+
+public sealed class AnimatorPlaybackCoverage
+{
+    private static AnimatorPlayRequest Request(int steps = 2) => new() { SceneId = "REF:" + new string('A', 64), Steps = steps };
+    [Fact]
+    public void OutAndBackReportsMeasuredXyzPeakAndZeroResidual()
+    {
+        var result = AnimatorPlayback.Run(Request(), 4, () => { },
+            t => new AnimatorPlaySample { TimeSeconds = t, XMm = t == 2 ? 3 : 0, YMm = t == 2 ? -4 : 0, ZMm = t == 2 ? 12 : 0 },
+            () => { }, () => true);
+        Assert.Equal(new[] { 0d, 2d, 4d }, result.Samples.Select(s => s.TimeSeconds));
+        Assert.Equal(3, result.Samples[1].XMm); Assert.Equal(-4, result.Samples[1].YMm); Assert.Equal(12, result.Samples[1].ZMm);
+        Assert.Equal(13, result.PeakMm); Assert.Equal(0, result.EndMm); Assert.True(result.MovementObserved); Assert.True(result.Restored);
+        Assert.Equal(Request().SceneId, result.SceneId); Assert.Equal(4, result.DurationSeconds); Assert.Equal(2, result.Steps);
+        Assert.Equal(24, new AnimatorPlayRequest().Steps);
+        Assert.True(HostCommandEffects.IsKnown(HostCommandNames.AnimatorPlayScene));
+        Assert.False(HostCommandEffects.RequiresApproval(HostCommandNames.AnimatorPlayScene));
+        Assert.False(HostRequestPolicy.IsRequestGateBypassCommand(HostCommandNames.AnimatorPlayScene));
+    }
+    [Theory]
+    [InlineData(2)] [InlineData(24)] [InlineData(100)]
+    public void EqualIntervalsIncludeBothEndpointsAndAreBounded(int steps)
+    {
+        var sample = new AnimatorPlaySample(); var request = Request(steps);
+        var result = AnimatorPlayback.Run(request, 3600, () => request.Steps = int.MaxValue,
+            t => { sample.TimeSeconds = t; return sample; }, () => { }, () => true);
+        Assert.Equal(steps + 1, result.Samples.Count); Assert.Equal(steps, result.Steps);
+        Assert.Equal(Enumerable.Range(0, steps + 1).Select(i => 3600d * i / steps), result.Samples.Select(s => s.TimeSeconds));
+        Assert.False(result.MovementObserved); Assert.Equal(0, result.PeakMm);
+    }
+    [Theory]
+    [InlineData(1)] [InlineData(101)] [InlineData(int.MaxValue)]
+    public void InvalidStepBoundsCannotStart(int steps)
+    {
+        Assert.Throws<ArgumentException>(() => AnimatorPlayback.Run(Request(steps), 1,
+            () => throw new Exception("Unexpected start"), t => throw new Exception(), () => throw new Exception(), () => throw new Exception()));
+    }
+    [Theory]
+    [InlineData(null)] [InlineData("")] [InlineData("scene name")] [InlineData("0")]
+    [InlineData("REF:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n")]
+    public void InvalidSceneIdentifiersCannotStart(string sceneId)
+    {
+        var request = Request(); request.SceneId = sceneId;
+        Assert.Throws<ArgumentException>(() => AnimatorPlayback.Validate(request));
+        Assert.Throws<ArgumentException>(() => AnimatorPlayback.Validate(null!));
+    }
+    [Theory]
+    [InlineData(0)] [InlineData(-1)] [InlineData(3601)] [InlineData(double.NaN)] [InlineData(double.PositiveInfinity)]
+    public void InvalidDurationCannotStart(double duration)
+    {
+        Assert.Throws<ArgumentException>(() => AnimatorPlayback.Run(Request(), duration,
+            () => throw new Exception("Unexpected start"), t => throw new Exception(), () => throw new Exception(), () => throw new Exception()));
+    }
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)]
+    public void StartupSamplingStopAndRestorationFailuresNeverSucceed(int failure)
+    {
+        var events = new List<string>();
+        Assert.Throws<InvalidOperationException>(() => AnimatorPlayback.Run(Request(), 1,
+            () => { events.Add("start"); if (failure == 0) throw new InvalidOperationException(); },
+            t => { if (failure == 1) throw new InvalidOperationException(); return new AnimatorPlaySample { TimeSeconds = t }; },
+            () => { events.Add("stop"); if (failure == 2) throw new InvalidOperationException(); },
+            () => { events.Add("check"); if (failure == 3) throw new InvalidOperationException(); return failure != 4; }));
+        Assert.Equal(new[] { "start", "stop", "check" }, events);
+    }
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)]
+    public void InvalidMeasurementsStillCleanUp(int invalid)
+    {
+        bool stopped = false, checkedRestoration = false;
+        Assert.Throws<InvalidOperationException>(() => AnimatorPlayback.Run(Request(), 1, () => { }, t => invalid == 0 ? null! :
+            new AnimatorPlaySample { TimeSeconds = invalid == 1 ? double.NaN : t, XMm = invalid == 2 ? double.PositiveInfinity : double.MaxValue },
+            () => stopped = true, () => checkedRestoration = true));
+        Assert.True(stopped); Assert.True(checkedRestoration);
+    }
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void CancellationAndExpiredDeadlineCannotInterruptCleanup(bool cancel)
+    {
+        using var cancellation = new System.Threading.CancellationTokenSource();
+        long elapsed = 0;
+        using var deadline = HostRequestDeadline.Begin(100, () => elapsed, cancellation.Token);
+        var events = new List<string>();
+        Assert.Throws<OperationCanceledException>(() => AnimatorPlayback.Run(Request(), 1, () => { },
+            t => { if (cancel) cancellation.Cancel(); else elapsed = 100; return new AnimatorPlaySample { TimeSeconds = t }; },
+            () => events.Add("stop"), () => { events.Add("check"); return true; }));
+        Assert.Equal(new[] { "stop", "check" }, events);
+    }
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)]
+    public void AllGeometryIsMeasuredInMillimetersAndRestorationIncludesLinearComponents(int change)
+    {
+        var initial = new[] { new double[] { 2, 3, 4, 1, 0, 0, 0, 1, 0, 0, 0, 1 },
+            new double[] { -2, -3, -4, 1, 0, 0, 0, 1, 0, 0, 0, 1 } };
+        var current = initial.Select(p => p.ToArray()).ToArray();
+        foreach (var pose in current) { pose[0] += 0.003; pose[1] -= 0.004; pose[2] += 0.012; }
+        var sample = AnimatorPlayback.Measure(initial, current, 1000);
+        Assert.Equal(3, sample.XMm, 8); Assert.Equal(-4, sample.YMm, 8); Assert.Equal(12, sample.ZMm, 8);
+        Assert.Throws<InvalidOperationException>(() => AnimatorPlayback.Measure(initial, current, 1000, true));
+        current = initial.Select(p => p.ToArray()).ToArray();
+        if (change == 0) { AnimatorPlayback.Measure(initial, current, 1000, true); return; }
+        if (change == 1) current[1][0] += 0.01;
+        if (change == 2) current[1][3] = 2;
+        if (change == 3) current[1][0] = double.NaN;
+        if (change == 4) current[1] = new double[11];
+        Assert.Throws<InvalidOperationException>(() => AnimatorPlayback.Measure(initial, current, 1000));
+        Assert.Throws<InvalidOperationException>(() => AnimatorPlayback.Measure(initial, current, 1000, true));
+    }
+    [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(1000)] [InlineData(1001)]
+    public void GeometryMeasurementBoundsAreInclusive(int count)
+    {
+        var poses = Enumerable.Range(0, count).Select(_ => new double[12]).ToArray();
+        if (count == 0 || count == 1001) Assert.Throws<InvalidOperationException>(() => AnimatorPlayback.Measure(poses, poses, 1));
+        else Assert.Equal(0, AnimatorPlayback.Measure(poses, poses, 1, true).XMm);
+        foreach (var scale in new[] { 0d, -1d, double.NaN, double.PositiveInfinity })
+            Assert.Throws<InvalidOperationException>(() => AnimatorPlayback.Measure(poses, poses, scale));
     }
 }

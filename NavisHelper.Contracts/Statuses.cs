@@ -20,6 +20,7 @@ namespace NavisHelper.Agent.Contracts
     {
         public const string AnimatorCreateScene = "animator_create_scene";
         public const string AnimatorListScenes = "animator_list_scenes";
+        public const string AnimatorPlayScene = "animator_play_scene";
         public const string QuantificationListItems = "quantification_list_items";
         public const string TimelinerListTasks = "timeliner_list_tasks";
         public const string TimelinerExportCsv = "timeliner_export_csv";

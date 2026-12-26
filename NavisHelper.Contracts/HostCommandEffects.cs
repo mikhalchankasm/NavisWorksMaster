@@ -13,6 +13,7 @@ namespace NavisHelper.Agent.Contracts
             {
                 { HostCommandNames.AnimatorCreateScene, true },
                 { HostCommandNames.AnimatorListScenes, false },
+                { HostCommandNames.AnimatorPlayScene, false },
                 { HostCommandNames.QuantificationListItems, false },
                 { HostCommandNames.TimelinerListTasks, false },
                 { HostCommandNames.TimelinerExportCsv, true },
