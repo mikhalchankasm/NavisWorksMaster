@@ -495,6 +495,7 @@
     <Compile Include="Agent\Host\AgentHostService.ClashTransfer.cs" />
     <Compile Include="Agent\Host\CommandRouter.cs" />
     <Compile Include="Agent\Host\AnimatorSceneReader.cs" />
+    <Compile Include="Agent\Host\AnimatorPathHost.cs" />
     <Compile Include="Agent\Host\AnimatorCreateHandler.cs" Condition="'$(AnimatorSdkYear)' != ''" />
     <Compile Include="Agent\Host\AnimatorCreateUnsupported.cs" Condition="'$(AnimatorSdkYear)' == ''" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.cs" />
