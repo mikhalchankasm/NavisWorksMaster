@@ -8,6 +8,15 @@ namespace NavisHelper.McpServer.Tests;
 
 public sealed class AnimatorSceneTests
 {
+    [Fact]
+    public void ObjectIdentityNeedsASelectionTrack()
+    {
+        Assert.Equal("object", AnimatorSceneClassifier.Classify(1, 0, 0, 0));
+        Assert.Equal("camera", AnimatorSceneClassifier.Classify(0, 1, 0, 0));
+        Assert.Equal("unknown", AnimatorSceneClassifier.Classify(0, 0, 0, 1));
+        Assert.Equal("animator_list_scenes", HostCommandNames.AnimatorListScenes);
+    }
+
     [Theory]
     [InlineData(2, 0, 0, 0, "object")]
     [InlineData(0, 2, 0, 0, "camera")]
@@ -18,7 +27,6 @@ public sealed class AnimatorSceneTests
     [InlineData(1, 1, 1, 0, "mixed")]
     [InlineData(0, 0, 0, 0, "unknown")]
     [InlineData(1, 1, 1, 1, "unknown")]
-    [InlineData(0, 0, 0, 1, "unknown")]
     public void ClassificationRequiresCompleteEvidence(int selection, int camera, int section, int unknown, string expected)
         => Assert.Equal(expected, AnimatorSceneClassifier.Classify(selection, camera, section, unknown));
 

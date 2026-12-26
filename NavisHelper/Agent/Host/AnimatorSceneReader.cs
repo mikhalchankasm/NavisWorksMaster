@@ -47,7 +47,7 @@ namespace NavisHelper.Agent.Host
                             if (kind == 0)
                             {
                                 string name;
-                                api.GetDisplayName(path, out name);
+                                if (!api.GetDisplayName(path, out name) || string.IsNullOrEmpty(name)) name = item.DisplayName;
                                 rows.Add(new AnimatorSceneRow { Name = name, SceneId = Identity(path, i) });
                             }
                         }
