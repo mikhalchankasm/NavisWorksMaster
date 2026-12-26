@@ -21,6 +21,8 @@ namespace NavisHelper.Agent.Contracts
     }
     public sealed class AnimatorCreateResponse
     {
+        public string Name { get; set; }
+        public int KeyframeCount { get; set; }
         public bool Verified { get; set; }
         public bool Applied { get; set; }
         public int SceneCount { get; set; }

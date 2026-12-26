@@ -46,9 +46,11 @@ namespace NavisHelper.Agent.Host
             AnimatorCreateValidation.Validate(request, items.Length, items.Any(i => i.IsDisposed || i.Parent == null), HasName(root, request.Name));
             var factor = UnitConversion.ScaleFactor(Units.Millimeters, document.Units);
             if (factor <= 0 || double.IsNaN(factor) || double.IsInfinity(factor) ||
-                request.Keyframes.Any(f => new[] { f.XMm, f.YMm, f.ZMm }.Any(v => double.IsInfinity(v.Value * factor))))
+                request.Keyframes.Any(f => new[] { f.XMm, f.YMm, f.ZMm }
+                    .Any(v => double.IsInfinity(v.Value * factor) || (v.Value != 0 && v.Value * factor == 0))))
                 throw new ArgumentException("Invalid translation in document units.");
             var result = new AnimatorCreateResponse { SelectedItemCount = items.Length, Frames = request.Keyframes,
+                Name = request.Name, KeyframeCount = request.Keyframes.Count,
                 DurationSeconds = request.Keyframes.Last().TimeSeconds.Value,
                 Summary = "One scene, one selection track; absolute offsets in mm from current positions; linear interpolation." };
             if (!request.Apply)
@@ -129,15 +131,22 @@ namespace NavisHelper.Agent.Host
         private static bool HasName(GroupItem root, string name)
         {
             if (root == null) return false;
-            var stack = new Stack<SavedItem>(root.Children);
+            var stack = new Stack<SavedItem>();
             var visited = new HashSet<SavedItem>();
+            void AddChildren(GroupItem parent)
+            {
+                if (parent.Children.Count > 10000 - stack.Count - visited.Count)
+                    throw new ArgumentException("Animator hierarchy is too large.");
+                foreach (var child in parent.Children) stack.Push(child);
+            }
+            AddChildren(root);
             while (stack.Count != 0)
             {
                 AnimatorSceneQuery.CheckDeadline();
                 var item = stack.Pop();
                 if (!visited.Add(item) || visited.Count > 10000) throw new ArgumentException("Animator hierarchy is too large or cyclic.");
                 if (item is LcAnScene && string.Equals(item.DisplayName, name, StringComparison.OrdinalIgnoreCase)) return true;
-                if (item is GroupItem group) foreach (var child in group.Children) stack.Push(child);
+                if (item is GroupItem group) AddChildren(group);
             }
             return false;
         }

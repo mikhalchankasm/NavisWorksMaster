@@ -35,6 +35,7 @@ public class AnimatorCreateAcceptance
     [Theory, MemberData(nameof(InvalidPlans))]
     public void InvalidPlansCannotReachWrites(AnimatorCreateRequest request)
     {
+        Assert.Throws<ArgumentException>(() => AnimatorCreateValidation.Validate(request));
         var slot = new AnimatorCreatePreview(); var good = Plan(); request.Apply = true; request.PreviewToken = slot.Issue(good, () => true);
         Assert.Throws<ArgumentException>(() => slot.Consume(request, () => throw new Exception("Unexpected write")));
     }
@@ -48,7 +49,7 @@ public class AnimatorCreateAcceptance
     {
         var request = Plan(); request.Name = new string('a', 128);
         request.Keyframes = Enumerable.Range(0, 100).Select(i => new AnimatorKeyframe
-            { TimeSeconds = i * (3600.0 / 99), XMm = i == 0 ? 0 : 1e6, YMm = i == 0 ? 0 : -1e6, ZMm = 0 }).ToList();
+            { TimeSeconds = i * 3600.0 / 99, XMm = i == 0 ? 0 : 1e6, YMm = i == 0 ? 0 : -1e6, ZMm = 0 }).ToList();
         AnimatorCreateValidation.Validate(request, 100);
         var options = NavisHelper.McpServer.Services.HostBridgeClient.RequestJsonOptions;
         var wire = System.Text.Json.JsonSerializer.Serialize(request, options);
