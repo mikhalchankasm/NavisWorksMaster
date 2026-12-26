@@ -86,6 +86,8 @@ internal sealed class NavisworksClashResultTools : NavisworksToolBase
         [Description("Result handles (single-group mode).")] List<string> resultHandles = null,
         [Description("Exact unique result names (single-group mode).")] List<string> resultNames = null,
         [Description("Batch group specs (up to 10000) in one call.")] List<ClashCustomGroupSpec> groups = null,
+        [Description("Independent A/B display category/property selectors; exclusive with inline selectors and groups.")] ClashPropertyPair propertyPair = null,
+        [Description("For propertyPair apply: hash from an explicitly approved preview; stale plans fail.")] string expectedPlanSha256 = "",
         [Description("False previews; true mutates document.")] bool apply = false,
         [Description("Rebuild existing same-name groups.")] bool overwriteExisting = false,
         [Description("Host instance_id.")] string instanceId = "",
@@ -99,6 +101,8 @@ internal sealed class NavisworksClashResultTools : NavisworksToolBase
             ResultNames = resultNames ?? new List<string>(),
             GroupName = groupName,
             Groups = groups ?? new List<ClashCustomGroupSpec>(),
+            PropertyPair = propertyPair,
+            ExpectedPlanSha256 = expectedPlanSha256,
             Apply = apply,
             OverwriteExisting = overwriteExisting,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));

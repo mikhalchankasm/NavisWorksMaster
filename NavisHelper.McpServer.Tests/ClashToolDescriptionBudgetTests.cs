@@ -54,6 +54,21 @@ public sealed class ClashToolDescriptionBudgetTests
         {
             var schema = JsonNode.Parse(tool.ProtocolTool.InputSchema.GetRawText())!;
             StripDescriptions(schema);
+            if (tool.Name == "clash_group_custom")
+            {
+                // Pin the new optional pair selectors before comparing all pre-existing schema fields.
+                var properties = schema["properties"]!.AsObject();
+                var pair = properties["propertyPair"]!["properties"]!.AsObject();
+                Assert.Equal(new[] { "categoryA", "categoryB", "propertyA", "propertyB" }, pair.Select(p => p.Key).Order());
+                foreach (var field in pair)
+                    Assert.Contains("\"string\"", field.Value!["type"]!.ToJsonString(), StringComparison.Ordinal);
+                Assert.True(JsonNode.DeepEquals(JsonNode.Parse("{\"type\":\"string\"}"), properties["expectedPlanSha256"]));
+                foreach (var name in new[] { "propertyPair", "expectedPlanSha256" })
+                {
+                    Assert.DoesNotContain(schema["required"]?.AsArray() ?? new JsonArray(), node => node?.GetValue<string>() == name);
+                    properties.Remove(name);
+                }
+            }
             if (tool.Name == "clash_isolate_result")
             {
                 var properties = schema["properties"]!.AsObject();

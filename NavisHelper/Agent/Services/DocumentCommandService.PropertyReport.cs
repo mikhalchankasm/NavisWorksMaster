@@ -442,7 +442,7 @@ namespace NavisHelper.Agent.Services
 
         // Reads the value by its data type (#657): ToDisplayString() throws for anything but a display string,
         // and the old ToString() fallback leaked "Double:0,66" and "NamedConstant:...(name)" into reports.
-        private static string GetSelectionPropertyReportValue(DataProperty property, out string valueType)
+        internal static string GetSelectionPropertyReportValue(DataProperty property, out string valueType)
         {
             valueType = string.Empty;
             var value = property == null ? null : property.Value;

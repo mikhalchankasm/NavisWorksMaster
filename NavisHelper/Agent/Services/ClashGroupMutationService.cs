@@ -9,6 +9,27 @@ namespace NavisHelper.Agent.Services
 {
     internal static class ClashGroupMutationService
     {
+        public static string ReadPairProperty(ModelItem item, ModelItemCollection selected, string category, string property)
+        {
+            if (selected != null && selected.Count > 1) return "ambiguous";
+            if (item == null && selected != null && selected.Count == 1) item = selected[0];
+            var categories = item?.PropertyCategories?.Cast<PropertyCategory>()
+                .Where(c => string.Equals(c.DisplayName, category, StringComparison.Ordinal)).ToList() ?? new List<PropertyCategory>();
+            var values = categories.SelectMany(c => c.Properties.Cast<DataProperty>())
+                .Where(p => string.Equals(p.DisplayName, property, StringComparison.Ordinal))
+                .Select(p => DocumentCommandService.GetSelectionPropertyReportValue(p, out _));
+            return ClashPropertyPairPlanner.Resolve(values, categories.Count > 1);
+        }
+
+        public static void VerifyMembership(ClashTest test, string name, IList<ClashResult> expected)
+        {
+            var group = FindGroup(test, name);
+            if (group == null || !string.Equals(group.DisplayName, name, StringComparison.Ordinal) ||
+                !EnumerateClashResultLocations(group).Select(r => r.Result.Guid).OrderBy(g => g)
+                    .SequenceEqual(expected.Select(r => r.Guid).OrderBy(g => g)))
+                throw new InvalidOperationException("Property pair group membership readback failed.");
+        }
+
         public static ClashResultGroup FindOrCreateGroup(DocumentClashTests testsData, ClashTest test, string groupName)
         {
             if (testsData == null)
