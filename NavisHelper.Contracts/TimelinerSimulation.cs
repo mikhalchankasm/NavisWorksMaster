@@ -23,6 +23,11 @@ namespace NavisHelper.Agent.Contracts
         public string Status { get; set; } = "unobserved_motion";
         public int GeometryCount { get; set; }
         public bool Restored { get; set; }
+        public string ClockMode { get; set; }
+        public bool DatesVerified { get; set; }
+        public bool ClockInitialized { get; set; }
+        public DateTime? ClockBefore { get; set; }
+        public DateTime? ClockAfter { get; set; }
         public List<TimelinerSimulationSample> Samples { get; set; } = new List<TimelinerSimulationSample>();
     }
     public static class TimelinerSimulation
@@ -36,7 +41,7 @@ namespace NavisHelper.Agent.Contracts
         }
         public static TimelinerSimulationResponse Run(TimelinerSimulationRequest request, DateTime? start, DateTime? end,
             Func<Tuple<DateTime, DateTime>> begin, Func<DateTime, TimelinerSimulationSample> sampleAt,
-            Action stop, Func<bool> restored)
+            Action stop, Func<bool> restored, Func<DateTime> readClock = null)
         {
             Validate(request);
             var steps = request.Steps;
@@ -50,18 +55,26 @@ namespace NavisHelper.Agent.Contracts
             dates.Add(end.Value.AddSeconds(1));
             var result = new TimelinerSimulationResponse { IndexPath = request.IndexPath, SceneId = request.SceneId };
             AnimatorSceneQuery.CheckDeadline();
+            result.ClockBefore = readClock?.Invoke();
+            DateTime? rangeStart = null;
+            var exactClock = true; var stationaryClock = true; var activityTransitions = true;
             try
             {
                 var range = begin();
                 if (range == null || range.Item1 > dates[0] || range.Item2 < dates[dates.Count - 1])
                     throw new ArgumentException("Invalid simulation range; exact pre/post dates are required.");
+                rangeStart = range.Item1;
                 foreach (var date in dates)
                 {
                     AnimatorSceneQuery.CheckDeadline();
                     var sample = sampleAt(date);
                     var d = sample?.Displacement;
-                    if (sample == null || sample.ObservedDate != date || d == null)
-                        throw new InvalidOperationException("Native simulation date or measurement was not observed exactly.");
+                    if (sample == null || d == null) throw new InvalidOperationException("Native simulation measurement was not observed.");
+                    exactClock &= sample.ObservedDate == date;
+                    stationaryClock &= sample.ObservedDate == range.Item1;
+                    if (!exactClock && !stationaryClock)
+                        throw new InvalidOperationException("Native simulation clock is neither exact nor stationary at range start.");
+                    activityTransitions &= sample.TaskActive == (date >= start.Value && date < end.Value);
                     var distance = Math.Sqrt(d.XMm * d.XMm + d.YMm * d.YMm + d.ZMm * d.ZMm);
                     if (double.IsNaN(distance) || double.IsInfinity(distance)) throw new InvalidOperationException("Invalid displacement.");
                     if ((date < start.Value || date > end.Value) && sample.TaskActive)
@@ -76,13 +89,21 @@ namespace NavisHelper.Agent.Contracts
                     }
                     AnimatorSceneQuery.CheckDeadline();
                 }
+                result.ClockMode = exactClock ? "exact" : "stationary_range_start";
+                result.DatesVerified = exactClock;
+                if (!exactClock && !activityTransitions) result.Status = "unobserved_motion";
             }
             finally
             {
                 try { stop(); }
                 finally
                 {
-                    result.Restored = restored();
+                    try { result.Restored = restored(); }
+                    finally { result.ClockAfter = readClock?.Invoke(); }
+                    // Only a stopped, inactive, geometrically restored cold clock may initialize.
+                    result.ClockInitialized = result.Restored && result.ClockBefore == new DateTime(1970, 1, 1) &&
+                        rangeStart.HasValue && result.ClockAfter == rangeStart && result.ClockBefore != result.ClockAfter;
+                    result.Restored &= result.ClockBefore == result.ClockAfter || result.ClockInitialized;
                     if (!result.Restored) throw new InvalidOperationException("TimeLiner state or initial transforms were not restored.");
                 }
             }

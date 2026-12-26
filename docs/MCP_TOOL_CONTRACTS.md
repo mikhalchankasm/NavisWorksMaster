@@ -208,9 +208,22 @@ It requires one enabled linked animation with Scale behavior, one object transla
 planned view, no active user simulation, and room for dates 1 second before and after
 the task. Returns `indexPath`, `sceneId`, `status` (`success` or `unobserved_motion`),
 `geometryCount`, `restored`, `samples` with `requestedDate`, `observedDate`, `taskActive`,
-`displacement`. These measure dated geometry motion; metadata or a verified link alone
-does not prove motion. Inspect dates, activity and displacement together; unobserved motion
-is not success. Restoration is independent of displacement. No saving, movie or clearance test.
+`displacement`, plus `clockMode`, `datesVerified`, `clockInitialized`, `clockBefore`, `clockAfter`.
+`observedDate` is always the raw native UI clock; `requestedDate` is the seek supplied to
+native simulation. `clockMode="exact"` and `datesVerified=true` mean every date was read
+back exactly. `clockMode="stationary_range_start"` and `datesVerified=false` mean every
+reading stayed at the verified simulation range start, not that per-date readback succeeded.
+Mixed, drifting or other clock readings fail. In stationary mode success additionally
+requires inactive pre/post samples and task end, active task start and every strict interior,
+and measured interior motion relative to task start; constant offsets cannot prove motion.
+These measure dated geometry motion; metadata or a verified link alone does not prove motion.
+Inspect dates, activity and displacement together; unobserved motion is not success.
+Restoration verifies geometry, inactive UI/Animator, stopped native state, view and clock.
+A warm stopped clock must restore exactly. Only an initially inactive, stopped Unix-epoch
+clock may initialize on native activation to the verified range start; `clockInitialized=true`
+explicitly reports that exception, with raw `clockBefore`/`clockAfter`. Unknown ranges or
+other clock changes fail restoration. Cleanup also runs on cancellation and failures.
+No saving, movie or clearance test.
 Malformed inputs fail before dispatch. Cancellation and host errors propagate without retry;
 after timeout/disconnect inspect `last_operation_status` on that host before any new action.
 Runtime acceptance of this MCP workflow remains pending an agreed curator L3 window.

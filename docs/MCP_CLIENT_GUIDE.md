@@ -152,8 +152,15 @@ over 1 second and return over the next second. Preview first; apply only after m
    instanceId=HOST)` (2..50). Require one enabled Scale link, one object translation,
    planned view, no user simulation and room for dates 1 second before/after the task.
 5. Inspect `status`, `geometryCount`, `samples` requested/observed dates, task activity,
-   displacement and `restored`. Report `unobserved_motion` honestly. No save or clearance
-   claim. After errors/cancellation report the failure; after timeout/disconnect inspect
+   displacement and `restored`. Check `clockMode` and `datesVerified`: `exact` verifies
+   every date; `stationary_range_start` preserves the raw stationary UI readings and
+   sets `datesVerified=false`. In that mode require inactive pre/post/end, active start
+   and all strict interiors, plus measured interior change from task start before reporting
+   success. Never present requested dates as observed dates. Report `clockInitialized`
+   with `clockBefore`/`clockAfter`: only a stopped inactive epoch clock may initialize
+   on native activation to the verified range start; warm clocks restore exactly. Require
+   restored geometry and a stopped clock. Report `unobserved_motion` honestly. No save or
+   clearance claim. After errors/cancellation report the failure; after timeout/disconnect inspect
    `last_operation_status`, never retry an uncertain bind/simulation. Runtime proof awaits L3.
 
 ### Recipe: inspect Quantification Workbook items
