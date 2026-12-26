@@ -484,6 +484,7 @@
     <Compile Include="Agent\Host\AgentHostService.ClashSets.cs" />
     <Compile Include="Agent\Host\AgentHostService.ClashTransfer.cs" />
     <Compile Include="Agent\Host\CommandRouter.cs" />
+    <Compile Include="Agent\Host\AnimatorSceneReader.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.cs" />
     <Compile Include="Agent\Services\DocumentCommandService.Clash.Grouping.cs" />
     <Compile Include="Agent\Services\ClashRootMatrixService.cs" />
