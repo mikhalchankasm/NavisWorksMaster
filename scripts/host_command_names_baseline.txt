@@ -2,6 +2,7 @@
 # Update this file only in a deliberately reviewed protocol-surface change.
 animator_create_scene
 animator_list_scenes
+animator_play_scene
 quantification_list_items
 timeliner_list_tasks
 timeliner_export_csv

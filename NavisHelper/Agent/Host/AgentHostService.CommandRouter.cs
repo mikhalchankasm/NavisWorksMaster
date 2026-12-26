@@ -20,6 +20,9 @@ namespace NavisHelper.Agent.Host
             router.Register<AnimatorScenesRequest>(HostCommandNames.AnimatorListScenes, true,
                 DeserializePayload<AnimatorScenesRequest>, AnimatorSceneReader.List);
 
+            router.Register<AnimatorPlayRequest>(HostCommandNames.AnimatorPlayScene, true,
+                DeserializePayload<AnimatorPlayRequest>, AnimatorPlayHandler.Execute);
+
             router.Register<QuantificationRequest>(HostCommandNames.QuantificationListItems, true,
                 DeserializePayload<QuantificationRequest>, QuantificationRoute.List);
 

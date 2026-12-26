@@ -142,4 +142,98 @@ namespace NavisHelper.Agent.Host
             return false;
         }
     }
+    internal static class AnimatorPlayHandler
+    {
+        internal static AnimatorPlayResponse Execute(Document document, AnimatorPlayRequest request)
+        {
+            try { return Run(document, request); }
+            catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+        }
+        private static AnimatorPlayResponse Run(Document document, AnimatorPlayRequest request)
+        {
+            AnimatorPlayback.Validate(request);
+            if (document == null || document.IsDisposed || document.IsClear)
+                throw new AgentCommandException(ErrorCodes.NoActiveDocument, "Animator requires an active document.");
+            var scene = AnimatorSceneReader.Resolve(document, request.SceneId) as LcAnScene;
+            var track = scene?.Children.Count == 1 ? scene.Children[0] as LcAnSelectionAnim : null;
+            if (scene == null || !scene.IsActive() || scene.IsInfinite() || track == null || !track.IsActive() ||
+                track.Children.Count < 2 || track.Children.Count > 100)
+                throw new ArgumentException("Playback requires one active translation-only object track.");
+            var duration = scene.CalcDuration(true);
+            var scale = UnitConversion.ScaleFactor(document.Units, Units.Millimeters);
+            if (!(duration > 0 && duration <= 3600) || !(scale > 0) || double.IsInfinity(scale)) throw new ArgumentException("Invalid duration or units.");
+            double previous = -1;
+            foreach (var item in track.Children)
+            {
+                AnimatorSceneQuery.CheckDeadline();
+                var key = item as LcAnSelectionKeyFrame;
+                if (key == null || key.GetElementsUsed() != 1 || !(key.GetTime() > previous && key.GetTime() <= duration) ||
+                    (previous < 0 && key.GetTime() != 0)) throw new ArgumentException("Unsupported translation key.");
+                using (var value = key.GetTranslation())
+                    if (new[] { value.X, value.Y, value.Z }.Any(v => double.IsNaN(v) || Math.Abs(v * scale) > 1e6) ||
+                        (previous < 0 && (value.X != 0 || value.Y != 0 || value.Z != 0))) throw new ArgumentException("Invalid translation key.");
+                previous = key.GetTime();
+            }
+            var geometry = new List<ModelItem>();
+            var visited = new HashSet<ModelItem>();
+            using (var selection = track.GetSelection())
+            {
+                if (selection == null || !selection.HasExplicitSelection || selection.HasSelectionSources ||
+                    selection.ExplicitSelection.Count < 1 || selection.ExplicitSelection.Count > 100)
+                    throw new ArgumentException("Use 1-100 explicitly selected non-root nodes.");
+                var pending = new Stack<ModelItem>(selection.ExplicitSelection);
+                if (pending.Any(i => i.IsDisposed || i.Parent == null)) throw new ArgumentException("Model roots are unsupported.");
+                var budget = 10000;
+                while (pending.Count > 0)
+                {
+                    AnimatorSceneQuery.CheckDeadline();
+                    var item = pending.Pop();
+                    if (!visited.Add(item)) continue;
+                    if (item.HasGeometry) geometry.Add(item);
+                    foreach (var child in item.Children)
+                    {
+                        if (--budget < 0) throw new ArgumentException("Animator geometry traversal is too large.");
+                        pending.Push(child);
+                    }
+                }
+            }
+            if (geometry.Count < 1 || geometry.Count > 1000) throw new ArgumentException("Use 1-1000 geometry items.");
+            var initial = geometry.Select(Pose).ToArray();
+            AnimatorPlaySample Measure(bool restoring)
+            {
+                var current = new double[geometry.Count][];
+                for (var i = 0; i < geometry.Count; i++)
+                {
+                    if (!restoring) AnimatorSceneQuery.CheckDeadline();
+                    current[i] = Pose(geometry[i]);
+                }
+                return AnimatorPlayback.Measure(initial, current, scale, restoring);
+            }
+            using (var player = new LcAnPlayer(document.State))
+            {
+                if (player.GetEngine().IsActive() || player.GetEngine().IsPlaying()) throw new ArgumentException("Animator playback is already active.");
+                var result = AnimatorPlayback.Run(request, duration,
+                    () => { if (!player.SetAnimation(scene, scene, duration)) throw new InvalidOperationException("Native Animator setup failed."); },
+                    time => { player.SetPosition(time); var sample = Measure(false); sample.TimeSeconds = player.GetPosition(); return sample; },
+                    () => { try { player.SetPosition(0); } finally { player.OnStop(); } },
+                    () => { Measure(true); return true; });
+                result.GeometryCount = geometry.Count;
+                return result;
+            }
+        }
+        private static double[] Pose(ModelItem item)
+        {
+            using (var geometry = item.Geometry)
+            using (var transform = geometry.ActiveTransform)
+            using (var translation = transform.Translation)
+            using (var linear = transform.Linear)
+            {
+                var pose = new double[12];
+                pose[0] = translation.X; pose[1] = translation.Y; pose[2] = translation.Z;
+                for (var i = 0; i < 9; i++) pose[i + 3] = linear.Get(i / 3, i % 3);
+                if (pose.Any(v => double.IsNaN(v) || double.IsInfinity(v))) throw new InvalidOperationException("Invalid geometry transform.");
+                return pose;
+            }
+        }
+    }
 }
