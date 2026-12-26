@@ -133,6 +133,7 @@ internal static class McpToolProfile
             {
                 "animator_create_scene",
                 "animator_list_scenes",
+                "animator_play_scene",
                 "saved_viewpoints_export",
                 "saved_viewpoints_import",
                 "saved_viewpoints_manage",

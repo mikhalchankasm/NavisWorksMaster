@@ -11,15 +11,35 @@ internal sealed class AnimatorTools : NavisworksToolBase
 {
     private readonly Func<AnimatorScenesRequest, CancellationToken, HostTargetOptions, Task<AnimatorScenesResponse>> _list;
     private readonly Func<AnimatorCreateRequest, CancellationToken, HostTargetOptions, Task<AnimatorCreateResponse>> _create;
+    private readonly Func<AnimatorPlayRequest, CancellationToken, HostTargetOptions, Task<AnimatorPlayResponse>> _play;
 
     public AnimatorTools(NavisworksToolContext context) : base(context) => _list = _hostBridgeClient.AnimatorListScenesAsync;
 
     internal AnimatorTools(NavisworksToolContext context,
         Func<AnimatorScenesRequest, CancellationToken, HostTargetOptions, Task<AnimatorScenesResponse>> list,
-        Func<AnimatorCreateRequest, CancellationToken, HostTargetOptions, Task<AnimatorCreateResponse>> create = null) : base(context)
+        Func<AnimatorCreateRequest, CancellationToken, HostTargetOptions, Task<AnimatorCreateResponse>> create = null,
+        Func<AnimatorPlayRequest, CancellationToken, HostTargetOptions, Task<AnimatorPlayResponse>> play = null) : base(context)
     {
         _list = list;
         _create = create;
+        _play = play;
+    }
+
+    [McpServerTool]
+    [Description("Steps through one native Animator object translation scene on Navisworks 2026/2027 and measures actual geometry motion. " +
+        "Reports end displacement and post-stop restoration separately. No movie, real-time playback, clearance test or saving; never retry an uncertain playback.")]
+    [ToolCapabilities(ToolEffects.View, RequiresHost = true, RequiresDocument = true)]
+    public Task<AnimatorPlayResponse> AnimatorPlayScene(
+        [Description("Scene ID from animator_list_scenes on the same unchanged host/document: REF: followed by exactly 64 uppercase hex digits.")] string sceneId,
+        [Description("Number of playback steps, 2..100; default 24.")][Range(2, 100)] int steps = 24,
+        [Description("Target instance ID or doc:/title: alias.")] string instanceId = "",
+        [Description("Target Navisworks version; 2024/2025 explicitly fail.")] string navisworksVersion = "",
+        CancellationToken cancellationToken = default)
+    {
+        var request = new AnimatorPlayRequest { SceneId = sceneId, Steps = steps };
+        AnimatorPlayback.Validate(request);
+        return (_play ?? _hostBridgeClient.AnimatorPlaySceneAsync)(request,
+            cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 
     [McpServerTool]

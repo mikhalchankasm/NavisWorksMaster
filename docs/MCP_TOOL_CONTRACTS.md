@@ -64,6 +64,26 @@ activate Animator, change view/selection/document, play or edit scenes, or prove
 motion, simulation or clearance. `viewpoint_animation` keeps its existing camera
 animation contract. Native API/version support and L3 acceptance belong to #1144.
 
+## `animator_play_scene`
+
+Transient `View` effect in `viewpoints`, requiring a host and active document; hidden/refused
+in read-only mode and excluded profiles. Navisworks 2026/2027 only; 2024/2025 explicitly fail.
+Inputs: required `sceneId` from `animator_list_scenes` on the same unchanged host/document
+(`REF:` followed by exactly 64 uppercase hexadecimal digits), `steps=24` (integer, 2..100),
+`instanceId=""`, `navisworksVersion=""`. Invalid IDs and step bounds fail before dispatch.
+No apply or preview. Supports one explicit object translation track such as `animator_create_scene`.
+
+`AnimatorPlayResponse` returns `sceneId`, `durationSeconds`, `steps`, `geometryCount`,
+`samples` (`timeSeconds`, `xMm`, `yMm`, `zMm`), `peakMm`, `endMm`, `movementObserved`, `restored`.
+Samples measure actual geometry translations, not merely keyframe metadata. `peakMm` and
+`movementObserved` describe sampled motion; `endMm` is displacement at the final sampled time,
+before stopping. `restored` separately reports post-stop restoration to the starting geometry state.
+A scene can end at a nonzero displacement and still be restored; zero end displacement alone
+does not prove post-stop restoration. This is stepped playback and measurements, not a movie,
+real-time player or clearance test. No panel activation, selection change or saving.
+Target, cancellation and host errors propagate. Never retry an uncertain playback; inspect
+`last_operation_status` on that host after timeout/disconnect. Native acceptance remains separate at L3.
+
 ## `quantification_list_items`
 
 Read-only Quantification Workbook item listing in `reports`, requiring a host and
@@ -343,6 +363,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `active_model_context` | None | Yes | Yes | No |
 | `animator_create_scene` | Document | Yes | Yes | Yes |
 | `animator_list_scenes` | None | Yes | Yes | No |
+| `animator_play_scene` | View | Yes | Yes | No |
 | `appearance_profile_apply` | Document | Yes | Yes | Yes |
 | `background_job_status` | None | No | No | No |
 | `build_mtr_viewpoints` | View, Document | Yes | Yes | Yes |
