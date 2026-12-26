@@ -110,8 +110,8 @@ public sealed class AnimatorCreateToolsTests
         if (invalid == "origin") keys[0].XMm = 1;
         var calls = 0;
         var tool = Create((_, _, _) => { calls++; return Task.FromResult(new AnimatorCreateResponse()); });
-        Assert.NotNull(Record.Exception(() => { _ = tool.AnimatorCreateScene(invalid == "name" ? " " : "Motion",
-            invalid == "missing" ? null! : keys, invalid == "token", " "); }));
+        Assert.Throws<ArgumentException>(() => { _ = tool.AnimatorCreateScene(invalid == "name" ? " " : "Motion",
+            invalid == "missing" ? null! : keys, invalid == "token", " "); });
         Assert.Equal(0, calls);
     }
 

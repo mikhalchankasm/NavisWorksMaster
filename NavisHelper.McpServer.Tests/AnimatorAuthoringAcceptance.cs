@@ -19,5 +19,9 @@ public sealed class AnimatorAuthoringAcceptance
         Assert.Contains("previewToken", route.Parameters);
         var blocked = Assert.Single(NativeActionTools.Search(phrase, active.ToolNames, new McpReadOnlyMode(true, methods)));
         Assert.Equal("read_only", blocked.Status);
+        var generic = phrase.StartsWith("Create", StringComparison.Ordinal) ? "Animator" : "Анимация объектов";
+        var listing = Assert.Single(NativeActionTools.Search(generic, active.ToolNames, new McpReadOnlyMode(false, methods)));
+        Assert.Equal("animator_list_scenes", listing.Tool);
+        Assert.Equal("available", listing.Status);
     }
 }

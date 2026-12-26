@@ -46,10 +46,13 @@ public sealed class McpCatalogResourceTests
             {
                 var result = await client.CallToolAsync("find_navisworks_action", new Dictionary<string, object?> { ["query"] = phrase },
                     cancellationToken: timeout.Token);
-                var text = Assert.Single(result.Content.OfType<TextContentBlock>()).Text;
-                Assert.Contains("animator_create_scene", text);
-                Assert.Contains(readOnly ? "read_only" : "available", text);
-                if (!readOnly) Assert.Contains("previewToken", text);
+                Assert.False(result.IsError is true);
+                var payload = Assert.Single(result.Content.OfType<TextContentBlock>(), t => t.Text.StartsWith('['));
+                using var actions = JsonDocument.Parse(payload.Text);
+                var action = Assert.Single(actions.RootElement.EnumerateArray());
+                Assert.Equal("animator_create_scene", action.GetProperty("tool").GetString());
+                Assert.Equal(readOnly ? "read_only" : "available", action.GetProperty("status").GetString());
+                if (!readOnly) Assert.Contains("previewToken", action.GetProperty("parameters").GetString());
             }
         }
         if (profile == "reports")
