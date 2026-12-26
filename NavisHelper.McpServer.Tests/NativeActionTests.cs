@@ -691,6 +691,8 @@ public sealed class NativeActionTests
 
     [Theory]
     [InlineData("Сравнение", "compare_items", "leftHandle")]
+    [InlineData("Сверить проёмы АР и КР", "compare_items", "openingReview")]
+    [InlineData("Compare openings", "compare_items", "alignmentId")]
     [InlineData("Поверхности", "set_view_display_settings", "triangles")]
     [InlineData("Линии", "set_view_display_settings", "lines")]
     [InlineData("Точки", "set_view_display_settings", "points")]

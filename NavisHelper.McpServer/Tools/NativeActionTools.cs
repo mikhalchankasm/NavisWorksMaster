@@ -170,6 +170,8 @@ internal sealed class NativeActionTools(IOptions<McpServerOptions> options, McpR
         new("Point visibility", "точки|points", "set_view_display_settings", "primitives={points: boolean}, apply=false"),
         new("Snap point visibility", "точки привязки|snap points", "set_view_display_settings", "primitives={snapPoints: boolean}, apply=false"),
         new("Text visibility", "текст|отображение текста|text visibility", "set_view_display_settings", "primitives={text: boolean}, apply=false"),
+        new("Compare openings", "сравнить проемы|сравнение проемов|сверка ар и кр|сверить проемы ар и кр|review openings|opening review", "compare_items",
+            "openingReview with independently filtered left/right inventories, alignmentId and explicit evidence in mm; unresolved rows require inspection"),
         new("Compare items", "сравнение|сравнить|сравнить объекты|compare", "compare_items",
             "leftHandle/rightHandle OR leftRootIndex/rightRootIndex (list_root_items depth-0 modelIndex) OR useSelection=true (exactly two); " +
             "apply=false; resultKind=different|unmatched, side=left|right for pages; continue with nextOffset and fingerprint"),

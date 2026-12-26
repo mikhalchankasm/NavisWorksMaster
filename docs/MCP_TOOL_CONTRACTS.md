@@ -831,7 +831,7 @@ Each inventory has distinct nonempty `sourceId`, nonempty `filterId`, `complete=
 exported model revision and independently filtered selection/search scope; retain them with results.
 Alignment ID attests that both inventories were transformed into the same active-document
 frame, expressed in mm. Missing alignment remains unresolved; other units are rejected.
-Each record has stable source-local `sourceId`, cross-source correspondence `wallKey` and
+Each record has a unique stable source-local `sourceId`, cross-source correspondence `wallKey` and
 `openingKey`, `evidenceKind`, and strict 3D finite `minMm`/`maxMm` arrays (absolute coordinates <=1e12).
 Only `explicit_opening` (typed opening property records) or `geometry_void` (verified actual
 void geometry) establish an opening. A solid or its bounding box is insufficient.

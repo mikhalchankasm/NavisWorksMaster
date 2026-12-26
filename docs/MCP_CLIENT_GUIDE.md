@@ -48,7 +48,9 @@ data. Review the result of `compare_items` before selecting differences.
    each `enabled=true`. Preview/apply `viewpoint_set_camera(operation="top",
    zoomTo={boundingBox:{min:MIN,max:MAX}})` with those converted points, or choose an explicit
    orthographic exact camera facing the wall, using the same position/target/up on both sides.
-5. Use `select_items(matchHandles=[LEFT,RIGHT])`. Save a combined aligned review with
+5. Use `select_items(matchHandles=[LEFT,RIGHT])` for a pair. For a missing side, select only the
+   available opening and frame the corresponding wall on the other side using the same bounds.
+   Do not invent a missing-side handle. Save a combined aligned review with
    `create_viewpoint(name=REVIEW_NAME, highlightSelection=true, saveAppearanceOverrides=true)`:
    preview, then `apply=true`; its temporary highlight restores live colors. For separate side
    views select each side and save at the same camera/section with different highlight colors.

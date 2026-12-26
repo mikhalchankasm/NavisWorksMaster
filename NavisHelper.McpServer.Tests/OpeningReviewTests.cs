@@ -53,6 +53,7 @@ public sealed class OpeningReviewTests
     [Theory]
     [InlineData("incomplete")][InlineData("segmentation")][InlineData("alignment")][InlineData("wall")]
     [InlineData("box")][InlineData("duplicate")][InlineData("identity")][InlineData("renamed")]
+    [InlineData("repeatedId")]
     public void MissingCannotBeConfirmedFromIncompleteOrAmbiguousData(string problem)
     {
         var r = R();
@@ -64,6 +65,8 @@ public sealed class OpeningReviewTests
             case "wall": r.Right.WallKeys = new[] { "segment-a", "segment-b" }; break;
             case "box": r.Left.Openings[0].EvidenceKind = "bounding_box"; break;
             case "duplicate": r.Left.Openings = new[] { E(), E() }; break;
+            case "repeatedId":
+                r.Left.Openings = [E(), E("other")]; r.Left.Openings[1].SourceId = E().SourceId; r.Right.Openings = [E()]; break;
             case "identity": r.Left.Openings[0].SourceId = null; break;
             case "renamed": r.Right.Openings = new[] { E("different-key") }; break;
         }

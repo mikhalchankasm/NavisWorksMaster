@@ -57,20 +57,19 @@ namespace NavisHelper.Agent.Contracts
             return Compare(request.Left.Openings, request.Right.Openings, request.ToleranceMm, request);
         }
 
-        public static OpeningReviewRow[] Compare(OpeningEvidence[] left, OpeningEvidence[] right, double toleranceMm) =>
-            Compare(left, right, toleranceMm, null);
-
         private static OpeningReviewRow[] Compare(OpeningEvidence[] left, OpeningEvidence[] right, double toleranceMm,
             OpeningReviewRequest context)
         {
             if (left == null || right == null || left.Concat(right).Any(x => x == null) ||
                 !Finite(toleranceMm) || toleranceMm < 0 || left.Length + (long)right.Length > 5000)
                 throw new ArgumentException("Provide at most 5000 non-null evidence rows and a finite nonnegative tolerance.");
-            var sides = context == null ? Array.Empty<OpeningInventory>() : new[] { context.Left, context.Right };
-            bool aligned = context != null && !string.IsNullOrWhiteSpace(context.AlignmentId);
+            var sides = new[] { context.Left, context.Right };
+            var walls = sides.ToDictionary(s => s, s => s.WallKeys.ToLookup(k => k));
+            bool aligned = !string.IsNullOrWhiteSpace(context.AlignmentId) && sides.All(s =>
+                s.Openings.Select(x => x.SourceId).Distinct().Count() == s.Openings.Length);
             bool complete = aligned && sides.All(s => s.Complete && s.UnambiguousWalls &&
-                s.WallKeys.All(k => !string.IsNullOrWhiteSpace(k)) && s.WallKeys.Distinct().Count() == s.WallKeys.Length &&
-                s.Openings.All(x => Proven(x) && s.WallKeys.Contains(x.WallKey)) &&
+                s.WallKeys.All(k => !string.IsNullOrWhiteSpace(k)) && walls[s].Count == s.WallKeys.Length &&
+                s.Openings.All(x => Proven(x) && walls[s].Contains(x.WallKey)) &&
                 s.Openings.GroupBy(x => new { x.WallKey, x.OpeningKey }).All(g => g.Count() == 1));
             var leftKeys = left.ToLookup(x => new { x.WallKey, x.OpeningKey });
             var rightKeys = right.ToLookup(x => new { x.WallKey, x.OpeningKey });
@@ -82,9 +81,9 @@ namespace NavisHelper.Agent.Contracts
             {
                 var a = leftKeys[group.Key].ToArray();
                 var b = rightKeys[group.Key].ToArray();
-                var row = new OpeningReviewRow { Left = a, Right = b, Reason = "unresolved: explicit opening evidence and alignment required" };
+                var row = new OpeningReviewRow { Left = a, Right = b, Reason = "unresolved: unique source records, explicit opening evidence and alignment required" };
                 bool pair = a.Length == 1 && b.Length == 1;
-                bool covered = aligned && sides.All(s => s.UnambiguousWalls && s.WallKeys.Count(k => k == group.Key.WallKey) == 1);
+                bool covered = aligned && sides.All(s => s.UnambiguousWalls && walls[s][group.Key.WallKey].Count() == 1);
                 if (covered && a.Length <= 1 && b.Length <= 1 && group.All(Proven) &&
                     (pair || (complete && !renamedWalls.Contains(group.Key.WallKey))))
                 {
