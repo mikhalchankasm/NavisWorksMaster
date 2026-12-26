@@ -1,5 +1,6 @@
 # Wire values from NavisHelper.Contracts/Statuses.cs: HostCommandNames.
 # Update this file only in a deliberately reviewed protocol-surface change.
+animator_create_scene
 animator_list_scenes
 quantification_list_items
 timeliner_list_tasks

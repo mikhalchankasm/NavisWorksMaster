@@ -18,6 +18,7 @@ namespace NavisHelper.Agent.Contracts
 
     public static class HostCommandNames
     {
+        public const string AnimatorCreateScene = "animator_create_scene";
         public const string AnimatorListScenes = "animator_list_scenes";
         public const string QuantificationListItems = "quantification_list_items";
         public const string TimelinerListTasks = "timeliner_list_tasks";
