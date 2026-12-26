@@ -549,6 +549,7 @@ a new truncation flag appears on a contract without being documented.
 | flag | on | meaning |
 | --- | --- | --- |
 | `truncated` | `viewpoint_animation_export` (`ExporterPluginOptions`, one per probed plugin) | that plugin reported more than 200 options or option vectors nested deeper than three levels; the listed options are the first ones read |
+| `truncated` | `compare_items` | the selected side and result kind have another page. Continue with `nextOffset`, the same inputs, side and kind, and the returned `fingerprint` |
 | `truncated` | `viewpoints_per_item` (`ItemViewpointsResponse`) | only the first `maxItems` distinct items are planned or processed; `itemCount` includes all distinct input items |
 | `truncated` | `list_saved_viewpoints` stored `comments` and individual `comments.items[]` | more than 20 matching comments or a shortened preview field at collection level, shortened fields at item level |
 | `truncated` | every paged listing -- `list_root_items`, `list_item_children`, `list_selection_sets`, `list_saved_viewpoints`, `selection_copy_names`, `selected_items_preview`/`_ancestry`/`_tree`, `item_appearance`, `get_item_texture_mapping`, the clash listings and reports, viewpoint build and import | fewer rows returned than exist. `dump_subtree_names` does **not** have this flag: its job status reports state and progress counts instead |
@@ -652,7 +653,7 @@ contract cannot skip that description.
 | `ScanTruncated` | `FindDuplicateGeometryResponse` |
 | `TestsTruncated` | `ClashManageTestsResponse`, `ClashPairTestsCreateResponse`, `ClashRunBatchResponse` |
 | `TraversalTruncated` | `FindItemsByBboxResponse`, `IsolateByBoxResponse` |
-| `Truncated` | `BuildMtrViewpointsResponse`, `ClashCommentSelectionResult`, `ClashGenerateReportResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashListResultsResponse`, `ClashListTestsResponse`, `ClashRenumberResultsResponse`, `ClashRootMatrixResponse`, `ClashSaveViewpointsResponse`, `ClashTestsSnapshotExportResponse`, `ClashZoneCoverage`, `ExporterPluginOptions`, `GetItemTextureMappingResponse`, `ItemAppearanceResponse`, `ItemViewpointsResponse`, `ListItemChildrenResponse`, `ListRootItemsResponse`, `ListSavedViewpointsResponse`, `ListSelectionSetsResponse`, `SavedViewpointCommentInfo`, `SavedViewpointCommentsInfo`, `SavedViewpointsImportResponse`, `SavedViewpointsSnapshotExportResponse`, `SelectedItemsAncestryResponse`, `SelectedItemsPreviewResponse`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionSetsBuildViewpointsResponse`, `SelectionSetsSnapshotExportResponse`, `VisibilityRootSummaryResult` |
+| `Truncated` | `BuildMtrViewpointsResponse`, `ClashCommentSelectionResult`, `ClashGenerateReportResponse`, `ClashGroupResultsResponse`, `ClashListClustersResponse`, `ClashListResultsResponse`, `ClashListTestsResponse`, `ClashRenumberResultsResponse`, `ClashRootMatrixResponse`, `ClashSaveViewpointsResponse`, `ClashTestsSnapshotExportResponse`, `ClashZoneCoverage`, `CompareItemsResponse`, `ExporterPluginOptions`, `GetItemTextureMappingResponse`, `ItemAppearanceResponse`, `ItemViewpointsResponse`, `ListItemChildrenResponse`, `ListRootItemsResponse`, `ListSavedViewpointsResponse`, `ListSelectionSetsResponse`, `SavedViewpointCommentInfo`, `SavedViewpointCommentsInfo`, `SavedViewpointsImportResponse`, `SavedViewpointsSnapshotExportResponse`, `SelectedItemsAncestryResponse`, `SelectedItemsPreviewResponse`, `SelectedItemsTreeResponse`, `SelectionCopyNamesResponse`, `SelectionSetsBuildViewpointsResponse`, `SelectionSetsSnapshotExportResponse`, `VisibilityRootSummaryResult` |
 | `ValuesTruncated` | `SelectionDistinctPropertyValuesResponse` |
 
 <!-- END GENERATED TRUNCATION FLAG INVENTORY -->
@@ -796,12 +797,30 @@ the active measure tool or add annotations. Use measure_min_distance for clearan
 
 ## `compare_items`
 
-Preview a native comparison of two distinct single-item handles. Choose matchBy
+Preview a native comparison of two distinct single-item handles (legacy mode),
+two roots by `leftRootIndex`/`rightRootIndex` (zero-based active `document.Models`
+order, from `list_root_items` depth-0 rows' `modelIndex`; depth-1 rows have null), or `useSelection=true` with exactly
+two selected items in selection enumeration order. Modes are mutually exclusive;
+indices distinguish duplicate root names. `left`/`right` return actual input names
+and identifiers (slash-separated SDK index paths within this document). Choose matchBy
 (name, unique_id, geometry) and compare criteria (geometry, properties by default,
 or name, type, transform and material overrides). Counts for matched, unmatched
 and different are ordered left, right. No saved sets or material changes.
 Select different or unmatched with apply to replace selection on both sides
 (1–5000 items). Preview runs the comparison. The native call cannot be interrupted.
+`resultKind=none` (default) keeps the fast count path without walking results.
+For inspection, request `resultKind=different|unmatched`, `side=left|right`,
+`offset=0`, `pageSize=100` (1–200). `rows` contain identifiers, names and current
+single-item `handle` values usable by existing item tools; handle TTL/eviction apply.
+`total`, `truncated`, `nextOffset` describe only that side and kind, independently
+of asymmetric counts. Continue with `nextOffset` and the returned `fingerprint`.
+Page requests require `apply=false`. Apply selection separately with `resultKind=none`.
+Each call reruns comparison; side, kind, input identity, criteria or result membership/order
+changes reject continuation as `StaleMatchReference` before selection changes.
+Restart at offset zero without a fingerprint. Pages never infer partner links or
+field-level reasons. Native collections are inspected before disposal, not cached.
+Offline coverage does not establish parity with the native Compare dialog; L3
+must compare both sides using the same two files and options in an agreed window.
 
 ## `find_items`
 

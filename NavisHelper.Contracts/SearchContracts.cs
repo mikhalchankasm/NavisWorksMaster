@@ -325,6 +325,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class RootItemInfo
     {
+        public int? ModelIndex { get; set; }
         public string DisplayName { get; set; }
         public string SourceFile { get; set; }
         public string FileName { get; set; }

@@ -903,6 +903,12 @@ namespace NavisHelper.Agent.Host
 
     internal static class CompareItemsRoute
     {
+        private static string Identity(Document document, ModelItem item)
+        {
+            // Native paths avoid enumerating every sibling for every comparison result.
+            return string.Join("/", document.Models.CreateIndexPath(item));
+        }
+
         public static CompareItemsResponse Execute(Document document, CompareItemsRequest request, NavisHelper.Agent.Session.MatchSessionStore store)
         {
             bool Stop() => HostRequestDeadline.Current?.ShouldStop == true;
@@ -919,9 +925,13 @@ namespace NavisHelper.Agent.Host
             try
             {
                 criteria = CompareItemsCommand.Validate(request);
-                left = Resolve(request.LeftHandle);
-                right = Resolve(request.RightHandle);
-                if (left.Equals(right)) throw new ArgumentException("The handles resolve to the same item.");
+                var pair = CompareItemsCommand.Inputs(request,
+                    request.UseSelection ? document.CurrentSelection.SelectedItems.Take(3).ToList() : null,
+                    document.Models.Count, index => document.Models[index].RootItem, Resolve);
+                left = pair[0];
+                right = pair[1];
+                Identity(document, left);
+                Identity(document, right);
             }
             catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
 
@@ -963,10 +973,35 @@ namespace NavisHelper.Agent.Host
                         Different = new[] { differentA.Count, differentB.Count },
                         Unmatched = new[] { unmatchedA.Count, unmatchedB.Count }
                     };
+                    result.Left = new CompareItemRow { Identifier = Identity(document, left), Name = left.DisplayName, Handle = request.LeftHandle };
+                    result.Right = new CompareItemRow { Identifier = Identity(document, right), Name = right.DisplayName, Handle = request.RightHandle };
                     var first = request.Select == "different" ? differentA : unmatchedA;
                     var second = request.Select == "different" ? differentB : unmatchedB;
                     try
                     {
+                        if (request.ResultKind != "none")
+                        {
+                            var groups = new[] { matchedA, matchedB, differentA, differentB, unmatchedA, unmatchedB };
+                            var pending = new System.Collections.Generic.List<ModelItem>();
+                            var stamps = new[] { store.Generation, left.InstanceGuid.ToString(), right.InstanceGuid.ToString() }
+                                .Concat(document.Models.Select(model => model.Guid.ToString()));
+                            CompareItemsCommand.Inspect(request, result, stamps, (group, index) =>
+                            {
+                                if (Stop()) throw new OperationCanceledException();
+                                var item = groups[group][index];
+                                return Identity(document, item) + "|" + item.InstanceGuid;
+                            }, (group, index) =>
+                            {
+                                if (Stop()) throw new OperationCanceledException();
+                                var item = groups[group][index];
+                                pending.Add(item);
+                                return new CompareItemRow { Identifier = Identity(document, item), Name = item.DisplayName };
+                            });
+                            if (Stop()) throw new OperationCanceledException();
+                            for (int i = 0; i < pending.Count; i++)
+                                result.Rows[i].Handle = store.Add(new[] { pending[i] });
+                            return result;
+                        }
                         result.Selected = CompareItemsCommand.Select(request.Apply, (long)first.Count + second.Count, Stop, () =>
                         {
                             using (var items = new ModelItemCollection(first))
@@ -979,6 +1014,7 @@ namespace NavisHelper.Agent.Host
                         });
                     }
                     catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
+                    catch (InvalidOperationException ex) { throw new AgentCommandException(ErrorCodes.StaleMatchReference, ex.Message); }
                     return result;
                 }
             }
