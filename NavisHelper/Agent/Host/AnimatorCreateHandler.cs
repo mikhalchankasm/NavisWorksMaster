@@ -167,7 +167,7 @@ namespace NavisHelper.Agent.Host
             {
                 AnimatorSceneQuery.CheckDeadline();
                 var key = item as LcAnSelectionKeyFrame;
-                if (key == null || key.GetElementsUsed() != 1 || !(key.GetTime() > previous && key.GetTime() <= duration) ||
+                if (key == null || key.GetElementsUsed() != (uint)LcAnSelectionKeyFrameElements.eELEM_TRANSLATE || !(key.GetTime() > previous && key.GetTime() <= duration) ||
                     (previous < 0 && key.GetTime() != 0)) throw new ArgumentException("Unsupported translation key.");
                 using (var value = key.GetTranslation())
                     if (new[] { value.X, value.Y, value.Z }.Any(v => double.IsNaN(v) || Math.Abs(v * scale) > 1e6) ||
@@ -198,7 +198,7 @@ namespace NavisHelper.Agent.Host
                 }
             }
             if (geometry.Count < 1 || geometry.Count > 1000) throw new ArgumentException("Use 1-1000 geometry items.");
-            var initial = geometry.Select(Pose).ToArray();
+            var initial = geometry.Select(item => { AnimatorSceneQuery.CheckDeadline(); return Pose(item); }).ToArray();
             AnimatorPlaySample Measure(bool restoring)
             {
                 var current = new double[geometry.Count][];
@@ -211,11 +211,13 @@ namespace NavisHelper.Agent.Host
             }
             using (var player = new LcAnPlayer(document.State))
             {
-                if (player.GetEngine().IsActive() || player.GetEngine().IsPlaying()) throw new ArgumentException("Animator playback is already active.");
+                var engine = player.GetEngine();
+                if (engine == null || engine.IsActive() || engine.IsPlaying()) throw new ArgumentException("Animator playback is busy or unavailable.");
+                var ready = false;
                 var result = AnimatorPlayback.Run(request, duration,
-                    () => { if (!player.SetAnimation(scene, scene, duration)) throw new InvalidOperationException("Native Animator setup failed."); },
+                    () => { ready = player.SetAnimation(scene, scene, duration); if (!ready) throw new InvalidOperationException("Native Animator setup failed."); },
                     time => { player.SetPosition(time); var sample = Measure(false); sample.TimeSeconds = player.GetPosition(); return sample; },
-                    () => { try { player.SetPosition(0); } finally { player.OnStop(); } },
+                    () => { try { if (ready) player.SetPosition(0); } finally { player.OnStop(); } },
                     () => { Measure(true); return true; });
                 result.GeometryCount = geometry.Count;
                 return result;

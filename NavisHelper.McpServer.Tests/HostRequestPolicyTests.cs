@@ -1088,11 +1088,11 @@ public sealed class AnimatorPlaybackCoverage
     [InlineData(2)] [InlineData(24)] [InlineData(100)]
     public void EqualIntervalsIncludeBothEndpointsAndAreBounded(int steps)
     {
-        var times = new List<double>(); var request = Request(steps);
+        var sample = new AnimatorPlaySample(); var request = Request(steps);
         var result = AnimatorPlayback.Run(request, 3600, () => request.Steps = int.MaxValue,
-            t => { times.Add(t); return new AnimatorPlaySample { TimeSeconds = t }; }, () => { }, () => true);
+            t => { sample.TimeSeconds = t; return sample; }, () => { }, () => true);
         Assert.Equal(steps + 1, result.Samples.Count); Assert.Equal(steps, result.Steps);
-        Assert.Equal(Enumerable.Range(0, steps + 1).Select(i => 3600d * i / steps), times);
+        Assert.Equal(Enumerable.Range(0, steps + 1).Select(i => 3600d * i / steps), result.Samples.Select(s => s.TimeSeconds));
         Assert.False(result.MovementObserved); Assert.Equal(0, result.PeakMm);
     }
     [Theory]

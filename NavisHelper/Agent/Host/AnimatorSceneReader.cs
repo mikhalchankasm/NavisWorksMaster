@@ -100,7 +100,7 @@ namespace NavisHelper.Agent.Host
             return rows;
         }
 
-        internal static string Identity(SavedItemReference path, int index)
+        private static string Identity(SavedItemReference path, int index)
         {
             var part = path.DocumentPartId;
             var id = path.SavedItemId;

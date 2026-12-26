@@ -81,7 +81,7 @@ namespace NavisHelper.Agent.Contracts
                         throw new InvalidOperationException("Invalid measured playback sample.");
                     var distance = Math.Sqrt(sample.XMm * sample.XMm + sample.YMm * sample.YMm + sample.ZMm * sample.ZMm);
                     if (!Finite(distance)) throw new InvalidOperationException("Invalid measured displacement.");
-                    result.Samples.Add(sample);
+                    result.Samples.Add(new AnimatorPlaySample { TimeSeconds = sample.TimeSeconds, XMm = sample.XMm, YMm = sample.YMm, ZMm = sample.ZMm });
                     result.EndMm = distance;
                     result.PeakMm = Math.Max(result.PeakMm, distance);
                     AnimatorSceneQuery.CheckDeadline();
