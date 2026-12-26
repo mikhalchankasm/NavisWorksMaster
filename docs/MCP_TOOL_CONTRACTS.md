@@ -822,6 +822,33 @@ field-level reasons. Native collections are inspected before disposal, not cache
 Offline coverage does not establish parity with the native Compare dialog; L3
 must compare both sides using the same two files and options in an agreed window.
 
+Optional `openingReview` uses exported opening inventories instead of native handles.
+Omit handles and root indices; leave selection mode and native paging at defaults. Keep `matchBy=name`, `compare=null`, `select=none`, `apply=false`;
+conflicting inputs fail with `schema_violation`. This mode performs no native diff or writes.
+`openingReview` has `left`, `right`, `alignmentId`, `units="mm"`, `toleranceMm=10`.
+Each inventory has distinct nonempty `sourceId`, nonempty `filterId`, `complete=false`,
+`unambiguousWalls=false`, `wallKeys=[]`, `openings=[]`. Source/filter IDs identify the
+exported model revision and independently filtered selection/search scope; retain them with results.
+Alignment ID attests that both inventories were transformed into the same active-document
+frame, expressed in mm. Missing alignment remains unresolved; other units are rejected.
+Each record has a unique stable source-local `sourceId`, cross-source correspondence `wallKey` and
+`openingKey`, `evidenceKind`, and strict 3D finite `minMm`/`maxMm` arrays (absolute coordinates <=1e12).
+Only `explicit_opening` (typed opening property records) or `geometry_void` (verified actual
+void geometry) establish an opening. A solid or its bounding box is insufficient.
+Keys are case-sensitive; `(wallKey, openingKey)` must be unique per inventory.
+`complete` attests the entire filtered wall opening inventory, including walls with zero openings;
+`wallKeys` enumerates that coverage. `unambiguousWalls` attests one-to-one wall correspondence;
+unequal decompositions must be resolved by the exporter or remain unresolved.
+At most 5000 total records; non-null inventories/records and finite nonnegative tolerance required.
+`openings` response rows retain `left`/`right` evidence and contain `confirmed`, `reason`,
+`viewMinMm`/`viewMaxMm`. Native counts are unset. `identical_extents` and `changed_extents`
+compare explicit opening bounds within tolerance on all six coordinates, not full shape equality.
+`missing_left`/`missing_right` require complete proven inventories and covered, unambiguous walls.
+Unpaired keys on both sides of one wall could be renumbering and stay unresolved.
+Other candidates have `confirmed=false` with an `unresolved:` reason, including empty inventories.
+Aligned valid bounds produce a union review box padded by 100 mm; otherwise view bounds are null.
+These are view parameters only; the caller explicitly drives existing view/section tools.
+
 ## `find_items`
 
 `find_items` contract v2 retains legacy `whole_model + matchDepth=all` behavior

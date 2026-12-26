@@ -925,6 +925,8 @@ namespace NavisHelper.Agent.Host
             try
             {
                 criteria = CompareItemsCommand.Validate(request);
+                if (request.OpeningReview != null)
+                    return new CompareItemsResponse { Openings = OpeningReview.Execute(request.OpeningReview) };
                 var pair = CompareItemsCommand.Inputs(request,
                     request.UseSelection ? document.CurrentSelection.SelectedItems.Take(3).ToList() : null,
                     document.Models.Count, index => document.Models[index].RootItem, Resolve);

@@ -22,10 +22,12 @@ namespace NavisHelper.Agent.Contracts
         public string[] Compare { get; set; }
         public string Select { get; set; }
         public bool Apply { get; set; }
+        public OpeningReviewRequest OpeningReview { get; set; }
     }
 
     public sealed class CompareItemsResponse
     {
+        public OpeningReviewRow[] Openings { get; set; }
         public int[] Matched { get; set; }
         public int[] Unmatched { get; set; }
         public int[] Different { get; set; }
@@ -57,6 +59,14 @@ namespace NavisHelper.Agent.Contracts
             if (request == null) throw new ArgumentNullException(nameof(request));
             bool handles = !string.IsNullOrWhiteSpace(request.LeftHandle) || !string.IsNullOrWhiteSpace(request.RightHandle);
             bool roots = request.LeftRootIndex.HasValue || request.RightRootIndex.HasValue;
+            if (request.OpeningReview != null)
+            {
+                if (handles || roots || request.UseSelection || request.Apply || request.Select != "none" ||
+                    request.MatchBy != "name" || request.Compare != null || request.Side != "left" || request.ResultKind != "none" ||
+                    request.Offset != 0 || request.PageSize != 100 || request.Fingerprint != null)
+                    throw new ArgumentException("Opening inventories cannot be combined with native comparison or selection inputs.");
+                return Array.Empty<string>();
+            }
             if ((handles ? 1 : 0) + (roots ? 1 : 0) + (request.UseSelection ? 1 : 0) != 1 ||
                 (handles && (string.IsNullOrWhiteSpace(request.LeftHandle) || string.IsNullOrWhiteSpace(request.RightHandle) ||
                     string.Equals(request.LeftHandle, request.RightHandle, StringComparison.OrdinalIgnoreCase))) ||
