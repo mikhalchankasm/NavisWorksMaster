@@ -19,7 +19,8 @@ public sealed class ClashToolDescriptionBudgetTests
     // #979 adds two nullable number inputs and documents their effect on context.
     // #1080 adds one optional string and documents match preview semantics.
     // #1128 adds a four-field side pair and its preview digest (68,117 served bytes).
-    private const int BudgetBytes = 67200 + 3 * 160 + 480;
+    // #1129 adds a BEP review object with nested rule IDs, predicates, approval and preview fields.
+    private const int BudgetBytes = 67200 + 3 * 160 + 480 + 960;
 
     [Fact]
     public async Task ClashFamilyFitsItsDescriptionBudget()
@@ -69,6 +70,16 @@ public sealed class ClashToolDescriptionBudgetTests
                     Assert.DoesNotContain(schema["required"]?.AsArray() ?? new JsonArray(), node => node?.GetValue<string>() == name);
                     properties.Remove(name);
                 }
+            }
+            if (tool.Name == "clash_set_status")
+            {
+                var fields = schema["properties"]!.AsObject();
+                var bep = fields["bep"]!["properties"]!.AsObject();
+                Assert.Equal(new[] { "authorizedRuleIds", "previewToken", "rules", "toleranceMm" }, bep.Select(p => p.Key).Order());
+                var rule = bep["rules"]!["items"]!["properties"]!.AsObject();
+                Assert.Equal(new[] { "id", "item1Name", "item2Name", "reason", "status" }, rule.Select(p => p.Key).Order());
+                Assert.DoesNotContain(schema["required"]?.AsArray() ?? new JsonArray(), n => n?.GetValue<string>() == "bep");
+                fields.Remove("bep");
             }
             if (tool.Name == "clash_isolate_result")
             {

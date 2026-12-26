@@ -362,6 +362,7 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ClashSetStatusRequest
     {
+        public ClashBepReview Bep { get; set; }
         public string Scope { get; set; }
         public string TestHandle { get; set; }
         public List<string> ResultHandles { get; set; } = new List<string>();
@@ -378,6 +379,9 @@ namespace NavisHelper.Agent.Contracts
 
     public sealed class ClashSetStatusResponse
     {
+        public string BepPreviewToken { get; set; }
+        public List<ClashBepEvidence> BepEvidence { get; set; } = new List<ClashBepEvidence>();
+        public Dictionary<string, int> BepCounts { get; set; } = new Dictionary<string, int>();
         public bool Applied { get; set; }
         public string Scope { get; set; }
         public string Status { get; set; }
