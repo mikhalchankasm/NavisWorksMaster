@@ -11,6 +11,32 @@ Field names below use the MCP/client-facing lower camel case convention. The C# 
 
 `mcp_diagnostics` and `mcp_health_check` expose `protocolVersion`, `mcpServerVersion`, and host `pluginVersion`. `protocolVersion` is the additive MCP-server to in-process-host wire contract version. Host status/health/discovery surfaces expose `hostLogFilePath` when the host plugin can compute the NavisHelper log path. If `mcpServerVersion` and `pluginVersion` differ, reinstall/update the NavisHelper bundle and MCP server from the same distribution package before running write tools.
 
+## `animator_list_scenes`
+
+Read-only scene discovery in `viewpoints`, requiring a host and active document;
+available in read-only mode. Inputs: `offset=0` (nonnegative), `limit=50` (1..100),
+and ordinary `instanceId` / `navisworksVersion` targeting. No apply or UI arguments.
+
+`AnimatorScenesResponse` returns `status` (`ok`, `empty`, `unavailable`), `message`,
+`total`, `nextOffset` (nullable), `hasMore`, and `scenes`. Rows retain the host's
+`name`, `sceneId`, `index`, `kind`, `selectionCount`, `cameraCount`, `sectionCount`,
+`unknownCount` and `warning`. Scene IDs are opaque, position-dependent references for one document. Kinds are `object`,
+`mixed`, `camera`, `section`, `unknown`; preserve unknown future values as data.
+Camera/section/unknown rows are not object scenes; mixed scenes require
+`selectionCount > 0` to confirm a selection track. Counts describe metadata, not verified movement.
+Preserve duplicate names. Pair each index with the document context from
+`active_model_context` on the same `instanceId` before paging. The scene
+response contains no document identifier. Recheck context between pages and
+restart if continuity is uncertain. Total counts all discovered scenes.
+
+Follow `nextOffset` while `hasMore` on the same unchanged host/document; restart
+after changes because indices and offset pages are not persistent identities or
+a snapshot. `empty` is an available empty collection; `unavailable` requires
+reporting `message`, including inability to distinguish kinds. The host rejects incomplete snapshots over 1,000 scenes or 10,000 tracks per kind. Names are bounded at 512 characters. This does not
+activate Animator, change view/selection/document, play or edit scenes, or prove
+motion, simulation or clearance. `viewpoint_animation` keeps its existing camera
+animation contract. Native API/version support and L3 acceptance belong to #1144.
+
 ## `quantification_list_items`
 
 Read-only Quantification Workbook item listing in `reports`, requiring a host and
@@ -288,6 +314,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | --- | --- | --- | --- | --- |
 | `activate_saved_viewpoint` | View | Yes | Yes | Yes |
 | `active_model_context` | None | Yes | Yes | No |
+| `animator_list_scenes` | None | Yes | Yes | No |
 | `appearance_profile_apply` | Document | Yes | Yes | Yes |
 | `background_job_status` | None | No | No | No |
 | `build_mtr_viewpoints` | View, Document | Yes | Yes | Yes |

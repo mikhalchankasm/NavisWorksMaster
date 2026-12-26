@@ -61,6 +61,20 @@ data. Review the result of `compare_items` before selecting differences.
    a review/save failure. Check saved review paths via `list_saved_viewpoints`. Known AR/KR
    reference-view comparison and camera/section round-trip verification require agreed curator L3.
 
+### Recipe: identify existing Animator scenes
+
+1. Discover with `find_navisworks_action(query="Animator")` / `"Сцены аниматора"`.
+   Enable `viewpoints` if excluded; read-only mode is supported. Choose one host/document.
+2. Call `animator_list_scenes(offset=0, limit=50, instanceId=HOST)`; inspect
+   `status/message` first. Unavailable is not empty. Keep every row's kind and counts;
+   camera, section and unknown kinds do not identify object scenes. For mixed scenes check `selectionCount > 0`.
+3. Follow `nextOffset` while `hasMore`, retaining document identity and index even
+   for duplicate names. Restart after document changes. This discovers metadata;
+   it does not play scenes or establish motion, simulation or clearance.
+4. In an agreed L3 window, compare a disposable document containing a known object
+   scene and camera animation with Animator in under one minute. Require unchanged
+   view, selection and document. L3 is deferred and reported separately from builds.
+
 ### Recipe: inspect Quantification Workbook items
 
 1. Discover with `find_navisworks_action(query="Quantification Workbook")`,
@@ -192,7 +206,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 163 tools and uses roughly 82,900 tokens. How much reaches the model, and how often,
+The full surface is 164 tools and includes 53 read-only tools. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -206,12 +220,12 @@ present. The default is the full surface, so an existing configuration keeps
 behaving exactly as before.
 
 Tool counts reflect current sources. Response sizes were measured on the combined
-2.44 integration build on 2026-12-25 using compact UTF-8 JSON-RPC
+2.44 integration build (163 tools, before Animator discovery) on 2026-12-25 using compact UTF-8 JSON-RPC
 responses (decimal KB, estimated tokens at 3.375 bytes per token).
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 163 | 279.6 KB | ~82,900 |
+| unset, or `all` | 164 | not remeasured | not remeasured |
 | `core,clash` | 98 | 157.4 KB | ~46,600 |
 | `core` | 62 | 83.5 KB | **~24,700**
 | `reports` | 28 | 36.1 KB | ~10,700 |

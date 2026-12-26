@@ -56,6 +56,7 @@ builder.Services
     .WithTools<PrintCurrentViewTools>()
     .WithTools<TimelinerTools>()
     .WithTools<QuantificationTools>()
+    .WithTools<AnimatorTools>()
     .WithTools<NavisworksSubtreeDumpTools>()
     .WithTools<NavisworksViewNavigationTools>()
     .WithTools<NavisworksViewpointCameraTools>()

@@ -10,6 +10,10 @@ namespace NavisHelper.McpServer.Services;
 
 internal sealed partial class HostBridgeClient
 {
+    public Task<AnimatorScenesResponse> AnimatorListScenesAsync(
+        AnimatorScenesRequest request, CancellationToken cancellationToken, HostTargetOptions target = null) =>
+        CallHostAsync<AnimatorScenesResponse>(HostCommandNames.AnimatorListScenes, request, cancellationToken, target);
+
     public Task<QuantificationResponse> QuantificationListItemsAsync(
         QuantificationRequest request, CancellationToken cancellationToken, HostTargetOptions target = null) =>
         CallHostAsync<QuantificationResponse>(HostCommandNames.QuantificationListItems, request, cancellationToken, target);
