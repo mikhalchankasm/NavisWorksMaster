@@ -533,7 +533,7 @@ namespace NavisHelper.Agent.Services
                         Item1Name = result.Selection1?.Count == 1 ? result.Selection1[0]?.DisplayName : null,
                         Item2Name = result.Selection2?.Count == 1 ? result.Selection2[0]?.DisplayName : null,
                         Fingerprint = ClashBepPlanner.Fingerprint(group.Group.Guid.ToString(), group.Path, result.Guid.ToString(),
-                            result.DisplayName, result.AssignedTo, BuildItemPath(result.Item1), BuildItemPath(result.Item2),
+                            result.DisplayName, ClashReportService.GetClashAssignee(result.AssignedTo), BuildItemPath(result.Item1), BuildItemPath(result.Item2),
                             BepItems(result.Selection1), BepItems(result.Selection2),
                             result.Distance.ToString("R", CultureInfo.InvariantCulture), result.Center.ToString(),
                             ClashBepPlanner.Fingerprint(result.Comments?.Select(c => c.Body).ToArray() ?? new string[0])),
