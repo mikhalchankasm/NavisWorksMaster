@@ -1,0 +1,23 @@
+using NavisHelper.McpServer.Tools;
+using NavisHelper.McpServer.Services;
+using Xunit;
+
+namespace NavisHelper.McpServer.Tests;
+
+public sealed class AnimatorAuthoringAcceptance
+{
+    [Theory]
+    [InlineData("Создать сцену аниматора")]
+    [InlineData("Create Animator scene")]
+    public void AuthoringRequiresAWriteEnabledProfile(string phrase)
+    {
+        var methods = McpReadOnlyMode.RegisteredToolMethods().ToList();
+        var active = McpToolProfile.Resolve("viewpoints", methods.Select(McpReadOnlyMode.ToolName).ToList());
+        var route = Assert.Single(NativeActionTools.Search(phrase, active.ToolNames, new McpReadOnlyMode(false, methods)));
+        Assert.Equal("animator_create_scene", route.Tool);
+        Assert.Equal("available", route.Status);
+        Assert.Contains("previewToken", route.Parameters);
+        var blocked = Assert.Single(NativeActionTools.Search(phrase, active.ToolNames, new McpReadOnlyMode(true, methods)));
+        Assert.Equal("read_only", blocked.Status);
+    }
+}
