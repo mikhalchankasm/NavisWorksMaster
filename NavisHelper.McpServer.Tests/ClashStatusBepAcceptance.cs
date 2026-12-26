@@ -8,13 +8,8 @@ public sealed class ClashStatusBepAcceptance
     [Fact]
     public void AReviewCarriesExplicitRulesWithoutAuthorizingChanges()
     {
-        var request = new ClashSetStatusRequest
-        {
-            TestHandle = "clash-test:1",
-            Bep = new ClashBepReview { ToleranceMm = 10 }
-        };
-        Assert.Equal(10d, request.Bep.ToleranceMm);
+        var request = new ClashSetStatusRequest { Bep = new ClashBepReview { ToleranceMm = 10 } };
+        Assert.Empty(request.Bep.AuthorizedRuleIds);
         Assert.NotEqual(true, request.Apply);
-        Assert.NotNull(typeof(ClashSetStatusResponse).GetProperty("BepEvidence"));
     }
 }

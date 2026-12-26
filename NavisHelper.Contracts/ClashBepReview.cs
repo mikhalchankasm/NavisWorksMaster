@@ -57,6 +57,7 @@ namespace NavisHelper.Agent.Contracts
                 throw new ArgumentException("Unknown authorized BEP rule ID.");
             if (rows.GroupBy(r => r.ResultHandle).Any(g => g.Count() > 1))
                 throw new ArgumentException("BEP review requires non-overlapping groups.");
+            var byPair = rules.ToLookup(r => new { r.Item1Name, r.Item2Name });
             var response = new ClashSetStatusResponse();
             var values = new List<string> { "bep-v1", context, request.TestHandle, request.Status, request.AssignedTo, request.Comment,
                 actualToleranceMm.ToString("R", CultureInfo.InvariantCulture), bep.ToleranceMm.Value.ToString("R", CultureInfo.InvariantCulture) };
@@ -67,7 +68,7 @@ namespace NavisHelper.Agent.Contracts
             foreach (var row in rows.OrderBy(r => r.ResultHandle, StringComparer.Ordinal))
             {
                 values.Add(Fingerprint(row.ResultHandle, row.GroupHandle, row.Item1Name, row.Item2Name, row.CurrentStatus, row.Fingerprint));
-                var matches = rules.Where(r => r.Item1Name == row.Item1Name && r.Item2Name == row.Item2Name).ToList();
+                var matches = byPair[new { row.Item1Name, row.Item2Name }].ToList();
                 response.BepEvidence.Add(new ClashBepEvidence
                 {
                     ResultHandle = row.ResultHandle, GroupHandle = row.GroupHandle, Item1Name = row.Item1Name, Item2Name = row.Item2Name,

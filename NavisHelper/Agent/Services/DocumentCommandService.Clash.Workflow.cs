@@ -457,14 +457,14 @@ namespace NavisHelper.Agent.Services
                 ExcludedResultCount = exclusion.ExcludedCount,
                 LargeStatusChangeThreshold = LargeClashStatusChangeThreshold,
             };
-            Dictionary<ClashResult, string> bepComments = null;
+            Dictionary<Guid, string> bepComments = null;
             if (request.Bep != null)
             {
                 var review = PreviewClashBep(document, tests, request, out bepComments);
                 response.BepEvidence = review.BepEvidence;
                 response.BepPreviewToken = review.BepPreviewToken;
                 response.BepCounts = review.BepCounts;
-                targets = targets.Where(bepComments.ContainsKey).ToList();
+                targets = targets.Where(t => bepComments.ContainsKey(t.Guid)).ToList();
                 response.AffectedResultCount = targets.Count;
                 if (targets.Count == 0) { response.Message = "No authorized BEP matches. No changes applied."; return response; }
             }
@@ -495,15 +495,15 @@ namespace NavisHelper.Agent.Services
                     ClashWorkflowService.ApplyResultUpdates(testsData, targets, status, request.AssignedTo, request.Comment);
                 else
                     foreach (var target in targets)
-                        ClashWorkflowService.ApplyResultUpdates(testsData, new[] { target }, status, request.AssignedTo,
-                            bepComments[target] + (string.IsNullOrWhiteSpace(request.Comment) ? "" : "\n" + request.Comment));
+                        ClashWorkflowService.ApplyResultUpdates(testsData, new[] { target }, status, request.AssignedTo, bepComments[target.Guid]);
                 if (request.Bep != null)
                 {
                     int verifiedTestIndex;
                     var actual = ClashWorkflowService.EnumerateResults(ResolveRequiredClashTestHandle(
-                        ClashApiCompat.GetClashTests(clash).ToList(), request.TestHandle, out verifiedTestIndex)).ToDictionary(r => r.Guid, r => r.Status);
-                    if (targets.Any(target => !actual.ContainsKey(target.Guid) || actual[target.Guid] != status))
-                        throw new AgentCommandException(ErrorCodes.CommandFailed, "BEP status verification failed; transaction not committed.");
+                        ClashApiCompat.GetClashTests(clash).ToList(), request.TestHandle, out verifiedTestIndex)).ToDictionary(r => r.Guid);
+                    if (targets.Any(t => !actual.ContainsKey(t.Guid) || actual[t.Guid].Status != status ||
+                        actual[t.Guid].Comments?.Any(c => c.Body?.Replace("\r\n", "\n") == bepComments[t.Guid].Replace("\r\n", "\n")) != true))
+                        throw new AgentCommandException(ErrorCodes.CommandFailed, "BEP status or comment verification failed; transaction not committed.");
                 }
                 transaction.Commit();
             }
@@ -513,25 +513,28 @@ namespace NavisHelper.Agent.Services
         }
 
         private static ClashSetStatusResponse PreviewClashBep(Document document, IList<ClashTest> tests,
-            ClashSetStatusRequest request, out Dictionary<ClashResult, string> comments)
+            ClashSetStatusRequest request, out Dictionary<Guid, string> comments)
         {
             int testIndex;
             var test = ResolveRequiredClashTestHandle(tests, request.TestHandle, out testIndex);
-            var indexed = BuildIndexedClashResults(test, testIndex).ToDictionary(r => r.Result, r => r.Handle);
-            if (test.Guid == Guid.Empty || indexed.Keys.Any(r => r.Guid == Guid.Empty) || indexed.Keys.Select(r => r.Guid).Distinct().Count() != indexed.Count)
+            var indexed = BuildIndexedClashResults(test, testIndex).ToDictionary(r => r.Result.Guid, r => r.Handle);
+            if (test.Guid == Guid.Empty || indexed.ContainsKey(Guid.Empty))
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, "BEP review requires unique test and result identities.");
             var rows = new List<ClashBepEvidence>();
-            foreach (var group in BuildIndexedClashGroups(test, testIndex).Where(g =>
-                (request.GroupHandles ?? new List<string>()).Any(h => string.Equals(h?.Trim(), g.Handle, StringComparison.OrdinalIgnoreCase))))
+            var groups = BuildIndexedClashGroups(test, testIndex).Where(g =>
+                (request.GroupHandles ?? new List<string>()).Any(h => string.Equals(h?.Trim(), g.Handle, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (groups.Any(g => g.Group.Guid == Guid.Empty || !ClashWorkflowService.EnumerateResults(g.Group).Any()))
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, "BEP requires nonempty groups with stable identities.");
+            foreach (var group in groups)
                 foreach (var result in ClashWorkflowService.EnumerateResults(group.Group))
                     rows.Add(new ClashBepEvidence
                     {
-                        ResultHandle = indexed[result], GroupHandle = group.Handle, CurrentStatus = result.Status.ToString(),
-                        Item1Name = (result.Selection1?.Count ?? 1) == 1 ? result.Item1?.DisplayName : null,
-                        Item2Name = (result.Selection2?.Count ?? 1) == 1 ? result.Item2?.DisplayName : null,
+                        ResultHandle = indexed[result.Guid], GroupHandle = group.Handle, CurrentStatus = result.Status.ToString(),
+                        Item1Name = result.Selection1?.Count == 1 ? result.Selection1[0]?.DisplayName : null,
+                        Item2Name = result.Selection2?.Count == 1 ? result.Selection2[0]?.DisplayName : null,
                         Fingerprint = ClashBepPlanner.Fingerprint(group.Group.Guid.ToString(), group.Path, result.Guid.ToString(),
                             result.DisplayName, result.AssignedTo, BuildItemPath(result.Item1), BuildItemPath(result.Item2),
-                            result.Item1?.InstanceGuid.ToString(), result.Item2?.InstanceGuid.ToString(),
+                            BepItems(result.Selection1), BepItems(result.Selection2),
                             result.Distance.ToString("R", CultureInfo.InvariantCulture), result.Center.ToString(),
                             ClashBepPlanner.Fingerprint(result.Comments?.Select(c => c.Body).ToArray() ?? new string[0])),
                     });
@@ -548,14 +551,17 @@ namespace NavisHelper.Agent.Services
             catch (ArgumentException ex) { throw new AgentCommandException(ErrorCodes.SchemaViolation, ex.Message); }
             var byHandle = indexed.ToDictionary(r => r.Value, r => r.Key);
             comments = review.BepEvidence.Where(r => ClashBepPlanner.IsAuthorized(request.Bep, r))
-                .ToDictionary(r => byHandle[r.ResultHandle], ClashBepPlanner.Comment);
+                .ToDictionary(r => byHandle[r.ResultHandle], r => (ClashBepPlanner.Comment(r) +
+                    (string.IsNullOrWhiteSpace(request.Comment) ? "" : "\n" + request.Comment)).Trim());
             return review;
         }
 
         private static string BepSideFingerprint(Document document, ClashSelection side) => ClashBepPlanner.Fingerprint(
             side.SelfIntersect.ToString(), side.PrimitiveTypes.ToString(),
-            ClashBepPlanner.Fingerprint(side.Selection.GetSelectedItems(document).Select(item =>
-                ClashBepPlanner.Fingerprint(item.InstanceGuid.ToString(), BuildItemPath(item))).OrderBy(x => x, StringComparer.Ordinal).ToArray()));
+            BepItems(side.Selection.GetSelectedItems(document)));
+        private static string BepItems(ModelItemCollection items) => items == null ? null :
+            ClashBepPlanner.Fingerprint(items.Select(item =>
+                ClashBepPlanner.Fingerprint(item.InstanceGuid.ToString(), BuildItemPath(item))).OrderBy(x => x, StringComparer.Ordinal).ToArray());
 
         public ClashGroupByProximityResponse ClashGroupByProximity(Document document, ClashGroupByProximityRequest request)
         {
