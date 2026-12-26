@@ -287,7 +287,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 167 tools and includes 53 read-only tools. How much reaches the model, and how often,
+The full surface is 169 tools and includes 53 read-only tools. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -306,10 +306,10 @@ responses (decimal KB, estimated tokens at 3.375 bytes per token).
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 167 | not remeasured | not remeasured |
+| unset, or `all` | 169 | not remeasured | not remeasured |
 | `core,clash` | 98 | 157.4 KB | ~46,600 |
 | `core` | 62 | 83.5 KB | **~24,700**
-| `reports` | 28 | 36.1 KB | ~10,700 |
+| `reports` | 30 | not remeasured | not remeasured |
 
 Sets: `meta`, `query`, `selection`, `view`, `sets`, `viewpoints`, `markup`,
 `sections`, `reports`, `clash`, `scenarios`, `lifecycle`. The alias `core`

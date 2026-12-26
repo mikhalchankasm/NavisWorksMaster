@@ -35,7 +35,7 @@ internal sealed class TimelinerTools : NavisworksToolBase
         var request = new TimelinerAnimationRequest { IndexPath = indexPath, SceneId = sceneId, Apply = apply, PreviewToken = previewToken };
         TimelinerAnimationPreview.Validate(request);
         AnimatorPlayback.Validate(new AnimatorPlayRequest { SceneId = sceneId });
-        if (apply && (previewToken == null || !Regex.IsMatch(previewToken, "\\A[0-9a-f]{32}\\z")))
+        if (apply && (previewToken == null || !Regex.IsMatch(previewToken, @"\A[0-9a-f]{32}\z")))
             throw new ArgumentException("Apply requires the exact previewToken.", nameof(previewToken));
         return (_bind ?? _hostBridgeClient.TimelinerBindAnimationAsync)(request,
             cancellationToken, CreateTarget(instanceId, navisworksVersion));
