@@ -24,8 +24,10 @@ and ordinary `instanceId` / `navisworksVersion` targeting. No apply or UI argume
 `mixed`, `camera`, `section`, `unknown`; preserve unknown future values as data.
 Camera/section/unknown rows are not object scenes; mixed scenes require
 `selectionCount > 0` to confirm a selection track. Counts describe metadata, not verified movement.
-Preserve duplicate names: use document identity and index together, never a name
-alone. Total counts all discovered scenes, not just object scenes.
+Preserve duplicate names. Pair each index with the document context from
+`active_model_context` on the same `instanceId` before paging. The scene
+response contains no document identifier. Recheck context between pages and
+restart if continuity is uncertain. Total counts all discovered scenes.
 
 Follow `nextOffset` while `hasMore` on the same unchanged host/document; restart
 after changes because indices and offset pages are not persistent identities or

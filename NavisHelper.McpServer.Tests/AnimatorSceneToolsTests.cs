@@ -165,7 +165,8 @@ public sealed class AnimatorSceneToolsTests
             var scenes = json.RootElement.GetProperty("scenes");
             Assert.Equal(new[] { "object", "mixed", "camera", "section", "unknown", "future_kind" },
                 scenes.EnumerateArray().Select(s => s.GetProperty("kind").GetString()));
-            Assert.Equal(scenes[0].GetProperty("name").GetString(), scenes[1].GetProperty("name").GetString());
+            Assert.Equal("Same", scenes[0].GetProperty("name").GetString());
+            Assert.Equal("Same", scenes[1].GetProperty("name").GetString());
             Assert.NotEqual(scenes[0].GetProperty("index").GetInt32(), scenes[1].GetProperty("index").GetInt32());
         }
         Assert.Same(restored, await Create((_, _, _) => Task.FromResult(restored)).AnimatorListScenes());
