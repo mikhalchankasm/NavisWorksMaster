@@ -16,7 +16,9 @@ public sealed class McpStdioCollection { }
 public sealed class McpCatalogResourceTests
 {
     [Theory]
-    [InlineData("all", false, 164)]
+    [InlineData("all", false, 165)]
+    [InlineData("viewpoints", false, 18)]
+    [InlineData("viewpoints", true, 9)]
     [InlineData("core", false, 62)]
     [InlineData("all", true, 53)]
     [InlineData("reports", false, -1)]
@@ -32,6 +34,27 @@ public sealed class McpCatalogResourceTests
         Assert.Contains(templates, resource => resource.UriTemplate == McpToolCatalogResources.CatalogUri + "/{name}");
 
         var tools = await client.ListToolsAsync(cancellationToken: timeout.Token);
+        if (profile == "viewpoints")
+        {
+            Assert.Equal(!readOnly, tools.Any(tool => tool.Name == "animator_create_scene"));
+            Assert.Contains(tools, tool => tool.Name == "animator_list_scenes");
+            if (!readOnly)
+                Assert.Equal(new[] { "timeSeconds", "xMm", "yMm", "zMm" }, tools.Single(t => t.Name == "animator_create_scene")
+                    .ProtocolTool.InputSchema.GetProperty("properties").GetProperty("keyframes").GetProperty("items")
+                    .GetProperty("required").EnumerateArray().Select(p => p.GetString()).Order());
+            foreach (var phrase in new[] { "Создать сцену аниматора", "Create Animator scene" })
+            {
+                var result = await client.CallToolAsync("find_navisworks_action", new Dictionary<string, object?> { ["query"] = phrase },
+                    cancellationToken: timeout.Token);
+                Assert.False(result.IsError is true);
+                var payload = Assert.Single(result.Content.OfType<TextContentBlock>(), t => t.Text.StartsWith('['));
+                using var actions = JsonDocument.Parse(payload.Text);
+                var action = Assert.Single(actions.RootElement.EnumerateArray());
+                Assert.Equal("animator_create_scene", action.GetProperty("tool").GetString());
+                Assert.Equal(readOnly ? "read_only" : "available", action.GetProperty("status").GetString());
+                if (!readOnly) Assert.Contains("previewToken", action.GetProperty("parameters").GetString());
+            }
+        }
         if (profile == "reports")
         {
             Assert.Contains(tools, tool => tool.Name == "timeliner_list_tasks");
@@ -70,6 +93,8 @@ public sealed class McpCatalogResourceTests
     [InlineData("all", true, "custom_properties_set")]
     [InlineData("all", true, "print_current_view")]
     [InlineData("all", true, "timeliner_export_csv")]
+    [InlineData("viewpoints", true, "animator_create_scene")]
+    [InlineData("core", false, "animator_create_scene")]
     [InlineData("core", false, "timeliner_list_tasks")]
     [InlineData("core", false, "quantification_list_items")]
     [InlineData("core", false, "custom_properties_set")]

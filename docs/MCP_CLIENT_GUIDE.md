@@ -75,6 +75,30 @@ data. Review the result of `compare_items` before selecting differences.
    scene and camera animation with Animator in under one minute. Require unchanged
    view, selection and document. L3 is deferred and reported separately from builds.
 
+### Recipe: create a selection translation in Animator
+
+Prompt (RU): "Создай сцену аниматора Selection motion: выделение из нуля на +100 мм по X за 1 с
+и обратно за следующую секунду. Сначала preview; apply только после моего подтверждения. Не сохраняй и не запускай."
+Prompt (EN): "Create Animator scene Selection motion: move the selection from zero +100 mm in X
+over 1 second and return over the next second. Preview first; apply only after my confirmation. Do not save or play."
+
+1. Discover with `find_navisworks_action(query="Создать сцену аниматора")` or
+   `"Create Animator scene"`; aliases include `"создай сцену аниматора"`,
+   `"анимировать выделение"`, `"animate selection"`. Enable a write-enabled `viewpoints`
+   profile; use a private document copy on Navisworks 2026/2027 (2024/2025 fail explicitly).
+2. Confirm host/document and exact current selection. Choose a unique name and preview:
+   `animator_create_scene(name="Selection motion", keyframes=[{timeSeconds:0,xMm:0,yMm:0,zMm:0},
+   {timeSeconds:1,xMm:100,yMm:0,zMm:0},{timeSeconds:2,xMm:0,yMm:0,zMm:0}], instanceId=HOST)`.
+   These typed keys start at zero, move 100 mm, then return; seconds and millimetres are explicit.
+3. Inspect the preview summary/frames/counts. After user confirmation, repeat the exact name,
+   keys and host with `apply=true, previewToken=TOKEN`. Token TTL is 2 minutes; one pending
+   preview per host. A changed selection/name/keys needs a new preview and confirmation.
+   Duplicate names and missing/expired/replayed tokens fail; report host failures.
+   After timeout inspect `last_operation_status`; never retry an uncertain write.
+4. Check `applied` and `verified`, then separately read back with `animator_list_scenes`
+   on the same host/document. No automatic save or playback. Creation does not prove motion
+   or clearance; live verification requires an agreed L3 window on the private copy.
+
 ### Recipe: inspect Quantification Workbook items
 
 1. Discover with `find_navisworks_action(query="Quantification Workbook")`,
@@ -206,7 +230,7 @@ If `NAVISHELPER_INSTANCE_ID` is set, the MCP server treats it as a strict target
 
 ## Narrowing the Advertised Tool Surface
 
-The full surface is 164 tools and includes 53 read-only tools. How much reaches the model, and how often,
+The full surface is 165 tools and includes 53 read-only tools. How much reaches the model, and how often,
 depends on the client's caching and tool discovery. A session that only
 queries and navigates the model does not need the Clash Detective surface, and a
 clash session does not need scenario or markup tools. Narrowing the surface cuts
@@ -225,7 +249,7 @@ responses (decimal KB, estimated tokens at 3.375 bytes per token).
 
 | Spec | Tools | `tools/list` | Approx. tokens |
 |---|---:|---:|---:|
-| unset, or `all` | 164 | not remeasured | not remeasured |
+| unset, or `all` | 165 | not remeasured | not remeasured |
 | `core,clash` | 98 | 157.4 KB | ~46,600 |
 | `core` | 62 | 83.5 KB | **~24,700**
 | `reports` | 28 | 36.1 KB | ~10,700 |

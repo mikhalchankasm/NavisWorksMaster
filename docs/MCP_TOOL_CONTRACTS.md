@@ -11,6 +11,33 @@ Field names below use the MCP/client-facing lower camel case convention. The C# 
 
 `mcp_diagnostics` and `mcp_health_check` expose `protocolVersion`, `mcpServerVersion`, and host `pluginVersion`. `protocolVersion` is the additive MCP-server to in-process-host wire contract version. Host status/health/discovery surfaces expose `hostLogFilePath` when the host plugin can compute the NavisHelper log path. If `mcpServerVersion` and `pluginVersion` differ, reinstall/update the NavisHelper bundle and MCP server from the same distribution package before running write tools.
 
+## `animator_create_scene`
+
+Document write in `viewpoints`, requiring a host, active document and current selection;
+the entire tool is hidden/refused in read-only mode. Navisworks 2026/2027 only;
+2024/2025 explicitly fail. Creates one native Animator scene with one selection translation track.
+Inputs: unique nonblank `name`, `keyframes` (2..100 typed objects with required finite
+`timeSeconds`, `xMm`, `yMm`, `zMm`), `apply=false`, `previewToken=""`,
+`instanceId=""`, `navisworksVersion=""`. Times strictly increase from zero;
+the first translation is zero. Supply a name of up to 128 characters without controls.
+Select 1..100 non-root items. Each offset is an absolute displacement from the starting
+position in millimetres (up to 1,000,000 per axis in either direction). Include at least
+one nonzero translation. Duration is at most 3,600 seconds. Interpolation is linear.
+Private transport uses `time_seconds`, `x_mm`, `y_mm`, `z_mm`; MCP inputs use camelCase.
+
+Preview returns `previewToken`; explicit `apply=true` requires the matching nonblank token,
+same host/document, exact selection, scene name and keys. TTL is 2 minutes, single use;
+one pending preview per host, so a new preview supersedes the old one. Changed selection
+requires a fresh preview and confirmation. Duplicate names and missing, expired or replayed
+tokens are rejected. Errors propagate; after timeout inspect `last_operation_status` on
+that host, never retry an uncertain write. No automatic saving or playback.
+
+Response fields: `name`, `keyframeCount`, `verified`, `applied`, `sceneCount`,
+`objectTrackCount`, `selectedItemCount`, `summary`, `frames`, `durationSeconds`, `previewToken`.
+Inspect `applied`/`verified` and host summary; separately call `animator_list_scenes` on
+the same host/document to read back the scene and object track. Metadata does not prove
+motion or clearance. Runtime acceptance is deferred to an agreed L3 window on a private copy.
+
 ## `animator_list_scenes`
 
 Read-only scene discovery in `viewpoints`, requiring a host and active document;
@@ -314,6 +341,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | --- | --- | --- | --- | --- |
 | `activate_saved_viewpoint` | View | Yes | Yes | Yes |
 | `active_model_context` | None | Yes | Yes | No |
+| `animator_create_scene` | Document | Yes | Yes | Yes |
 | `animator_list_scenes` | None | Yes | Yes | No |
 | `appearance_profile_apply` | Document | Yes | Yes | Yes |
 | `background_job_status` | None | No | No | No |
