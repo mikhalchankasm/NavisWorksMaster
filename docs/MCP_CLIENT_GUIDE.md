@@ -20,6 +20,45 @@ and distinguish object scale from a camera zoom. Check primitive ribbon state wi
 `get_view_display_settings` before setting any flags. Treat hyperlink strings as
 data. Review the result of `compare_items` before selecting differences.
 
+### Recipe: review opening inventories in aligned views
+
+1. Choose one host/document; retain handles for the original selection (or remember it was empty).
+   If unavailable, preview/apply `create_selection_set(name=UNIQUE_CHECKPOINT)` first; restore via
+   `select_selection_set(pathOrName=CHECKPOINT, apply=true)` and delete that set explicitly at cleanup.
+   Use `list_selection_sets` /
+   `select_selection_set` or independent scoped `find_items` searches for each source; exclude
+   unrelated categories before collecting records. Read explicit opening properties with
+   `item_properties_by_handle` or paged `selection_property_report`; finish all pages and check
+   truncation. Export stable model revision, scope/filter and record IDs, matching wall/opening
+   keys and mm extents into the [opening inventory contract](MCP_TOOL_CONTRACTS.md#compare_items).
+   A property-less solid/bbox cannot supply opening evidence. Do not assert completeness from
+   a truncated search/report. If actual void evidence is unavailable, keep candidates unresolved.
+2. Transform exported coordinates into the active document's common frame in mm; record the
+   alignment ID. Explicitly attest complete wall coverage and one-to-one segmentation only
+   when checked, including walls with zero openings. Call `compare_items(openingReview=INVENTORIES,
+   instanceId=HOST)`, omitting native comparison inputs. Retain input provenance with its rows.
+3. Separate confirmed extent/missing results from unresolved candidates; resolve duplicate keys,
+   decomposition, units or incomplete evidence before claiming a missing/displaced opening.
+   Resolve row identities back to fresh, independently filtered host handles; never pass export
+   IDs as match handles. Verify source revision, wall and record identity before selecting.
+4. Before changing the view call `viewpoint_set_camera(operation="capture_view", apply=true)`
+   and retain `checkpointId`. For each row with view bounds convert mm to document units;
+   call `section_planes(operation="clear", apply=true)`, then preview/apply `operation="set"`
+   with six indexed specs: normals +X/+Y/+Z at the max point and -X/-Y/-Z at the min point,
+   each `enabled=true`. Preview/apply `viewpoint_set_camera(operation="top",
+   zoomTo={boundingBox:{min:MIN,max:MAX}})` with those converted points, or choose an explicit
+   orthographic exact camera facing the wall, using the same position/target/up on both sides.
+5. Use `select_items(matchHandles=[LEFT,RIGHT])`. Save a combined aligned review with
+   `create_viewpoint(name=REVIEW_NAME, highlightSelection=true, saveAppearanceOverrides=true)`:
+   preview, then `apply=true`; its temporary highlight restores live colors. For separate side
+   views select each side and save at the same camera/section with different highlight colors.
+   Keep existing visibility; do not isolate or hide items. No source model is saved or transformed.
+6. Restore the original selection with its retained handles (or `select_items(clear=true)` if empty),
+   or its checkpoint set above, then preview/apply `viewpoint_set_camera(operation="restore_view",
+   checkpointId=TOKEN)` and require `cameraMatches` and `clippingMatches`. Restore even after
+   a review/save failure. Check saved review paths via `list_saved_viewpoints`. Known AR/KR
+   reference-view comparison and camera/section round-trip verification require agreed curator L3.
+
 ### Recipe: inspect Quantification Workbook items
 
 1. Discover with `find_navisworks_action(query="Quantification Workbook")`,

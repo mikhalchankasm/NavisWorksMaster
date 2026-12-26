@@ -33,12 +33,13 @@ internal sealed class CompareItemsTools : NavisworksToolBase
         [Description("Result page side: left or right.")] string side = "left",
         [Description("Zero-based result offset; continuation requires fingerprint.")] int offset = 0,
         [Description("Maximum rows, 1..200.")] int pageSize = 100,
-        [Description("Fingerprint from a previous page. Changed inputs, criteria or result membership/order require restarting.")] string fingerprint = null)
+        [Description("Fingerprint from a previous page. Changed inputs, criteria or result membership/order require restarting.")] string fingerprint = null,
+        [Description("Read-only review of filtered AR/KR opening inventories in aligned mm coordinates. Omit native inputs.")] OpeningReviewRequest openingReview = null)
     {
         return _hostBridgeClient.CompareItemsAsync(new CompareItemsRequest
         {
             LeftHandle = leftHandle, RightHandle = rightHandle, MatchBy = matchBy, Compare = compare, Select = select,
-            Apply = apply,
+            Apply = apply, OpeningReview = openingReview,
             UseSelection = useSelection, LeftRootIndex = leftRootIndex, RightRootIndex = rightRootIndex,
             ResultKind = resultKind, Side = side, Offset = offset, PageSize = pageSize, Fingerprint = fingerprint,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
