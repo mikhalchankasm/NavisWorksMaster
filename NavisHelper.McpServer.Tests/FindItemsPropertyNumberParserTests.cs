@@ -77,6 +77,11 @@ public sealed class FindItemsPropertyNumberParserTests
     [InlineData("Value: 1.5e3", 1500)]
     [InlineData("Value: \u22122,5", -2.5)]
     [InlineData("5E3A", 5)]
+    [InlineData("0.0001 mm", 0.0001)]
+    [InlineData("12,3456 mm", 12.3456)]
+    [InlineData("50 100,5x2", 50)]
+    [InlineData("50 100 200x3", 50)]
+    [InlineData("1 234 5678", 1234)]
     public void ADisplayedValueMayCarryAUnit(string text, double expected)
     {
         Assert.True(PropertyNumberParser.TryParseDisplayed(text, CultureInfo.GetCultureInfo("ru-RU"), out var value));

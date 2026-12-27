@@ -15,8 +15,8 @@ namespace NavisHelper.Agent.Contracts
     {
         // Groups split by a space, no-break, thin or narrow no-break space, or an apostrophe. The digits after
         // a space belong to a dimension, not to the number, when an "x" follows: "50 100x2" starts with 50.
-        private const string Spaced = @"\d{1,3}(?:[ \u00A0\u2009\u202F'’]\d{3})+(?:[.,]\d+)?(?!\d|\s*[xX\u0445\u0425\u00D7*]\s*\d)";
-        private const string Plain = @"\d+(?:[.,]\d{3})*(?:[.,]\d*)?|[.,]\d+";
+        private const string Spaced = @"(?>\d{1,3}(?:[ \u00A0\u2009\u202F'’]\d{3}(?!\d))+(?:[.,]\d+)?)(?!\s*[xX\u0445\u0425\u00D7*]\s*\d)";
+        private const string Plain = @"\d+(?:[.,]\d{3}(?!\d))*(?:[.,]\d*)?|[.,]\d+";
         private const string Number = @"[-+\u2212]?(?:" + Spaced + "|" + Plain + @")(?:[eE][-+]?\d+(?!\w))?";
         private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(100);
         private static readonly Regex Whole = new Regex(@"^\s*(" + Number + @")\s*$", RegexOptions.CultureInvariant, MatchTimeout);
