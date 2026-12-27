@@ -264,7 +264,8 @@ public sealed class InstallerSemanticsTests
         // Never a wildcard delete: a folder the user named ".retired-backup" is not ours.
         Assert.Contains("IsRetiredName(Copy(Rec.Name,", code, StringComparison.Ordinal);
         // #1218: only the old plugin in "previous" is ours; RemoveDir keeps a folder that still holds something.
-        Assert.Matches(@"if DelTree\(Dir \+ '\\previous', True, True, True\) then\s+RemoveDir\(Dir\)", code);
+        Assert.Contains("if DirExists(Dir + '\\previous') and not DelTree(Dir + '\\previous', True, True, True) then", code, StringComparison.Ordinal);
+        Assert.Contains("RemoveDir(Dir);", code, StringComparison.Ordinal);
         Assert.DoesNotContain("DelTree(Dir,", code, StringComparison.Ordinal);
         Assert.DoesNotContain(".retired", GetSection(installer, "UninstallDelete"), StringComparison.Ordinal);
     }
