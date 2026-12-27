@@ -131,6 +131,8 @@ namespace NavisHelper.Agent.Services
                     matchedSnapshots.Add(results[i]);
                 }
             }
+            var savedComments = new HashSet<ClashRerunCommentKey>(
+                snapshots.Where(snapshot => snapshot.Comments != null).SelectMany(snapshot => snapshot.Comments).Select(CommentKey));
             foreach (var match in matchedSnapshots)
             {
                 var result = match.Result;
@@ -140,11 +142,19 @@ namespace NavisHelper.Agent.Services
                 if (!string.IsNullOrWhiteSpace(snapshot.AssignedTo))
                     ClashWorkflowService.EditAssignedTo(testsData, result, snapshot.AssignedTo);
                 if (snapshot.Comments != null && snapshot.Comments.Count > 0)
-                    testsData.TestsEditResultComments(result, new CommentCollection(snapshot.Comments));
+                {
+                    var comments = new CommentCollection();
+                    comments.AddRange(ClashRerunPreservationRules.CommentsAfterRun(
+                        snapshot.Comments, result.Comments ?? Enumerable.Empty<Comment>(), savedComments, CommentKey));
+                    testsData.TestsEditResultComments(result, comments);
+                }
             }
 
             RestoreGroups(testsData, test, savedGroups, matchedSnapshots);
         }
+
+        private static ClashRerunCommentKey CommentKey(Comment comment) =>
+            new ClashRerunCommentKey(comment.Body, comment.Author, comment.CreationDate);
 
         // Navisworks normally keeps a rerun result in its group; only results that left it are put back.
         private static void RestoreGroups(

@@ -28,8 +28,37 @@ namespace NavisHelper.Agent.Contracts
         public static bool ShouldApplyIgnoreRule(string nativeStatus, bool alreadyIgnored) =>
             !Is(nativeStatus, "Resolved") && (!alreadyIgnored || Is(nativeStatus, "New"));
 
+        /// <summary>
+        /// A result gets its saved comments back, followed by the ones the run itself added, such as the note
+        /// Navisworks leaves on a clash it resolved (#1227). A comment that any result of the test had before
+        /// the run is not new: Navisworks may have carried it over to another result.
+        /// </summary>
+        public static List<T> CommentsAfterRun<T>(
+            IEnumerable<T> saved, IEnumerable<T> current, ICollection<ClashRerunCommentKey> savedInTest, Func<T, ClashRerunCommentKey> keyOf) =>
+            saved.Concat(current.Where(comment => !savedInTest.Contains(keyOf(comment)))).ToList();
+
         private static bool Is(string value, string expected) =>
             string.Equals(value, expected, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Tells one comment from another; the time counts in whole seconds, as a document stores it.</summary>
+    public readonly struct ClashRerunCommentKey : IEquatable<ClashRerunCommentKey>
+    {
+        private readonly string _body;
+        private readonly string _author;
+        private readonly long _second;
+
+        public ClashRerunCommentKey(string body, string author, DateTime created)
+        {
+            _body = body ?? string.Empty;
+            _author = author ?? string.Empty;
+            _second = created.Ticks / TimeSpan.TicksPerSecond;
+        }
+
+        public bool Equals(ClashRerunCommentKey other) => _second == other._second &&
+            string.Equals(_body, other._body, StringComparison.Ordinal) && string.Equals(_author, other._author, StringComparison.Ordinal);
+        public override bool Equals(object obj) => obj is ClashRerunCommentKey other && Equals(other);
+        public override int GetHashCode() => unchecked(_second.GetHashCode() * 397 ^ (_body ?? string.Empty).GetHashCode());
     }
 
     /// <summary>
