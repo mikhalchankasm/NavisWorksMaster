@@ -3718,6 +3718,14 @@ explicit items or a truncated explicit side is reported as `blocked` and cannot
 be created or overwritten. Dry-run and deadline budgets still apply. Search/Selection
 Set handling and the default `rootsOnly=false` matcher are unchanged.
 
+With `conflictPolicy=overwrite`, set and clash-test transfers never replace a working
+item with an empty one. When the source has references but none of them is found in
+the target (a static set's items, a search set's explicit or set scope, or either side of
+a clash test), the item is reported as `blocked` with a warning, counts as failed,
+and the existing one stays unchanged. A partial match still overwrites and reports
+the missing references; a source that is empty itself still overwrites. When a dry-run
+index runs out of its budget the outcome is not predicted as `blocked`.
+
 `transfer_saved_viewpoints`, `transfer_selection_sets`, `transfer_clash_tests`,
 and `transfer_project_data` enforce a single path policy across `sourceFilePath`,
 `exportPath`, and `importPath`:

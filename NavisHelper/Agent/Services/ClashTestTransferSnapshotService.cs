@@ -334,6 +334,16 @@ namespace NavisHelper.Agent.Services
                 warningParts.Add("Source explicit item selection was truncated during export.");
             var warning = warningParts.Count > 0 ? string.Join(" ", warningParts) : null;
 
+            if (action == "overwrite" && (sideA.LostEverything || sideB.LostEverything))
+            {
+                var lost = sideA.LostEverything ? sideA : sideB;
+                var reason = TransferOverwriteGuard.Reason(sideA.LostEverything ? "side A" : "side B", lost.SourceCount);
+                response.FailedTestCount++;
+                AddWarning(response.Warnings, "Clash Test '" + targetName + "': " + reason);
+                AddPreview(response, dto, targetName, "blocked", missingInTest, needsRemapInTest, 0, reason, previewLimit);
+                return;
+            }
+
             if (rootsOnly && (needsRemapInTest > 0 || hadTruncatedSide))
             {
                 response.FailedTestCount++;
@@ -412,6 +422,10 @@ namespace NavisHelper.Agent.Services
         {
             public SelectionSourceCollection Sources;
             public ModelItemCollection ExplicitItems;
+            public int SourceCount;
+            public int ResolvedCount;
+            public int NotEvaluatedCount;
+            public bool LostEverything => TransferOverwriteGuard.LostEverything(SourceCount, ResolvedCount, NotEvaluatedCount);
         }
 
         private static ResolvedSideBinding ResolveSide(
@@ -440,6 +454,7 @@ namespace NavisHelper.Agent.Services
                 {
                     var norm = SavedViewpointTransferHelper.NormalizeRelativePath(rawPath);
                     if (string.IsNullOrEmpty(norm)) continue;
+                    binding.SourceCount++;
                     string mappedPath = null;
                     if (remappedSetPaths != null)
                         remappedSetPaths.TryGetValue(norm, out mappedPath);
@@ -457,6 +472,7 @@ namespace NavisHelper.Agent.Services
                     if (found != null)
                     {
                         sources.Add(document.SelectionSets.CreateSelectionSource(found));
+                        binding.ResolvedCount++;
                     }
                     else if (plannedAvailableSets != null &&
                         ((!string.IsNullOrEmpty(mappedPath) && plannedAvailableSets.Contains(mappedPath)) ||
@@ -464,6 +480,7 @@ namespace NavisHelper.Agent.Services
                          plannedAvailableSets.Contains(norm)))
                     {
                         // Dry-run: referenced set is planned for transfer before clash import.
+                        binding.ResolvedCount++;
                     }
                     else
                     {
@@ -491,12 +508,16 @@ namespace NavisHelper.Agent.Services
                 var seen = new HashSet<ModelItem>();
                 foreach (var itemRef in side.ExplicitItems ?? new List<TransferModelItemRef>())
                 {
+                    binding.SourceCount++;
                     var res = itemIndex == null
                         ? new TransferItemResolution<ModelItem> { Matched = false, MatchKind = TransferItemMatchKinds.NotFound }
                         : itemIndex.Resolve(itemRef);
                     response.ItemMatchStats.Record(res.MatchKind);
+                    if (res.MatchKind == TransferItemMatchKinds.NotEvaluated)
+                        binding.NotEvaluatedCount++;
                     if (res.Matched && res.MatchedItem != null)
                     {
+                        binding.ResolvedCount++;
                         if (seen.Add(res.MatchedItem))
                             items.Add(res.MatchedItem);
                     }
