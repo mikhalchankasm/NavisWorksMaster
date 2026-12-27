@@ -25,6 +25,13 @@ RECEIPT = "release-receipt.json"
 # 30.9-32.4 (exe). A file outside its range is explained in the PR that changes the range.
 SIZE_RANGES = {"mcpb": (1.5, 3.5), "zip": (33, 56), "exe": (24, 41)}
 
+# The same list as Get-PluginMatrixHashes in tools/package_distribution.ps1.
+PLUGIN_FILES = {
+    f"NavisHelper.bundle/Contents/{year}/{name}"
+    for year in (2024, 2025, 2026, 2027)
+    for name in ("NavisHelper.dll", "NavisHelper.Contracts.dll", "ru/NavisHelper.resources.dll")
+}
+
 
 def asset_names(version: str) -> dict[str, str]:
     return {
@@ -73,14 +80,16 @@ def archive_problems(folder: Path, version: str, commit: str) -> list[str]:
     if receipt.get("fixture") is not False:
         problems.append(f"{RECEIPT} describes a fixture, not a real build")
     files = receipt.get("files") or {}
-    if len(files) != 12:
-        problems.append(f"{RECEIPT} lists {len(files)} plugin files, expected 12")
+    if set(files) != PLUGIN_FILES:
+        problems.append(f"{RECEIPT} lists other plugin files: {sorted(PLUGIN_FILES.symmetric_difference(files))}")
 
     names = asset_names(version)
     with zipfile.ZipFile(folder / names["zip"]) as archive:
         problems += content_problems(names["zip"], archive)
         # Windows PowerShell writes backslashes into the entry names.
         entries = {name.replace("\\", "/"): name for name in archive.namelist()}
+        if len(entries) != len(archive.namelist()):
+            problems.append(f"{names['zip']} holds the same path twice")
         for path, expected in files.items():
             if path not in entries:
                 problems.append(f"{names['zip']} has no {path}")
@@ -112,7 +121,7 @@ def check(folder: Path, version: str, commit: str) -> list[str]:
         problems.append(f"{SUMS} does not match the files")
     try:
         problems += archive_problems(folder, version, commit)
-    except (AttributeError, KeyError, TypeError, ValueError, zipfile.BadZipFile, zlib.error) as error:
+    except (AttributeError, KeyError, RuntimeError, TypeError, ValueError, zipfile.BadZipFile, zlib.error) as error:
         problems.append(f"unreadable archive or receipt: {error}")
     return problems
 

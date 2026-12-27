@@ -68,14 +68,9 @@ It must print `RELEASE_FILES READY`. It checks that all files are present, the c
 archives are intact, contain no debug symbols and hold the plugin files named in the receipt, the
 source commit, the extension version, and the sizes.
 
-| File | Usual size, MiB | Allowed |
-| --- | --- | --- |
-| `NavisHelper-X.mcpb` | 2.1–2.4 | 1.5–3.5 |
-| `NavisHelper-full-…-X.zip` | 42.8–44.5 | 33–56 |
-| `NavisHelperSetup-X.exe` | 30.9–32.4 | 24–41 |
-
-A size out of range means something was added or lost. Find it first. Change the range in
-`scripts/check_release_assets.py` and here only when the new size is intended, and say why in the PR.
+The usual and allowed sizes are at the top of that script (`SIZE_RANGES`). A size out of range means
+something was added or lost. Find it first. Change the range only when the new size is intended, and
+say why in the PR.
 The limits for source files are in AGENTS.md section 3; `pre_pr_check` and CI enforce them.
 
 ## 6. Publish
@@ -90,7 +85,9 @@ git fetch origin --tags
 python scripts/check_release_assets.py --version $v --dir "$out\published" --commit "v$v"
 ```
 
-The release must be the latest one, and the downloaded files must be `READY` too. Never move a
+The release must be the latest one, the downloaded files must be `READY` too, and the downloaded
+`SHA256SUMS.txt` must equal the local one: `git diff --no-index "$out\SHA256SUMS.txt" "$out\published\SHA256SUMS.txt"`
+prints nothing. Never move a
 published tag or replace its files: a mistake is fixed by the next version.
 
 ## 7. Report

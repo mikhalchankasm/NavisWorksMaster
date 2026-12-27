@@ -234,7 +234,7 @@ class ReleaseAssetsTests(unittest.TestCase):
     def problems(self, change=None, extra=None, sizes=None):
         """Problems found in a small consistent release after `change(folder, names)`."""
         names = check_release_assets.asset_names(self.VERSION)
-        plugin = {f"NavisHelper.bundle/Contents/{index}.dll": b"plugin %d" % index for index in range(12)}
+        plugin = {path: path.encode() for path in check_release_assets.PLUGIN_FILES}
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             with zipfile.ZipFile(folder / names["zip"], "w") as archive:
@@ -258,7 +258,7 @@ class ReleaseAssetsTests(unittest.TestCase):
 
     def test_accepts_a_consistent_release_and_names_each_defect(self):
         self.assertEqual(self.problems(), [])
-        other_build = {"NavisHelper.bundle/Contents/3.dll": b"another build"}
+        other_build = {"NavisHelper.bundle/Contents/2026/NavisHelper.dll": b"another build"}
 
         def break_receipt(folder, names):
             (folder / check_release_assets.RECEIPT).write_text("[]", encoding="utf-8")
