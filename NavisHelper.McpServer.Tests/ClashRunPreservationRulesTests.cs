@@ -34,7 +34,7 @@ public sealed class ClashRunPreservationRulesTests
     public void GroupNamesWithASeparatorStayWhole()
     {
         var groups = new[] { Group("HVAC / Steel"), Group("HVAC / Pipes"), Group("HVAC") };
-        var index = new ClashRerunGroupIndex(groups, groups);
+        var index = new ClashRerunGroupIndex(groups, Array.Empty<ClashRerunGroupIdentity>());
 
         Assert.Equal(1, index.Find(groups[1], -1));
         Assert.Equal(1, index.Find(Group("HVAC / Pipes"), -1));
