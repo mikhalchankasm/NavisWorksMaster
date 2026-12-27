@@ -216,12 +216,14 @@ powershell -ExecutionPolicy Bypass -File tools\install_local_mcp_server.ps1
 ```powershell
 $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\amd64\MSBuild.exe'
 foreach ($year in 2024, 2025, 2026, 2027) {
-    python scripts/build_lock.py -- $msbuild NavisHelper.sln -restore /p:Configuration=Release$year /p:Platform=x64
+    python scripts/build_lock.py -- $msbuild NavisHelper/NavisHelper.csproj -restore /p:Configuration=Release$year /p:Platform=x64
 }
 ```
 
-На этой машине стоит Visual Studio 18; путь от VS 2022 подставлять только там, где
-установлена она. `scripts/build_lock.py` держит общую для всех сессий учётной записи
+Собирается проект плагина вместе с `NavisHelper.Contracts`; серверу и конфигуратору MSBuild
+не нужен, их собирает `dotnet`. С Visual Studio 2022 подставьте её путь
+(`...\2022\Community\...`): проект плагина собирается и там, а вся `NavisHelper.sln` требует
+Visual Studio 18 (иначе NETSDK1045). `scripts/build_lock.py` держит общую для всех сессий учётной записи
 блокировку на время команды: две агентские сессии, собиравшие одновременно, однажды
 обрушили MSBuild с диалогом на экране владельца (#312). Через неё же запускаются
 `tools/build_installer.ps1` и лаунчер исполнителя (docs/EXECUTOR_SETUP.md, раздел 6).

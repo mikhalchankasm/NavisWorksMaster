@@ -134,16 +134,12 @@ New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
 
 if (-not $SkipBuild) {
     $msbuild = Resolve-MSBuild
-    $solution = Join-Path $repoRoot "NavisHelper.sln"
-    Invoke-NativeCommand $msbuild @($solution, "/t:Restore", "/p:Configuration=Release2024", "/p:Platform=x64", "/m", "/v:m")
-    Invoke-NativeCommand $msbuild @($solution, "/t:Restore", "/p:Configuration=Release2025", "/p:Platform=x64", "/m", "/v:m")
-    Invoke-NativeCommand $msbuild @($solution, "/t:Restore", "/p:Configuration=Release2026", "/p:Platform=x64", "/m", "/v:m")
-    Invoke-NativeCommand $msbuild @($solution, "/t:Restore", "/p:Configuration=Release2027", "/p:Platform=x64", "/m", "/v:m")
-    Invoke-NativeCommand $msbuild @($solution, "/p:Configuration=Release2024", "/p:Platform=x64", "/m", "/v:m")
-    Invoke-NativeCommand $msbuild @($solution, "/p:Configuration=Release2025", "/p:Platform=x64", "/m", "/v:m")
-    Invoke-NativeCommand $msbuild @($solution, "/p:Configuration=Release2026", "/p:Platform=x64", "/m", "/v:m")
-    Invoke-NativeCommand $msbuild @($solution, "/p:Configuration=Release2027", "/p:Platform=x64", "/m", "/v:m")
-
+    # The plugin project only: the net10.0 processes are published by dotnet below, and as part of
+    # the solution they need Visual Studio 18 (NETSDK1045 under MSBuild 17).
+    $pluginProject = Join-Path $repoRoot "NavisHelper\NavisHelper.csproj"
+    foreach ($year in 2024, 2025, 2026, 2027) {
+        Invoke-NativeCommand $msbuild @($pluginProject, "/restore", "/p:Configuration=Release$year", "/p:Platform=x64", "/m", "/v:m")
+    }
 }
 
 # SkipBuild reuses only the plugin matrix; every standalone process is republished.
