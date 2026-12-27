@@ -627,10 +627,17 @@ namespace NavisHelper.Agent.Services
                     .ThenBy(item => item.Summary.ClusterId, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
+                var takenNames = ClashGroupMutationService.GroupNamesOutsidePlan(
+                    test, clusters.SelectMany(item => item.Cluster.Rows).Select(row => row.WorkItem.Result));
+                var names = request.UngroupExistingFirst == true
+                    ? ClashGroupNameAllocator.ForUngroupFirst(takenNames, prefix)
+                    : new ClashGroupNameAllocator(takenNames);
+                var nameIndex = 1;
                 for (var index = 0; index < clusters.Count; index++)
                 {
                     var summary = clusters[index].Summary;
-                    var groupName = prefix + FormatProximityGroupName(nameTemplate, index + 1, summary);
+                    var groupName = names.Allocate(value => prefix + FormatProximityGroupName(nameTemplate, value, summary), ref nameIndex);
+                    nameIndex = ClashGroupNameAllocator.Next(nameIndex);
                     var planItem = new ClashGroupPlanItem
                     {
                         Index = plans.Count + 1,
@@ -669,41 +676,46 @@ namespace NavisHelper.Agent.Services
                 return response;
             }
 
-            foreach (var test in matchedTests)
+            using (var transaction = document.BeginTransaction("NavisHelper MCP Proximity Clash Groups"))
             {
-                if (request.UngroupExistingFirst == true)
+                foreach (var test in matchedTests)
                 {
-                    var plannedNames = new HashSet<string>(
-                        plans.Where(plan => plan.Item.TestIndex == GetClashTestIndex(tests, test)).Select(plan => plan.Item.GroupName),
-                        StringComparer.OrdinalIgnoreCase);
-                    var existingGroups = BuildIndexedClashGroups(test, GetClashTestIndex(tests, test))
-                        .Where(item => !string.IsNullOrEmpty(prefix)
-                            ? (item.Group.DisplayName ?? string.Empty).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                            : plannedNames.Contains(item.Group.DisplayName ?? string.Empty))
-                        .OrderByDescending(item => item.Index)
-                        .ToList();
-                    foreach (var existingGroup in existingGroups)
-                        ClashGroupMutationService.UngroupGroup(testsData, test, existingGroup.Group);
+                    if (request.UngroupExistingFirst == true)
+                    {
+                        var plannedNames = new HashSet<string>(
+                            plans.Where(plan => plan.Item.TestIndex == GetClashTestIndex(tests, test)).Select(plan => plan.Item.GroupName),
+                            StringComparer.OrdinalIgnoreCase);
+                        var existingGroups = BuildIndexedClashGroups(test, GetClashTestIndex(tests, test))
+                            .Where(item => !string.IsNullOrEmpty(prefix)
+                                ? (item.Group.DisplayName ?? string.Empty).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                                : plannedNames.Contains(item.Group.DisplayName ?? string.Empty))
+                            .OrderByDescending(item => item.Index)
+                            .ToList();
+                        foreach (var existingGroup in existingGroups)
+                            ClashGroupMutationService.UngroupGroup(testsData, test, existingGroup.Group);
+                    }
+
+                    foreach (var plan in plans.Where(item => item.Item.TestIndex == GetClashTestIndex(tests, test)))
+                    {
+                        try
+                        {
+                            var group = ClashGroupMutationService.FindOrCreateGroup(testsData, test, plan.Item.GroupName);
+                            plan.Item.MovedResultCount = ClashGroupMutationService.RebuildGroup(testsData, test, group, plan.Results);
+                            plan.Item.Applied = true;
+                            plan.Item.Status = "applied";
+                            response.AppliedGroupCount++;
+                            response.MovedResultCount += plan.Item.MovedResultCount;
+                        }
+                        catch (Exception ex)
+                        {
+                            // Leaving the transaction uncommitted rolls every group of this call back.
+                            throw new AgentCommandException(ErrorCodes.CommandFailed,
+                                "Group '" + plan.Item.GroupName + "' failed, no group was changed: " + ex.Message);
+                        }
+                    }
                 }
 
-                foreach (var plan in plans.Where(item => item.Item.TestIndex == GetClashTestIndex(tests, test)))
-                {
-                    try
-                    {
-                        var group = ClashGroupMutationService.FindOrCreateGroup(testsData, test, plan.Item.GroupName);
-                        plan.Item.MovedResultCount = ClashGroupMutationService.RebuildGroup(testsData, test, group, plan.Results);
-                        plan.Item.Applied = true;
-                        plan.Item.Status = "applied";
-                        response.AppliedGroupCount++;
-                        response.MovedResultCount += plan.Item.MovedResultCount;
-                    }
-                    catch (Exception ex)
-                    {
-                        plan.Item.Status = "failed";
-                        plan.Item.ErrorMessage = ex.Message;
-                        response.Warnings.Add(plan.Item.GroupName + ": " + ex.Message);
-                    }
-                }
+                transaction.Commit();
             }
 
             response.Applied = response.AppliedGroupCount > 0 || plans.Count == 0;

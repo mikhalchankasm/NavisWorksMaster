@@ -51,7 +51,7 @@ namespace NavisHelper.Agent.Contracts
             return BuildMatchKey(groupName, stripExistingNumber: true);
         }
 
-        private static string BuildMatchKey(string groupName, bool stripExistingNumber)
+        internal static string BuildMatchKey(string groupName, bool stripExistingNumber)
         {
             if (string.IsNullOrWhiteSpace(groupName))
                 return string.Empty;

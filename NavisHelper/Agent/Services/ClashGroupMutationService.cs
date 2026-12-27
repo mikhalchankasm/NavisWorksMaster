@@ -77,6 +77,19 @@ namespace NavisHelper.Agent.Services
             return groups.FirstOrDefault(group => string.Equals(group.DisplayName, matchingName, StringComparison.OrdinalIgnoreCase));
         }
 
+        /// <summary>
+        /// Names of top-level groups with a member the plan does not place. Rebuilding such a group would
+        /// push that member out to the test root, so its name is not available to the plan (#1183, #1184).
+        /// </summary>
+        public static List<string> GroupNamesOutsidePlan(ClashTest test, IEnumerable<ClashResult> planned)
+        {
+            var targets = TargetResultSet.Create(planned);
+            return test.Children.OfType<ClashResultGroup>()
+                .Where(group => EnumerateClashResultLocations(group).Any(location => !targets.Contains(location.Result)))
+                .Select(group => group.DisplayName)
+                .ToList();
+        }
+
         public static int RebuildGroup(DocumentClashTests testsData, ClashTest selectedTest, ClashResultGroup group, IList<ClashResult> targetResults)
         {
             if (testsData == null || selectedTest == null || group == null)
