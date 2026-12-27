@@ -16,12 +16,13 @@ namespace NavisHelper.Agent.Contracts
         // Groups split by a space, no-break, thin or narrow no-break space, or an apostrophe. The digits after
         // a space belong to a dimension, not to the number, when an "x" follows: "50 100x2" starts with 50.
         private const string Spaced = @"(?>\d{1,3}(?:[ \u00A0\u2009\u202F'’]\d{3}(?!\d))+(?:[.,]\d+)?)(?!\s*[xX\u0445\u0425\u00D7*]\s*\d)";
-        private const string Plain = @"\d+(?:[.,]\d{3}(?!\d))*(?:[.,]\d+)?|(?<!\w)[.,]\d+";
-        private const string Number = @"(?>(?:(?<!\w)[-+\u2212])?(?:" + Spaced + "|" + Plain + @")(?:[eE][-+\u2212]?\d+(?!\w))?)";
+        private const string Exponent = @"[eE](?:[-+\u2212]\d+|\d+(?!\w))";
+        private const string Plain = @"\d+(?:[.,]\d{3}(?!\d))*(?:[.,]\d+|[.,](?=" + Exponent + @"))?|(?<!\w)[.,]\d+";
+        private const string Number = @"(?>(?:(?<!\w)[-+\u2212])?(?:" + Spaced + "|" + Plain + ")(?:" + Exponent + ")?)";
         private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(100);
-        private static readonly Regex Whole = new Regex(@"^\s*(" + Number + @")[.,]?\s*$", RegexOptions.CultureInvariant, MatchTimeout);
+        private static readonly Regex Whole = new Regex(@"^\s*(?:(?<number>" + Number + @")|(?<number>[-+\u2212]?\d+)[.,])\s*$", RegexOptions.CultureInvariant, MatchTimeout);
         // Never a piece of a longer run of digits and separators: "1,23,456.7" and "12.05.2024" are not numbers.
-        private static readonly Regex First = new Regex(@"^\D*?(" + Number + @")(?![.,]?\d)", RegexOptions.CultureInvariant, MatchTimeout);
+        private static readonly Regex First = new Regex(@"^\D*?(?<number>" + Number + @")(?![.,]*\d)", RegexOptions.CultureInvariant, MatchTimeout);
 
         /// <summary>Reads text that is a number and nothing else.</summary>
         public static bool TryParse(string text, CultureInfo culture, out double value) =>
@@ -41,7 +42,7 @@ namespace NavisHelper.Agent.Contracts
             catch (RegexMatchTimeoutException) { return false; }
             if (!match.Success)
                 return false;
-            var invariant = ToInvariant(match.Groups[1].Value.Replace('\u2212', '-'), culture ?? CultureInfo.InvariantCulture);
+            var invariant = ToInvariant(match.Groups["number"].Value.Replace('\u2212', '-'), culture ?? CultureInfo.InvariantCulture);
             return invariant != null &&
                 double.TryParse(invariant, NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
                 !double.IsInfinity(value);

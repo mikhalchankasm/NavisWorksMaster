@@ -26,6 +26,7 @@ public sealed class FindItemsPropertyNumberParserTests
     [InlineData("1.234,5", 1234.5)]
     [InlineData("1,234,567", 1234567)]
     [InlineData("1,5e3", 1500)]
+    [InlineData("2.e3", 2000)]
     public void ANumberMeansTheSameInEveryCulture(string text, double expected)
     {
         foreach (var culture in new[] { "ru-RU", "en-US", "de-DE", "" })
@@ -55,6 +56,7 @@ public sealed class FindItemsPropertyNumberParserTests
     [InlineData("2,5 mm")]
     [InlineData("DN50")]
     [InlineData("1,2,3")]
+    [InlineData("2.5.")]
     [InlineData("1,23,456.7")]
     [InlineData("NaN")]
     [InlineData("Infinity")]
@@ -84,6 +86,8 @@ public sealed class FindItemsPropertyNumberParserTests
     [InlineData("1 234 5678", 1234)]
     [InlineData("Length: 1.234, width: 5", 1.234)]
     [InlineData("1.5e\u22123 mm", 0.0015)]
+    [InlineData("1.5e-3mm", 0.0015)]
+    [InlineData("2.e3 mm", 2000)]
     [InlineData("DN-50", 50)]
     [InlineData("No.5", 5)]
     [InlineData("10-20", 10)]
@@ -100,6 +104,7 @@ public sealed class FindItemsPropertyNumberParserTests
     [InlineData("no digits")]
     [InlineData("1,23,456.7")]
     [InlineData("12.05.2024 10")]
+    [InlineData("1..25 mm")]
     public void AnUnreadableDisplayedNumberIsNotReplacedByAPartOfIt(string text) =>
         Assert.False(PropertyNumberParser.TryParseDisplayed(text, CultureInfo.InvariantCulture, out _));
 
