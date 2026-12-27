@@ -281,6 +281,24 @@ foreach ($name in $profileVariables.Keys) {
     [Environment]::SetEnvironmentVariable($name, $profileVariables[$name], 'Process')
 }
 
+# #1218: folders of old plugin files that earlier updates left. Only "previous" in them is ours.
+$retiredKeep = @("$bundleRoot.setup.retired\keep.txt", "$bundleRoot.setup.retired-1\keep.txt")
+$retiredNames = @('.retired', '.retired-1', '.retired-2', '.retired-3')
+$lockedRetired = $null
+# Links with a retired name (4) and in place of "previous" (5); their target must keep its files.
+$retiredLink = "$bundleRoot.setup.retired-4"
+$linkedKeep = Join-Path $testRoot "outside\previous\keep.txt"
+
+function Assert-RetiredFoldersCleaned([string]$Step) {
+    foreach ($path in $retiredKeep) {
+        Assert-File $path "Unrelated file in a retired folder after $Step"
+        if ([System.IO.File]::ReadAllText($path) -ne "unrelated") { throw "$Step changed $path" }
+        Assert-PathMissing (Join-Path (Split-Path $path -Parent) "previous") "Old plugin files after $Step"
+    }
+    Assert-File $linkedKeep "File behind a link with a retired name after $Step"
+    Assert-PathMissing "$bundleRoot.setup.retired-2" "Retired folder without unrelated files after $Step"
+}
+
 $legacyServer = $null
 try {
     $staleNestedDirectory = Join-Path $bundleRoot "obsolete\nested"
@@ -296,6 +314,19 @@ try {
     foreach ($marker in $staleMarkers) {
         [System.IO.File]::WriteAllText($marker, "synthetic stale installer-upgrade marker")
     }
+
+    foreach ($name in $retiredNames) {
+        New-Item -ItemType Directory -Force -Path "$bundleRoot.setup$name\previous\Contents" | Out-Null
+        [System.IO.File]::WriteAllText("$bundleRoot.setup$name\previous\Contents\old.dll", "old plugin file")
+    }
+    foreach ($path in $retiredKeep) { [System.IO.File]::WriteAllText($path, "unrelated") }
+    New-Item -ItemType Directory -Force -Path (Split-Path $linkedKeep -Parent) | Out-Null
+    [System.IO.File]::WriteAllText($linkedKeep, "unrelated")
+    New-Item -ItemType Junction -Path $retiredLink -Target (Join-Path $testRoot "outside") | Out-Null
+    New-Item -ItemType Directory -Force -Path "$bundleRoot.setup.retired-5" | Out-Null
+    New-Item -ItemType Junction -Path "$bundleRoot.setup.retired-5\previous" -Target (Split-Path $linkedKeep -Parent) | Out-Null
+    $lockedFile = "$bundleRoot.setup.retired-3\previous\Contents\old.dll"
+    $lockedRetired = [System.IO.File]::Open($lockedFile, 'Open', 'Read', 'Read')
 
     $isccArgs = @(
         "/DSourceDir=$SourceDir",
@@ -326,7 +357,14 @@ try {
     }
     Assert-BundleInstalled $freshRoot
     Assert-ActiveServer $freshRoot $newVersionName
+    Assert-RetiredFoldersCleaned "fresh install"
+    Assert-File $lockedFile "Old plugin file in use during the install"
+    $lockedRetired.Dispose()
+    $lockedRetired = $null
     Invoke-Uninstaller $freshRoot "fresh-uninstall"
+    Assert-RetiredFoldersCleaned "fresh uninstall"
+    Assert-PathMissing "$bundleRoot.setup.retired-3" "Retired folder that was in use, after uninstall"
+    [System.IO.Directory]::Delete($retiredLink)
     Write-Host "Fresh install and uninstall passed."
 
     # 2. Upgrade over a legacy real McpServer directory (the 2.10 layout).
@@ -389,6 +427,7 @@ catch {
 }
 finally {
     if ($null -ne $legacyServer) { Stop-Server $legacyServer }
+    if ($null -ne $lockedRetired) { $lockedRetired.Dispose() }
     foreach ($name in $savedVariables.Keys) {
         [Environment]::SetEnvironmentVariable($name, $savedVariables[$name], 'Process')
     }
