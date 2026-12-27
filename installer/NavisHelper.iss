@@ -134,10 +134,16 @@ begin
       if (Rec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and
         IsRetiredName(Copy(Rec.Name, Length(StageName) + 1, Length(Rec.Name))) then
       begin
-        { A retired stage always holds the old bundle in "previous"; anything else is not ours. }
+        { A retired stage holds the old bundle in "previous"; anything else is not ours, so the folder }
+        { itself goes only when it is empty (RemoveDir). }
         Dir := ExtractFilePath(StageDir) + Rec.Name;
-        if DirExists(Dir + '\previous') and not DelTree(Dir, True, True, True) then
-          Log('Old plugin files are still in use: ' + Rec.Name);
+        if DirExists(Dir + '\previous') then
+        begin
+          if DelTree(Dir + '\previous', True, True, True) then
+            RemoveDir(Dir)
+          else
+            Log('Old plugin files are still in use: ' + Rec.Name);
+        end;
       end;
     until not FindNext(Rec);
   finally
