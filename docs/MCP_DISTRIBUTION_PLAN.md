@@ -214,7 +214,7 @@ It supports:
 
 - `claude-desktop`: `%APPDATA%\Claude\claude_desktop_config.json`, `mcpServers`.
 - `claude-code`: native `claude mcp add --scope user`.
-- `codex`: `%USERPROFILE%\.codex\config.toml`, or `config.toml` in `CODEX_HOME` when it is set to a full path; `[mcp_servers.navishelper]`.
+- `codex`: `%USERPROFILE%\.codex\config.toml`, or `config.toml` in `CODEX_HOME` when it is set to a full path; `[mcp_servers.navishelper]`. Removal also cleans the first file, where versions up to 2.49 always wrote.
 - `cursor`: `%USERPROFILE%\.cursor\mcp.json`, `mcpServers`.
 - `opencode`: `OPENCODE_CONFIG` override, otherwise the first existing of `%USERPROFILE%\.config\opencode\opencode.json`,
   `%USERPROFILE%\.config\opencode\opencode.jsonc`, `%APPDATA%\OpenCode\opencode.json`; new configs use the standard `.config` JSON path, `mcp`.
