@@ -96,14 +96,20 @@ namespace NavisHelper.Agent.Services
                     testsData.TestsMove(parentGroup.Key, location.Index, selectedTest, selectedTest.Children.Count);
             }
 
-            return MoveIntoGroup(testsData, selectedTest, group, targetResults);
+            return MoveIntoGroup(testsData, selectedTest, group, targets);
         }
 
         /// <summary>Moves results into the group and leaves its other members where they are.</summary>
         public static int MoveIntoGroup(DocumentClashTests testsData, ClashTest selectedTest, ClashResultGroup group, IList<ClashResult> targetResults)
         {
-            var targets = TargetResultSet.Create(targetResults);
-            if (testsData == null || selectedTest == null || group == null || targets.IsEmpty)
+            return testsData == null || selectedTest == null || group == null
+                ? 0
+                : MoveIntoGroup(testsData, selectedTest, group, TargetResultSet.Create(targetResults));
+        }
+
+        private static int MoveIntoGroup(DocumentClashTests testsData, ClashTest selectedTest, ClashResultGroup group, TargetResultSet targets)
+        {
+            if (targets.IsEmpty)
                 return 0;
 
             var moved = 0;

@@ -132,15 +132,16 @@ namespace NavisHelper.Agent.Services
                     testsData.TestsEditResultComments(result, new CommentCollection(snapshot.Comments));
             }
 
-            RestoreGroups(testsData, test, matchedSnapshots);
+            RestoreGroups(testsData, test, snapshots, matchedSnapshots);
         }
 
         // Navisworks normally keeps a rerun result in its group; only results that left it are put back.
         private static void RestoreGroups(
-            DocumentClashTests testsData, ClashTest test, IDictionary<ClashResult, ResultSnapshot> matchedSnapshots)
+            DocumentClashTests testsData, ClashTest test, IList<ResultSnapshot> snapshots, IDictionary<ClashResult, ResultSnapshot> matchedSnapshots)
         {
             var groups = TopGroups(test);
-            var index = new ClashRerunGroupIndex(groups.Select(Identify).ToList());
+            var index = new ClashRerunGroupIndex(
+                groups.Select(Identify).ToList(), snapshots.Select(snapshot => snapshot.TopGroup));
             var currentGroups = new Dictionary<Guid, int>();
             for (var i = 0; i < groups.Count; i++)
                 foreach (var guid in ClashWorkflowService.EnumerateResults(groups[i]).Select(SafeGuid).Where(guid => guid != Guid.Empty))

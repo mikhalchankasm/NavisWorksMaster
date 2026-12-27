@@ -34,7 +34,7 @@ public sealed class ClashRunPreservationRulesTests
     public void GroupNamesWithASeparatorStayWhole()
     {
         var groups = new[] { Group("HVAC / Steel"), Group("HVAC / Pipes"), Group("HVAC") };
-        var index = new ClashRerunGroupIndex(groups);
+        var index = new ClashRerunGroupIndex(groups, groups);
 
         Assert.Equal(1, index.Find(groups[1], -1));
         Assert.Equal(1, index.Find(Group("HVAC / Pipes"), -1));
@@ -46,13 +46,13 @@ public sealed class ClashRunPreservationRulesTests
     {
         var groups = new[] { Group("Zone"), Group("Zone") };
 
-        Assert.Equal(1, new ClashRerunGroupIndex(groups).Find(groups[1], 0));
+        Assert.Equal(1, new ClashRerunGroupIndex(groups, groups).Find(groups[1], 0));
     }
 
     [Fact]
     public void WhenTheGuidIsGoneAResultInASameNamedGroupStaysThere()
     {
-        var index = new ClashRerunGroupIndex(new[] { Group("Zone"), Group("Zone"), Group("Other") });
+        var index = new ClashRerunGroupIndex(new[] { Group("Zone"), Group("Zone"), Group("Other") }, new[] { Group("Zone") });
 
         Assert.Equal(1, index.Find(Group("Zone"), 1));
         Assert.Equal(0, index.Find(Group("Zone"), 2));
@@ -60,10 +60,22 @@ public sealed class ClashRunPreservationRulesTests
     }
 
     [Fact]
+    public void ASurvivingGroupNeverAbsorbsALostGroupWithTheSameName()
+    {
+        var survivor = Group("Zone");
+        var lost = Group("Zone");
+        var index = new ClashRerunGroupIndex(new[] { survivor }, new[] { survivor, lost });
+
+        Assert.Equal(0, index.Find(survivor, -1));
+        Assert.Equal(-1, index.Find(lost, -1));
+        Assert.Equal(-1, index.Find(lost, 0));
+    }
+
+    [Fact]
     public void ARenamedGroupIsFoundByGuidAndAnUnnamedOneIsNotGuessed()
     {
         var groups = new[] { Group("After"), new ClashRerunGroupIdentity(Guid.Empty, "") };
-        var index = new ClashRerunGroupIndex(groups);
+        var index = new ClashRerunGroupIndex(groups, groups);
 
         Assert.Equal(0, index.Find(new ClashRerunGroupIdentity(groups[0].Guid, "Before"), -1));
         Assert.Equal(-1, index.Find(Group(""), 1));

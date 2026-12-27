@@ -28,15 +28,24 @@ namespace NavisHelper.Agent.Contracts
     {
         private readonly IReadOnlyList<ClashRerunGroupIdentity> _groups;
         private readonly Dictionary<Guid, int> _byGuid = new Dictionary<Guid, int>();
+        private readonly HashSet<int> _replaceable = new HashSet<int>();
         private readonly Dictionary<string, int> _byName = new Dictionary<string, int>(StringComparer.Ordinal);
 
-        public ClashRerunGroupIndex(IReadOnlyList<ClashRerunGroupIdentity> groups)
+        /// <summary>saved lists the groups before the rerun: a group that still has its GUID never stands in for another.</summary>
+        public ClashRerunGroupIndex(IReadOnlyList<ClashRerunGroupIdentity> groups, IEnumerable<ClashRerunGroupIdentity> saved)
         {
             _groups = groups ?? throw new ArgumentNullException(nameof(groups));
+            var survivors = new HashSet<Guid>();
+            foreach (var identity in saved ?? throw new ArgumentNullException(nameof(saved)))
+                survivors.Add(identity.Guid);
+            survivors.Remove(Guid.Empty);
             for (var i = 0; i < groups.Count; i++)
             {
                 if (groups[i].Guid != Guid.Empty && !_byGuid.ContainsKey(groups[i].Guid))
                     _byGuid.Add(groups[i].Guid, i);
+                if (survivors.Contains(groups[i].Guid))
+                    continue;
+                _replaceable.Add(i);
                 if (!string.IsNullOrWhiteSpace(groups[i].Name) && !_byName.ContainsKey(groups[i].Name))
                     _byName.Add(groups[i].Name, i);
             }
@@ -53,7 +62,7 @@ namespace NavisHelper.Agent.Contracts
                 return index;
             if (string.IsNullOrWhiteSpace(saved.Name))
                 return -1;
-            if (current >= 0 && string.Equals(_groups[current].Name, saved.Name, StringComparison.Ordinal))
+            if (_replaceable.Contains(current) && string.Equals(_groups[current].Name, saved.Name, StringComparison.Ordinal))
                 return current;
             return _byName.TryGetValue(saved.Name, out index) ? index : -1;
         }
