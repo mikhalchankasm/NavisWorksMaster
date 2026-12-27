@@ -667,7 +667,7 @@ namespace NavisHelper.Agent.Services
                 return SavedViewpointAppearanceHelper.SaveCurrentViewWithAppearanceOverrides(
                     document,
                     targetFolder,
-                    parentFolderPath,
+                    SavedViewpointFolderPath.Parse(parentFolderPath),
                     name,
                     hasMaterials,
                     hasHidden);

@@ -741,7 +741,8 @@ namespace NavisHelper.WPF
                 var baseName = BuildManualClashViewpointName();
                 var viewpointName = MakeUniqueSavedViewpointName(folder, baseName);
                 _clashMgr?.ClearPreviewTransparency();
-                SavedViewpointAppearanceHelper.SaveCurrentViewWithAppearanceOverrides(doc, folder, folderName, viewpointName);
+                SavedViewpointAppearanceHelper.SaveCurrentViewWithAppearanceOverrides(
+                    doc, folder, SavedViewpointFolderPath.FromName(folderName), viewpointName);
                 SaveClashSettings();
                 SetGlobalStatusResource(
                     "Panel_Clash_Viewpoint_Saved_Format",

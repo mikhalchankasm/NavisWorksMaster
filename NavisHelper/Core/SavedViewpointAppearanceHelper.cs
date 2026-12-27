@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Autodesk.Navisworks.Api;
 using Autodesk.Navisworks.Api.ComApi;
 using Autodesk.Navisworks.Api.Interop;
+using NavisHelper.Agent.Contracts;
 using ComApi = Autodesk.Navisworks.Api.Interop.ComApi;
 
 namespace NavisHelper.Core
@@ -13,7 +15,7 @@ namespace NavisHelper.Core
         public static SavedViewpoint SaveCurrentViewWithAppearanceOverrides(
             Document document,
             GroupItem targetFolder,
-            string folderPath,
+            SavedViewpointFolderPath folderPath,
             string viewpointName)
         {
             return SaveCurrentViewWithAppearanceOverrides(document, targetFolder, folderPath, viewpointName, true, true);
@@ -22,7 +24,7 @@ namespace NavisHelper.Core
         public static SavedViewpoint SaveCurrentViewWithAppearanceOverrides(
             Document document,
             GroupItem targetFolder,
-            string folderPath,
+            SavedViewpointFolderPath folderPath,
             string viewpointName,
             bool captureMaterialAttributes,
             bool captureHideAttributes)
@@ -85,7 +87,7 @@ namespace NavisHelper.Core
         public static SavedViewpoint SaveCurrentResetViewpointAtStart(
             Document document,
             GroupItem targetFolder,
-            string folderPath,
+            SavedViewpointFolderPath folderPath,
             string viewpointName)
         {
             return SaveCurrentResetViewpointAtStart(document, targetFolder, folderPath, viewpointName, true, true);
@@ -94,7 +96,7 @@ namespace NavisHelper.Core
         public static SavedViewpoint SaveCurrentResetViewpointAtStart(
             Document document,
             GroupItem targetFolder,
-            string folderPath,
+            SavedViewpointFolderPath folderPath,
             string viewpointName,
             bool captureMaterialAttributes,
             bool captureHideAttributes)
@@ -138,7 +140,7 @@ namespace NavisHelper.Core
 
         private static void SaveCurrentViewWithCom(
             Document document,
-            string folderPath,
+            SavedViewpointFolderPath folderPath,
             string viewpointName,
             bool captureMaterialAttributes,
             bool captureHideAttributes)
@@ -161,8 +163,8 @@ namespace NavisHelper.Core
 
             savedView.anonview.ViewPoint = (ComApi.InwNvViewPoint)currentView.ViewPoint.Copy();
 
-            var segments = SplitFolderPath(folderPath);
-            if (segments.Length == 0)
+            var segments = folderPath.Segments;
+            if (segments.Count == 0)
             {
                 state.SavedViews().Add(savedView);
                 return;
@@ -170,12 +172,12 @@ namespace NavisHelper.Core
 
             var folder = FindComFolder(state, segments);
             if (folder == null)
-                throw new InvalidOperationException("COM saved viewpoint folder was not found: " + string.Join("/", segments));
+                throw new InvalidOperationException("COM saved viewpoint folder was not found: " + folderPath);
 
             folder.SavedViews().Add(savedView);
         }
 
-        private static ComApi.InwOpFolderView FindComFolder(ComApi.InwOpState state, string[] segments)
+        private static ComApi.InwOpFolderView FindComFolder(ComApi.InwOpState state, IReadOnlyList<string> segments)
         {
             ComApi.InwOpFolderView currentFolder = null;
             var currentCollection = state.SavedViews();
@@ -203,13 +205,13 @@ namespace NavisHelper.Core
             return currentFolder;
         }
 
-        private static GroupItem ResolveNetFolder(GroupItem rootItem, string folderPath)
+        private static GroupItem ResolveNetFolder(GroupItem rootItem, SavedViewpointFolderPath folderPath)
         {
             if (rootItem == null)
                 return null;
 
-            var segments = SplitFolderPath(folderPath);
-            if (segments.Length == 0)
+            var segments = folderPath.Segments;
+            if (segments.Count == 0)
                 return rootItem;
 
             GroupItem current = rootItem;
@@ -249,18 +251,6 @@ namespace NavisHelper.Core
             return targetFolder.Children
                 .OfType<SavedViewpoint>()
                 .LastOrDefault(item => string.Equals(item.DisplayName, viewpointName, StringComparison.OrdinalIgnoreCase));
-        }
-
-        private static string[] SplitFolderPath(string folderPath)
-        {
-            if (string.IsNullOrWhiteSpace(folderPath))
-                return new string[0];
-
-            return folderPath
-                .Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(segment => segment.Trim())
-                .Where(segment => !string.IsNullOrWhiteSpace(segment))
-                .ToArray();
         }
     }
 }
