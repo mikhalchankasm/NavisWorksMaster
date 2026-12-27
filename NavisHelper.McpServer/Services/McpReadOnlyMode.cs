@@ -12,6 +12,9 @@ internal sealed class McpReadOnlyMode
     internal const string EnvironmentVariableName = "NAVISHELPER_MCP_READ_ONLY";
     internal const string CommandLineSwitch = "--read-only";
 
+    // "=" is the documented one; the others are typos that must not hide the switch.
+    private static readonly char[] ValueSeparators = ['=', ':', ' '];
+
     private readonly IReadOnlyDictionary<string, ToolEffects> _effects;
 
     internal McpReadOnlyMode(bool enabled, IEnumerable<MethodInfo> toolMethods)
@@ -38,13 +41,13 @@ internal sealed class McpReadOnlyMode
     internal static bool Parse(string[] args, string environmentValue)
     {
         var enabled = ParseValue(environmentValue, EnvironmentVariableName, whenEmpty: false);
-        foreach (var argument in (args ?? Array.Empty<string>()).Where(IsSwitch))
+        foreach (var argument in (args ?? Array.Empty<string>()).Where(IsSwitch).Select(argument => argument.Trim()))
         {
-            var separator = argument.IndexOf('=');
-            var name = (separator < 0 ? argument : argument[..separator]).Trim();
+            var separator = argument.IndexOfAny(ValueSeparators);
+            var name = separator < 0 ? argument : argument[..separator];
             if (!string.Equals(name, CommandLineSwitch, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Unknown argument '" + name + "'. Did you mean " + CommandLineSwitch + "?");
-            enabled |= separator < 0 || ParseValue(argument[(separator + 1)..], CommandLineSwitch, whenEmpty: null);
+            enabled |= separator < 0 || ParseValue(argument[separator..].TrimStart(ValueSeparators), CommandLineSwitch, whenEmpty: null);
         }
         return enabled;
     }
@@ -52,7 +55,7 @@ internal sealed class McpReadOnlyMode
     /// <summary>True for the switch, with or without a value, and for its misspellings such as --readonly.</summary>
     internal static bool IsSwitch(string argument)
     {
-        var name = (argument ?? string.Empty).Split('=')[0].Trim();
+        var name = (argument ?? string.Empty).Trim().Split(ValueSeparators)[0];
         if (name.Length == 0 || name[0] is not ('-' or '/'))
             return false;
         name = name.TrimStart('/').Replace("-", string.Empty).Replace("_", string.Empty);

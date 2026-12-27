@@ -316,7 +316,7 @@ responses (decimal KB, estimated tokens at 3.375 bytes per token).
 |---|---:|---:|---:|
 | unset, or `all` | 169 | not remeasured | not remeasured |
 | `core,clash` | 98 | 157.4 KB | ~46,600 |
-| `core` | 63 | 83.5 KB | **~24,700**
+| `core` | 63 | not remeasured | not remeasured |
 | `reports` | 31 | not remeasured | not remeasured |
 
 Sets: `meta`, `query`, `selection`, `view`, `sets`, `viewpoints`, `markup`,

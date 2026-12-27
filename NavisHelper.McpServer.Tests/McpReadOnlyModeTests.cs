@@ -34,6 +34,9 @@ public sealed class McpReadOnlyModeTests
     [InlineData("--READ-ONLY", true)]
     [InlineData("--read-only ", true)]
     [InlineData(" --read-only = true", true)]
+    [InlineData("--read-only:true", true)]
+    [InlineData("--read-only true", true)]
+    [InlineData("--read-only false", false)]
     [InlineData("--read-only=no", false)]
     [InlineData("--tools=core", false)]
     public void TheSwitchAcceptsAValue(string argument, bool expected) =>
