@@ -95,6 +95,8 @@ public sealed class FindItemsPropertyNumberParserTests
     [InlineData("1.5e3mm2", 1500)]
     [InlineData("1.5e3м³", 1500)]
     [InlineData("1.5e3kPa", 1500)]
+    [InlineData("1.5e3kNm", 1500)]
+    [InlineData("1.5e3psi", 1500)]
     [InlineData("1.5e3mmX", 1.5)]
     [InlineData("5E3M", 5)]
     [InlineData("5E3mark", 5)]
