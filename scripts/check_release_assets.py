@@ -13,6 +13,7 @@ import json
 import subprocess
 import sys
 import zipfile
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +57,14 @@ def size_problems(folder: Path, version: str) -> list[str]:
     return problems
 
 
+def content_problems(name: str, archive: zipfile.ZipFile) -> list[str]:
+    damaged = archive.testzip()
+    problems = [f"{name} is damaged at {damaged}"] if damaged else []
+    if any(entry.lower().endswith(".pdb") for entry in archive.namelist()):
+        problems.append(f"{name} contains debug symbols (.pdb)")
+    return problems
+
+
 def archive_problems(folder: Path, version: str, commit: str) -> list[str]:
     problems = []
     receipt = json.loads((folder / RECEIPT).read_text(encoding="utf-8-sig"))
@@ -69,6 +78,7 @@ def archive_problems(folder: Path, version: str, commit: str) -> list[str]:
 
     names = asset_names(version)
     with zipfile.ZipFile(folder / names["zip"]) as archive:
+        problems += content_problems(names["zip"], archive)
         # Windows PowerShell writes backslashes into the entry names.
         entries = {name.replace("\\", "/"): name for name in archive.namelist()}
         for path, expected in files.items():
@@ -76,8 +86,6 @@ def archive_problems(folder: Path, version: str, commit: str) -> list[str]:
                 problems.append(f"{names['zip']} has no {path}")
             elif hashlib.sha256(archive.read(entries[path])).hexdigest().upper() != expected.upper():
                 problems.append(f"{path} in {names['zip']} differs from {RECEIPT}")
-        if any(path.lower().endswith(".pdb") for path in entries):
-            problems.append(f"{names['zip']} contains debug symbols (.pdb)")
         if "manifest.json" not in entries:
             problems.append(f"{names['zip']} has no manifest.json")
         else:
@@ -86,6 +94,7 @@ def archive_problems(folder: Path, version: str, commit: str) -> list[str]:
                 problems.append(f"{names['zip']} was not built from a clean {commit}: {source}")
 
     with zipfile.ZipFile(folder / names["mcpb"]) as extension:
+        problems += content_problems(names["mcpb"], extension)
         major, minor, patch, revision = version.split(".")
         expected = f"{major}.{minor}.{patch}" + (f"+{revision}" if revision != "0" else "")
         actual = json.loads(extension.read("manifest.json")).get("version")
@@ -103,7 +112,7 @@ def check(folder: Path, version: str, commit: str) -> list[str]:
         problems.append(f"{SUMS} does not match the files")
     try:
         problems += archive_problems(folder, version, commit)
-    except (KeyError, ValueError, zipfile.BadZipFile) as error:
+    except (AttributeError, KeyError, TypeError, ValueError, zipfile.BadZipFile, zlib.error) as error:
         problems.append(f"unreadable archive or receipt: {error}")
     return problems
 

@@ -259,12 +259,19 @@ class ReleaseAssetsTests(unittest.TestCase):
     def test_accepts_a_consistent_release_and_names_each_defect(self):
         self.assertEqual(self.problems(), [])
         other_build = {"NavisHelper.bundle/Contents/3.dll": b"another build"}
+
+        def break_receipt(folder, names):
+            (folder / check_release_assets.RECEIPT).write_text("[]", encoding="utf-8")
+            (folder / check_release_assets.SUMS).write_text(
+                check_release_assets.sums_text(folder, self.VERSION), encoding="utf-8")
+
         cases = {
             "missing": self.problems(lambda folder, names: (folder / names["exe"]).unlink()),
             "SHA256SUMS.txt does not match": self.problems(lambda folder, names: (folder / names["exe"]).write_bytes(b"x")),
             "contains debug symbols": self.problems(extra={"NavisHelper.pdb": b"x"}),
             "MiB, expected 1-2": self.problems(sizes={"mcpb": (0, 1), "zip": (0, 1), "exe": (1, 2)}),
             "differs from release-receipt.json": self.problems(extra=other_build),
+            "unreadable archive or receipt": self.problems(break_receipt),
         }
         for expected, problems in cases.items():
             self.assertEqual(len(problems), 1, problems)

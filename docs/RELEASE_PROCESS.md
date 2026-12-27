@@ -16,28 +16,28 @@ A release changes no code: fixes go in through their own PRs first.
 ## 1. Before the release PR
 
 - Every fix is merged and CI on `main` is green.
-- L2 (AGENTS.md section 4) passes on the commit you release.
 - The whole diff since the last tag was reviewed by `scripts/review/codex-review.ps1 -Base <last tag>`
   and `scripts/review/claude-review.ps1`. Every P1 and P2 is fixed, or its rejection is reported to
   the owner with the reason.
-- Ask the owner for an L3 window. Without one the release may still go out if the owner wants it,
-  but the notes must say that nothing was checked in a live Navisworks.
-
-What to try at L3 depends on the diff. Always: the plugin loads, `host_status` shows the new
-version, one read command and one changed command work on a copy of a model.
+- Ask the owner for an L3 window (AGENTS.md section 4).
 
 ## 2. Release PR
 
 - Change the version in the files `scripts/check_version_consistency.py` lists, and nothing else.
 - Add `docs/releases/vX.Y.Z.W.md`: Russian, for users. Say what changed, what behaves differently,
   how it was tested and what was not. Status and command names are the ones the interface shows.
+- Run L2 on the last commit of the PR. If `main` moved, merge it into the branch and run L2 again.
+- In the L3 window, with that build installed: the plugin loads, `host_status` shows the new
+  version, one read command and every changed command family work on a copy of a model. Without a
+  window the release may still go out if the owner wants it, but the notes must say that nothing was
+  checked in a live Navisworks.
 - Merge with `python -m scripts.curator.service_pr <pr> --merge --wait-minutes 20`
   ([REVIEW_POLICY.md](REVIEW_POLICY.md)).
 
 ## 3. A clean checkout
 
-Use a separate worktree at the merged `origin/main` commit, with no changed files. Check free disk
-space: a build needs about 1 GB.
+Use a separate worktree at the merged `origin/main` commit, with no changed files. `git diff <L2 commit> HEAD` must be empty. A build
+takes about 0.5 GB of disk space.
 
 ## 4. Build
 
@@ -65,8 +65,8 @@ python scripts/check_release_assets.py --version $v --dir $out --write-sums
 ```
 
 It must print `RELEASE_FILES READY`. It checks that all files are present, the checksums, that the
-archive holds the plugin files named in the receipt, the source commit, the extension version, that
-no debug symbols got in, and the sizes.
+archives are intact, contain no debug symbols and hold the plugin files named in the receipt, the
+source commit, the extension version, and the sizes.
 
 | File | Usual size, MiB | Allowed |
 | --- | --- | --- |
@@ -80,10 +80,14 @@ The limits for source files are in AGENTS.md section 3; `pre_pr_check` and CI en
 
 ## 6. Publish
 
+`git ls-remote --tags origin "v$v"` must print nothing: with an existing tag `gh release create`
+ignores `--target` and publishes the files against another commit.
+
 ```powershell
 gh release create "v$v" --target (git rev-parse HEAD) --title "NavisHelper $v" --notes-file "docs/releases/v$v.md" --latest "$out\NavisHelper-$v.mcpb" "$out\$name.zip" "$out\NavisHelperSetup-$v.exe" "$out\release-receipt.json" "$out\SHA256SUMS.txt"
 gh release download "v$v" --dir "$out\published"
-python scripts/check_release_assets.py --version $v --dir "$out\published"
+git fetch origin --tags
+python scripts/check_release_assets.py --version $v --dir "$out\published" --commit "v$v"
 ```
 
 The release must be the latest one, and the downloaded files must be `READY` too. Never move a
