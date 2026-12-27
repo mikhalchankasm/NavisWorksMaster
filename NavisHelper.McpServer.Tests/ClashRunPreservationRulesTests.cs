@@ -31,6 +31,18 @@ public sealed class ClashRunPreservationRulesTests
     public void AFixedClashStaysResolved(string saved) =>
         Assert.False(ClashRerunPreservationRules.ShouldRestoreStatus(saved, "Resolved"));
 
+    [Theory]
+    [InlineData("New", false, true)]
+    [InlineData("Active", false, true)]
+    [InlineData("Resolved", false, false)]
+    [InlineData("New", true, true)]
+    [InlineData("Active", true, false)]
+    [InlineData("Reviewed", true, false)]
+    [InlineData("Approved", true, false)]
+    [InlineData("Resolved", true, false)]
+    public void AnIgnoreRuleApprovesOpenResultsAndOnesThatCameBack(string status, bool alreadyIgnored, bool expected) =>
+        Assert.Equal(expected, ClashRerunPreservationRules.ShouldApplyIgnoreRule(status, alreadyIgnored));
+
     [Fact]
     public void GroupNamesWithASeparatorStayWhole() => Assert.Equal(new[] { 1, -1 }, Pair(
         new[] { Group("HVAC / Pipes"), Group("HVAC / Ducts") },
@@ -104,7 +116,7 @@ public sealed class ClashRunPreservationRulesTests
         Assert.DoesNotContain("\" / \"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("RebuildGroup(", source, StringComparison.Ordinal);
         // Ignore rules run right after the rerun and must not approve what Navisworks has just resolved.
-        Assert.Contains("result.Status == ClashResultStatus.Resolved ||", File.ReadAllText(Path.Combine(
+        Assert.Contains("ClashRerunPreservationRules.ShouldApplyIgnoreRule(", File.ReadAllText(Path.Combine(
             root.FullName, "NavisHelper", "Agent", "Services", "ClashIgnoreRuleStore.cs")), StringComparison.Ordinal);
     }
 
