@@ -280,10 +280,8 @@ def _check_file_sizes(worktree, changed, findings):
     if problems:
         raise ValueError(problems[0])
     for path in large:
-        size = sizes.get(path)
-        if size is None:  # untracked: git will store text with LF
-            data = (worktree / path).read_bytes()
-            size = len(data if b'\0' in data else data.replace(b'\r\n', b'\n'))
+        # An untracked file counts as it is on disk: too much fails here, too little would fail in CI.
+        size = sizes.get(path, (worktree / path).stat().st_size)
         if size > LIMIT and not any(token_matches(token, path) for token in tokens):
             findings.append(f'FILE_TOO_LARGE {path} {size} bytes, limit {LIMIT}')
 

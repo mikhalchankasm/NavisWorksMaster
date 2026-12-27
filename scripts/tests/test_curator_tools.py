@@ -174,13 +174,16 @@ class PrePrCheckTests(unittest.TestCase):
             (root / "Tracked.cs").write_bytes(b"a" * (limit + 1))
             (root / "Listed.txt").write_bytes(b"a" * (limit + 1))
             (root / "Crlf.cs").write_bytes(b"a\r\n" * (limit // 3 + 1))
-            (root / "Untouched.cs").write_bytes(b"a" * (limit + 1))
+            for name in ("Untracked.cs", "Untouched.cs"):
+                (root / name).write_bytes(b"a" * (limit + 2))
             subprocess.run(["git", "init", "-q"], cwd=root, check=True, capture_output=True)
-            subprocess.run(["git", "-c", "core.autocrlf=false", "add", "Tracked.cs", "Listed.txt"],
+            subprocess.run(["git", "-c", "core.autocrlf=true", "add", "Tracked.cs", "Listed.txt", "Crlf.cs"],
                            cwd=root, check=True, capture_output=True)
             findings = []
-            pre_pr_check._check_file_sizes(root, ["Tracked.cs", "Listed.txt", "Crlf.cs", "Deleted.cs"], findings)
-        self.assertEqual(findings, [f"FILE_TOO_LARGE Tracked.cs {limit + 1} bytes, limit {limit}"])
+            pre_pr_check._check_file_sizes(root, ["Tracked.cs", "Listed.txt", "Crlf.cs", "Deleted.cs", "Untracked.cs"],
+                                           findings)
+        self.assertEqual(findings, [f"FILE_TOO_LARGE Tracked.cs {limit + 1} bytes, limit {limit}",
+                                    f"FILE_TOO_LARGE Untracked.cs {limit + 2} bytes, limit {limit}"])
 
     def test_run_with_deadline_returns_output_and_stops_at_the_deadline(self):
         code, output = pre_pr_check._run_with_deadline(
