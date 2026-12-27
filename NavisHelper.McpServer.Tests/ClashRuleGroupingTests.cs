@@ -164,4 +164,78 @@ public sealed class ClashRuleGroupingTests
         Assert.NotNull(ClashRuleGroupingEngine.ValidateRequest(new ClashGroupByRulesRequest { InsulationDuplicateAction = "invalid" }));
         Assert.NotNull(ClashRuleGroupingEngine.ValidateRequest(new ClashGroupByRulesRequest { DuplicateStatus = "NotAStatus" }));
     }
+
+    private static List<ClashRuleInputRow> FarApart(int count) => Enumerable.Range(0, count)
+        .Select(i => new ClashRuleInputRow
+        {
+            Index = i, ResultName = "C" + i, Item1Name = "A" + i, Item2Name = "B" + i, XMm = i * 50000, YMm = 0, ZMm = 0, DistanceMm = i - 100,
+        }).ToList();
+
+    // #1183: a second run must not reuse the names of the first run's groups.
+    [Fact]
+    public void NumberingContinuesPastGroupsThePlanDoesNotOwn()
+    {
+        var plan = ClashRuleGroupingEngine.PlanForTest("T", FarApart(3), new ClashGroupByRulesRequest(),
+            planned => new[] { "0001_T", "0002_t", "Ручная группа" });
+
+        Assert.Equal(new[] { "0003_T", "0004_T", "0005_T" }, plan.Groups.Select(g => g.GroupName));
+        Assert.Equal(new[] { 3, 4, 5 }, plan.Groups.Select(g => g.SequenceIndex));
+    }
+
+    [Fact]
+    public void ThePlanReportsExactlyTheRowsItGroups()
+    {
+        int[] seen = null!;
+        var rows = FarApart(2);
+        rows.Add(new ClashRuleInputRow { Index = 2, Item1Name = "A0", Item2Name = "B0", XMm = 10, YMm = 0, ZMm = 0, DistanceMm = -1 });
+        ClashRuleGroupingEngine.PlanForTest("T", rows, new ClashGroupByRulesRequest { MinGroupSize = 2 }, planned =>
+        {
+            seen = planned.OrderBy(i => i).ToArray();
+            return Array.Empty<string>();
+        });
+
+        Assert.Equal(new[] { 0, 2 }, seen);
+    }
+
+    [Fact]
+    public void ATemplateWithoutIndexStillGivesUniqueNames()
+    {
+        var plan = ClashRuleGroupingEngine.PlanForTest("T", FarApart(3), new ClashGroupByRulesRequest { GroupNameTemplate = "Группа {testName}" },
+            planned => new[] { "Группа T (2)" });
+
+        Assert.Equal(new[] { "Группа T", "Группа T (3)", "Группа T (4)" }, plan.Groups.Select(g => g.GroupName));
+    }
+
+    // The host looks a group up by FindMatchingGroupName, which ignores a leading "12 - " and the letter case.
+    [Fact]
+    public void AnAllocatedNameNeverResolvesToAnotherGroup()
+    {
+        var existing = new[] { "7 - Zone 1", "ZONE 2", "Zone 3 [NH:A]" };
+        var allocator = new ClashGroupNameAllocator(existing);
+        var known = existing.ToList();
+        var index = 1;
+        for (var i = 0; i < 5; i++, index++)
+        {
+            var name = allocator.Allocate(value => "Zone " + value, ref index);
+            Assert.Null(ClashGroupNameHelper.FindMatchingGroupName(known, name));
+            known.Add(name);
+        }
+        Assert.Equal(new[] { "Zone 3", "Zone 4", "Zone 5", "Zone 6", "Zone 7" }, known.Skip(3));
+    }
+
+    [Fact]
+    public void ProximityGroupingSharesTheAllocatorAndRunsInOneTransaction()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "NavisHelper.sln")))
+            root = root.Parent;
+        var source = File.ReadAllText(Path.Combine(
+            root!.FullName, "NavisHelper", "Agent", "Services", "DocumentCommandService.Clash.Workflow.cs"));
+        var start = source.IndexOf("ClashGroupByProximity(Document document", StringComparison.Ordinal);
+        var body = source.Substring(start, source.IndexOf("ClashIgnoreRules(Document document", start, StringComparison.Ordinal) - start);
+
+        Assert.Contains("GroupNamesOutsidePlan(", body, StringComparison.Ordinal);
+        Assert.True(body.IndexOf("BeginTransaction(", StringComparison.Ordinal) < body.IndexOf("UngroupGroup(", StringComparison.Ordinal));
+        Assert.True(body.IndexOf("RebuildGroup(", StringComparison.Ordinal) < body.IndexOf("transaction.Commit()", StringComparison.Ordinal));
+    }
 }

@@ -272,7 +272,12 @@ namespace NavisHelper.Agent.Contracts
             }
         }
 
-        public static ClashRuleTestPlan PlanForTest(string testName, IList<ClashRuleInputRow> rows, ClashGroupByRulesRequest request)
+        /// <summary>
+        /// takenGroupNames receives the row indices that got a group and returns the names of existing
+        /// groups the plan must leave alone; null means there are none.
+        /// </summary>
+        public static ClashRuleTestPlan PlanForTest(string testName, IList<ClashRuleInputRow> rows, ClashGroupByRulesRequest request,
+            Func<IEnumerable<int>, IEnumerable<string>> takenGroupNames = null)
         {
             var plan = new ClashRuleTestPlan();
             if (rows == null || rows.Count == 0)
@@ -624,11 +629,17 @@ namespace NavisHelper.Agent.Contracts
             }
 
             var sorted = SortGroups(drafts, sortBy, rows);
-            for (var i = 0; i < sorted.Count; i++)
+            var names = new ClashGroupNameAllocator(
+                takenGroupNames == null ? null : takenGroupNames(sorted.SelectMany(g => g.RowIndices)));
+            var nextIndex = startIndex;
+            foreach (var g in sorted)
             {
-                var g = sorted[i];
-                g.SequenceIndex = startIndex + i;
-                g.GroupName = FormatGroupName(template, g);
+                g.GroupName = names.Allocate(index =>
+                {
+                    g.SequenceIndex = index;
+                    return FormatGroupName(template, g);
+                }, ref nextIndex);
+                g.SequenceIndex = nextIndex++;
                 plan.Groups.Add(g);
             }
 
