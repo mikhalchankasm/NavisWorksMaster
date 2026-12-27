@@ -97,7 +97,7 @@ def extension_problems(name: str, manifest: dict, entries: dict[str, str], packe
     command = (server.get("mcp_config") or {}).get("command")
     if entry_point != ENTRY_POINT or command != "${__dirname}/" + ENTRY_POINT:
         problems.append(f"{name} starts {entry_point} with {command}, expected {ENTRY_POINT}")
-    if ENTRY_POINT not in entries and "NavisHelper.McpServer.exe" not in expected:
+    if ENTRY_POINT not in entries:
         problems.append(f"{name} has no {ENTRY_POINT}, its entry point")
     if not expected:
         problems.append("the full ZIP has no McpServer/ files to compare with")
