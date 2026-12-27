@@ -16,7 +16,10 @@ namespace NavisHelper.Agent.Contracts
         // Groups split by a space, no-break, thin or narrow no-break space, or an apostrophe. The digits after
         // a space belong to a dimension, not to the number, when an "x" follows: "50 100x2" starts with 50.
         private const string Spaced = @"(?>\d{1,3}(?:[ \u00A0\u2009\u202F'’]\d{3}(?!\d))+(?:[.,]\d+)?)(?!\s*[xX\u0445\u0425\u00D7*]\s*\d)";
-        private const string Exponent = @"[eE](?:[-+\u2212]\d+|\d+(?!\w))";
+        // Letters right after an unsigned exponent make it a label ("5E3A" starts with 5) unless they are one of
+        // these units ("1.5e3mm" is 1500, #1219). Single letters other than a metre stay ambiguous.
+        private const string Unit = @"(?:(?:[mcdkµμ]?m|um|in|ft|yd|mi|[мсдк]?м)[23]?|[kM]?Pa|bar|psi|lb|Hz|k?Nm|k[gNWJ]|[кМ]?Па|бар|к(?:г|Н|Вт))(?!\w)";
+        private const string Exponent = @"[eE](?:[-+\u2212]\d+|\d+(?!\w)|\d+(?=" + Unit + "))";
         private const string Plain = @"\d+(?:[.,]\d{3}(?!\d))*(?:[.,]\d+|[.,](?=" + Exponent + @"))?|(?<!\w)[.,]\d+";
         private const string Number = @"(?>(?:(?<!\w)[-+\u2212])?(?:" + Spaced + "|" + Plain + ")(?:" + Exponent + ")?)";
         private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(100);
