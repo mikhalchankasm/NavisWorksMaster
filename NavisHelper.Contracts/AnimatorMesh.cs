@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 
 namespace NavisHelper.Agent.Contracts
 {
@@ -89,18 +90,46 @@ namespace NavisHelper.Agent.Contracts
                 a.Validate(); b.Validate(); c.Validate();
                 var normal = (b - a).Cross(c - a);
                 var length = normal.Length;
-                if (length == 0) continue;
                 var longest = Math.Max((b - a).Length, Math.Max((c - a).Length, (c - b).Length));
                 // Cross-product error grows with edge length squared. Reject faces whose normal can
                 // amplify double roundoff beyond the contact tolerance over the span of the triangle.
                 var margin = 32 * 2.2204460492503131e-16 * longest * longest / Tolerance;
-                if (length / longest <= Tolerance + margin) throw new NotSupportedException("Triangle altitude is below numerical resolution.");
+                if (length == 0 || length / longest <= Tolerance + margin)
+                {
+                    // Only a truly flat face has no surface; a normal lost to rounding may hide a contact (#1216).
+                    if (IsFlat(a, b, c)) continue;
+                    throw new NotSupportedException("Triangle altitude is below numerical resolution.");
+                }
                 triangles[kept++] = new Triangle { A = a, B = b, C = c, Normal = normal / length };
             }
             if (kept == 0) throw new ArgumentException("The mesh has only zero-area triangles.", nameof(worldVertices));
             SkippedTriangleCount = triangles.Length - kept;
             Array.Resize(ref triangles, kept);
             root = Build(0, kept, budget);
+        }
+
+        /// <summary>Exact test for repeated or collinear vertices.</summary>
+        private static bool IsFlat(V a, V b, V c)
+        {
+            var u = new BigInteger[3];
+            var v = new BigInteger[3];
+            for (var axis = 0; axis < 3; axis++)
+            {
+                var origin = Exact(a.At(axis));
+                u[axis] = Exact(b.At(axis)) - origin;
+                v[axis] = Exact(c.At(axis)) - origin;
+            }
+            return u[1] * v[2] == u[2] * v[1] && u[2] * v[0] == u[0] * v[2] && u[0] * v[1] == u[1] * v[0];
+        }
+
+        /// <summary>A finite double in units of 2^-1074, which represent every one of them exactly.</summary>
+        private static BigInteger Exact(double value)
+        {
+            var bits = BitConverter.DoubleToInt64Bits(value);
+            var exponent = (int)(bits >> 52) & 0x7FF;
+            var mantissa = bits & 0xFFFFFFFFFFFFFL;
+            var magnitude = exponent == 0 ? mantissa : new BigInteger(mantissa | 0x10000000000000L) << (exponent - 1);
+            return bits < 0 ? -magnitude : magnitude;
         }
 
         private Node Build(int start, int count, WorkBudget budget)
