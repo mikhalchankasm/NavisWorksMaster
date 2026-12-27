@@ -116,6 +116,26 @@ public sealed class AnimatorMeshTests
         Assert.Throws<ArgumentException>(() => Mesh([.. point, .. line]));
     }
 
+    // #1216: the exact determinant is d*d, but both products round to x*x, so the normal came out as zero.
+    [Fact]
+    public void AFaceWhoseNormalOnlyRoundsToZeroIsRefusedInsteadOfSkipped()
+    {
+        const double x = 1024, d = 1.0 / 131072;
+        double[] rounded = [0, 0, 0, x, x + d, 0, x - d, x, 0], elsewhere = [1, 0, 100, 2, 0, 100, 1, 1, 100];
+
+        // Mesh b touches the first face at the origin; skipping that face reported Separated.
+        Assert.Throws<NotSupportedException>(() => Mesh([.. rounded, .. elsewhere]));
+        Assert.Throws<NotSupportedException>(() => Mesh(rounded));
+        // The normal of a face this small is lost to underflow, not to its shape.
+        Assert.Throws<NotSupportedException>(() => Mesh([0, 0, 0, 1e-170, 0, 0, 0, 1e-170, 0, .. elsewhere]));
+        Assert.Throws<NotSupportedException>(() => Mesh([0, 0, 0, double.Epsilon, 0, 0, 0, double.Epsilon, 0, .. elsewhere]));
+
+        foreach (var flat in new double[][] {
+            [0, 0, 0, x, x + d, 0, 2 * x, 2 * (x + d), 0], [0.1, 0.2, 0.3, 0.1, 0.2, 0.3, 7, 8, 9],
+            [-1e9, -1e9, 1e9, 0.1, 0.1, 1e9, 1e9, 1e9, 1e9], [3, 1, 2, 3, 1, 2, 3, 1, 2] })
+            Assert.Equal(1, Mesh([.. flat, .. elsewhere]).SkippedTriangleCount);
+    }
+
     [Fact]
     public void InvalidAndUnsupportedInputsNeverProduceAContactResult()
     {
