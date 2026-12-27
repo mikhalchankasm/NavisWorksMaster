@@ -39,10 +39,12 @@ namespace NavisHelper.Agent.Contracts
 
             var name = format(index);
             var used = index;
+            // Names that differ run into at most this many taken ones; more means the template repeats itself.
+            var attempts = _keys.Count + _unnumberedKeys.Count + _dissolvable.Count + _dissolvableUnnumbered.Count;
             while (!IsFree(name))
             {
                 var next = used == int.MaxValue ? name : format(used + 1);
-                if (!CanFree(name, next))
+                if (attempts-- <= 0 || !CanFree(name, next))
                 {
                     name = AddOrdinal(format(index));
                     used = index;

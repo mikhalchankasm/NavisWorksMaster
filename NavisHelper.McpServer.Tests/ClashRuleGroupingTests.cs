@@ -268,6 +268,14 @@ public sealed class ClashRuleGroupingTests
         Assert.Equal(int.MaxValue, index);
     }
 
+    [Fact]
+    public void ATemplateThatRepeatsItselfGetsAnOrdinal()
+    {
+        var allocator = new ClashGroupNameAllocator(new[] { "Zone 0", "Zone 1" });
+        var index = 0;
+        Assert.Equal("Zone 0 (2)", allocator.Allocate(value => "Zone " + value % 2, ref index));
+    }
+
     // The group lookup ignores a leading "7 - ", so no number can free such a name.
     [Fact]
     public void ALeadingNumberThatCannotFreeTheNameGetsAnOrdinal()
