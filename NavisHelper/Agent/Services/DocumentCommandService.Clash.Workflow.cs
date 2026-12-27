@@ -626,17 +626,17 @@ namespace NavisHelper.Agent.Services
                     .ThenBy(item => item.Summary.ClusterId, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
-                IEnumerable<string> takenNames = ClashGroupMutationService.GroupNamesOutsidePlan(
+                var takenNames = ClashGroupMutationService.GroupNamesOutsidePlan(
                     test, clusters.SelectMany(item => item.Cluster.Rows).Select(row => row.WorkItem.Result));
-                if (request.UngroupExistingFirst == true)
-                    takenNames = ClashGroupNameAllocator.StillTakenAfterUngroup(takenNames, prefix);
-                var names = new ClashGroupNameAllocator(takenNames);
+                var names = request.UngroupExistingFirst == true
+                    ? ClashGroupNameAllocator.ForUngroupFirst(takenNames, prefix)
+                    : new ClashGroupNameAllocator(takenNames);
                 var nameIndex = 1;
                 for (var index = 0; index < clusters.Count; index++)
                 {
                     var summary = clusters[index].Summary;
                     var groupName = names.Allocate(value => prefix + FormatProximityGroupName(nameTemplate, value, summary), ref nameIndex);
-                    nameIndex++;
+                    nameIndex = ClashGroupNameAllocator.Next(nameIndex);
                     var planItem = new ClashGroupPlanItem
                     {
                         Index = plans.Count + 1,

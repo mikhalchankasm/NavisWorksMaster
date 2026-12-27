@@ -241,11 +241,21 @@ public sealed class ClashRuleGroupingTests
     }
 
     [Theory]
-    [InlineData("", new[] { "7 - Zone 1", "Zone  2" })]
-    [InlineData("Zone ", new[] { "7 - Zone 1", "Manual" })]
-    public void DissolvingFirstKeepsTheNamesOfTheGroupsThatSurviveIt(string prefix, string[] expected) =>
-        Assert.Equal(expected, ClashGroupNameAllocator.StillTakenAfterUngroup(
-            new[] { "7 - Zone 1", "Zone 1", "Zone  2", "Manual" }, prefix));
+    // Planned exactly like the existing group: that group is dissolved, so its name is free.
+    [InlineData("", "Zone 1", "Zone 1", "Zone 1")]
+    [InlineData("", "7 - Zone 1", "7 - Zone 1", "7 - Zone 1")]
+    // Only resolves to it: the group survives, so the plan must not take it over.
+    [InlineData("", "7 - Zone 1", "Zone 1", "Zone 1 (2)")]
+    [InlineData("", "Zone  1", "Zone 1", "Zone 1 (2)")]
+    [InlineData("Zone ", "Zone 1", "Zone 1", "Zone 1")]
+    [InlineData("Zone ", "7 - Zone 1", "Zone 1", "Zone 1 (2)")]
+    public void DissolvingFirstFreesOnlyTheNamesOfDissolvedGroups(string prefix, string existing, string planned, string expected)
+    {
+        var index = 1;
+        var allocator = ClashGroupNameAllocator.ForUngroupFirst(new[] { existing }, prefix);
+        Assert.Equal(expected, allocator.Allocate(_ => planned, ref index));
+        Assert.NotEqual(expected, allocator.Allocate(_ => planned, ref index));
+    }
 
     [Fact]
     public void TheLastNumberIsUsedOnceAndThenRefused()
@@ -253,6 +263,7 @@ public sealed class ClashRuleGroupingTests
         var allocator = new ClashGroupNameAllocator(null);
         var index = int.MaxValue;
         Assert.Equal(int.MaxValue.ToString(), allocator.Allocate(value => value.ToString(), ref index));
+        index = ClashGroupNameAllocator.Next(index);
         Assert.Throws<InvalidOperationException>(() => allocator.Allocate(value => value.ToString(), ref index));
     }
 }

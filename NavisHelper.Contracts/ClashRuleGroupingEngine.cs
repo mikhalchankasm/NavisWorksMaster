@@ -639,7 +639,8 @@ namespace NavisHelper.Agent.Contracts
                     g.SequenceIndex = index;
                     return FormatGroupName(template, g);
                 }, ref nextIndex);
-                g.SequenceIndex = nextIndex++;
+                g.SequenceIndex = nextIndex;
+                nextIndex = ClashGroupNameAllocator.Next(nextIndex);
                 plan.Groups.Add(g);
             }
 

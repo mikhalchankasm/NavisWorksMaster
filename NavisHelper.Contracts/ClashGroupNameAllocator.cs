@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace NavisHelper.Agent.Contracts
 {
@@ -14,6 +15,10 @@ namespace NavisHelper.Agent.Contracts
     {
         private readonly HashSet<string> _keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _unnumberedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // Existing names that are freed when exactly this name is planned, by both of their keys.
+        private readonly Dictionary<string, List<string>> _dissolvable = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, List<string>> _dissolvableUnnumbered = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
         private readonly Dictionary<string, int> _nextOrdinals = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
@@ -48,21 +53,34 @@ namespace NavisHelper.Agent.Contracts
         }
 
         /// <summary>
-        /// Names that stay taken when the caller dissolves existing groups first: with a prefix it dissolves
-        /// the groups that start with it, without one the groups named exactly as planned. A numbered or
-        /// oddly spaced name matches a planned one without being equal to it, so such a group survives.
+        /// For a caller that dissolves existing groups before it writes: with a prefix every group that starts
+        /// with it, without one every group named exactly as planned. Without a prefix an existing name is
+        /// therefore free for exactly itself, but not for another name that would resolve to its group.
         /// </summary>
-        public static IEnumerable<string> StillTakenAfterUngroup(IEnumerable<string> names, string prefix)
+        public static ClashGroupNameAllocator ForUngroupFirst(IEnumerable<string> existingNames, string prefix)
         {
-            foreach (var name in names)
+            if (!string.IsNullOrEmpty(prefix))
+                return new ClashGroupNameAllocator(existingNames.Where(name =>
+                    !(name ?? string.Empty).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
+
+            var allocator = new ClashGroupNameAllocator(null);
+            foreach (var name in existingNames.Where(name => !string.IsNullOrWhiteSpace(name)))
             {
-                var dissolved = !string.IsNullOrEmpty(prefix)
-                    ? (name ?? string.Empty).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                    : string.Equals(ClashGroupNameHelper.NormalizeKey(ClashGroupNameHelper.StripLeadingNumber(name)), name,
-                        StringComparison.OrdinalIgnoreCase);
-                if (!dissolved)
-                    yield return name;
+                AddTo(allocator._dissolvable, ClashGroupNameHelper.BuildMatchKey(name, stripExistingNumber: false), name);
+                AddTo(allocator._dissolvableUnnumbered, ClashGroupNameHelper.BuildMatchKey(name), name);
             }
+            return allocator;
+        }
+
+        /// <summary>The index to try for the next group; it stops at the last number instead of wrapping.</summary>
+        public static int Next(int index) => index == int.MaxValue ? index : index + 1;
+
+        private static void AddTo(Dictionary<string, List<string>> map, string key, string name)
+        {
+            List<string> names;
+            if (!map.TryGetValue(key, out names))
+                map.Add(key, names = new List<string>());
+            names.Add(name);
         }
 
         private string AddOrdinal(string name)
@@ -81,10 +99,23 @@ namespace NavisHelper.Agent.Contracts
         }
 
         // A blank name is not a duplicate; creating the group reports it.
-        private bool IsFree(string name) => string.IsNullOrWhiteSpace(name) ||
-            !_unnumberedKeys.Contains(ClashGroupNameHelper.BuildMatchKey(name, stripExistingNumber: false)) &&
-            !_keys.Contains(ClashGroupNameHelper.BuildMatchKey(name, stripExistingNumber: false)) &&
-            !_keys.Contains(ClashGroupNameHelper.BuildMatchKey(name));
+        private bool IsFree(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return true;
+            var key = ClashGroupNameHelper.BuildMatchKey(name, stripExistingNumber: false);
+            var unnumbered = ClashGroupNameHelper.BuildMatchKey(name);
+            return !_unnumberedKeys.Contains(key) && !_keys.Contains(key) && !_keys.Contains(unnumbered) &&
+                !HoldsAnother(_dissolvableUnnumbered, key, name) && !HoldsAnother(_dissolvable, key, name) &&
+                !HoldsAnother(_dissolvable, unnumbered, name);
+        }
+
+        private static bool HoldsAnother(Dictionary<string, List<string>> map, string key, string name)
+        {
+            List<string> names;
+            return map.TryGetValue(key, out names) &&
+                names.Any(existing => !string.Equals(existing, name, StringComparison.OrdinalIgnoreCase));
+        }
 
         private void Take(string name)
         {
