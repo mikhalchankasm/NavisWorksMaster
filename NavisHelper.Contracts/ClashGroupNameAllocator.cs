@@ -28,28 +28,43 @@ namespace NavisHelper.Agent.Contracts
                 Take(name);
         }
 
-        /// <summary>Formats from index upwards until the name is free; index is left at the value used.</summary>
+        /// <summary>
+        /// Formats from index upwards until the name is free; index is left at the value used. When a higher
+        /// number cannot free the name, the first name gets an ordinal " (2)" instead.
+        /// </summary>
         public string Allocate(Func<int, string> format, ref int index)
         {
             if (format == null)
                 throw new ArgumentNullException(nameof(format));
 
             var name = format(index);
+            var used = index;
             while (!IsFree(name))
             {
-                if (index == int.MaxValue)
-                    throw new InvalidOperationException("No free clash group number is left after " + name + ".");
-                var next = format(index + 1);
-                if (string.Equals(next, name, StringComparison.Ordinal))
+                var next = used == int.MaxValue ? name : format(used + 1);
+                if (!CanFree(name, next))
                 {
-                    name = AddOrdinal(name);
+                    name = AddOrdinal(format(index));
+                    used = index;
                     break;
                 }
-                index++;
+                used++;
                 name = next;
             }
+            index = used;
             Take(name);
             return name;
+        }
+
+        // The number may be missing from the name, cut off, or a leading "7 - " that the group lookup ignores.
+        private bool CanFree(string name, string next)
+        {
+            var unnumbered = ClashGroupNameHelper.BuildMatchKey(name);
+            if (!string.Equals(unnumbered, ClashGroupNameHelper.BuildMatchKey(next), StringComparison.OrdinalIgnoreCase))
+                return true;
+            return !_keys.Contains(unnumbered) && !HoldsAnother(_dissolvable, unnumbered, next) && !string.Equals(
+                ClashGroupNameHelper.BuildMatchKey(name, stripExistingNumber: false),
+                ClashGroupNameHelper.BuildMatchKey(next, stripExistingNumber: false), StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

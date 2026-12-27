@@ -234,7 +234,7 @@ public sealed class ClashRuleGroupingTests
         var start = source.IndexOf("ClashGroupByProximity(Document document", StringComparison.Ordinal);
         var body = source.Substring(start, source.IndexOf("ClashIgnoreRules(Document document", start, StringComparison.Ordinal) - start);
 
-        var steps = new[] { "GroupNamesOutsidePlan(", "BeginTransaction(", "UngroupGroup(", "RebuildGroup(", "transaction.Commit()" }
+        var steps = new[] { "GroupNamesOutsidePlan(", "names.Allocate(", "BeginTransaction(", "UngroupGroup(", "RebuildGroup(", "transaction.Commit()" }
             .Select(step => body.IndexOf(step, StringComparison.Ordinal)).ToArray();
         Assert.DoesNotContain(-1, steps);
         Assert.Equal(steps.OrderBy(position => position), steps);
@@ -258,12 +258,25 @@ public sealed class ClashRuleGroupingTests
     }
 
     [Fact]
-    public void TheLastNumberIsUsedOnceAndThenRefused()
+    public void TheLastNumberDoesNotWrap()
     {
         var allocator = new ClashGroupNameAllocator(null);
         var index = int.MaxValue;
-        Assert.Equal(int.MaxValue.ToString(), allocator.Allocate(value => value.ToString(), ref index));
+        Assert.Equal("Z2147483647", allocator.Allocate(value => "Z" + value, ref index));
         index = ClashGroupNameAllocator.Next(index);
-        Assert.Throws<InvalidOperationException>(() => allocator.Allocate(value => value.ToString(), ref index));
+        Assert.Equal("Z2147483647 (2)", allocator.Allocate(value => "Z" + value, ref index));
+        Assert.Equal(int.MaxValue, index);
+    }
+
+    // The group lookup ignores a leading "7 - ", so no number can free such a name.
+    [Fact]
+    public void ALeadingNumberThatCannotFreeTheNameGetsAnOrdinal()
+    {
+        var allocator = new ClashGroupNameAllocator(new[] { "Zone 1" });
+        var index = 1;
+        Assert.Equal("1 - Zone 1 (2)", allocator.Allocate(value => value + " - Zone 1", ref index));
+        Assert.Equal(1, index);
+        index++;
+        Assert.Equal("2 - Zone 1 (2)", allocator.Allocate(value => value + " - Zone 1", ref index));
     }
 }
