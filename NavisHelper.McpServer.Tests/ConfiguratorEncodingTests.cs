@@ -51,6 +51,9 @@ public sealed class ConfiguratorEncodingTests : IDisposable
             Assert.Equal("C:/Проект", (string?)Configurator.ReadJsonObject(_file)["path"]);
             Assert.Equal(Json, Configurator.ReadClientText(_file));
         }
+        // A UTF-16 file with half a surrogate pair is refused too, not repaired.
+        File.WriteAllBytes(_file, [0xFF, 0xFE, 0x00, 0xD8, 0x41, 0x00]);
+        Assert.Throws<InvalidDataException>(() => Configurator.ReadClientText(_file));
     }
 
     [Fact]

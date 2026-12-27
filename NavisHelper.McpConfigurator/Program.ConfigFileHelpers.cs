@@ -14,24 +14,25 @@ internal static partial class Program
     {
         var bytes = File.ReadAllBytes(path);
         var utf16 = bytes.Length > 1 && (bytes[0] == 0xFF && bytes[1] == 0xFE || bytes[0] == 0xFE && bytes[1] == 0xFF);
-        return utf16 ? File.ReadAllText(path) : DecodeStrict(bytes, path).TrimStart('\uFEFF');
+        var encoding = utf16 ? new UnicodeEncoding(bytes[0] == 0xFE, true, true) : (Encoding)StrictUtf8;
+        return DecodeStrict(encoding, bytes, path).TrimStart('\uFEFF');
     }
 
     /// <summary>
     /// Decodes a client file without replacing anything: a file in another encoding would lose its
     /// letters for good once it is saved again (#1193).
     /// </summary>
-    internal static string ReadStrictText(string path) => DecodeStrict(File.ReadAllBytes(path), path);
+    internal static string ReadStrictText(string path) => DecodeStrict(StrictUtf8, File.ReadAllBytes(path), path);
 
-    private static string DecodeStrict(byte[] bytes, string path)
+    private static string DecodeStrict(Encoding encoding, byte[] bytes, string path)
     {
         try
         {
-            return StrictUtf8.GetString(bytes);
+            return encoding.GetString(bytes);
         }
         catch (DecoderFallbackException ex)
         {
-            throw new InvalidDataException("Client configuration is not saved as UTF-8 and was left unchanged. " +
+            throw new InvalidDataException("Client configuration is not valid UTF-8 text and was left unchanged. " +
                 "Save it as UTF-8 and retry: " + path, ex);
         }
     }

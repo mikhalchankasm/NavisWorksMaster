@@ -98,7 +98,6 @@ Filename: "{app}\McpConfigurator\NavisHelper.McpConfigurator.exe"; \
 Type: filesandordirs; Name: "{#BundleInstallDir}"
 Type: filesandordirs; Name: "{app}\versions"
 Type: files; Name: "{app}\versions.lock"
-Type: filesandordirs; Name: "{#BundleInstallDir}.setup.retired*"
 Type: filesandordirs; Name: "{app}\McpServer.legacy-*"
 Type: filesandordirs; Name: "{app}\ClaudeDesktop"
 
@@ -113,16 +112,26 @@ begin
   Result := not McpServerActivationFailed;
 end;
 
+{ Only the names this setup gives: ".retired" from older versions and ".retired-<number>". }
+function IsRetiredName(Suffix: String): Boolean;
+begin
+  Result := (Suffix = '.retired') or
+    ((Copy(Suffix, 1, 9) = '.retired-') and (Suffix = '.retired-' + IntToStr(StrToIntDef(Copy(Suffix, 10, 9), 0))));
+end;
+
 { Old plugin files that were locked during an earlier update. What is still locked stays for the next one. }
-procedure DeleteRetiredBundles();
+procedure DeleteRetiredBundles(StageDir: String);
 var
   Rec: TFindRec;
+  StageName: String;
 begin
-  if not FindFirst(Stage + '.retired*', Rec) then exit;
+  StageName := ExtractFileName(StageDir);
+  if not FindFirst(StageDir + '.retired*', Rec) then exit;
   try
     repeat
-      if Rec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
-        if not DelTree(ExtractFilePath(Stage) + Rec.Name, True, True, True) then
+      if (Rec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and
+        IsRetiredName(Copy(Rec.Name, Length(StageName) + 1, Length(Rec.Name))) then
+        if not DelTree(ExtractFilePath(StageDir) + Rec.Name, True, True, True) then
           Log('Old plugin files are still in use: ' + Rec.Name);
     until not FindNext(Rec);
   finally
@@ -136,7 +145,7 @@ var
   I: Integer;
 begin
   I := 1;
-  while DirExists(Stage + '.retired-' + IntToStr(I)) do
+  while FileOrDirExists(Stage + '.retired-' + IntToStr(I)) do
     I := I + 1;
   Result := Stage + '.retired-' + IntToStr(I);
 end;
@@ -153,7 +162,7 @@ begin
   if ForceDirectories(ExtractFileDir(Bundle)) then
     OwnStage := CreateDir(Stage);
   if OwnStage then
-    DeleteRetiredBundles()
+    DeleteRetiredBundles(Stage)
   else
     Result := FmtMessage(ExpandConstant('{cm:BundleRecovery}'), [Stage]);
 end;
@@ -275,6 +284,7 @@ begin
   begin
     { Remove the junction itself before deleting stored versions. }
     RemoveDir(ExpandConstant('{app}\McpServer'));
+    DeleteRetiredBundles(ExpandConstant('{#BundleInstallDir}') + '.setup');
   end;
 end;
 

@@ -258,10 +258,12 @@ public sealed class InstallerSemanticsTests
     {
         var installer = ReadInstaller();
         var code = GetSection(installer, "Code");
-        Assert.Contains("while DirExists(Stage + '.retired-' + IntToStr(I)) do", code, StringComparison.Ordinal);
+        Assert.Contains("while FileOrDirExists(Stage + '.retired-' + IntToStr(I)) do", code, StringComparison.Ordinal);
         Assert.Contains("if RenameFile(Stage, Retired) then", code, StringComparison.Ordinal);
-        Assert.Matches(@"if OwnStage then\s+DeleteRetiredBundles\(\)", code);
-        Assert.Contains("Name: \"{#BundleInstallDir}.setup.retired*\"", GetSection(installer, "UninstallDelete"), StringComparison.Ordinal);
+        Assert.Matches(@"if OwnStage then\s+DeleteRetiredBundles\(Stage\)", code);
+        // Never a wildcard delete: a folder the user named ".retired-backup" is not ours.
+        Assert.Contains("IsRetiredName(Copy(Rec.Name,", code, StringComparison.Ordinal);
+        Assert.DoesNotContain(".retired", GetSection(installer, "UninstallDelete"), StringComparison.Ordinal);
     }
 
     [Fact]
