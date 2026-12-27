@@ -52,6 +52,16 @@ namespace NavisHelper.Agent.Services
             return existing;
         }
 
+        /// <summary>Adds a group with exactly this name, even when a similar name already exists.</summary>
+        public static ClashResultGroup CreateGroup(DocumentClashTests testsData, ClashTest test, string groupName)
+        {
+            testsData.TestsInsertCopy(test, 0, new ClashResultGroup { DisplayName = groupName });
+            var created = test.Children.Count == 0 ? null : test.Children[0] as ClashResultGroup;
+            if (created == null || !string.Equals(created.DisplayName, groupName, StringComparison.Ordinal))
+                throw new InvalidOperationException("Could not create ClashResultGroup.");
+            return created;
+        }
+
         public static ClashResultGroup FindGroup(ClashTest test, string groupName)
         {
             if (test == null || test.Children == null || string.IsNullOrWhiteSpace(groupName))
@@ -76,7 +86,6 @@ namespace NavisHelper.Agent.Services
             if (targets.IsEmpty)
                 return 0;
 
-            var moved = 0;
             var staleLocations = EnumerateClashResultLocations(group)
                 .Where(location => location.Result != null && !targets.Contains(location.Result))
                 .GroupBy(location => location.Parent)
@@ -87,6 +96,23 @@ namespace NavisHelper.Agent.Services
                     testsData.TestsMove(parentGroup.Key, location.Index, selectedTest, selectedTest.Children.Count);
             }
 
+            return MoveIntoGroup(testsData, selectedTest, group, targets);
+        }
+
+        /// <summary>Moves results into the group and leaves its other members where they are.</summary>
+        public static int MoveIntoGroup(DocumentClashTests testsData, ClashTest selectedTest, ClashResultGroup group, IList<ClashResult> targetResults)
+        {
+            return testsData == null || selectedTest == null || group == null
+                ? 0
+                : MoveIntoGroup(testsData, selectedTest, group, TargetResultSet.Create(targetResults));
+        }
+
+        private static int MoveIntoGroup(DocumentClashTests testsData, ClashTest selectedTest, ClashResultGroup group, TargetResultSet targets)
+        {
+            if (targets.IsEmpty)
+                return 0;
+
+            var moved = 0;
             // Parent wrappers are fresh objects on every Children access, so the target
             // group is recognised by Equals/Guid. Results already in it must stay put:
             // moving them to index 0 would also shift the indices of the remaining ones.
