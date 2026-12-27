@@ -9,10 +9,7 @@ namespace NavisHelper.McpConfigurator;
 
 internal static class CodexTomlConfig
 {
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-
-    internal static string ReadFile(string path) => File.Exists(path)
-        ? StrictUtf8.GetString(File.ReadAllBytes(path)) : string.Empty;
+    internal static string ReadFile(string path) => File.Exists(path) ? Program.ReadStrictText(path) : string.Empty;
 
     internal static TomlTable? ReadServer(string text) => Server(Parse(Body(text)));
 

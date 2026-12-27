@@ -112,6 +112,50 @@ begin
   Result := not McpServerActivationFailed;
 end;
 
+{ Only the names this setup gives: ".retired" from older versions and ".retired-<number>". }
+function IsRetiredName(Suffix: String): Boolean;
+var
+  Number: Integer;
+begin
+  Number := StrToIntDef(Copy(Suffix, 10, 9), 0);
+  Result := (Suffix = '.retired') or ((Number > 0) and (Suffix = '.retired-' + IntToStr(Number)));
+end;
+
+{ Old plugin files that were locked during an earlier update. What is still locked stays for the next one. }
+procedure DeleteRetiredBundles(StageDir: String);
+var
+  Rec: TFindRec;
+  StageName, Dir: String;
+begin
+  StageName := ExtractFileName(StageDir);
+  if not FindFirst(StageDir + '.retired*', Rec) then exit;
+  try
+    repeat
+      if (Rec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and
+        IsRetiredName(Copy(Rec.Name, Length(StageName) + 1, Length(Rec.Name))) then
+      begin
+        { A retired stage always holds the old bundle in "previous"; anything else is not ours. }
+        Dir := ExtractFilePath(StageDir) + Rec.Name;
+        if DirExists(Dir + '\previous') and not DelTree(Dir, True, True, True) then
+          Log('Old plugin files are still in use: ' + Rec.Name);
+      end;
+    until not FindNext(Rec);
+  finally
+    FindClose(Rec);
+  end;
+end;
+
+{ A name no earlier update left behind; a fixed name made every later rename fail. }
+function RetiredName(): String;
+var
+  I: Integer;
+begin
+  I := 1;
+  while FileOrDirExists(Stage + '.retired-' + IntToStr(I)) do
+    I := I + 1;
+  Result := Stage + '.retired-' + IntToStr(I);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
@@ -123,7 +167,9 @@ begin
   { Reserve a sibling directory exclusively. Never overwrite an interrupted swap. }
   if ForceDirectories(ExtractFileDir(Bundle)) then
     OwnStage := CreateDir(Stage);
-  if not OwnStage then
+  if OwnStage then
+    DeleteRetiredBundles(Stage)
+  else
     Result := FmtMessage(ExpandConstant('{cm:BundleRecovery}'), [Stage]);
 end;
 
@@ -174,6 +220,7 @@ function SwitchBundleAndServer(): Boolean;
 var
   Code: Integer;
   HadBundle, CandidateMoved: Boolean;
+  Retired: String;
 begin
   Result := False;
   CandidateMoved := False;
@@ -205,8 +252,9 @@ begin
     if not DelTree(Previous, True, True, True) then
     begin
       OwnStage := False;
-      if RenameFile(Stage, Stage + '.retired') then
-        Log('Old plugin files retained in ' + Stage + '.retired')
+      Retired := RetiredName();
+      if RenameFile(Stage, Retired) then
+        Log('Old plugin files retained in ' + Retired)
       else
         Log('Old plugin files retained at ' + Previous);
     end;
@@ -242,6 +290,7 @@ begin
   begin
     { Remove the junction itself before deleting stored versions. }
     RemoveDir(ExpandConstant('{app}\McpServer'));
+    DeleteRetiredBundles(ExpandConstant('{#BundleInstallDir}') + '.setup');
   end;
 end;
 
@@ -370,14 +419,14 @@ begin
 #ifndef InstallerSmokeTest
   if IsProcessRunning('Roamer.exe') then
   begin
-    MsgBox(ExpandConstant('{cm:CloseNavisworksBeforeInstall}'), mbError, MB_OK);
+    SuppressibleMsgBox(ExpandConstant('{cm:CloseNavisworksBeforeInstall}'), mbError, MB_OK, IDOK);
     Result := False;
     exit;
   end;
 
   if HasLegacyMachineWideInstall() then
   begin
-    MsgBox(ExpandConstant('{cm:LegacyMachineWideInstallDetected}'), mbError, MB_OK);
+    SuppressibleMsgBox(ExpandConstant('{cm:LegacyMachineWideInstallDetected}'), mbError, MB_OK, IDOK);
     Result := False;
     exit;
   end;
@@ -385,7 +434,7 @@ begin
 #ifndef SelfContained
   if not HasDotNet10Runtime() then
   begin
-    if MsgBox(ExpandConstant('{cm:DotNet10RuntimeRequired}'), mbError, MB_YESNO) = IDYES then
+    if SuppressibleMsgBox(ExpandConstant('{cm:DotNet10RuntimeRequired}'), mbError, MB_YESNO, IDNO) = IDYES then
       OpenDotNet10DownloadPage();
     Result := False;
     exit;
@@ -402,7 +451,7 @@ begin
   { Navisworks keeps the plugin DLLs loaded; removing them under it fails half-way. }
   if IsProcessRunning('Roamer.exe') then
   begin
-    MsgBox(ExpandConstant('{cm:CloseNavisworksBeforeUninstall}'), mbError, MB_OK);
+    SuppressibleMsgBox(ExpandConstant('{cm:CloseNavisworksBeforeUninstall}'), mbError, MB_OK, IDOK);
     Result := False;
     exit;
   end;

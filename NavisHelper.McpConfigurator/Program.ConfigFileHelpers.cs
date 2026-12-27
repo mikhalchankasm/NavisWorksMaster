@@ -7,12 +7,42 @@ namespace NavisHelper.McpConfigurator;
 
 internal static partial class Program
 {
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    /// <summary>Text of a client file that will be written back, without its byte order mark. Marked UTF-16 is read too.</summary>
+    internal static string ReadClientText(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        var utf16 = bytes.Length > 1 && (bytes[0] == 0xFF && bytes[1] == 0xFE || bytes[0] == 0xFE && bytes[1] == 0xFF);
+        var encoding = utf16 ? new UnicodeEncoding(bytes[0] == 0xFE, true, true) : (Encoding)StrictUtf8;
+        return DecodeStrict(encoding, bytes, path).TrimStart('\uFEFF');
+    }
+
+    /// <summary>
+    /// Decodes a client file without replacing anything: a file in another encoding would lose its
+    /// letters for good once it is saved again (#1193).
+    /// </summary>
+    internal static string ReadStrictText(string path) => DecodeStrict(StrictUtf8, File.ReadAllBytes(path), path);
+
+    private static string DecodeStrict(Encoding encoding, byte[] bytes, string path)
+    {
+        try
+        {
+            return encoding.GetString(bytes);
+        }
+        catch (DecoderFallbackException ex)
+        {
+            throw new InvalidDataException("Client configuration is not valid UTF-8 text and was left unchanged. " +
+                "Save it as UTF-8 and retry: " + path, ex);
+        }
+    }
+
     internal static JsonObject ReadJsonObject(string path)
     {
         if (!File.Exists(path))
             return new JsonObject();
 
-        var text = File.ReadAllText(path, Encoding.UTF8);
+        var text = ReadClientText(path);
         if (string.IsNullOrWhiteSpace(text))
             return new JsonObject();
 

@@ -318,7 +318,7 @@ internal static partial class Program
         public DeepSeekHarnessAdapter(string configPath, string clientRootPath)
             : base("deepseek", "DeepSeek Harness", configPath, clientRootPath) { }
 
-        private string ReadText() => File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath, Encoding.UTF8) : "";
+        private string ReadText() => File.Exists(ConfigPath) ? ReadClientText(ConfigPath) : "";
 
         protected override void ConfigureFile(string mcpServerPath)
         {

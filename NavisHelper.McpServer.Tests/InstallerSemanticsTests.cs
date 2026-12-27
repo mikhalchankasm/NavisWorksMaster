@@ -233,7 +233,7 @@ public sealed class InstallerSemanticsTests
         var end = code.IndexOf("\nend;", start, StringComparison.Ordinal);
         var body = code.Substring(start, end - start);
         Assert.Contains("if IsProcessRunning('Roamer.exe') then", body, StringComparison.Ordinal);
-        Assert.Contains("MsgBox(ExpandConstant('{cm:CloseNavisworksBeforeUninstall}'), mbError, MB_OK);", body, StringComparison.Ordinal);
+        Assert.Contains("SuppressibleMsgBox(ExpandConstant('{cm:CloseNavisworksBeforeUninstall}'), mbError, MB_OK, IDOK);", body, StringComparison.Ordinal);
         Assert.Contains("Result := False;", body, StringComparison.Ordinal);
 
         var messages = GetSection(installer, "CustomMessages");
@@ -241,6 +241,30 @@ public sealed class InstallerSemanticsTests
             messages, StringComparison.Ordinal);
         Assert.Contains("russian.CloseNavisworksBeforeUninstall=Закройте Autodesk Navisworks и удалите NavisHelper ещё раз.",
             messages, StringComparison.Ordinal);
+    }
+
+    // #1194: /SUPPRESSMSGBOXES does not reach a plain MsgBox, so an unattended setup waited for a click.
+    [Fact]
+    public void NoDialogBlocksASilentSetup()
+    {
+        var code = GetSection(ReadInstaller(), "Code");
+        Assert.DoesNotMatch(@"(?<!Suppressible)MsgBox\(", code);
+        Assert.Contains("mbError, MB_YESNO, IDNO) = IDYES then", code, StringComparison.Ordinal);
+    }
+
+    // #1194: a fixed ".retired" name failed the second time and left the stage folder that blocks later setups.
+    [Fact]
+    public void RetainedPluginFoldersGetTheirOwnNamesAndAreCleanedUp()
+    {
+        var installer = ReadInstaller();
+        var code = GetSection(installer, "Code");
+        Assert.Contains("while FileOrDirExists(Stage + '.retired-' + IntToStr(I)) do", code, StringComparison.Ordinal);
+        Assert.Contains("if RenameFile(Stage, Retired) then", code, StringComparison.Ordinal);
+        Assert.Matches(@"if OwnStage then\s+DeleteRetiredBundles\(Stage\)", code);
+        // Never a wildcard delete: a folder the user named ".retired-backup" is not ours.
+        Assert.Contains("IsRetiredName(Copy(Rec.Name,", code, StringComparison.Ordinal);
+        Assert.Contains("if DirExists(Dir + '\\previous') and not DelTree(Dir, True, True, True) then", code, StringComparison.Ordinal);
+        Assert.DoesNotContain(".retired", GetSection(installer, "UninstallDelete"), StringComparison.Ordinal);
     }
 
     [Fact]

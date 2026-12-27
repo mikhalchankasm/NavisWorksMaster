@@ -120,7 +120,7 @@ public sealed class CodexTomlConfigTests
             Assert.Equal("\uFEFF#", CodexTomlConfig.ReadFile(path));
             var invalid = new byte[] { 0xff, 0xfe, 65, 0 };
             File.WriteAllBytes(path, invalid);
-            Assert.Throws<DecoderFallbackException>(() => CodexTomlConfig.ReadFile(path));
+            Assert.Throws<InvalidDataException>(() => CodexTomlConfig.ReadFile(path));
             Assert.Equal(invalid, File.ReadAllBytes(path));
         }
         finally { File.Delete(path); }
