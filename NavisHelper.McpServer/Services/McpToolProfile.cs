@@ -30,6 +30,7 @@ internal static class McpToolProfile
     /// </summary>
     internal static readonly IReadOnlyList<string> AlwaysOnSet = new[]
     {
+        "background_job_status",
         "cancel_current_operation",
         "host_status",
         "last_operation_status",
@@ -186,7 +187,6 @@ internal static class McpToolProfile
 
             ["clash"] = new[]
             {
-                "background_job_status",
                 "cancel_clash_report",
                 "cancel_clash_run",
                 "clash_batchtest_import",

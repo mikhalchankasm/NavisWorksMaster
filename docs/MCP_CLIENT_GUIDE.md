@@ -5,6 +5,7 @@ This guide is for MCP clients such as Claude Code. It describes the safe default
 For exact input/output fields of Clash Detective MCP tools, see [MCP_TOOL_CONTRACTS.md](MCP_TOOL_CONTRACTS.md).
 
 Pass `--read-only` in the client's MCP server configuration to hide and refuse tools that can change state.
+An unclear value, such as `--read-only=ture`, stops the server with a message on stderr instead of leaving it writable.
 
 For navigation, preview `required_items(operation="set")` or `operation="clear"` on the selection.
 All instances of selected items are affected. Only use `reset_all` for an explicit document-wide reset.
@@ -315,8 +316,8 @@ responses (decimal KB, estimated tokens at 3.375 bytes per token).
 |---|---:|---:|---:|
 | unset, or `all` | 169 | not remeasured | not remeasured |
 | `core,clash` | 98 | 157.4 KB | ~46,600 |
-| `core` | 62 | 83.5 KB | **~24,700**
-| `reports` | 30 | not remeasured | not remeasured |
+| `core` | 63 | 83.5 KB | **~24,700**
+| `reports` | 31 | not remeasured | not remeasured |
 
 Sets: `meta`, `query`, `selection`, `view`, `sets`, `viewpoints`, `markup`,
 `sections`, `reports`, `clash`, `scenarios`, `lifecycle`. The alias `core`
@@ -335,8 +336,8 @@ Combine sets with commas and subtract with a leading `-`:
 
 Profile selection always retains the `meta` set, even when explicitly subtracted.
 The separate read-only filter still applies: `mcp_health_check`, `mcp_diagnostics`,
-`mcp_error_contract`, `mcp_recent_calls`, `list_navisworks_hosts`, `host_status` and
-`last_operation_status` remain available, but both task timers are hidden and
+`mcp_error_contract`, `mcp_recent_calls`, `list_navisworks_hosts`, `host_status`,
+`background_job_status` and `last_operation_status` remain available, but both task timers are hidden and
 refused because they change local state. An unknown set
 name fails at startup rather than silently narrowing the surface: a server that
 refuses to start is far easier to diagnose than a tool that quietly disappeared.
