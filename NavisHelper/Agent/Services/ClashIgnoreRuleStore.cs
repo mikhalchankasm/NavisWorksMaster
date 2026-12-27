@@ -107,7 +107,7 @@ namespace NavisHelper.Agent.Services
             foreach (var result in ClashWorkflowService.EnumerateResults(test))
             {
                 var rule = normalizedRules.FirstOrDefault(item => Matches(item, test.DisplayName ?? string.Empty, result));
-                if (rule == null || ClashWorkflowService.IsIgnoredResult(result))
+                if (rule == null || result.Status == ClashResultStatus.Resolved || ClashWorkflowService.IsIgnoredResult(result))
                     continue;
                 var reason = string.IsNullOrWhiteSpace(rule.Reason) ? rule.Name : rule.Name + ": " + rule.Reason;
                 ClashWorkflowService.ApplyResultUpdates(

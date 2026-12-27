@@ -103,6 +103,9 @@ public sealed class ClashRunPreservationRulesTests
         Assert.Contains("new ClashRerunGroupIndex(", source, StringComparison.Ordinal);
         Assert.DoesNotContain("\" / \"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("RebuildGroup(", source, StringComparison.Ordinal);
+        // Ignore rules run right after the rerun and must not approve what Navisworks has just resolved.
+        Assert.Contains("result.Status == ClashResultStatus.Resolved ||", File.ReadAllText(Path.Combine(
+            root.FullName, "NavisHelper", "Agent", "Services", "ClashIgnoreRuleStore.cs")), StringComparison.Ordinal);
     }
 
     private static ClashRerunGroupIdentity Group(string name) => new(Guid.NewGuid(), name);
