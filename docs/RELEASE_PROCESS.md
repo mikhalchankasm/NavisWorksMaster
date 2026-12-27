@@ -36,8 +36,8 @@ A release changes no code: fixes go in through their own PRs first.
 
 ## 3. A clean checkout
 
-Use a separate worktree at the merged `origin/main` commit, with no changed files. `git diff <L2 commit> HEAD` must be empty. A build
-takes about 0.5 GB of disk space.
+Use a separate worktree at the merged `origin/main` commit, with no changed files.
+`git diff <L2 commit> HEAD` must be empty. A build takes about 0.5 GB of disk space.
 
 ## 4. Build
 
