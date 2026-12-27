@@ -15,6 +15,8 @@ namespace NavisHelper.Agent.Contracts
         private readonly HashSet<string> _keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _unnumberedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        private readonly Dictionary<string, int> _nextOrdinals = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
         public ClashGroupNameAllocator(IEnumerable<string> takenNames)
         {
             foreach (var name in takenNames ?? new string[0])
@@ -28,8 +30,10 @@ namespace NavisHelper.Agent.Contracts
                 throw new ArgumentNullException(nameof(format));
 
             var name = format(index);
-            while (!IsFree(name) && index < int.MaxValue)
+            while (!IsFree(name))
             {
+                if (index == int.MaxValue)
+                    throw new InvalidOperationException("No free clash group number is left after " + name + ".");
                 var next = format(index + 1);
                 if (string.Equals(next, name, StringComparison.Ordinal))
                 {
@@ -43,13 +47,36 @@ namespace NavisHelper.Agent.Contracts
             return name;
         }
 
+        /// <summary>
+        /// Names that stay taken when the caller dissolves existing groups first: with a prefix it dissolves
+        /// the groups that start with it, without one the groups named exactly as planned. A numbered or
+        /// oddly spaced name matches a planned one without being equal to it, so such a group survives.
+        /// </summary>
+        public static IEnumerable<string> StillTakenAfterUngroup(IEnumerable<string> names, string prefix)
+        {
+            foreach (var name in names)
+            {
+                var dissolved = !string.IsNullOrEmpty(prefix)
+                    ? (name ?? string.Empty).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    : string.Equals(ClashGroupNameHelper.NormalizeKey(ClashGroupNameHelper.StripLeadingNumber(name)), name,
+                        StringComparison.OrdinalIgnoreCase);
+                if (!dissolved)
+                    yield return name;
+            }
+        }
+
         private string AddOrdinal(string name)
         {
-            for (var ordinal = 2; ; ordinal++)
+            int ordinal;
+            if (!_nextOrdinals.TryGetValue(name, out ordinal))
+                ordinal = 2;
+            for (; ; ordinal++)
             {
                 var candidate = name + " (" + ordinal.ToString(CultureInfo.InvariantCulture) + ")";
-                if (IsFree(candidate))
-                    return candidate;
+                if (!IsFree(candidate))
+                    continue;
+                _nextOrdinals[name] = ordinal + 1;
+                return candidate;
             }
         }
 

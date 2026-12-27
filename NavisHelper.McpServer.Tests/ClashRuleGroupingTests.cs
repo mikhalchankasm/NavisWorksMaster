@@ -234,8 +234,25 @@ public sealed class ClashRuleGroupingTests
         var start = source.IndexOf("ClashGroupByProximity(Document document", StringComparison.Ordinal);
         var body = source.Substring(start, source.IndexOf("ClashIgnoreRules(Document document", start, StringComparison.Ordinal) - start);
 
-        Assert.Contains("GroupNamesOutsidePlan(", body, StringComparison.Ordinal);
-        Assert.True(body.IndexOf("BeginTransaction(", StringComparison.Ordinal) < body.IndexOf("UngroupGroup(", StringComparison.Ordinal));
-        Assert.True(body.IndexOf("RebuildGroup(", StringComparison.Ordinal) < body.IndexOf("transaction.Commit()", StringComparison.Ordinal));
+        var steps = new[] { "GroupNamesOutsidePlan(", "BeginTransaction(", "UngroupGroup(", "RebuildGroup(", "transaction.Commit()" }
+            .Select(step => body.IndexOf(step, StringComparison.Ordinal)).ToArray();
+        Assert.DoesNotContain(-1, steps);
+        Assert.Equal(steps.OrderBy(position => position), steps);
+    }
+
+    [Theory]
+    [InlineData("", new[] { "7 - Zone 1", "Zone  2" })]
+    [InlineData("Zone ", new[] { "7 - Zone 1", "Manual" })]
+    public void DissolvingFirstKeepsTheNamesOfTheGroupsThatSurviveIt(string prefix, string[] expected) =>
+        Assert.Equal(expected, ClashGroupNameAllocator.StillTakenAfterUngroup(
+            new[] { "7 - Zone 1", "Zone 1", "Zone  2", "Manual" }, prefix));
+
+    [Fact]
+    public void TheLastNumberIsUsedOnceAndThenRefused()
+    {
+        var allocator = new ClashGroupNameAllocator(null);
+        var index = int.MaxValue;
+        Assert.Equal(int.MaxValue.ToString(), allocator.Allocate(value => value.ToString(), ref index));
+        Assert.Throws<InvalidOperationException>(() => allocator.Allocate(value => value.ToString(), ref index));
     }
 }

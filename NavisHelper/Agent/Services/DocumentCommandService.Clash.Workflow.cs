@@ -626,11 +626,11 @@ namespace NavisHelper.Agent.Services
                     .ThenBy(item => item.Summary.ClusterId, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
-                // ungroupExistingFirst dissolves the same-named groups, so their names are free.
-                var names = new ClashGroupNameAllocator(request.UngroupExistingFirst == true
-                    ? null
-                    : ClashGroupMutationService.GroupNamesOutsidePlan(
-                        test, clusters.SelectMany(item => item.Cluster.Rows).Select(row => row.WorkItem.Result)));
+                IEnumerable<string> takenNames = ClashGroupMutationService.GroupNamesOutsidePlan(
+                    test, clusters.SelectMany(item => item.Cluster.Rows).Select(row => row.WorkItem.Result));
+                if (request.UngroupExistingFirst == true)
+                    takenNames = ClashGroupNameAllocator.StillTakenAfterUngroup(takenNames, prefix);
+                var names = new ClashGroupNameAllocator(takenNames);
                 var nameIndex = 1;
                 for (var index = 0; index < clusters.Count; index++)
                 {
