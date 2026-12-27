@@ -24,12 +24,13 @@ namespace NavisHelper.Agent.Services
                 throw new ArgumentNullException(testsData == null ? nameof(testsData) : nameof(test));
 
             var snapshots = Capture(test);
+            var savedGroups = TopGroups(test).Select(Identify).ToList();
             var testGuid = SafeGuid(test);
             var testName = SafeName(test);
             testsData.TestsRunTest(test);
 
             var refreshed = ResolveTest(testsData, testGuid, testName) ?? test;
-            Restore(testsData, refreshed, snapshots);
+            Restore(testsData, refreshed, snapshots, savedGroups);
 
             List<ClashIgnoreRule> ignoreRules = null;
             string loadError = null;
@@ -96,7 +97,8 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static void Restore(DocumentClashTests testsData, ClashTest test, IList<ResultSnapshot> snapshots)
+        private static void Restore(
+            DocumentClashTests testsData, ClashTest test, IList<ResultSnapshot> snapshots, IReadOnlyList<ClashRerunGroupIdentity> savedGroups)
         {
             if (test == null || snapshots == null || snapshots.Count == 0)
                 return;
@@ -132,16 +134,16 @@ namespace NavisHelper.Agent.Services
                     testsData.TestsEditResultComments(result, new CommentCollection(snapshot.Comments));
             }
 
-            RestoreGroups(testsData, test, snapshots, matchedSnapshots);
+            RestoreGroups(testsData, test, savedGroups, matchedSnapshots);
         }
 
         // Navisworks normally keeps a rerun result in its group; only results that left it are put back.
         private static void RestoreGroups(
-            DocumentClashTests testsData, ClashTest test, IList<ResultSnapshot> snapshots, IDictionary<ClashResult, ResultSnapshot> matchedSnapshots)
+            DocumentClashTests testsData, ClashTest test, IReadOnlyList<ClashRerunGroupIdentity> savedGroups,
+            IDictionary<ClashResult, ResultSnapshot> matchedSnapshots)
         {
             var groups = TopGroups(test);
-            var index = new ClashRerunGroupIndex(
-                groups.Select(Identify).ToList(), snapshots.Select(snapshot => snapshot.TopGroup));
+            var index = new ClashRerunGroupIndex(groups.Select(Identify).ToList(), savedGroups);
             var currentGroups = new Dictionary<Guid, int>();
             for (var i = 0; i < groups.Count; i++)
                 foreach (var guid in ClashWorkflowService.EnumerateResults(groups[i]).Select(SafeGuid).Where(guid => guid != Guid.Empty))
@@ -157,7 +159,7 @@ namespace NavisHelper.Agent.Services
                 int current;
                 if (!currentGroups.TryGetValue(SafeGuid(match.Key), out current))
                     current = -1;
-                var target = index.Find(saved, current);
+                var target = index.Find(saved);
                 if (target >= 0 && target != current)
                     AddTo(existing, target, match.Key);
                 else if (target < 0 && !string.IsNullOrWhiteSpace(saved.Name))

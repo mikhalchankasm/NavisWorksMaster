@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NavisHelper.Agent.Contracts;
 using Xunit;
 
@@ -33,30 +34,31 @@ public sealed class ClashRunPreservationRulesTests
     [Fact]
     public void GroupNamesWithASeparatorStayWhole()
     {
-        var groups = new[] { Group("HVAC / Steel"), Group("HVAC / Pipes"), Group("HVAC") };
-        var index = new ClashRerunGroupIndex(groups, Array.Empty<ClashRerunGroupIdentity>());
+        var saved = new[] { Group("HVAC / Pipes"), Group("HVAC / Ducts") };
+        var index = new ClashRerunGroupIndex(new[] { Group("HVAC / Steel"), Group("HVAC / Pipes"), Group("HVAC") }, saved);
 
-        Assert.Equal(1, index.Find(groups[1], -1));
-        Assert.Equal(1, index.Find(Group("HVAC / Pipes"), -1));
-        Assert.Equal(-1, index.Find(Group("HVAC / Ducts"), -1));
+        Assert.Equal(1, index.Find(saved[0]));
+        Assert.Equal(-1, index.Find(saved[1]));
     }
 
     [Fact]
     public void SameNamedGroupsAreToldApartByGuid()
     {
-        var groups = new[] { Group("Zone"), Group("Zone") };
+        var first = Group("Zone");
+        var second = Group("Zone");
+        var index = new ClashRerunGroupIndex(new[] { second, first }, new[] { first, second });
 
-        Assert.Equal(1, new ClashRerunGroupIndex(groups, groups).Find(groups[1], 0));
+        Assert.Equal(1, index.Find(first));
+        Assert.Equal(0, index.Find(second));
     }
 
     [Fact]
-    public void WhenTheGuidIsGoneAResultInASameNamedGroupStaysThere()
+    public void SameNamedGroupsRecreatedWithNewGuidsStaySeparate()
     {
-        var index = new ClashRerunGroupIndex(new[] { Group("Zone"), Group("Zone"), Group("Other") }, new[] { Group("Zone") });
+        var saved = new[] { Group("Zone"), Group("Zone"), Group("Zone") };
+        var index = new ClashRerunGroupIndex(new[] { Group("Zone"), Group("Other"), Group("Zone") }, saved);
 
-        Assert.Equal(1, index.Find(Group("Zone"), 1));
-        Assert.Equal(0, index.Find(Group("Zone"), 2));
-        Assert.Equal(0, index.Find(Group("Zone"), -1));
+        Assert.Equal(new[] { 0, 2, -1 }, saved.Select(index.Find));
     }
 
     [Fact]
@@ -64,21 +66,22 @@ public sealed class ClashRunPreservationRulesTests
     {
         var survivor = Group("Zone");
         var lost = Group("Zone");
-        var index = new ClashRerunGroupIndex(new[] { survivor }, new[] { survivor, lost });
+        var index = new ClashRerunGroupIndex(new[] { survivor }, new[] { lost, survivor });
 
-        Assert.Equal(0, index.Find(survivor, -1));
-        Assert.Equal(-1, index.Find(lost, -1));
-        Assert.Equal(-1, index.Find(lost, 0));
+        Assert.Equal(0, index.Find(survivor));
+        Assert.Equal(-1, index.Find(lost));
     }
 
     [Fact]
     public void ARenamedGroupIsFoundByGuidAndAnUnnamedOneIsNotGuessed()
     {
-        var groups = new[] { Group("After"), new ClashRerunGroupIdentity(Guid.Empty, "") };
-        var index = new ClashRerunGroupIndex(groups, groups);
+        var renamed = Group("Before");
+        var unnamed = Group("");
+        var index = new ClashRerunGroupIndex(
+            new[] { new ClashRerunGroupIdentity(renamed.Guid, "After"), Group("") }, new[] { renamed, unnamed });
 
-        Assert.Equal(0, index.Find(new ClashRerunGroupIdentity(groups[0].Guid, "Before"), -1));
-        Assert.Equal(-1, index.Find(Group(""), 1));
+        Assert.Equal(0, index.Find(renamed));
+        Assert.Equal(-1, index.Find(unnamed));
     }
 
     [Fact]
@@ -91,6 +94,9 @@ public sealed class ClashRunPreservationRulesTests
 
         Assert.Contains("ClashRerunPreservationRules.ShouldRestoreStatus(", source, StringComparison.Ordinal);
         Assert.Contains("new ClashRerunGroupIndex(", source, StringComparison.Ordinal);
+        // Empty groups carry no result snapshot, so the groups are read on their own before the run.
+        Assert.InRange(source.IndexOf("savedGroups = TopGroups(test)", StringComparison.Ordinal), 0,
+            source.IndexOf("testsData.TestsRunTest(test)", StringComparison.Ordinal));
         Assert.DoesNotContain("\" / \"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("RebuildGroup(", source, StringComparison.Ordinal);
     }
