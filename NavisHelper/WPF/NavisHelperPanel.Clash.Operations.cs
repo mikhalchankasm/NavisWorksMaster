@@ -18,6 +18,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.VisualBasic;
 using Path = System.IO.Path;
+using NavisHelper.Agent.Contracts;
 using NavisHelper.Core;
 using NavisHelper.Core.Localization;
 using NavisHelper.Interfaces;
@@ -1125,7 +1126,8 @@ namespace NavisHelper.WPF
                         resetMs += MeasureElapsedMilliseconds(() =>
                         {
                             SectionBoxHelper.Disable();
-                            SavedViewpointAppearanceHelper.SaveCurrentResetViewpointAtStart(doc, folder, folderName, resetName);
+                            SavedViewpointAppearanceHelper.SaveCurrentResetViewpointAtStart(
+                                doc, folder, SavedViewpointFolderPath.FromName(folder.DisplayName), resetName);
                         });
                         resetCreated++;
                     }
@@ -1370,7 +1372,7 @@ namespace NavisHelper.WPF
                 return SavedViewpointAppearanceHelper.SaveCurrentViewWithAppearanceOverrides(
                     doc,
                     folder,
-                    folderName,
+                    SavedViewpointFolderPath.FromName(folderName),
                     viewpointName,
                     captureAppearance,
                     captureAppearance);

@@ -42,7 +42,8 @@ namespace NavisHelper.Agent.Services
 
             var resetName = MakeUniqueSavedItemName(target, "0000 Базовый вид");
             SectionBoxHelper.Disable();
-            SavedViewpointAppearanceHelper.SaveCurrentResetViewpointAtStart(document, target.Folder, target.FolderPath, resetName);
+            SavedViewpointAppearanceHelper.SaveCurrentResetViewpointAtStart(
+                document, target.Folder, SavedViewpointFolderPath.Parse(target.FolderPath), resetName);
             target.ReserveName(resetName);
             RefreshTargetFolder(document, target);
             return new ClashSavedViewpointCreationResult
@@ -61,7 +62,8 @@ namespace NavisHelper.Agent.Services
                 return new ClashSavedViewpointCreationResult();
 
             var viewpointName = MakeUniqueSavedItemName(target, baseName);
-            SavedViewpointAppearanceHelper.SaveCurrentViewWithAppearanceOverrides(document, target.Folder, target.FolderPath, viewpointName);
+            SavedViewpointAppearanceHelper.SaveCurrentViewWithAppearanceOverrides(
+                document, target.Folder, SavedViewpointFolderPath.Parse(target.FolderPath), viewpointName);
             target.ReserveName(viewpointName);
             return new ClashSavedViewpointCreationResult
             {

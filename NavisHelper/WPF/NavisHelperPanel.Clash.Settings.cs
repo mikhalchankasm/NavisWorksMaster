@@ -18,6 +18,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.VisualBasic;
 using Path = System.IO.Path;
+using NavisHelper.Agent.Contracts;
 using NavisHelper.Core;
 using NavisHelper.Core.Localization;
 using NavisHelper.Interfaces;
@@ -131,7 +132,8 @@ namespace NavisHelper.WPF
                 var normalizedBaseName = NormalizeSavedItemName(vpName, "Clash Preview");
                 var createTwoViewpoints = _clashDualViewpoints?.IsChecked == true;
                 vpName = MakeUniqueSavedViewpointName(folder, createTwoViewpoints ? normalizedBaseName + " (1)" : normalizedBaseName);
-                SavedViewpointAppearanceHelper.SaveCurrentViewWithAppearanceOverrides(doc, folder, folder.DisplayName, vpName);
+                SavedViewpointAppearanceHelper.SaveCurrentViewWithAppearanceOverrides(
+                    doc, folder, SavedViewpointFolderPath.FromName(folder.DisplayName), vpName);
 
                 // Чистим redlines после сохранения
                 ClearActiveViewRedlines(doc);
@@ -156,7 +158,8 @@ namespace NavisHelper.WPF
                             "Panel_Clash_Viewpoint_NoCenterSuffix");
 
                     var secondName = MakeUniqueSavedViewpointName(folder, normalizedBaseName + " (2)");
-                    SavedViewpointAppearanceHelper.SaveCurrentViewWithAppearanceOverrides(doc, folder, folder.DisplayName, secondName);
+                    SavedViewpointAppearanceHelper.SaveCurrentViewWithAppearanceOverrides(
+                        doc, folder, SavedViewpointFolderPath.FromName(folder.DisplayName), secondName);
                     ClearActiveViewRedlines(doc);
                     savedNameArguments.Add(
                         UiLocalizedArgument.FromResource(
