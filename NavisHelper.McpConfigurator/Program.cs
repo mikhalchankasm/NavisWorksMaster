@@ -265,6 +265,8 @@ internal static partial class Program
             openCodeConfigPath = Path.GetFullPath(ResolveOpenCodeConfigPath(userProfile, appData, null));
         }
 
+        var codexHome = ResolveCodexHome(userProfile, Environment.GetEnvironmentVariable("CODEX_HOME"));
+
         return new IMcpClientAdapter[]
         {
             new GenericMcpServersJsonAdapter(
@@ -273,7 +275,7 @@ internal static partial class Program
                 Path.Combine(appData, "Claude", "claude_desktop_config.json"),
                 Path.Combine(appData, "Claude")),
             new ClaudeCodeCliAdapter(),
-            new CodexTomlAdapter(Path.Combine(userProfile, ".codex", "config.toml"), Path.Combine(userProfile, ".codex")),
+            new CodexTomlAdapter(Path.Combine(codexHome, "config.toml"), codexHome),
             new GenericMcpServersJsonAdapter(
                 "cursor",
                 "Cursor",
@@ -297,6 +299,15 @@ internal static partial class Program
             new DeepSeekHarnessAdapter(Path.Combine(userProfile, ".dsh", "profiles", "desktop", "cordis.patch.yml"),
                 Path.Combine(userProfile, ".dsh")),
         };
+    }
+
+    /// <summary>The folder Codex reads its config.toml from; a value that is not a full path counts as unset.</summary>
+    internal static string ResolveCodexHome(string userProfile, string? overridePath)
+    {
+        var value = overridePath?.Trim();
+        return string.IsNullOrEmpty(value) || !Path.IsPathFullyQualified(value) || value.Contains('\0')
+            ? Path.Combine(userProfile, ".codex")
+            : Path.GetFullPath(value);
     }
 
     internal static string ResolveOpenCodeConfigPath(string userProfile, string appData, string? overridePath)

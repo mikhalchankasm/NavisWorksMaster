@@ -98,6 +98,7 @@ Filename: "{app}\McpConfigurator\NavisHelper.McpConfigurator.exe"; \
 Type: filesandordirs; Name: "{#BundleInstallDir}"
 Type: filesandordirs; Name: "{app}\versions"
 Type: files; Name: "{app}\versions.lock"
+Type: filesandordirs; Name: "{#BundleInstallDir}.setup.retired*"
 Type: filesandordirs; Name: "{app}\McpServer.legacy-*"
 Type: filesandordirs; Name: "{app}\ClaudeDesktop"
 
@@ -112,6 +113,34 @@ begin
   Result := not McpServerActivationFailed;
 end;
 
+{ Old plugin files that were locked during an earlier update. What is still locked stays for the next one. }
+procedure DeleteRetiredBundles();
+var
+  Rec: TFindRec;
+begin
+  if not FindFirst(Stage + '.retired*', Rec) then exit;
+  try
+    repeat
+      if Rec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+        if not DelTree(ExtractFilePath(Stage) + Rec.Name, True, True, True) then
+          Log('Old plugin files are still in use: ' + Rec.Name);
+    until not FindNext(Rec);
+  finally
+    FindClose(Rec);
+  end;
+end;
+
+{ A name no earlier update left behind; a fixed name made every later rename fail. }
+function RetiredName(): String;
+var
+  I: Integer;
+begin
+  I := 1;
+  while DirExists(Stage + '.retired-' + IntToStr(I)) do
+    I := I + 1;
+  Result := Stage + '.retired-' + IntToStr(I);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
@@ -123,7 +152,9 @@ begin
   { Reserve a sibling directory exclusively. Never overwrite an interrupted swap. }
   if ForceDirectories(ExtractFileDir(Bundle)) then
     OwnStage := CreateDir(Stage);
-  if not OwnStage then
+  if OwnStage then
+    DeleteRetiredBundles()
+  else
     Result := FmtMessage(ExpandConstant('{cm:BundleRecovery}'), [Stage]);
 end;
 
@@ -174,6 +205,7 @@ function SwitchBundleAndServer(): Boolean;
 var
   Code: Integer;
   HadBundle, CandidateMoved: Boolean;
+  Retired: String;
 begin
   Result := False;
   CandidateMoved := False;
@@ -205,8 +237,9 @@ begin
     if not DelTree(Previous, True, True, True) then
     begin
       OwnStage := False;
-      if RenameFile(Stage, Stage + '.retired') then
-        Log('Old plugin files retained in ' + Stage + '.retired')
+      Retired := RetiredName();
+      if RenameFile(Stage, Retired) then
+        Log('Old plugin files retained in ' + Retired)
       else
         Log('Old plugin files retained at ' + Previous);
     end;
@@ -370,14 +403,14 @@ begin
 #ifndef InstallerSmokeTest
   if IsProcessRunning('Roamer.exe') then
   begin
-    MsgBox(ExpandConstant('{cm:CloseNavisworksBeforeInstall}'), mbError, MB_OK);
+    SuppressibleMsgBox(ExpandConstant('{cm:CloseNavisworksBeforeInstall}'), mbError, MB_OK, IDOK);
     Result := False;
     exit;
   end;
 
   if HasLegacyMachineWideInstall() then
   begin
-    MsgBox(ExpandConstant('{cm:LegacyMachineWideInstallDetected}'), mbError, MB_OK);
+    SuppressibleMsgBox(ExpandConstant('{cm:LegacyMachineWideInstallDetected}'), mbError, MB_OK, IDOK);
     Result := False;
     exit;
   end;
@@ -385,7 +418,7 @@ begin
 #ifndef SelfContained
   if not HasDotNet10Runtime() then
   begin
-    if MsgBox(ExpandConstant('{cm:DotNet10RuntimeRequired}'), mbError, MB_YESNO) = IDYES then
+    if SuppressibleMsgBox(ExpandConstant('{cm:DotNet10RuntimeRequired}'), mbError, MB_YESNO, IDNO) = IDYES then
       OpenDotNet10DownloadPage();
     Result := False;
     exit;
@@ -402,7 +435,7 @@ begin
   { Navisworks keeps the plugin DLLs loaded; removing them under it fails half-way. }
   if IsProcessRunning('Roamer.exe') then
   begin
-    MsgBox(ExpandConstant('{cm:CloseNavisworksBeforeUninstall}'), mbError, MB_OK);
+    SuppressibleMsgBox(ExpandConstant('{cm:CloseNavisworksBeforeUninstall}'), mbError, MB_OK, IDOK);
     Result := False;
     exit;
   end;

@@ -14,7 +14,7 @@ internal static class RemovalOwnership
     internal static object ReadDocument(string client, string configPath) => client switch
     {
         "codex" => CodexTomlConfig.ReadFile(configPath),
-        "deepseek" => File.ReadAllText(configPath),
+        "deepseek" => Program.ReadClientText(configPath),
         _ => Program.ReadJsonObject(configPath)
     };
 
