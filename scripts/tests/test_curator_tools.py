@@ -166,6 +166,22 @@ class PrePrCheckTests(unittest.TestCase):
         with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
             pre_pr_check.main(["--worktree", ".", "--new-tool", "--new-code"])
 
+    def test_file_size_limit_covers_changed_files_the_way_git_stores_them(self):
+        limit = pre_pr_check.LIMIT
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+            root = Path(temp)
+            (root / "AGENTS.md").write_text("- Files over 80 KB: patches only: `Listed.txt`\n", encoding="utf-8")
+            (root / "Tracked.cs").write_bytes(b"a" * (limit + 1))
+            (root / "Listed.txt").write_bytes(b"a" * (limit + 1))
+            (root / "Crlf.cs").write_bytes(b"a\r\n" * (limit // 3 + 1))
+            (root / "Untouched.cs").write_bytes(b"a" * (limit + 1))
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True, capture_output=True)
+            subprocess.run(["git", "-c", "core.autocrlf=false", "add", "Tracked.cs", "Listed.txt"],
+                           cwd=root, check=True, capture_output=True)
+            findings = []
+            pre_pr_check._check_file_sizes(root, ["Tracked.cs", "Listed.txt", "Crlf.cs", "Deleted.cs"], findings)
+        self.assertEqual(findings, [f"FILE_TOO_LARGE Tracked.cs {limit + 1} bytes, limit {limit}"])
+
     def test_run_with_deadline_returns_output_and_stops_at_the_deadline(self):
         code, output = pre_pr_check._run_with_deadline(
             [sys.executable, "-c", "import sys; print('out'); print('err', file=sys.stderr); sys.exit(3)"], ".", 60)
