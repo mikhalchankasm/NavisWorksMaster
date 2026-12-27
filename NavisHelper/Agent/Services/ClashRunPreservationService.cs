@@ -62,11 +62,11 @@ namespace NavisHelper.Agent.Services
         private static List<ResultSnapshot> Capture(ClashTest test)
         {
             var snapshots = new List<ResultSnapshot>();
-            AddSnapshots(test, string.Empty, snapshots);
+            AddSnapshots(test, default(ClashRerunGroupIdentity), snapshots);
             return snapshots;
         }
 
-        private static void AddSnapshots(GroupItem parent, string groupPath, ICollection<ResultSnapshot> snapshots)
+        private static void AddSnapshots(GroupItem parent, ClashRerunGroupIdentity topGroup, ICollection<ResultSnapshot> snapshots)
         {
             if (parent == null || parent.Children == null)
                 return;
@@ -84,17 +84,15 @@ namespace NavisHelper.Agent.Services
                         Status = result.Status,
                         AssignedTo = ReadAssignee(result.AssignedTo),
                         Comments = result.Comments == null ? null : new CommentCollection(result.Comments),
-                        GroupPath = groupPath,
+                        TopGroup = topGroup,
                     });
                     continue;
                 }
                 var group = child as GroupItem;
                 if (group == null)
                     continue;
-                var nextPath = string.IsNullOrEmpty(groupPath)
-                    ? SafeName(group)
-                    : groupPath + " / " + SafeName(group);
-                AddSnapshots(group, nextPath, snapshots);
+                // Nested groups count as part of their top-level group.
+                AddSnapshots(group, topGroup.Equals(default(ClashRerunGroupIdentity)) ? Identify(group) : topGroup, snapshots);
             }
         }
 
@@ -122,37 +120,68 @@ namespace NavisHelper.Agent.Services
                 for (var i = 0; i < matches.Length; i++)
                     if (matches[i] >= 0) matchedSnapshots.Add(results[i], candidates[matches[i]]);
             }
-            var matchedGroups = new Dictionary<string, List<ClashResult>>(StringComparer.OrdinalIgnoreCase);
             foreach (var match in matchedSnapshots)
             {
                 var result = match.Key;
                 var snapshot = match.Value;
-                if (result.Status != snapshot.Status)
+                if (ClashRerunPreservationRules.ShouldRestoreStatus(snapshot.Status.ToString(), result.Status.ToString()))
                     ClashWorkflowService.EditStatus(testsData, result, snapshot.Status);
                 if (!string.IsNullOrWhiteSpace(snapshot.AssignedTo))
                     ClashWorkflowService.EditAssignedTo(testsData, result, snapshot.AssignedTo);
                 if (snapshot.Comments != null && snapshot.Comments.Count > 0)
                     testsData.TestsEditResultComments(result, new CommentCollection(snapshot.Comments));
-
-                var topGroupName = FirstGroupName(snapshot.GroupPath);
-                if (!string.IsNullOrWhiteSpace(topGroupName))
-                {
-                    List<ClashResult> groupResults;
-                    if (!matchedGroups.TryGetValue(topGroupName, out groupResults))
-                    {
-                        groupResults = new List<ClashResult>();
-                        matchedGroups.Add(topGroupName, groupResults);
-                    }
-                    groupResults.Add(result);
-                }
             }
 
-            foreach (var entry in matchedGroups)
+            RestoreGroups(testsData, test, matchedSnapshots);
+        }
+
+        // Navisworks normally keeps a rerun result in its group; only results that left it are put back.
+        private static void RestoreGroups(
+            DocumentClashTests testsData, ClashTest test, IDictionary<ClashResult, ResultSnapshot> matchedSnapshots)
+        {
+            var groups = TopGroups(test);
+            var identities = groups.Select(Identify).ToList();
+            var currentGroups = new Dictionary<Guid, int>();
+            for (var i = 0; i < groups.Count; i++)
+                foreach (var result in ClashWorkflowService.EnumerateResults(groups[i]))
+                    currentGroups[SafeGuid(result)] = i;
+
+            var displaced = new Dictionary<ClashRerunGroupIdentity, List<ClashResult>>();
+            foreach (var match in matchedSnapshots)
             {
-                var group = ClashGroupMutationService.FindOrCreateGroup(testsData, test, entry.Key);
-                ClashGroupMutationService.RebuildGroup(testsData, test, group, entry.Value);
+                var saved = match.Value.TopGroup;
+                if (saved.Equals(default(ClashRerunGroupIdentity)))
+                    continue;
+                int current;
+                var target = ClashRerunPreservationRules.FindSavedGroup(saved.Guid, saved.Name, identities);
+                if (target >= 0 && SafeGuid(match.Key) != Guid.Empty &&
+                    currentGroups.TryGetValue(SafeGuid(match.Key), out current) && current == target)
+                    continue;
+                List<ClashResult> results;
+                if (!displaced.TryGetValue(saved, out results))
+                    displaced.Add(saved, results = new List<ClashResult>());
+                results.Add(match.Key);
+            }
+
+            foreach (var entry in displaced)
+            {
+                // Resolved again for every group: creating one shifts the others.
+                var current = TopGroups(test);
+                var target = ClashRerunPreservationRules.FindSavedGroup(
+                    entry.Key.Guid, entry.Key.Name, current.Select(Identify).ToList());
+                if (target < 0 && string.IsNullOrWhiteSpace(entry.Key.Name))
+                    continue;
+                var group = target >= 0
+                    ? current[target]
+                    : ClashGroupMutationService.CreateGroup(testsData, test, entry.Key.Name);
+                ClashGroupMutationService.MoveIntoGroup(testsData, test, group, entry.Value);
             }
         }
+
+        private static List<ClashResultGroup> TopGroups(ClashTest test) => test.Children.OfType<ClashResultGroup>().ToList();
+
+        private static ClashRerunGroupIdentity Identify(SavedItem group) =>
+            new ClashRerunGroupIdentity(SafeGuid(group), SafeName(group));
 
         private static string BuildPairKey(ClashResult result)
         {
@@ -227,14 +256,6 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static string FirstGroupName(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-                return string.Empty;
-            var separator = path.IndexOf(" / ", StringComparison.Ordinal);
-            return separator < 0 ? path.Trim() : path.Substring(0, separator).Trim();
-        }
-
         private static string ReadAssignee(object assignee)
         {
             if (assignee == null)
@@ -277,7 +298,7 @@ namespace NavisHelper.Agent.Services
             public ClashResultStatus Status;
             public string AssignedTo;
             public CommentCollection Comments;
-            public string GroupPath;
+            public ClashRerunGroupIdentity TopGroup;
         }
     }
 }
