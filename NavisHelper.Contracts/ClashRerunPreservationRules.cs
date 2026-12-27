@@ -20,6 +20,14 @@ namespace NavisHelper.Agent.Contracts
             return Is(nativeStatus, "Active") && (Is(savedStatus, "Reviewed") || Is(savedStatus, "Approved"));
         }
 
+        /// <summary>
+        /// An ignore rule approves a matching result, but never one Navisworks resolved. One that already has
+        /// the ignore comment is approved again only when it came back as New (#1207); any other status it
+        /// has by now is somebody's decision.
+        /// </summary>
+        public static bool ShouldApplyIgnoreRule(string nativeStatus, bool alreadyIgnored) =>
+            !Is(nativeStatus, "Resolved") && (!alreadyIgnored || Is(nativeStatus, "New"));
+
         private static bool Is(string value, string expected) =>
             string.Equals(value, expected, StringComparison.OrdinalIgnoreCase);
     }
