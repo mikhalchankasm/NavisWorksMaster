@@ -620,7 +620,7 @@ Both count fields report the actual final selection; handle results are empty. L
 
 ## Read-only mode
 
-Start the MCP server with `--read-only`, or set `NAVISHELPER_MCP_READ_ONLY=1`. Both accept `1`, `true`, `yes`, `on` and `0`, `false`, `no`, `off` in any case (`--read-only=true`); either one turns the mode on, and any other value stops the server at startup. Only tools with `ToolCapabilities` effects `None` appear in `tools/list`. Calls to other tools, including remembered names and dry-runs, are refused before reaching a host with `read_only_mode`. Check `mcp_health_check.readOnlyMode` to see whether the mode is on. The mode is strict: tools that only change view state (selection, camera, visibility) carry the `View` effect and are hidden too, so a read-only session can query and report but not select or navigate.
+Start the MCP server with `--read-only`, or set `NAVISHELPER_MCP_READ_ONLY=1`. Both accept `1`, `true`, `yes`, `on` and `0`, `false`, `no`, `off` in any case (`--read-only=true`); either one turns the mode on. A blank variable counts as unset; any other value stops the server at startup. Only tools with `ToolCapabilities` effects `None` appear in `tools/list`. Calls to other tools, including remembered names and dry-runs, are refused before reaching a host with `read_only_mode`. Check `mcp_health_check.readOnlyMode` to see whether the mode is on. The mode is strict: tools that only change view state (selection, camera, visibility) carry the `View` effect and are hidden too, so a read-only session can query and report but not select or navigate.
 
 ## Common Rules
 

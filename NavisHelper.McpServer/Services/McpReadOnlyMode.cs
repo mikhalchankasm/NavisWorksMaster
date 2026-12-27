@@ -41,7 +41,7 @@ internal sealed class McpReadOnlyMode
         foreach (var argument in (args ?? Array.Empty<string>()).Where(IsSwitch))
         {
             var separator = argument.IndexOf('=');
-            var name = separator < 0 ? argument : argument[..separator];
+            var name = (separator < 0 ? argument : argument[..separator]).Trim();
             if (!string.Equals(name, CommandLineSwitch, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Unknown argument '" + name + "'. Did you mean " + CommandLineSwitch + "?");
             enabled |= separator < 0 || ParseValue(argument[(separator + 1)..], CommandLineSwitch, whenEmpty: null);
@@ -52,9 +52,10 @@ internal sealed class McpReadOnlyMode
     /// <summary>True for the switch, with or without a value, and for its misspellings such as --readonly.</summary>
     internal static bool IsSwitch(string argument)
     {
-        if (string.IsNullOrEmpty(argument) || argument[0] is not ('-' or '/'))
+        var name = (argument ?? string.Empty).Split('=')[0].Trim();
+        if (name.Length == 0 || name[0] is not ('-' or '/'))
             return false;
-        var name = argument.Split('=')[0].TrimStart('/').Replace("-", string.Empty).Replace("_", string.Empty);
+        name = name.TrimStart('/').Replace("-", string.Empty).Replace("_", string.Empty);
         return string.Equals(name, "readonly", StringComparison.OrdinalIgnoreCase);
     }
 
