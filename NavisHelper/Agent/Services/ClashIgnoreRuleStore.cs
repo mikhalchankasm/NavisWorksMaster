@@ -107,7 +107,8 @@ namespace NavisHelper.Agent.Services
             foreach (var result in ClashWorkflowService.EnumerateResults(test))
             {
                 var rule = normalizedRules.FirstOrDefault(item => Matches(item, test.DisplayName ?? string.Empty, result));
-                if (rule == null || result.Status == ClashResultStatus.Resolved || ClashWorkflowService.IsIgnoredResult(result))
+                var alreadyIgnored = ClashWorkflowService.IsIgnoredResult(result);
+                if (rule == null || !ClashRerunPreservationRules.ShouldApplyIgnoreRule(result.Status.ToString(), alreadyIgnored))
                     continue;
                 var reason = string.IsNullOrWhiteSpace(rule.Reason) ? rule.Name : rule.Name + ": " + rule.Reason;
                 ClashWorkflowService.ApplyResultUpdates(
@@ -115,7 +116,7 @@ namespace NavisHelper.Agent.Services
                     new[] { result },
                     ClashResultStatus.Approved,
                     string.Empty,
-                    ClashWorkflowService.IgnoreCommentPrefix + reason);
+                    alreadyIgnored ? null : ClashWorkflowService.IgnoreCommentPrefix + reason);
                 affected++;
             }
             return affected;
