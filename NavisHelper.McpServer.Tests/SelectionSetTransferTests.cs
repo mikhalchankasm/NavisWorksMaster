@@ -229,6 +229,34 @@ public sealed class SelectionSetTransferTests
         Assert.Contains("F", warnings[1], StringComparison.Ordinal);
     }
 
+    // #1187: the set a scope waited for may fail to import; the overwritten search set gets its old scope back.
+    [Theory]
+    [InlineData(true, "old")]
+    [InlineData(false, "")]
+    public void ResolveDeferredScopes_RestoresAnOverwrittenSetWhoseScopeNeverArrived(bool restores, string dependentScope)
+    {
+        var applied = new Dictionary<string, List<string>>();
+        var restored = new List<string>();
+        var warnings = new List<string>();
+        var entries = new List<DeferredScopeResolutionEntry<string>>
+        {
+            new() { TargetSet = "old", FullPath = "Old", SourceRelPath = "old", ScopePaths = new() { "failed" }, Overwritten = true },
+            new() { TargetSet = "new", FullPath = "New", SourceRelPath = "new", ScopePaths = new() { "failed" } },
+            new() { TargetSet = "part", FullPath = "Part", SourceRelPath = "part", ScopePaths = new() { "failed", "live" }, Overwritten = true },
+            new() { TargetSet = "dep", FullPath = "Dep", SourceRelPath = "dep", ScopePaths = new() { "old" } },
+        };
+        TransferImportPartialHelper.ResolveDeferredScopes(entries,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "old", "new", "part", "dep", "failed" }, stoppedEarly: false,
+            path => path is "live" or "old" ? path : null, (entry, sources) => { applied[entry.SourceRelPath] = sources; return true; },
+            (entry, reason) => { restored.Add(entry.SourceRelPath); warnings.Add(reason); return restores; }, _ => { });
+
+        Assert.Equal(new[] { "old" }, restored);
+        Assert.Contains("[failed]", Assert.Single(warnings), StringComparison.Ordinal);
+        // A set that refers to the restored one keeps working and is not rolled back with it.
+        Assert.Equal(dependentScope, applied.TryGetValue("dep", out var scope) ? string.Join(",", scope) : string.Empty);
+        Assert.Equal("live", Assert.Single(applied["part"]));
+    }
+
     // #617: an ID condition can match more items than the 32-item sample; the anchor sitting past
     // the cap must still count as a match, otherwise the condition is remapped for nothing.
     [Fact]

@@ -84,6 +84,16 @@ namespace NavisHelper.Agent.Contracts
                         missing) + "] could not be resolved after early stop.");
                     continue;
                 }
+                if (entry.Overwritten && sources.Count == 0)
+                {
+                    // #1187: an overwritten set must not end up with an empty scope instead of its working one.
+                    // Sets that refer to it stay: they find the restored one, unless the restore itself failed.
+                    rolledBackEntries.Add(entry);
+                    if (!rollbackEntry(entry, "Search Set '" + entry.FullPath + "' was restored because none of its scope reference(s) [" +
+                        string.Join(", ", missing) + "] was found in target.") && !string.IsNullOrEmpty(entry.SourceRelPath))
+                        invalidated.Add(entry.SourceRelPath);
+                    continue;
+                }
                 foreach (var m in missing) addWarning(MissingScopeReferenceWarning(entry.FullPath, m));
                 if (sources.Count > 0 && !applyScope(entry, sources)) CascadeRollback(entry,
                     "Search Set '" + entry.FullPath + "' was rolled back because its deferred scope could not be applied.");

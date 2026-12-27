@@ -9,7 +9,7 @@ using NavisHelper.Core;
 
 namespace NavisHelper.Agent.Services
 {
-    internal sealed class SelectionSetTransferService
+    internal sealed partial class SelectionSetTransferService
     {
         public SelectionSetsSnapshotExportResponse ExportSnapshot(Document document, SelectionSetsSnapshotExportRequest request)
         {
@@ -584,11 +584,31 @@ namespace NavisHelper.Agent.Services
                 search.SearchConditions.Add(built);
             }
 
+            var notEvaluatedBefore = response.ItemMatchStats.NotEvaluatedCount;
             var deferredSetPaths = ApplySearchScope(
                 document, search, node.Search, targetFolderPath, actualTargetPath, conflictPolicy,
                 packageSetPaths, deferredSourcePaths, createdSetsBySourcePath, itemIndex, response, ref needsRemapInSet);
 
             var action = hasConflict && conflictPolicy == SavedViewpointTransferConstants.ConflictOverwrite ? "overwrite" : "create";
+            var scopeCount = string.Equals(node.Search.ScopeKind, SelectionSetTransferConstants.ScopeExplicit, StringComparison.OrdinalIgnoreCase)
+                ? node.Search.ScopeItems?.Count ?? 0
+                : 0;
+            var scopeFound = search.Selection.HasExplicitSelection ? search.Selection.ExplicitSelection.Count : 0;
+            if (action == "overwrite" && deferredSetPaths != null)
+            {
+                // A set later in this package can still resolve the scope; the deferred pass rolls back when it does not.
+                scopeCount = deferredSetPaths.Count;
+                scopeFound = deferredSetPaths.Select(SavedViewpointTransferHelper.NormalizeRelativePath).Any(path =>
+                    packageSetPaths.Contains(path) ||
+                    FindSelectionSetByPath(document.SelectionSets.RootItem, SavedViewpointTransferHelper.CombinePath(targetFolderPath, path)) != null ||
+                    FindSelectionSetByPath(document.SelectionSets.RootItem, path) != null) ? 1 : 0;
+            }
+            if (action == "overwrite" && TransferOverwriteGuard.LostEverything(
+                scopeCount, scopeFound, response.ItemMatchStats.NotEvaluatedCount - notEvaluatedBefore))
+            {
+                BlockOverwrite(response, node, normRel, actualTargetPath, "the search scope", scopeCount, condList.Count, 0, needsRemapInSet, previewLimit);
+                return;
+            }
             plannedTargetPaths.Add(actualTargetPath);
             if (!string.IsNullOrEmpty(normRel))
                 response.TransferredSetPaths[normRel] = actualTargetPath;
@@ -669,6 +689,7 @@ namespace NavisHelper.Agent.Services
             var matchedItems = new ModelItemCollection();
             var seen = new HashSet<ModelItem>();
             var needsRemapInSet = 0;
+            var notEvaluatedBefore = response.ItemMatchStats.NotEvaluatedCount;
 
             if (itemIndex != null)
             {
@@ -694,6 +715,12 @@ namespace NavisHelper.Agent.Services
                 ? string.Format(CultureInfo.InvariantCulture, "{0} of {1} item(s) could not be matched and need manual remap.", needsRemapInSet,
                     explicitRefs.Count)
                 : null;
+            if (action == "overwrite" && TransferOverwriteGuard.LostEverything(
+                explicitRefs.Count, matchedItems.Count, response.ItemMatchStats.NotEvaluatedCount - notEvaluatedBefore))
+            {
+                BlockOverwrite(response, node, normRel, actualTargetPath, "the set", explicitRefs.Count, 0, explicitRefs.Count, needsRemapInSet, previewLimit);
+                return;
+            }
             plannedTargetPaths.Add(actualTargetPath);
             if (!string.IsNullOrEmpty(normRel))
                 response.TransferredSetPaths[normRel] = actualTargetPath;
