@@ -311,9 +311,8 @@ class ReleaseAssetsTests(unittest.TestCase):
         }
         for expected, packed in cases.items():
             self.assertIn(expected, "\n".join(self.problems(packed=packed)))
-        renamed = "\n".join(self.problems(entry_point="server/Other.exe"))
-        self.assertIn("has no server/Other.exe, the entry point in its manifest", renamed)
-        self.assertIn("not its entry point server/Other.exe", renamed)
+        for entry_point in ("server/Other.exe", "manifest.json", None):
+            self.assertIn(f"starts {entry_point} with", "\n".join(self.problems(entry_point=entry_point)))
 
 
 class PrMergeAndCleanupTests(unittest.TestCase):

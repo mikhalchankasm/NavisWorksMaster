@@ -32,6 +32,9 @@ PLUGIN_FILES = {
     for name in ("NavisHelper.dll", "NavisHelper.Contracts.dll", "ru/NavisHelper.resources.dll")
 }
 
+# What the extension must start; the path of the server in the MCPB.
+ENTRY_POINT = "server/NavisHelper.McpServer.exe"
+
 
 def asset_names(version: str) -> dict[str, str]:
     return {
@@ -90,11 +93,11 @@ def extension_problems(name: str, manifest: dict, entries: dict[str, str], packe
     problems = []
     server = manifest.get("server") or {}
     entry_point = server.get("entry_point")
-    if entry_point not in entries:
-        problems.append(f"{name} has no {entry_point}, the entry point in its manifest")
     command = (server.get("mcp_config") or {}).get("command")
-    if command != "${__dirname}/" + str(entry_point):
-        problems.append(f"{name} starts {command}, not its entry point {entry_point}")
+    if entry_point != ENTRY_POINT or command != "${__dirname}/" + ENTRY_POINT:
+        problems.append(f"{name} starts {entry_point} with {command}, expected {ENTRY_POINT}")
+    if ENTRY_POINT not in entries:
+        problems.append(f"{name} has no {ENTRY_POINT}, its entry point")
     if not expected:
         problems.append("the full ZIP has no McpServer/ files to compare with")
     for path in sorted(expected.keys() | packed.keys()):
