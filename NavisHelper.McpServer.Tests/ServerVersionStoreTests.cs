@@ -157,16 +157,72 @@ public sealed class ServerVersionStoreTests : IDisposable
     }
 
     [Fact]
-    public void ExistingVersionDirectoryWhoseTreeNoLongerMatchesItsNameIsNotReused()
+    public void ReinstallingADamagedActiveVersionPutsAnIntactCopyInItsPlace()
+    {
+        var source = Source("a", "2.10.0.0", "A");
+        var older = Store().Install(Source("old", "2.9.0.0", "O"));
+        var first = Store().Install(source);
+        File.WriteAllText(Path.Combine(first.VersionDirectory, "runtimes", "native.dll"), "tampered");
+
+        var result = Store().Install(source);
+
+        Assert.True(result.Activated);
+        Assert.Equal(first.VersionDirectory, Target);
+        Assert.Equal("native A", File.ReadAllText(Path.Combine(Link, "runtimes", "native.dll")));
+        Assert.Equal(older.VersionDirectory, result.PreviousDirectory);
+        Assert.Equal(2, Directory.GetDirectories(Path.Combine(_root, "versions")).Length);
+    }
+
+    [Fact]
+    public void ADamagedVersionInUseIsLeftAloneWithAWayOut()
     {
         var source = Source("a", "2.10.0.0", "A");
         var first = Store().Install(source);
-        var before = Target;
         File.WriteAllText(Path.Combine(first.VersionDirectory, "runtimes", "native.dll"), "tampered");
 
-        Assert.ThrowsAny<IOException>(() => Store().Install(source));
-        Assert.Equal(before, Target);
-        Assert.Equal("tampered", File.ReadAllText(Path.Combine(Link, "runtimes", "native.dll")));
+        using (File.Open(Path.Combine(first.VersionDirectory, Dll), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var error = Assert.Throws<IOException>(() => Store().Install(source));
+            Assert.Contains("Close MCP clients", error.Message, StringComparison.Ordinal);
+            Assert.Equal(first.VersionDirectory, Target);
+            Assert.Equal("tampered", File.ReadAllText(Path.Combine(Link, "runtimes", "native.dll")));
+            Assert.Single(Directory.GetDirectories(Path.Combine(_root, "versions")));
+        }
+
+        Assert.True(Store().Install(source).Activated);
+        Assert.Equal("native A", File.ReadAllText(Path.Combine(Link, "runtimes", "native.dll")));
+    }
+
+    [Fact]
+    public void ADamagedPreviousVersionIsRepairedAndSurvivesAFailedHealthCheck()
+    {
+        var source = Source("a", "2.10.0.0", "A");
+        var first = Store().Install(source);
+        var second = Store().Install(Source("b", "2.11.0.0", "B"));
+        File.Delete(Path.Combine(first.VersionDirectory, Dll));
+
+        Assert.False(Store(healthy: false).Install(source).Activated);
+        Assert.Equal(second.VersionDirectory, Target);
+        Assert.Equal("dll A", File.ReadAllText(Path.Combine(first.VersionDirectory, Dll)));
+
+        Assert.True(Store().Rollback());
+        Assert.Equal(first.VersionDirectory, Target);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\0\0\0\0")]
+    public void AnUnreadableStateDoesNotBlockInstallation(string content)
+    {
+        var first = Store().Install(Source("a", "2.10.0.0", "A"));
+        File.WriteAllText(Path.Combine(_root, "versions", "state.json"), content);
+
+        var result = Store().Install(Source("b", "2.11.0.0", "B"));
+
+        Assert.True(result.Activated);
+        Assert.Equal(first.VersionDirectory, result.PreviousDirectory);
+        Assert.True(Store().Rollback());
+        Assert.Equal(first.VersionDirectory, Target);
     }
 
     [Fact]

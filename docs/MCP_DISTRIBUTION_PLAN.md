@@ -156,7 +156,8 @@ and `sha8` from SHA-256 of the whole server tree. The hash covers sorted,
 case-preserving relative file paths and their content hashes, excluding empty
 directories and rejecting reparse points within the tree. Installation copies
 the complete source tree, reuses an existing version only if its tree still
-matches its name (otherwise it fails without changing the store), and checks
+matches its name (otherwise it puts an intact copy in its place, or stops without
+changing anything while a running server holds the files), and checks
 stdio initialization and a nonempty tool list within 30 seconds before activating
 the `McpServer` directory junction.
 Client configuration uses the stable path

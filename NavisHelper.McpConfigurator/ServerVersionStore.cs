@@ -47,18 +47,24 @@ internal sealed class ServerVersionStore
         EnsurePlainDirectory(_root);
         EnsurePlainDirectory(_versions);
         var hadVersions = Directory.Exists(_versions);
-        var state = ReadState();
-        var created = !Directory.Exists(destination);
-        if (!created)
+        State state;
+        // An unreadable state only loses the rollback slot; the junction still names the current version.
+        try { state = ReadState(); }
+        catch (JsonException) { state = new(CurrentTarget(), null); }
+        var copy = !Directory.Exists(destination);
+        var repair = false;
+        if (!copy)
         {
             try { VerifyVersion(destination); }
             catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
-                if (Same(destination, CurrentTarget()) || Same(destination, state.Current) || Same(destination, state.Previous)) throw;
+                repair = Same(destination, CurrentTarget()) || Same(destination, state.Current) || Same(destination, state.Previous);
                 ValidateVersionPath(destination);
-                created = true;
+                copy = true;
             }
         }
+        // A repaired version was there before, so a failed installation must not delete it.
+        var created = copy && !repair;
         var migrated = false;
         var reusedLegacy = false;
         string? legacy = null;
@@ -66,7 +72,7 @@ internal sealed class ServerVersionStore
         try
         {
             Directory.CreateDirectory(_versions);
-            if (created)
+            if (copy)
             {
                 var staging = destination + ".staging-" + Guid.NewGuid().ToString("N");
                 try
@@ -74,8 +80,12 @@ internal sealed class ServerVersionStore
                     CopyTree(source, staging);
                     if (!string.Equals(VersionName(staging), Path.GetFileName(destination), StringComparison.Ordinal))
                         throw new IOException("The MCP server source changed during copying; retry installation.");
-                    if (Directory.Exists(destination)) DeleteVersion(destination);
-                    Directory.Move(staging, destination);
+                    if (repair) ReplaceDamaged(staging, destination);
+                    else
+                    {
+                        if (Directory.Exists(destination)) DeleteVersion(destination);
+                        Directory.Move(staging, destination);
+                    }
                 }
                 finally
                 {
@@ -147,6 +157,27 @@ internal sealed class ServerVersionStore
             RemoveEmptyVersions(hadVersions);
             throw;
         }
+    }
+
+    // The junction keeps its target, so only the content changes. Windows refuses to rename a folder whose
+    // files a running server holds open; then nothing has changed yet. The next installation removes a
+    // damaged copy that is left behind (CleanupStagingDirectories).
+    private void ReplaceDamaged(string staging, string destination)
+    {
+        var damaged = destination + ".staging-damaged-" + Guid.NewGuid().ToString("N");
+        try { Directory.Move(destination, damaged); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException("The installed MCP server files are damaged and in use. Close MCP clients and run the installation again.", ex);
+        }
+        try { Directory.Move(staging, destination); }
+        catch
+        {
+            Directory.Move(damaged, destination);
+            throw;
+        }
+        try { DeleteVersion(damaged); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private FileStream AcquireStoreLock()
@@ -271,12 +302,16 @@ internal sealed class ServerVersionStore
         var pending = LegacyIntentPath + ".next";
         if (new FileInfo(pending).LinkTarget != null)
             throw new IOException("The pending legacy MCP migration intent must be a plain file.");
-        using (var file = new FileStream(pending, FileMode.Create, FileAccess.Write, FileShare.None))
-        {
-            JsonSerializer.Serialize(file, path);
-            file.Flush(flushToDisk: true);
-        }
+        WriteToDisk(pending, path);
         File.Move(pending, LegacyIntentPath, overwrite: true);
+    }
+
+    // Flushed before the rename that puts it in effect, so a power loss cannot leave an empty file there.
+    private static void WriteToDisk<T>(string path, T value)
+    {
+        using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        JsonSerializer.Serialize(file, value);
+        file.Flush(flushToDisk: true);
     }
 
     private void CleanupStagingDirectories()
@@ -541,7 +576,7 @@ internal sealed class ServerVersionStore
             throw new IOException("An unfinished MCP activation exists; inspect McpServer.next and state.json.next.");
         try
         {
-            File.WriteAllText(pendingState, JsonSerializer.Serialize(next));
+            WriteToDisk(pendingState, next);
             CreateJunction(pending, next.Current!);
             if (oldTarget != null)
             {
