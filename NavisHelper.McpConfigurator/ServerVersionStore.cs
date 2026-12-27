@@ -52,18 +52,19 @@ internal sealed class ServerVersionStore
         try { state = ReadState(); }
         catch (JsonException) { state = new(CurrentTarget(), null); }
         var copy = !Directory.Exists(destination);
-        var repair = false;
         if (!copy)
         {
             try { VerifyVersion(destination); }
             catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
-                repair = Same(destination, CurrentTarget()) || Same(destination, state.Current) || Same(destination, state.Previous);
                 ValidateVersionPath(destination);
                 copy = true;
             }
         }
-        // A repaired version was there before, so a failed installation must not delete it.
+        // A damaged or missing version that is already in use as current or previous; a failed installation
+        // must not delete it.
+        var repair = copy &&
+            (Same(destination, CurrentTarget()) || Same(destination, state.Current) || Same(destination, state.Previous));
         var created = copy && !repair;
         var migrated = false;
         var reusedLegacy = false;
@@ -170,6 +171,11 @@ internal sealed class ServerVersionStore
     // leaves the version missing, and the next installation copies it again and removes the damaged copy.
     private void ReplaceDamaged(string staging, string destination)
     {
+        if (!Directory.Exists(destination))
+        {
+            Directory.Move(staging, destination);
+            return;
+        }
         var damaged = destination + ".staging-damaged-" + Guid.NewGuid().ToString("N");
         try { Directory.Move(destination, damaged); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

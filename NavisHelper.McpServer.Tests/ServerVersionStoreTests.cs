@@ -230,6 +230,8 @@ public sealed class ServerVersionStoreTests : IDisposable
         var first = Store().Install(source);
         Directory.Move(first.VersionDirectory, first.VersionDirectory + ".staging-damaged-1");
 
+        Assert.False(Store(healthy: false).Install(source).Activated);
+        Assert.False(Directory.Exists(first.VersionDirectory));
         Assert.True(Store().Install(source).Activated);
 
         Assert.Equal("exe A", File.ReadAllText(Path.Combine(Link, Exe)));
