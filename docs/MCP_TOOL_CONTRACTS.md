@@ -3722,7 +3722,9 @@ With `conflictPolicy=overwrite`, set and clash-test transfers never replace a wo
 item with an empty one. When the source has references but none of them is found in
 the target (a static set's items, a search set's explicit or set scope, or either side of
 a clash test), the item is reported as `blocked` with a warning, counts as failed,
-and the existing one stays unchanged. A partial match still overwrites and reports
+and the existing one stays unchanged. A search set whose scope was to come from a later
+set of the same package, which then failed, is restored and reported as `rolled_back`.
+A partial match still overwrites and reports
 the missing references; a source that is empty itself still overwrites. When a dry-run
 index runs out of its budget the outcome is not predicted as `blocked`.
 

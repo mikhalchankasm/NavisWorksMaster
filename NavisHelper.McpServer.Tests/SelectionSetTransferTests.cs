@@ -229,6 +229,27 @@ public sealed class SelectionSetTransferTests
         Assert.Contains("F", warnings[1], StringComparison.Ordinal);
     }
 
+    // #1187: the set a scope waited for may fail to import; the overwritten search set gets its old scope back.
+    [Fact]
+    public void ResolveDeferredScopes_RestoresAnOverwrittenSetWhoseScopeNeverArrived()
+    {
+        var restored = new List<string>();
+        var warnings = new List<string>();
+        var entries = new List<DeferredScopeResolutionEntry<string>>
+        {
+            new() { TargetSet = "old", FullPath = "Old", SourceRelPath = "old", ScopePaths = new() { "failed" }, Overwritten = true },
+            new() { TargetSet = "new", FullPath = "New", SourceRelPath = "new", ScopePaths = new() { "failed" } },
+            new() { TargetSet = "part", FullPath = "Part", SourceRelPath = "part", ScopePaths = new() { "failed", "live" }, Overwritten = true },
+        };
+        TransferImportPartialHelper.ResolveDeferredScopes(entries,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "old", "new", "part", "failed" }, stoppedEarly: false,
+            path => path == "live" ? "live" : null, (_, _) => true,
+            (entry, reason) => { restored.Add(entry.SourceRelPath); warnings.Add(reason); return true; }, _ => { });
+
+        Assert.Equal(new[] { "old" }, restored);
+        Assert.Contains("[failed]", Assert.Single(warnings), StringComparison.Ordinal);
+    }
+
     // #617: an ID condition can match more items than the 32-item sample; the anchor sitting past
     // the cap must still count as a match, otherwise the condition is remapped for nothing.
     [Fact]

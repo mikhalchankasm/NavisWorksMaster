@@ -594,14 +594,14 @@ namespace NavisHelper.Agent.Services
                 ? node.Search.ScopeItems?.Count ?? 0
                 : 0;
             var scopeFound = search.Selection.HasExplicitSelection ? search.Selection.ExplicitSelection.Count : 0;
-            if (deferredSetPaths != null)
+            if (action == "overwrite" && deferredSetPaths != null)
             {
-                // A set later in this package can still resolve the scope; one that is nowhere never will.
+                // A set later in this package can still resolve the scope; the deferred pass rolls back when it does not.
                 scopeCount = deferredSetPaths.Count;
-                scopeFound = deferredSetPaths.Select(SavedViewpointTransferHelper.NormalizeRelativePath).Count(path =>
+                scopeFound = deferredSetPaths.Select(SavedViewpointTransferHelper.NormalizeRelativePath).Any(path =>
                     packageSetPaths.Contains(path) ||
                     FindSelectionSetByPath(document.SelectionSets.RootItem, SavedViewpointTransferHelper.CombinePath(targetFolderPath, path)) != null ||
-                    FindSelectionSetByPath(document.SelectionSets.RootItem, path) != null);
+                    FindSelectionSetByPath(document.SelectionSets.RootItem, path) != null) ? 1 : 0;
             }
             if (action == "overwrite" && TransferOverwriteGuard.LostEverything(
                 scopeCount, scopeFound, response.ItemMatchStats.NotEvaluatedCount - notEvaluatedBefore))
