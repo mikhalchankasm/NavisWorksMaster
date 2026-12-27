@@ -11,9 +11,13 @@ import tempfile
 from scripts.check_source_sizes import (
     CS_LINE_BREAK_RE,
     CS_LINE_LIMIT,
+    LIMIT,
     decode_cs_bytes,
+    extract_tokens,
     is_checked_cs_path,
     read_cs_text,
+    token_matches,
+    tracked_sizes,
 )
 
 GIT_TIMEOUT = 300
@@ -263,6 +267,25 @@ def _adds_mcp_tool_attribute(worktree, base_sha, options, changed, tracked_paths
     return net > 0
 
 
+def _check_file_sizes(worktree, changed, findings):
+    """Report changed files over the stored-size limit that AGENTS.md's list does not cover, as CI does (#1210)."""
+    large = [path for path in sorted(changed)
+             if (worktree / path).is_file() and (worktree / path).stat().st_size > LIMIT]
+    if not large:
+        return
+    _, sizes, problems = tracked_sizes(worktree)
+    if problems:
+        raise GitError(problems[0])
+    tokens, problems = extract_tokens((worktree / 'AGENTS.md').read_text(encoding='utf-8'))
+    if problems:
+        raise ValueError(problems[0])
+    for path in large:
+        # An untracked file counts as it is on disk: too much fails here, too little would fail in CI.
+        size = sizes.get(path, (worktree / path).stat().st_size)
+        if size > LIMIT and not any(token_matches(token, path) for token in tokens):
+            findings.append(f'FILE_TOO_LARGE {path} {size} bytes, limit {LIMIT}')
+
+
 def _counted_files(size_changes, new_tool):
     """Files that count toward the limit, and the guard-required files a stated new tool exempts."""
     exempt = sorted(GUARD_REQUIRED_TOOL_FILES.intersection(size_changes)) if new_tool else []
@@ -315,6 +338,7 @@ def _static_checks(worktree, base, findings, size_exception=None, new_code=False
         findings.append(f'DIFF_TOO_LARGE {files} files {lines} lines')
 
     _check_cs_line_lengths(worktree, base_sha, changed, tracked_paths, findings)
+    _check_file_sizes(worktree, changed, findings)
     before, after = [], []
     for path in sorted(changed):
         if not (path.startswith('NavisHelper.McpServer/') and path.endswith('.cs')):
