@@ -102,6 +102,20 @@ public sealed class AnimatorMeshTests
         Assert.Equal(AnimatorMeshContact.SurfaceContact, mesh.Query(repeated, 0, 0, 0, Budget()));
     }
 
+    // #1191: tessellated CAD geometry has zero-area triangles; one of them used to stop the whole check.
+    [Fact]
+    public void ZeroAreaTrianglesAreSkippedAndCountedWithoutChangingContacts()
+    {
+        double[] point = [5, 5, 5, 5, 5, 5, 5, 5, 5], line = [0, 0, 9, 1, 1, 9, 2, 2, 9];
+        var plain = Mesh(Face);
+        var mixed = Mesh([.. point, .. Face, .. line]);
+        Assert.Equal(0, plain.SkippedTriangleCount);
+        Assert.Equal(2, mixed.SkippedTriangleCount);
+        foreach (var z in new[] { 0d, 0.5, 5, 9 })
+            Assert.Equal(plain.Query(Mesh(Face), 0, 0, z, Budget()), mixed.Query(Mesh(Face), 0, 0, z, Budget()));
+        Assert.Throws<ArgumentException>(() => Mesh([.. point, .. line]));
+    }
+
     [Fact]
     public void InvalidAndUnsupportedInputsNeverProduceAContactResult()
     {

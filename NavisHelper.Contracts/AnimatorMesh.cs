@@ -67,6 +67,9 @@ namespace NavisHelper.Agent.Contracts
         private readonly Triangle[] triangles;
         private readonly Node root;
 
+        /// <summary>Zero-area triangles of the source mesh. They have no surface, so they take no part in contacts.</summary>
+        public int SkippedTriangleCount { get; }
+
         public AnimatorMesh(double[] worldVertices, WorkBudget budget)
         {
             if (budget == null) throw new ArgumentNullException(nameof(budget));
@@ -75,6 +78,7 @@ namespace NavisHelper.Agent.Contracts
             if (worldVertices.Length == 0 || worldVertices.Length % 9 != 0 || worldVertices.Length / 9 > MaxTriangles)
                 throw new ArgumentException("Expected 1 to 8192 flattened triangles.", nameof(worldVertices));
             triangles = new Triangle[worldVertices.Length / 9];
+            var kept = 0;
             for (var i = 0; i < triangles.Length; i++)
             {
                 budget.Spend();
@@ -85,15 +89,18 @@ namespace NavisHelper.Agent.Contracts
                 a.Validate(); b.Validate(); c.Validate();
                 var normal = (b - a).Cross(c - a);
                 var length = normal.Length;
-                if (length == 0) throw new ArgumentException("Degenerate mesh triangle.", nameof(worldVertices));
+                if (length == 0) continue;
                 var longest = Math.Max((b - a).Length, Math.Max((c - a).Length, (c - b).Length));
                 // Cross-product error grows with edge length squared. Reject faces whose normal can
                 // amplify double roundoff beyond the contact tolerance over the span of the triangle.
                 var margin = 32 * 2.2204460492503131e-16 * longest * longest / Tolerance;
                 if (length / longest <= Tolerance + margin) throw new NotSupportedException("Triangle altitude is below numerical resolution.");
-                triangles[i] = new Triangle { A = a, B = b, C = c, Normal = normal / length };
+                triangles[kept++] = new Triangle { A = a, B = b, C = c, Normal = normal / length };
             }
-            root = Build(0, triangles.Length, budget);
+            if (kept == 0) throw new ArgumentException("The mesh has only zero-area triangles.", nameof(worldVertices));
+            SkippedTriangleCount = triangles.Length - kept;
+            Array.Resize(ref triangles, kept);
+            root = Build(0, kept, budget);
         }
 
         private Node Build(int start, int count, WorkBudget budget)

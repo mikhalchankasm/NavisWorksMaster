@@ -191,11 +191,11 @@ namespace NavisHelper.Agent.Services
                     }
                     else
                     {
-                        var targetName = (spec.TestName ?? string.Empty).Trim();
-                        test = tests.FirstOrDefault(t => string.Equals(t.DisplayName, targetName, StringComparison.OrdinalIgnoreCase))
-                            ?? tests.FirstOrDefault(t => (t.DisplayName ?? string.Empty).IndexOf(targetName, StringComparison.OrdinalIgnoreCase) >= 0);
-                        if (test == null)
-                            throw new AgentCommandException(ErrorCodes.CommandFailed, "Clash test not found: " + targetName);
+                        string nameError;
+                        var position = ClashTestNameSelector.Resolve(tests.Select(t => t.DisplayName).ToList(), spec.TestName, out nameError);
+                        if (position < 0)
+                            throw new AgentCommandException(ErrorCodes.CommandFailed, nameError);
+                        test = tests[position];
                         testIndex = GetClashTestIndex(tests, test);
                     }
                 }

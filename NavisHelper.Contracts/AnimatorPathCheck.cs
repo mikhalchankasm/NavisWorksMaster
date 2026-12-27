@@ -26,6 +26,8 @@ namespace NavisHelper.Agent.Contracts
         public string[] StationaryPaths { get; set; }
         public int PairCount { get; set; }
         public int TriangleCount { get; set; }
+        /// <summary>Zero-area triangles left out of the check; TriangleCount includes them.</summary>
+        public int SkippedTriangleCount { get; set; }
         public List<AnimatorPathSample> Samples { get; set; } = new List<AnimatorPathSample>();
         public bool Complete { get; set; }
         public bool Restored { get; set; }
@@ -73,10 +75,20 @@ namespace NavisHelper.Agent.Contracts
             if (vertices.Any(v => v == null || v.Length < 9 || v.Length % 9 != 0 || v.Length > 8192 * 9) ||
                 vertices.Sum(v => (long)v.Length / 9) > 32768) throw new ArgumentException("Unsupported or excessive triangle coverage.");
             _steps = steps;
-            _moving = movingVertices.Select(v => new AnimatorMesh(v, _budget)).ToArray();
-            _stationary = stationaryVertices.Select(v => new AnimatorMesh(v, _budget)).ToArray();
+            _moving = BuildMeshes(moving, movingVertices);
+            _stationary = BuildMeshes(stationary, stationaryVertices);
             _result = new AnimatorPathResult { MovingPaths = moving.ToArray(), StationaryPaths = stationary.ToArray(),
-                PairCount = moving.Length * stationary.Length, TriangleCount = vertices.Sum(v => v.Length / 9) };
+                PairCount = moving.Length * stationary.Length, TriangleCount = vertices.Sum(v => v.Length / 9),
+                SkippedTriangleCount = _moving.Concat(_stationary).Sum(mesh => mesh.SkippedTriangleCount) };
+        }
+        private AnimatorMesh[] BuildMeshes(string[] paths, double[][] vertices)
+        {
+            return paths.Select((path, i) =>
+            {
+                try { return new AnimatorMesh(vertices[i], _budget); }
+                catch (ArgumentException ex) { throw new ArgumentException("Geometry item " + path + ": " + ex.Message, ex); }
+                catch (NotSupportedException ex) { throw new NotSupportedException("Geometry item " + path + ": " + ex.Message, ex); }
+            }).ToArray();
         }
         public void Sample(AnimatorPlaySample measured)
         {

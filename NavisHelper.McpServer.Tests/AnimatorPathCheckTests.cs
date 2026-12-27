@@ -37,6 +37,15 @@ public sealed class AnimatorPathCheckTests
         Assert.Contains("triangle_surface_contact", evidence.Method); Assert.Contains("discrete_samples_only", evidence.Coverage);
     }
     [Fact]
+    public void SkippedTrianglesAreCountedAndAnUnusableItemIsNamed()
+    {
+        var evidence = Run(Check(Wall(3.25).Concat(new double[9]).ToArray()), t => 3 * t).PathCheck;
+        Assert.Equal(1, evidence.SkippedTriangleCount); Assert.Equal(3, evidence.TriangleCount);
+        Assert.Single(evidence.Samples[1].Intersections);
+        Assert.Contains("0/2", Assert.Throws<ArgumentException>(() => Check(new double[9])).Message);
+        Assert.Contains("0/2", Assert.Throws<NotSupportedException>(() => Check(new double[] { 0, 0, 0, 1, 0, 0, 1, 1e-8, 0 })).Message);
+    }
+    [Fact]
     public void ClearPathHasCompleteCoverageWithoutContactsOrCandidates()
     {
         var evidence = Run(Check(Wall(20.25)), t => 3 * t).PathCheck;
