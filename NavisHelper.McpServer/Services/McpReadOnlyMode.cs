@@ -38,17 +38,37 @@ internal sealed class McpReadOnlyMode
     /// Either the switch or the variable turns the mode on. A value that is neither yes nor no stops the
     /// server: a typo must not leave a session writable that its owner believes is read-only (#1190).
     /// </summary>
-    internal static bool Parse(string[] args, string environmentValue)
+    internal static bool Parse(string[] args, string environmentValue) => Parse(args, environmentValue, out _);
+
+    /// <summary>
+    /// The value may follow the switch as its own argument (#1220): the next argument is the value unless
+    /// it is an option itself. The other arguments are returned for the host configuration.
+    /// </summary>
+    internal static bool Parse(string[] args, string environmentValue, out string[] otherArguments)
     {
         var enabled = ParseValue(environmentValue, EnvironmentVariableName, whenEmpty: false);
-        foreach (var argument in (args ?? Array.Empty<string>()).Where(IsSwitch))
+        var others = new List<string>();
+        args ??= Array.Empty<string>();
+        for (var index = 0; index < args.Length; index++)
         {
+            var argument = args[index];
+            if (!IsSwitch(argument))
+            {
+                others.Add(argument);
+                continue;
+            }
             var match = Argument.Match(argument.Trim());
             var name = match.Groups["name"].Value;
             if (!string.Equals(name, CommandLineSwitch, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Unknown argument '" + name + "'. Did you mean " + CommandLineSwitch + "?");
-            enabled |= match.Groups["separator"].Length == 0 || ParseValue(match.Groups["value"].Value, CommandLineSwitch, whenEmpty: null);
+            if (match.Groups["separator"].Length > 0)
+                enabled |= ParseValue(match.Groups["value"].Value, CommandLineSwitch, whenEmpty: null);
+            else if (index + 1 < args.Length && !IsOption(args[index + 1]))
+                enabled |= ParseValue(args[++index], CommandLineSwitch, whenEmpty: null);
+            else
+                enabled = true;
         }
+        otherArguments = others.ToArray();
         return enabled;
     }
 
@@ -61,6 +81,8 @@ internal sealed class McpReadOnlyMode
         name = name.TrimStart('/').Replace("-", string.Empty).Replace("_", string.Empty);
         return string.Equals(name, "readonly", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool IsOption(string argument) => (argument ?? string.Empty).TrimStart() is ['-' or '/', ..];
 
     private static bool ParseValue(string value, string source, bool? whenEmpty) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
     {

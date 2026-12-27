@@ -5,6 +5,8 @@ This guide is for MCP clients such as Claude Code. It describes the safe default
 For exact input/output fields of Clash Detective MCP tools, see [MCP_TOOL_CONTRACTS.md](MCP_TOOL_CONTRACTS.md).
 
 Pass `--read-only` in the client's MCP server configuration to hide and refuse tools that can change state.
+A value is optional: `--read-only=false`, or `false` as the next argument (`["--read-only", "false"]`), leaves
+the tools available. `NAVISHELPER_MCP_READ_ONLY=true` still turns the mode on.
 An unclear value, such as `--read-only=ture`, stops the server with a message on stderr instead of leaving it writable.
 
 For navigation, preview `required_items(operation="set")` or `operation="clear"` on the selection.

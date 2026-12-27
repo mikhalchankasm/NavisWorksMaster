@@ -44,9 +44,40 @@ public sealed class McpReadOnlyModeTests
     public void TheSwitchAcceptsAValue(string argument, bool expected) =>
         Assert.Equal(expected, McpReadOnlyMode.Parse(new[] { argument }, null));
 
+    [Theory]
+    [InlineData("--read-only=false")]
+    [InlineData("--read-only", "false")]
+    public void ASwitchTurnedOffDoesNotOverrideTheVariable(params string[] args) =>
+        Assert.True(McpReadOnlyMode.Parse(args, "1"));
+
+    // #1220: a shell passes "--read-only false" as two arguments; the second one used to be ignored.
+    [Theory]
+    [InlineData(false, "--read-only", "false")]
+    [InlineData(false, "--read-only", " Off ")]
+    [InlineData(false, "--tools=core", "--read-only", "0", "--urls=x")]
+    [InlineData(true, "--read-only", "true")]
+    [InlineData(true, "--read-only", "--tools=core")]
+    [InlineData(true, "--read-only", "/urls=x")]
+    [InlineData(true, "--read-only", "--read-only", "false")]
+    [InlineData(true, "--read-only=true", "--read-only", "false")]
+    public void TheValueMayBeASeparateArgument(bool expected, params string[] args) =>
+        Assert.Equal(expected, McpReadOnlyMode.Parse(args, null));
+
     [Fact]
-    public void ASwitchTurnedOffDoesNotOverrideTheVariable() =>
-        Assert.True(McpReadOnlyMode.Parse(new[] { "--read-only=false" }, "1"));
+    public void TheHostGetsNeitherTheSwitchNorItsValue()
+    {
+        McpReadOnlyMode.Parse(new[] { "--a=1", "--read-only", "false", "--tools=core", "--read-only", "--b", "2" }, null, out var others);
+        Assert.Equal(new[] { "--a=1", "--tools=core", "--b", "2" }, others);
+    }
+
+    [Theory]
+    [InlineData("ture")]
+    [InlineData("")]
+    [InlineData("=false")]
+    [InlineData("core")]
+    public void AnUnclearSeparateValueStopsTheServer(string value) =>
+        Assert.Contains("--read-only", Assert.Throws<InvalidOperationException>(
+            () => McpReadOnlyMode.Parse(new[] { "--read-only", value }, null)).Message, StringComparison.Ordinal);
 
     [Theory]
     [InlineData("--read-only=ture", null, "--read-only")]
