@@ -89,6 +89,7 @@ background:
 | MCP tool input/output fields | [docs/MCP_TOOL_CONTRACTS.md](docs/MCP_TOOL_CONTRACTS.md) |
 | how an MCP client should drive the tools | [docs/MCP_CLIENT_GUIDE.md](docs/MCP_CLIENT_GUIDE.md) |
 | PR review gate, `@codex review`, curator scripts | [docs/REVIEW_POLICY.md](docs/REVIEW_POLICY.md) |
+| cutting a release, its tests and file sizes | [docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md) |
 
 ## 3. Running a task
 

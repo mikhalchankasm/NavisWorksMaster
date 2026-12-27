@@ -1,14 +1,17 @@
 """Unit tests for ported Avox curator scripts under scripts/curator/."""
 
+import hashlib
 import json
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
+from scripts import check_release_assets
 from scripts.curator import cleanup_merged_branches, pr_merge, pre_pr_check, service_pr
 
 HEAD = "f" * 40
@@ -223,6 +226,49 @@ class ServicePrTests(unittest.TestCase):
         )
         with self.assertRaises(service_pr.NotService):
             service_pr.classify(diff, {"docs/releases/v2.27.0.0.md": 10})
+
+
+class ReleaseAssetsTests(unittest.TestCase):
+    VERSION, COMMIT = "9.8.7.6", "a" * 40
+
+    def problems(self, change=None, extra=None, sizes=None):
+        """Problems found in a small consistent release after `change(folder, names)`."""
+        names = check_release_assets.asset_names(self.VERSION)
+        plugin = {f"NavisHelper.bundle/Contents/{index}.dll": b"plugin %d" % index for index in range(12)}
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            with zipfile.ZipFile(folder / names["zip"], "w") as archive:
+                archive.writestr("manifest.json", json.dumps({"source": {"commit": self.COMMIT, "worktree_clean": True}}))
+                for path, data in {**plugin, **(extra or {})}.items():
+                    archive.writestr(path, data)
+            with zipfile.ZipFile(folder / names["mcpb"], "w") as extension:
+                extension.writestr("manifest.json", json.dumps({"version": "9.8.7+6"}))
+            (folder / names["exe"]).write_bytes(b"setup")
+            (folder / check_release_assets.RECEIPT).write_text(json.dumps({
+                "source_commit": self.COMMIT, "fixture": False,
+                "files": {path: hashlib.sha256(data).hexdigest().upper() for path, data in plugin.items()},
+            }), encoding="utf-8")
+            (folder / check_release_assets.SUMS).write_text(
+                check_release_assets.sums_text(folder, self.VERSION), encoding="utf-8")
+            if change:
+                change(folder, names)
+            ranges = sizes or {kind: (0, 1) for kind in names}
+            with mock.patch.object(check_release_assets, "SIZE_RANGES", ranges):
+                return check_release_assets.check(folder, self.VERSION, self.COMMIT)
+
+    def test_accepts_a_consistent_release_and_names_each_defect(self):
+        self.assertEqual(self.problems(), [])
+        other_build = {"NavisHelper.bundle/Contents/3.dll": b"another build"}
+        cases = {
+            "missing": self.problems(lambda folder, names: (folder / names["exe"]).unlink()),
+            "SHA256SUMS.txt does not match": self.problems(lambda folder, names: (folder / names["exe"]).write_bytes(b"x")),
+            "contains debug symbols": self.problems(extra={"NavisHelper.pdb": b"x"}),
+            "MiB, expected 1-2": self.problems(sizes={"mcpb": (0, 1), "zip": (0, 1), "exe": (1, 2)}),
+            "differs from release-receipt.json": self.problems(extra=other_build),
+        }
+        for expected, problems in cases.items():
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn(expected, problems[0])
 
 
 class PrMergeAndCleanupTests(unittest.TestCase):
