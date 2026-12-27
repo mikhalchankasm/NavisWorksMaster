@@ -110,9 +110,9 @@ namespace NavisHelper.Agent.Services
             var byPair = snapshots
                 .GroupBy(snapshot => snapshot.PairKey ?? string.Empty, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.OrdinalIgnoreCase);
-            var matchedSnapshots = new Dictionary<ClashResult, ResultSnapshot>();
+            var matchedSnapshots = new List<MatchedResult>();
             var maxDistance = Math.Max(1e-9, SectionBoxHelper.MmToDocUnits(MatchToleranceMm));
-            foreach (var pair in ClashWorkflowService.EnumerateResults(test).GroupBy(BuildPairKey, StringComparer.OrdinalIgnoreCase))
+            foreach (var pair in PlacedResults(test).GroupBy(placed => BuildPairKey(placed.Result), StringComparer.OrdinalIgnoreCase))
             {
                 List<ResultSnapshot> candidates;
                 if (!byPair.TryGetValue(pair.Key, out candidates))
@@ -120,16 +120,21 @@ namespace NavisHelper.Agent.Services
                 var results = pair.ToList();
                 var olds = candidates.Select(snapshot => snapshot.X.HasValue && snapshot.Y.HasValue && snapshot.Z.HasValue
                     ? (RerunPoint?)new RerunPoint(snapshot.X.Value, snapshot.Y.Value, snapshot.Z.Value) : null).ToList();
-                var news = results.Select(result => result.Center == null
-                    ? (RerunPoint?)null : new RerunPoint(result.Center.X, result.Center.Y, result.Center.Z)).ToList();
+                var news = results.Select(placed => placed.Result.Center == null ? (RerunPoint?)null
+                    : new RerunPoint(placed.Result.Center.X, placed.Result.Center.Y, placed.Result.Center.Z)).ToList();
                 var matches = ClashRerunResultMatcher.Match(olds, news, maxDistance);
                 for (var i = 0; i < matches.Length; i++)
-                    if (matches[i] >= 0) matchedSnapshots.Add(results[i], candidates[matches[i]]);
+                {
+                    if (matches[i] < 0)
+                        continue;
+                    results[i].Snapshot = candidates[matches[i]];
+                    matchedSnapshots.Add(results[i]);
+                }
             }
             foreach (var match in matchedSnapshots)
             {
-                var result = match.Key;
-                var snapshot = match.Value;
+                var result = match.Result;
+                var snapshot = match.Snapshot;
                 if (ClashRerunPreservationRules.ShouldRestoreStatus(snapshot.Status.ToString(), result.Status.ToString()))
                     ClashWorkflowService.EditStatus(testsData, result, snapshot.Status);
                 if (!string.IsNullOrWhiteSpace(snapshot.AssignedTo))
@@ -144,24 +149,11 @@ namespace NavisHelper.Agent.Services
         // Navisworks normally keeps a rerun result in its group; only results that left it are put back.
         private static void RestoreGroups(
             DocumentClashTests testsData, ClashTest test, IReadOnlyList<ClashRerunGroupIdentity> savedGroups,
-            IDictionary<ClashResult, ResultSnapshot> matchedSnapshots)
+            IEnumerable<MatchedResult> matchedSnapshots)
         {
-            var groups = TopGroups(test);
-            var currentGroups = new Dictionary<Guid, int>();
-            for (var i = 0; i < groups.Count; i++)
-                foreach (var guid in ClashWorkflowService.EnumerateResults(groups[i]).Select(SafeGuid).Where(guid => guid != Guid.Empty))
-                    currentGroups[guid] = i;
-
-            var moves = new List<Tuple<ClashResult, ClashRerunPlacement>>();
-            foreach (var match in matchedSnapshots.Where(match => match.Value.TopGroup != NoGroup))
-            {
-                int current;
-                if (!currentGroups.TryGetValue(SafeGuid(match.Key), out current))
-                    current = NoGroup;
-                moves.Add(Tuple.Create(match.Key, new ClashRerunPlacement(match.Value.TopGroup, current)));
-            }
-
-            var index = new ClashRerunGroupIndex(savedGroups, groups.Select(Identify).ToList(), moves.Select(move => move.Item2));
+            var moves = matchedSnapshots.Where(match => match.Snapshot.TopGroup != NoGroup)
+                .Select(match => Tuple.Create(match.Result, new ClashRerunPlacement(match.Snapshot.TopGroup, match.CurrentGroup))).ToList();
+            var index = new ClashRerunGroupIndex(savedGroups, TopGroups(test).Select(Identify).ToList(), moves.Select(move => move.Item2));
             var existing = new Dictionary<int, List<ClashResult>>();
             var missing = new Dictionary<int, List<ClashResult>>();
             foreach (var move in moves)
@@ -191,6 +183,24 @@ namespace NavisHelper.Agent.Services
             if (!map.TryGetValue(key, out results))
                 map.Add(key, results = new List<ClashResult>());
             results.Add(result);
+        }
+
+        // Results may have no GUID, so each one's group is noted while walking the test, not looked up later.
+        private static IEnumerable<MatchedResult> PlacedResults(ClashTest test)
+        {
+            var group = NoGroup;
+            foreach (SavedItem child in test.Children)
+            {
+                var result = child as ClashResult;
+                if (result != null)
+                    yield return new MatchedResult { Result = result, CurrentGroup = NoGroup };
+                var resultGroup = child as ClashResultGroup;
+                if (resultGroup == null)
+                    continue;
+                group++;
+                foreach (var nested in ClashWorkflowService.EnumerateResults(resultGroup))
+                    yield return new MatchedResult { Result = nested, CurrentGroup = group };
+            }
         }
 
         private static List<ClashResultGroup> TopGroups(ClashTest test) => test.Children.OfType<ClashResultGroup>().ToList();
@@ -302,6 +312,13 @@ namespace NavisHelper.Agent.Services
         {
             try { return item == null ? Guid.Empty : item.Guid; }
             catch { return Guid.Empty; }
+        }
+
+        private sealed class MatchedResult
+        {
+            public ClashResult Result;
+            public int CurrentGroup;
+            public ResultSnapshot Snapshot;
         }
 
         private sealed class ResultSnapshot
