@@ -1,0 +1,93 @@
+using System;
+using System.Globalization;
+using System.IO;
+using NavisHelper.Agent.Contracts;
+using Xunit;
+
+namespace NavisHelper.McpServer.Tests;
+
+// #1186: "2,5" was read as 25 because the invariant comma groups thousands.
+public sealed class FindItemsPropertyNumberParserTests
+{
+    [Theory]
+    [InlineData("2,5", 2.5)]
+    [InlineData("2.5", 2.5)]
+    [InlineData("0,25", 0.25)]
+    [InlineData("-1,5", -1.5)]
+    [InlineData("\u22121,5", -1.5)]
+    [InlineData(" 12 ", 12)]
+    [InlineData(",5", 0.5)]
+    [InlineData("5.", 5)]
+    [InlineData("0,250", 0.25)]
+    [InlineData("12,3456", 12.3456)]
+    [InlineData("1 234,5", 1234.5)]
+    [InlineData("1\u00A0234\u00A0567", 1234567)]
+    [InlineData("1,234.5", 1234.5)]
+    [InlineData("1.234,5", 1234.5)]
+    [InlineData("1,234,567", 1234567)]
+    [InlineData("1,5e3", 1500)]
+    public void ANumberMeansTheSameInEveryCulture(string text, double expected)
+    {
+        foreach (var culture in new[] { "ru-RU", "en-US", "de-DE", "" })
+        {
+            Assert.True(PropertyNumberParser.TryParse(text, CultureInfo.GetCultureInfo(culture), out var value), culture);
+            Assert.Equal(expected, value, 9);
+        }
+    }
+
+    // The one ambiguous form follows the machine's own way of writing numbers.
+    [Theory]
+    [InlineData("ru-RU", 1.234)]
+    [InlineData("de-DE", 1.234)]
+    [InlineData("en-US", 1234)]
+    public void ASingleCommaBeforeThreeDigitsFollowsTheCulture(string culture, double expected)
+    {
+        Assert.True(PropertyNumberParser.TryParse("1,234", CultureInfo.GetCultureInfo(culture), out var typed));
+        Assert.True(PropertyNumberParser.TryParseDisplayed("1,234 mm", CultureInfo.GetCultureInfo(culture), out var shown));
+        Assert.Equal(expected, typed, 9);
+        Assert.Equal(expected, shown, 9);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData(null)]
+    [InlineData("2,5 mm")]
+    [InlineData("DN50")]
+    [InlineData("1,2,3")]
+    [InlineData("1,23,456.7")]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData("1e999")]
+    public void TextThatIsNotOneNumberIsRefused(string? text) =>
+        Assert.False(PropertyNumberParser.TryParse(text, CultureInfo.InvariantCulture, out _));
+
+    [Theory]
+    [InlineData("2,5", 2.5)]
+    [InlineData("2,5 мм", 2.5)]
+    [InlineData("1 234,5 м²", 1234.5)]
+    [InlineData("12 345 m2", 12345)]
+    [InlineData("DN 50", 50)]
+    [InlineData("57x3,5", 57)]
+    [InlineData("-0,25 m", -0.25)]
+    [InlineData("50 100x200", 50)]
+    public void ADisplayedValueMayCarryAUnit(string text, double expected)
+    {
+        Assert.True(PropertyNumberParser.TryParseDisplayed(text, CultureInfo.GetCultureInfo("ru-RU"), out var value));
+        Assert.Equal(expected, value, 9);
+    }
+
+    [Fact]
+    public void TheHostHasNoOtherDecimalParser()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root != null && !File.Exists(Path.Combine(root.FullName, "NavisHelper.sln")))
+            root = root.Parent;
+        foreach (var name in new[] { "SearchService.Execution.cs", "SearchService.Rules.cs", "SelectionSetSearchBuilder.cs" })
+        {
+            var source = File.ReadAllText(Path.Combine(root!.FullName, "NavisHelper", "Agent", "Services", name));
+            Assert.DoesNotContain("AllowThousands", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("double.TryParse(", source, StringComparison.Ordinal);
+        }
+    }
+}

@@ -219,7 +219,7 @@ namespace NavisHelper.Agent.Services
 
             double doubleValue;
             if (string.Equals(dataType, "double", StringComparison.Ordinal) &&
-                double.TryParse(NormalizeInvariantDecimal(condition == null ? null : condition.Value), NumberStyles.Float, CultureInfo.InvariantCulture, out doubleValue))
+                PropertyNumberParser.TryParse(condition == null ? null : condition.Value, CultureInfo.CurrentCulture, out doubleValue))
             {
                 variant = VariantData.FromDouble(doubleValue);
                 return true;
@@ -242,14 +242,6 @@ namespace NavisHelper.Agent.Services
             }
 
             return false;
-        }
-
-        private static string NormalizeInvariantDecimal(string value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                return value;
-            var normalized = value.Trim();
-            return normalized.IndexOf('.') < 0 ? normalized.Replace(',', '.') : normalized;
         }
 
         private static bool ShouldIgnoreStringValueCase(VariantData variant)

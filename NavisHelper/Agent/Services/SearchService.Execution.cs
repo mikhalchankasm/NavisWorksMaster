@@ -814,24 +814,24 @@ namespace NavisHelper.Agent.Services
             {
                 int expected;
                 long actual;
-                if (TryParseInt32(condition.Value, out expected) &&
-                    TryGetIntegralValue(variant, out actual))
+                var parsed = TryParseInt32(condition.Value, out expected);
+                if (parsed && TryGetIntegralValue(variant, out actual))
                     return actual == expected;
 
                 bool matched;
-                if (TryMatchDisplayNumericValue(GetPropertyDisplayValue(property), expected, out matched))
+                if (parsed && TryMatchDisplayNumericValue(GetPropertyDisplayValue(property), expected, out matched))
                     return matched;
             }
             else if (string.Equals(dataType, "double", StringComparison.Ordinal))
             {
                 double expected;
                 double actual;
-                if (TryParseDouble(condition.Value, out expected) &&
-                    TryGetDoubleValue(variant, out actual))
+                var parsed = TryParseDouble(condition.Value, out expected);
+                if (parsed && TryGetDoubleValue(variant, out actual))
                     return Math.Abs(actual - expected) < 0.0000001d;
 
                 bool matched;
-                if (TryMatchDisplayNumericValue(GetPropertyDisplayValue(property), expected, out matched))
+                if (parsed && TryMatchDisplayNumericValue(GetPropertyDisplayValue(property), expected, out matched))
                     return matched;
             }
             else if (string.Equals(dataType, "bool", StringComparison.Ordinal))
@@ -1188,34 +1188,12 @@ namespace NavisHelper.Agent.Services
 
         private static bool TryParseDouble(string value, out double result)
         {
-            return double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out result) ||
-                   double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out result);
+            return PropertyNumberParser.TryParse(value, CultureInfo.CurrentCulture, out result);
         }
 
         private static bool TryGetNumericValueFromDisplayString(string value, out double result)
         {
-            result = 0;
-            if (string.IsNullOrWhiteSpace(value))
-                return false;
-
-            var trimmed = value.Trim();
-            if (double.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out result) ||
-                double.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out result))
-                return true;
-
-            var compact = trimmed.Replace(" ", string.Empty);
-            if (double.TryParse(compact, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out result) ||
-                double.TryParse(compact, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out result))
-                return true;
-
-            var match = Regex.Match(trimmed, @"-?\d+(?:[.,]\d+)?");
-            if (!match.Success)
-                return false;
-
-            var numericToken = match.Value;
-            return double.TryParse(numericToken, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out result) ||
-                   double.TryParse(numericToken, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out result) ||
-                   double.TryParse(numericToken.Replace(',', '.'), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out result);
+            return PropertyNumberParser.TryParseDisplayed(value, CultureInfo.CurrentCulture, out result);
         }
 
         private static bool TryParseBoolean(string value, out bool result)
