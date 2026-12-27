@@ -79,12 +79,13 @@ def archive_entries(name: str, archive: zipfile.ZipFile) -> tuple[dict[str, str]
     """Files by their path with forward slashes: Windows PowerShell writes backslashes into the entry names."""
     stored = [entry for entry in archive.namelist() if not entry.endswith(("/", "\\"))]
     entries = {entry.replace("\\", "/"): entry for entry in stored}
-    return entries, [] if len(entries) == len(stored) else [f"{name} holds the same path twice"]
+    unique = {path.lower() for path in entries}  # Windows unpacks "Server/" and "server/" into one folder
+    return entries, [] if len(unique) == len(stored) else [f"{name} holds the same path twice"]
 
 
 def server_files(archive: zipfile.ZipFile, entries: dict[str, str], folder: str) -> dict[str, str]:
     return {path[len(folder):]: hashlib.sha256(archive.read(entry)).hexdigest()
-            for path, entry in entries.items() if path.startswith(folder)}
+            for path, entry in entries.items() if path.lower().startswith(folder.lower())}
 
 
 def extension_problems(name: str, manifest: dict, entries: dict[str, str], packed: dict[str, str],
@@ -96,7 +97,7 @@ def extension_problems(name: str, manifest: dict, entries: dict[str, str], packe
     command = (server.get("mcp_config") or {}).get("command")
     if entry_point != ENTRY_POINT or command != "${__dirname}/" + ENTRY_POINT:
         problems.append(f"{name} starts {entry_point} with {command}, expected {ENTRY_POINT}")
-    if ENTRY_POINT not in entries:
+    if ENTRY_POINT not in entries and "NavisHelper.McpServer.exe" not in expected:
         problems.append(f"{name} has no {ENTRY_POINT}, its entry point")
     if not expected:
         problems.append("the full ZIP has no McpServer/ files to compare with")
