@@ -47,18 +47,25 @@ internal sealed class ServerVersionStore
         EnsurePlainDirectory(_root);
         EnsurePlainDirectory(_versions);
         var hadVersions = Directory.Exists(_versions);
-        var state = ReadState();
-        var created = !Directory.Exists(destination);
-        if (!created)
+        State state;
+        // An unreadable state only loses the rollback slot; the junction still names the current version.
+        try { state = ReadState(); }
+        catch (JsonException) { state = new(CurrentTarget(), null); }
+        var copy = !Directory.Exists(destination);
+        if (!copy)
         {
             try { VerifyVersion(destination); }
             catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
-                if (Same(destination, CurrentTarget()) || Same(destination, state.Current) || Same(destination, state.Previous)) throw;
                 ValidateVersionPath(destination);
-                created = true;
+                copy = true;
             }
         }
+        // A damaged or missing version that is already in use as current or previous; a failed installation
+        // must not delete it.
+        var repair = copy &&
+            (Same(destination, CurrentTarget()) || Same(destination, state.Current) || Same(destination, state.Previous));
+        var created = copy && !repair;
         var migrated = false;
         var reusedLegacy = false;
         string? legacy = null;
@@ -66,7 +73,7 @@ internal sealed class ServerVersionStore
         try
         {
             Directory.CreateDirectory(_versions);
-            if (created)
+            if (copy)
             {
                 var staging = destination + ".staging-" + Guid.NewGuid().ToString("N");
                 try
@@ -74,8 +81,18 @@ internal sealed class ServerVersionStore
                     CopyTree(source, staging);
                     if (!string.Equals(VersionName(staging), Path.GetFileName(destination), StringComparison.Ordinal))
                         throw new IOException("The MCP server source changed during copying; retry installation.");
-                    if (Directory.Exists(destination)) DeleteVersion(destination);
-                    Directory.Move(staging, destination);
+                    if (repair)
+                    {
+                        // Clients see the repaired folder at once, so its replacement is checked before the swap.
+                        if (!_healthCheck(Path.Combine(staging, Server + ".exe")))
+                            return new(false, destination, CurrentTarget() ?? state.Current);
+                        ReplaceDamaged(staging, destination);
+                    }
+                    else
+                    {
+                        if (Directory.Exists(destination)) DeleteVersion(destination);
+                        Directory.Move(staging, destination);
+                    }
                 }
                 finally
                 {
@@ -85,7 +102,7 @@ internal sealed class ServerVersionStore
             else
                 EnsurePlainDirectory(destination);
             var previous = CurrentTarget() ?? state.Current;
-            if (!_healthCheck(Path.Combine(destination, Server + ".exe")))
+            if (!repair && !_healthCheck(Path.Combine(destination, Server + ".exe")))
             {
                 if (created) DeleteVersion(destination);
                 RemoveEmptyVersions(hadVersions);
@@ -147,6 +164,33 @@ internal sealed class ServerVersionStore
             RemoveEmptyVersions(hadVersions);
             throw;
         }
+    }
+
+    // The junction keeps its target, so only the content changes. Windows refuses to rename a folder whose
+    // files a running server holds open; then nothing has changed yet. An interruption between the two moves
+    // leaves the version missing, and the next installation copies it again and removes the damaged copy.
+    private void ReplaceDamaged(string staging, string destination)
+    {
+        if (!Directory.Exists(destination))
+        {
+            Directory.Move(staging, destination);
+            return;
+        }
+        var damaged = destination + ".staging-damaged-" + Guid.NewGuid().ToString("N");
+        try { Directory.Move(destination, damaged); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException("The installed MCP server files are damaged and could not be replaced. " +
+                "Close MCP clients and run the installation again. " + ex.Message, ex);
+        }
+        try { Directory.Move(staging, destination); }
+        catch
+        {
+            Directory.Move(damaged, destination);
+            throw;
+        }
+        try { DeleteVersion(damaged); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private FileStream AcquireStoreLock()
@@ -271,12 +315,16 @@ internal sealed class ServerVersionStore
         var pending = LegacyIntentPath + ".next";
         if (new FileInfo(pending).LinkTarget != null)
             throw new IOException("The pending legacy MCP migration intent must be a plain file.");
-        using (var file = new FileStream(pending, FileMode.Create, FileAccess.Write, FileShare.None))
-        {
-            JsonSerializer.Serialize(file, path);
-            file.Flush(flushToDisk: true);
-        }
+        WriteToDisk(pending, path);
         File.Move(pending, LegacyIntentPath, overwrite: true);
+    }
+
+    // Flushed before the rename that puts it in effect, so a power loss cannot leave an empty file there.
+    private static void WriteToDisk<T>(string path, T value)
+    {
+        using var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        JsonSerializer.Serialize(file, value);
+        file.Flush(flushToDisk: true);
     }
 
     private void CleanupStagingDirectories()
@@ -541,7 +589,7 @@ internal sealed class ServerVersionStore
             throw new IOException("An unfinished MCP activation exists; inspect McpServer.next and state.json.next.");
         try
         {
-            File.WriteAllText(pendingState, JsonSerializer.Serialize(next));
+            WriteToDisk(pendingState, next);
             CreateJunction(pending, next.Current!);
             if (oldTarget != null)
             {

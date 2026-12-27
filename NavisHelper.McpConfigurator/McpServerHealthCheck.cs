@@ -46,7 +46,12 @@ internal static class McpServerHealthCheck
         catch { return false; }
         finally
         {
-            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            try
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                // Until the process is gone Windows refuses to rename or delete its folder.
+                process.WaitForExit(TimeSpan.FromSeconds(10));
+            }
             catch { /* Process creation or termination may already have failed. */ }
         }
     }
