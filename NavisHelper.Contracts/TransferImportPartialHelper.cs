@@ -87,8 +87,11 @@ namespace NavisHelper.Agent.Contracts
                 if (entry.Overwritten && sources.Count == 0)
                 {
                     // #1187: an overwritten set must not end up with an empty scope instead of its working one.
-                    CascadeRollback(entry, "Search Set '" + entry.FullPath + "' was restored because none of its scope reference(s) [" +
-                        string.Join(", ", missing) + "] was found in target.");
+                    // Sets that refer to it stay: they find the restored one, unless the restore itself failed.
+                    rolledBackEntries.Add(entry);
+                    if (!rollbackEntry(entry, "Search Set '" + entry.FullPath + "' was restored because none of its scope reference(s) [" +
+                        string.Join(", ", missing) + "] was found in target.") && !string.IsNullOrEmpty(entry.SourceRelPath))
+                        invalidated.Add(entry.SourceRelPath);
                     continue;
                 }
                 foreach (var m in missing) addWarning(MissingScopeReferenceWarning(entry.FullPath, m));
