@@ -32,6 +32,9 @@ PLUGIN_FILES = {
     for name in ("NavisHelper.dll", "NavisHelper.Contracts.dll", "ru/NavisHelper.resources.dll")
 }
 
+# What the extension must start; the path of the server in the MCPB.
+ENTRY_POINT = "server/NavisHelper.McpServer.exe"
+
 
 def asset_names(version: str) -> dict[str, str]:
     return {
@@ -72,6 +75,42 @@ def content_problems(name: str, archive: zipfile.ZipFile) -> list[str]:
     return problems
 
 
+def archive_entries(name: str, archive: zipfile.ZipFile) -> tuple[dict[str, str], list[str]]:
+    """Files by their path with forward slashes: Windows PowerShell writes backslashes into the entry names."""
+    stored = [entry for entry in archive.namelist() if not entry.endswith(("/", "\\"))]
+    entries = {entry.replace("\\", "/"): entry for entry in stored}
+    unique = {path.lower() for path in entries}  # Windows unpacks "Server/" and "server/" into one folder
+    return entries, [] if len(unique) == len(stored) else [f"{name} holds the same path twice"]
+
+
+def server_files(archive: zipfile.ZipFile, entries: dict[str, str], folder: str) -> dict[str, str]:
+    return {path[len(folder):]: hashlib.sha256(archive.read(entry)).hexdigest()
+            for path, entry in entries.items() if path.lower().startswith(folder.lower())}
+
+
+def extension_problems(name: str, manifest: dict, entries: dict[str, str], packed: dict[str, str],
+                       expected: dict[str, str]) -> list[str]:
+    """The extension starts the file its manifest names and holds the server of the full ZIP (#1217)."""
+    problems = []
+    server = manifest.get("server") or {}
+    entry_point = server.get("entry_point")
+    command = (server.get("mcp_config") or {}).get("command")
+    if entry_point != ENTRY_POINT or command != "${__dirname}/" + ENTRY_POINT:
+        problems.append(f"{name} starts {entry_point} with {command}, expected {ENTRY_POINT}")
+    if ENTRY_POINT not in entries:
+        problems.append(f"{name} has no {ENTRY_POINT}, its entry point")
+    if not expected:
+        problems.append("the full ZIP has no McpServer/ files to compare with")
+    for path in sorted(expected.keys() | packed.keys()):
+        if path not in packed:
+            problems.append(f"{name} has no server/{path}")
+        elif path not in expected:
+            problems.append(f"{name} has server/{path}, which is not in McpServer/ of the full ZIP")
+        elif packed[path] != expected[path]:
+            problems.append(f"server/{path} in {name} differs from McpServer/ in the full ZIP")
+    return problems
+
+
 def archive_problems(folder: Path, version: str, commit: str) -> list[str]:
     problems = []
     receipt = json.loads((folder / RECEIPT).read_text(encoding="utf-8-sig"))
@@ -86,10 +125,9 @@ def archive_problems(folder: Path, version: str, commit: str) -> list[str]:
     names = asset_names(version)
     with zipfile.ZipFile(folder / names["zip"]) as archive:
         problems += content_problems(names["zip"], archive)
-        # Windows PowerShell writes backslashes into the entry names.
-        entries = {name.replace("\\", "/"): name for name in archive.namelist()}
-        if len(entries) != len(archive.namelist()):
-            problems.append(f"{names['zip']} holds the same path twice")
+        entries, repeated = archive_entries(names["zip"], archive)
+        problems += repeated
+        server = server_files(archive, entries, "McpServer/")
         for path, expected in files.items():
             if path not in entries:
                 problems.append(f"{names['zip']} has no {path}")
@@ -106,9 +144,13 @@ def archive_problems(folder: Path, version: str, commit: str) -> list[str]:
         problems += content_problems(names["mcpb"], extension)
         major, minor, patch, revision = version.split(".")
         expected = f"{major}.{minor}.{patch}" + (f"+{revision}" if revision != "0" else "")
-        actual = json.loads(extension.read("manifest.json")).get("version")
-        if actual != expected:
-            problems.append(f"{names['mcpb']} has version {actual}, expected {expected}")
+        manifest = json.loads(extension.read("manifest.json"))
+        if manifest.get("version") != expected:
+            problems.append(f"{names['mcpb']} has version {manifest.get('version')}, expected {expected}")
+        entries, repeated = archive_entries(names["mcpb"], extension)
+        problems += repeated
+        packed = server_files(extension, entries, "server/")
+        problems += extension_problems(names["mcpb"], manifest, entries, packed, server)
     return problems
 
 

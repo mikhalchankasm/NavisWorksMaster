@@ -250,7 +250,9 @@ class ServicePrTests(unittest.TestCase):
 class ReleaseAssetsTests(unittest.TestCase):
     VERSION, COMMIT = "9.8.7.6", "a" * 40
 
-    def problems(self, change=None, extra=None, sizes=None):
+    SERVER = {"NavisHelper.McpServer.exe": b"exe", "NavisHelper.McpServer.dll": b"dll", "runtimes/win/a.dll": b"a"}
+
+    def problems(self, change=None, extra=None, sizes=None, packed=None, entry_point="server/NavisHelper.McpServer.exe"):
         """Problems found in a small consistent release after `change(folder, names)`."""
         names = check_release_assets.asset_names(self.VERSION)
         plugin = {path: path.encode() for path in check_release_assets.PLUGIN_FILES}
@@ -258,10 +260,14 @@ class ReleaseAssetsTests(unittest.TestCase):
             folder = Path(temp)
             with zipfile.ZipFile(folder / names["zip"], "w") as archive:
                 archive.writestr("manifest.json", json.dumps({"source": {"commit": self.COMMIT, "worktree_clean": True}}))
-                for path, data in {**plugin, **(extra or {})}.items():
+                server = {"McpServer/" + path: data for path, data in self.SERVER.items()}
+                for path, data in {**plugin, **server, **(extra or {})}.items():
                     archive.writestr(path, data)
             with zipfile.ZipFile(folder / names["mcpb"], "w") as extension:
-                extension.writestr("manifest.json", json.dumps({"version": "9.8.7+6"}))
+                extension.writestr("manifest.json", json.dumps({"version": "9.8.7+6", "server": {
+                    "entry_point": entry_point, "mcp_config": {"command": "${__dirname}/server/NavisHelper.McpServer.exe"}}}))
+                for path, data in (self.SERVER if packed is None else packed).items():
+                    extension.writestr("server/" + path, data)
             (folder / names["exe"]).write_bytes(b"setup")
             (folder / check_release_assets.RECEIPT).write_text(json.dumps({
                 "source_commit": self.COMMIT, "fixture": False,
@@ -295,6 +301,18 @@ class ReleaseAssetsTests(unittest.TestCase):
         for expected, problems in cases.items():
             self.assertEqual(len(problems), 1, problems)
             self.assertIn(expected, problems[0])
+
+    def test_an_incomplete_or_foreign_extension_is_refused_despite_fresh_sums(self):
+        without_exe = {path: data for path, data in self.SERVER.items() if not path.endswith(".exe")}
+        cases = {
+            "has no server/NavisHelper.McpServer.exe": without_exe,
+            "server/NavisHelper.McpServer.dll in": {**self.SERVER, "NavisHelper.McpServer.dll": b"another build"},
+            "which is not in McpServer/": {**self.SERVER, "added.dll": b"x"},
+        }
+        for expected, packed in cases.items():
+            self.assertIn(expected, "\n".join(self.problems(packed=packed)))
+        for entry_point in ("server/Other.exe", "manifest.json", None):
+            self.assertIn(f"starts {entry_point} with", "\n".join(self.problems(entry_point=entry_point)))
 
 
 class PrMergeAndCleanupTests(unittest.TestCase):
