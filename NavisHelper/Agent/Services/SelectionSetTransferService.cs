@@ -9,7 +9,7 @@ using NavisHelper.Core;
 
 namespace NavisHelper.Agent.Services
 {
-    internal sealed class SelectionSetTransferService
+    internal sealed partial class SelectionSetTransferService
     {
         public SelectionSetsSnapshotExportResponse ExportSnapshot(Document document, SelectionSetsSnapshotExportRequest request)
         {
@@ -750,27 +750,6 @@ namespace NavisHelper.Agent.Services
             }
 
             AddPreview(response, node, actualTargetPath, action, 0, explicitRefs.Count, matchedItems.Count, 0, needsRemapInSet, warning, previewLimit);
-        }
-
-        // The existing set stays, so references to it from the package keep resolving, as after a skip.
-        private static void BlockOverwrite(
-            SelectionSetsSnapshotImportResponse response,
-            SelectionSetTransferNode node,
-            string sourcePath,
-            string targetPath,
-            string what,
-            int sourceCount,
-            int conditionCount,
-            int explicitCount,
-            int needsRemapCount,
-            int previewLimit)
-        {
-            var reason = TransferOverwriteGuard.Reason(what, sourceCount);
-            response.FailedSetCount++;
-            if (!string.IsNullOrEmpty(sourcePath))
-                response.TransferredSetPaths[sourcePath] = targetPath;
-            AddWarning(response.Warnings, "Set '" + targetPath + "': " + reason);
-            AddPreview(response, node, targetPath, "blocked", conditionCount, explicitCount, 0, 0, needsRemapCount, reason, previewLimit);
         }
 
         private static string ResolveUniqueChildSetName(
