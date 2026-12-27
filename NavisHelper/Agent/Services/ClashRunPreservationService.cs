@@ -140,42 +140,46 @@ namespace NavisHelper.Agent.Services
             DocumentClashTests testsData, ClashTest test, IDictionary<ClashResult, ResultSnapshot> matchedSnapshots)
         {
             var groups = TopGroups(test);
-            var identities = groups.Select(Identify).ToList();
+            var index = new ClashRerunGroupIndex(groups.Select(Identify).ToList());
             var currentGroups = new Dictionary<Guid, int>();
             for (var i = 0; i < groups.Count; i++)
-                foreach (var result in ClashWorkflowService.EnumerateResults(groups[i]))
-                    currentGroups[SafeGuid(result)] = i;
+                foreach (var guid in ClashWorkflowService.EnumerateResults(groups[i]).Select(SafeGuid).Where(guid => guid != Guid.Empty))
+                    currentGroups[guid] = i;
 
-            var displaced = new Dictionary<ClashRerunGroupIdentity, List<ClashResult>>();
+            var existing = new Dictionary<int, List<ClashResult>>();
+            var missing = new Dictionary<ClashRerunGroupIdentity, List<ClashResult>>();
             foreach (var match in matchedSnapshots)
             {
                 var saved = match.Value.TopGroup;
                 if (saved.Equals(default(ClashRerunGroupIdentity)))
                     continue;
                 int current;
-                var target = ClashRerunPreservationRules.FindSavedGroup(saved.Guid, saved.Name, identities);
-                if (target >= 0 && SafeGuid(match.Key) != Guid.Empty &&
-                    currentGroups.TryGetValue(SafeGuid(match.Key), out current) && current == target)
-                    continue;
-                List<ClashResult> results;
-                if (!displaced.TryGetValue(saved, out results))
-                    displaced.Add(saved, results = new List<ClashResult>());
-                results.Add(match.Key);
+                if (!currentGroups.TryGetValue(SafeGuid(match.Key), out current))
+                    current = -1;
+                var target = index.Find(saved, current);
+                if (target >= 0 && target != current)
+                    AddTo(existing, target, match.Key);
+                else if (target < 0 && !string.IsNullOrWhiteSpace(saved.Name))
+                    AddTo(missing, saved, match.Key);
             }
 
-            foreach (var entry in displaced)
+            // Moving results does not reorder the groups, so the index stays valid; the wrapper is read afresh.
+            foreach (var entry in existing)
+                ClashGroupMutationService.MoveIntoGroup(testsData, test, TopGroups(test)[entry.Key], entry.Value);
+            // One new group per saved identity, so two lost groups with the same name stay two.
+            foreach (var entry in missing)
             {
-                // Resolved again for every group: creating one shifts the others.
-                var current = TopGroups(test);
-                var target = ClashRerunPreservationRules.FindSavedGroup(
-                    entry.Key.Guid, entry.Key.Name, current.Select(Identify).ToList());
-                if (target < 0 && string.IsNullOrWhiteSpace(entry.Key.Name))
-                    continue;
-                var group = target >= 0
-                    ? current[target]
-                    : ClashGroupMutationService.CreateGroup(testsData, test, entry.Key.Name);
+                var group = ClashGroupMutationService.CreateGroup(testsData, test, entry.Key.Name);
                 ClashGroupMutationService.MoveIntoGroup(testsData, test, group, entry.Value);
             }
+        }
+
+        private static void AddTo<TKey>(IDictionary<TKey, List<ClashResult>> map, TKey key, ClashResult result)
+        {
+            List<ClashResult> results;
+            if (!map.TryGetValue(key, out results))
+                map.Add(key, results = new List<ClashResult>());
+            results.Add(result);
         }
 
         private static List<ClashResultGroup> TopGroups(ClashTest test) => test.Children.OfType<ClashResultGroup>().ToList();

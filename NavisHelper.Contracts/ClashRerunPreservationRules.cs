@@ -19,30 +19,44 @@ namespace NavisHelper.Agent.Contracts
             return Is(nativeStatus, "Active") && (Is(savedStatus, "Reviewed") || Is(savedStatus, "Approved"));
         }
 
-        /// <summary>
-        /// Index of the group a result belonged to before the rerun, or -1. The GUID decides; the literal
-        /// name is used only when no current group has that GUID. The name is never split.
-        /// </summary>
-        public static int FindSavedGroup(Guid savedGuid, string savedName, IReadOnlyList<ClashRerunGroupIdentity> groups)
-        {
-            if (groups == null)
-                return -1;
-            if (savedGuid != Guid.Empty)
-            {
-                for (var i = 0; i < groups.Count; i++)
-                    if (groups[i].Guid == savedGuid)
-                        return i;
-            }
-            if (string.IsNullOrWhiteSpace(savedName))
-                return -1;
-            for (var i = 0; i < groups.Count; i++)
-                if (string.Equals(groups[i].Name, savedName, StringComparison.Ordinal))
-                    return i;
-            return -1;
-        }
-
         private static bool Is(string value, string expected) =>
             string.Equals(value, expected, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Finds the group a result belonged to before the rerun among the test's current top-level groups.</summary>
+    public sealed class ClashRerunGroupIndex
+    {
+        private readonly IReadOnlyList<ClashRerunGroupIdentity> _groups;
+        private readonly Dictionary<Guid, int> _byGuid = new Dictionary<Guid, int>();
+        private readonly Dictionary<string, int> _byName = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        public ClashRerunGroupIndex(IReadOnlyList<ClashRerunGroupIdentity> groups)
+        {
+            _groups = groups ?? throw new ArgumentNullException(nameof(groups));
+            for (var i = 0; i < groups.Count; i++)
+            {
+                if (groups[i].Guid != Guid.Empty && !_byGuid.ContainsKey(groups[i].Guid))
+                    _byGuid.Add(groups[i].Guid, i);
+                if (!string.IsNullOrWhiteSpace(groups[i].Name) && !_byName.ContainsKey(groups[i].Name))
+                    _byName.Add(groups[i].Name, i);
+            }
+        }
+
+        /// <summary>
+        /// Index of the group, or -1. The GUID decides. When no group has it, the literal name does, and
+        /// the group the result stands in now (current, or -1) wins among equal names. Names are never split.
+        /// </summary>
+        public int Find(ClashRerunGroupIdentity saved, int current)
+        {
+            int index;
+            if (_byGuid.TryGetValue(saved.Guid, out index))
+                return index;
+            if (string.IsNullOrWhiteSpace(saved.Name))
+                return -1;
+            if (current >= 0 && string.Equals(_groups[current].Name, saved.Name, StringComparison.Ordinal))
+                return current;
+            return _byName.TryGetValue(saved.Name, out index) ? index : -1;
+        }
     }
 
     public readonly struct ClashRerunGroupIdentity : IEquatable<ClashRerunGroupIdentity>

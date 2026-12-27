@@ -34,10 +34,11 @@ public sealed class ClashRunPreservationRulesTests
     public void GroupNamesWithASeparatorStayWhole()
     {
         var groups = new[] { Group("HVAC / Steel"), Group("HVAC / Pipes"), Group("HVAC") };
+        var index = new ClashRerunGroupIndex(groups);
 
-        Assert.Equal(1, ClashRerunPreservationRules.FindSavedGroup(Guid.Empty, "HVAC / Pipes", groups));
-        Assert.Equal(1, ClashRerunPreservationRules.FindSavedGroup(groups[1].Guid, "HVAC / Pipes", groups));
-        Assert.Equal(-1, ClashRerunPreservationRules.FindSavedGroup(Guid.NewGuid(), "HVAC / Ducts", groups));
+        Assert.Equal(1, index.Find(groups[1], -1));
+        Assert.Equal(1, index.Find(Group("HVAC / Pipes"), -1));
+        Assert.Equal(-1, index.Find(Group("HVAC / Ducts"), -1));
     }
 
     [Fact]
@@ -45,17 +46,27 @@ public sealed class ClashRunPreservationRulesTests
     {
         var groups = new[] { Group("Zone"), Group("Zone") };
 
-        Assert.Equal(1, ClashRerunPreservationRules.FindSavedGroup(groups[1].Guid, "Zone", groups));
-        Assert.Equal(0, ClashRerunPreservationRules.FindSavedGroup(Guid.NewGuid(), "Zone", groups));
+        Assert.Equal(1, new ClashRerunGroupIndex(groups).Find(groups[1], 0));
+    }
+
+    [Fact]
+    public void WhenTheGuidIsGoneAResultInASameNamedGroupStaysThere()
+    {
+        var index = new ClashRerunGroupIndex(new[] { Group("Zone"), Group("Zone"), Group("Other") });
+
+        Assert.Equal(1, index.Find(Group("Zone"), 1));
+        Assert.Equal(0, index.Find(Group("Zone"), 2));
+        Assert.Equal(0, index.Find(Group("Zone"), -1));
     }
 
     [Fact]
     public void ARenamedGroupIsFoundByGuidAndAnUnnamedOneIsNotGuessed()
     {
-        var groups = new[] { Group("After"), Group("") };
+        var groups = new[] { Group("After"), new ClashRerunGroupIdentity(Guid.Empty, "") };
+        var index = new ClashRerunGroupIndex(groups);
 
-        Assert.Equal(0, ClashRerunPreservationRules.FindSavedGroup(groups[0].Guid, "Before", groups));
-        Assert.Equal(-1, ClashRerunPreservationRules.FindSavedGroup(Guid.Empty, "", groups));
+        Assert.Equal(0, index.Find(new ClashRerunGroupIdentity(groups[0].Guid, "Before"), -1));
+        Assert.Equal(-1, index.Find(Group(""), 1));
     }
 
     [Fact]
@@ -67,7 +78,7 @@ public sealed class ClashRunPreservationRulesTests
         var source = File.ReadAllText(Path.Combine(root!.FullName, "NavisHelper", "Agent", "Services", "ClashRunPreservationService.cs"));
 
         Assert.Contains("ClashRerunPreservationRules.ShouldRestoreStatus(", source, StringComparison.Ordinal);
-        Assert.Contains("ClashRerunPreservationRules.FindSavedGroup(", source, StringComparison.Ordinal);
+        Assert.Contains("new ClashRerunGroupIndex(", source, StringComparison.Ordinal);
         Assert.DoesNotContain("\" / \"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("RebuildGroup(", source, StringComparison.Ordinal);
     }
