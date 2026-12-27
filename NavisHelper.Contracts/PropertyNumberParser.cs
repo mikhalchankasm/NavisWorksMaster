@@ -16,31 +16,31 @@ namespace NavisHelper.Agent.Contracts
         // Groups split by a space, no-break, thin or narrow no-break space, or an apostrophe. The digits after
         // a space belong to a dimension, not to the number, when an "x" follows: "50 100x2" starts with 50.
         private const string Spaced = @"(?>\d{1,3}(?:[ \u00A0\u2009\u202F'’]\d{3}(?!\d))+(?:[.,]\d+)?)(?!\s*[xX\u0445\u0425\u00D7*]\s*\d)";
-        private const string Plain = @"\d+(?:[.,]\d{3}(?!\d))*(?:[.,]\d*)?|[.,]\d+";
-        private const string Number = @"[-+\u2212]?(?:" + Spaced + "|" + Plain + @")(?:[eE][-+]?\d+(?!\w))?";
+        private const string Plain = @"\d+(?:[.,]\d{3}(?!\d))*(?:[.,]\d+)?|(?<!\w)[.,]\d+";
+        private const string Number = @"(?>(?:(?<!\w)[-+\u2212])?(?:" + Spaced + "|" + Plain + @")(?:[eE][-+\u2212]?\d+(?!\w))?)";
         private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(100);
-        private static readonly Regex Whole = new Regex(@"^\s*(" + Number + @")\s*$", RegexOptions.CultureInvariant, MatchTimeout);
-        private static readonly Regex First = new Regex("(" + Number + ")", RegexOptions.CultureInvariant, MatchTimeout);
+        private static readonly Regex Whole = new Regex(@"^\s*(" + Number + @")[.,]?\s*$", RegexOptions.CultureInvariant, MatchTimeout);
+        // Never a piece of a longer run of digits and separators: "1,23,456.7" and "12.05.2024" are not numbers.
+        private static readonly Regex First = new Regex(@"^\D*?(" + Number + @")(?![.,]?\d)", RegexOptions.CultureInvariant, MatchTimeout);
 
         /// <summary>Reads text that is a number and nothing else.</summary>
         public static bool TryParse(string text, CultureInfo culture, out double value) =>
-            TryRead(Whole, text, culture, out value) == true;
+            TryRead(Whole, text, culture, out value);
 
         /// <summary>Reads a displayed value: the number, or the first number in a text with a unit or a label.</summary>
         public static bool TryParseDisplayed(string text, CultureInfo culture, out double value) =>
-            (TryRead(Whole, text, culture, out value) ?? TryRead(First, text, culture, out value)) == true;
+            TryRead(First, text, culture, out value);
 
-        /// <summary>Null when the pattern does not match; false when it matches a number that cannot be read.</summary>
-        private static bool? TryRead(Regex pattern, string text, CultureInfo culture, out double value)
+        private static bool TryRead(Regex pattern, string text, CultureInfo culture, out double value)
         {
             value = 0;
             if (string.IsNullOrWhiteSpace(text))
-                return null;
+                return false;
             Match match;
             try { match = pattern.Match(text); }
             catch (RegexMatchTimeoutException) { return false; }
             if (!match.Success)
-                return null;
+                return false;
             var invariant = ToInvariant(match.Groups[1].Value.Replace('\u2212', '-'), culture ?? CultureInfo.InvariantCulture);
             return invariant != null &&
                 double.TryParse(invariant, NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&

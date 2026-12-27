@@ -82,6 +82,12 @@ public sealed class FindItemsPropertyNumberParserTests
     [InlineData("50 100,5x2", 50)]
     [InlineData("50 100 200x3", 50)]
     [InlineData("1 234 5678", 1234)]
+    [InlineData("Length: 1.234, width: 5", 1.234)]
+    [InlineData("1.5e\u22123 mm", 0.0015)]
+    [InlineData("DN-50", 50)]
+    [InlineData("No.5", 5)]
+    [InlineData("10-20", 10)]
+    [InlineData("5.", 5)]
     public void ADisplayedValueMayCarryAUnit(string text, double expected)
     {
         Assert.True(PropertyNumberParser.TryParseDisplayed(text, CultureInfo.GetCultureInfo("ru-RU"), out var value));
@@ -92,6 +98,8 @@ public sealed class FindItemsPropertyNumberParserTests
     [InlineData("1e999")]
     [InlineData("Value: 1e999")]
     [InlineData("no digits")]
+    [InlineData("1,23,456.7")]
+    [InlineData("12.05.2024 10")]
     public void AnUnreadableDisplayedNumberIsNotReplacedByAPartOfIt(string text) =>
         Assert.False(PropertyNumberParser.TryParseDisplayed(text, CultureInfo.InvariantCulture, out _));
 
