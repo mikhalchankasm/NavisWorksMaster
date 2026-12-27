@@ -169,6 +169,7 @@ namespace NavisHelper.Agent.Services
 
             var indexedCache = new Dictionary<int, List<IndexedClashResult>>();
             var handleMapCache = new Dictionary<int, Dictionary<string, ClashResult>>();
+            var testNames = tests.Select(t => t.DisplayName).ToList();
             var resolvedPlans = new List<Tuple<ClashCustomGroupSpec, ClashTest, List<ClashResult>, ClashCustomGroupBatchItemResult>>();
 
             for (var i = 0; i < request.Groups.Count; i++)
@@ -192,7 +193,7 @@ namespace NavisHelper.Agent.Services
                     else
                     {
                         string nameError;
-                        var position = ClashTestNameSelector.Resolve(tests.Select(t => t.DisplayName).ToList(), spec.TestName, out nameError);
+                        var position = ClashTestNameSelector.Resolve(testNames, spec.TestName, out nameError);
                         if (position < 0)
                             throw new AgentCommandException(ErrorCodes.CommandFailed, nameError);
                         test = tests[position];
