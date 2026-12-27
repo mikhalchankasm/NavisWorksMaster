@@ -75,7 +75,7 @@ Uses the existing playback bridge with explicit stationary scope; legacy playbac
 
 Returns JSON `{ok, errorCode, message, evidence}`; `evidence` is the complete
 `AnimatorPlayResponse`, including measured positions/times and `pathCheck` with
-`method`, `coverage`, moving/stationary leaf paths, pair/triangle counts, `samples`,
+`method`, `coverage`, moving/stationary leaf paths, pair/triangle counts, `skippedTriangleCount`, `samples`,
 `complete` and `restored`. Path samples contain `timeSeconds`, `intersections` and
 `candidates`; each pair has `movingPath`, `stationaryPath`, `initialIntersection`.
 Candidates are never confirmed intersections. Both endpoints are included (steps+1 samples).
@@ -85,7 +85,8 @@ Runtime errors and cancellation propagate without retries. Inspect `last_operati
 after timeout/disconnect; never retry uncertain playback. Native L3 acceptance is pending.
 
 Surface triangles only, with 1e-6 mm projection tolerance; limits are 10,000 pair-samples,
-32,768 total triangles, 8,192 triangles per leaf and 2,000,000 work units. Unsupported or
+32,768 total triangles, 8,192 triangles per leaf and 2,000,000 work units. Triangles whose
+area is zero in double precision are skipped and counted, unless an item has nothing else. Unsupported or
 incomplete checks fail. Samples establish neither continuous clearance nor fit between
 samples, solid containment, engineering approval or removal/installation feasibility.
 
@@ -2446,6 +2447,7 @@ selection-scoped calls after one.
 ## Clash workflow mutations
 
 - **Result and group handles are positions.** `clash-result:T:N` is the result's position in test T's flattened tree and `clash-group:T:N` the group's position among the test's groups. Any grouping change renumbers them: an applied `clash_group_custom` inserts its group at the top and moves its results to positions 1..k; `clash_ungroup` leaves results where the group was. Handles from one `clash_list_results` listing are therefore valid only until the next grouping change in that test. To run several groupings from one listing, select results by name (`resultNames`, the `name` field of `clash_list_results`), or list again after each call. Names are matched exactly, ignoring case and surrounding spaces; a name held by more than one result in the test is rejected, never resolved to the first.
+- In `clash_group_custom` batches, `testName` is an exact test name or a part of only one test name; several matches fail that group and list the candidates, and tests with the same name need `testHandle`.
 - `clash_group_custom` takes `resultHandles`, `resultNames`, or both, and validates all of them against one `testHandle` before creating/rebuilding a group. Unresolved selectors are returned in `missingResultHandles`, `missingResultNames` and `ambiguousResultNames` and nothing is changed. An applied call adds a warning that the test's handles have changed.
 - Alternatively, `propertyPair={categoryA,propertyA,categoryB,propertyB}` selects exact display names independently on the actual result Item1 (A) and Item2 (B), without ancestor fallback or side swapping. All four fields and one `testHandle` are required; `groups`, `groupName`, `resultHandles`, and `resultNames` are mutually exclusive with this mode.
 - Property-pair preview is read-only and returns `planSha256`, complete `propertyValueCounts` (`source`, `excludedAmbiguous`, and `A:`/`B:` state counts), and at most 200 `propertyPairSamples` with persistent `resultGuid`, current positional `resultHandle`, and tagged `a`/`b` values: `missing`, `empty`, `ambiguous`, or `value:<literal>`. Duplicate category/property display fields are ambiguous even if their values agree. Ambiguous rows are explicitly excluded; every other result is grouped once, retaining the known side when its partner is missing/empty. Samples are bounded; counts cover the entire test.
