@@ -263,6 +263,7 @@ public sealed class InstallerSemanticsTests
         Assert.Matches(@"if OwnStage then\s+DeleteRetiredBundles\(Stage\)", code);
         // Never a wildcard delete: a folder the user named ".retired-backup" is not ours.
         Assert.Contains("IsRetiredName(Copy(Rec.Name,", code, StringComparison.Ordinal);
+        Assert.Contains("if DirExists(Dir + '\\previous') and not DelTree(Dir, True, True, True) then", code, StringComparison.Ordinal);
         Assert.DoesNotContain(".retired", GetSection(installer, "UninstallDelete"), StringComparison.Ordinal);
     }
 

@@ -114,16 +114,18 @@ end;
 
 { Only the names this setup gives: ".retired" from older versions and ".retired-<number>". }
 function IsRetiredName(Suffix: String): Boolean;
+var
+  Number: Integer;
 begin
-  Result := (Suffix = '.retired') or
-    ((Copy(Suffix, 1, 9) = '.retired-') and (Suffix = '.retired-' + IntToStr(StrToIntDef(Copy(Suffix, 10, 9), 0))));
+  Number := StrToIntDef(Copy(Suffix, 10, 9), 0);
+  Result := (Suffix = '.retired') or ((Number > 0) and (Suffix = '.retired-' + IntToStr(Number)));
 end;
 
 { Old plugin files that were locked during an earlier update. What is still locked stays for the next one. }
 procedure DeleteRetiredBundles(StageDir: String);
 var
   Rec: TFindRec;
-  StageName: String;
+  StageName, Dir: String;
 begin
   StageName := ExtractFileName(StageDir);
   if not FindFirst(StageDir + '.retired*', Rec) then exit;
@@ -131,8 +133,12 @@ begin
     repeat
       if (Rec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and
         IsRetiredName(Copy(Rec.Name, Length(StageName) + 1, Length(Rec.Name))) then
-        if not DelTree(ExtractFilePath(StageDir) + Rec.Name, True, True, True) then
+      begin
+        { A retired stage always holds the old bundle in "previous"; anything else is not ours. }
+        Dir := ExtractFilePath(StageDir) + Rec.Name;
+        if DirExists(Dir + '\previous') and not DelTree(Dir, True, True, True) then
           Log('Old plugin files are still in use: ' + Rec.Name);
+      end;
     until not FindNext(Rec);
   finally
     FindClose(Rec);
