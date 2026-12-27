@@ -14,6 +14,7 @@ namespace NavisHelper.Agent.Services
     internal static class ClashRunPreservationService
     {
         private const double MatchToleranceMm = 10.0;
+        private const int NoGroup = -1;
 
         public static void RunTestPreservingReviewState(
             DocumentClashTests testsData,
@@ -23,8 +24,8 @@ namespace NavisHelper.Agent.Services
             if (testsData == null || test == null)
                 throw new ArgumentNullException(testsData == null ? nameof(testsData) : nameof(test));
 
-            var snapshots = Capture(test);
-            var savedGroups = TopGroups(test).Select(Identify).ToList();
+            var savedGroups = new List<ClashRerunGroupIdentity>();
+            var snapshots = Capture(test, savedGroups);
             var testGuid = SafeGuid(test);
             var testName = SafeName(test);
             testsData.TestsRunTest(test);
@@ -60,14 +61,15 @@ namespace NavisHelper.Agent.Services
                 ClashIgnoreRuleStore.ApplyRules(testsData, refreshed, ignoreRules);
         }
 
-        private static List<ResultSnapshot> Capture(ClashTest test)
+        private static List<ResultSnapshot> Capture(ClashTest test, IList<ClashRerunGroupIdentity> savedGroups)
         {
             var snapshots = new List<ResultSnapshot>();
-            AddSnapshots(test, default(ClashRerunGroupIdentity), snapshots);
+            AddSnapshots(test, NoGroup, savedGroups, snapshots);
             return snapshots;
         }
 
-        private static void AddSnapshots(GroupItem parent, ClashRerunGroupIdentity topGroup, ICollection<ResultSnapshot> snapshots)
+        private static void AddSnapshots(
+            GroupItem parent, int topGroup, IList<ClashRerunGroupIdentity> savedGroups, ICollection<ResultSnapshot> snapshots)
         {
             if (parent == null || parent.Children == null)
                 return;
@@ -92,8 +94,10 @@ namespace NavisHelper.Agent.Services
                 var group = child as GroupItem;
                 if (group == null)
                     continue;
-                // Nested groups count as part of their top-level group.
-                AddSnapshots(group, topGroup.Equals(default(ClashRerunGroupIdentity)) ? Identify(group) : topGroup, snapshots);
+                // Nested groups count as part of their top-level group; empty groups are listed too.
+                if (topGroup == NoGroup)
+                    savedGroups.Add(Identify(group));
+                AddSnapshots(group, topGroup == NoGroup ? savedGroups.Count - 1 : topGroup, savedGroups, snapshots);
             }
         }
 
@@ -143,36 +147,40 @@ namespace NavisHelper.Agent.Services
             IDictionary<ClashResult, ResultSnapshot> matchedSnapshots)
         {
             var groups = TopGroups(test);
-            var index = new ClashRerunGroupIndex(groups.Select(Identify).ToList(), savedGroups);
             var currentGroups = new Dictionary<Guid, int>();
             for (var i = 0; i < groups.Count; i++)
                 foreach (var guid in ClashWorkflowService.EnumerateResults(groups[i]).Select(SafeGuid).Where(guid => guid != Guid.Empty))
                     currentGroups[guid] = i;
 
-            var existing = new Dictionary<int, List<ClashResult>>();
-            var missing = new Dictionary<ClashRerunGroupIdentity, List<ClashResult>>();
-            foreach (var match in matchedSnapshots)
+            var moves = new List<Tuple<ClashResult, ClashRerunPlacement>>();
+            foreach (var match in matchedSnapshots.Where(match => match.Value.TopGroup != NoGroup))
             {
-                var saved = match.Value.TopGroup;
-                if (saved.Equals(default(ClashRerunGroupIdentity)))
-                    continue;
                 int current;
                 if (!currentGroups.TryGetValue(SafeGuid(match.Key), out current))
-                    current = -1;
+                    current = NoGroup;
+                moves.Add(Tuple.Create(match.Key, new ClashRerunPlacement(match.Value.TopGroup, current)));
+            }
+
+            var index = new ClashRerunGroupIndex(savedGroups, groups.Select(Identify).ToList(), moves.Select(move => move.Item2));
+            var existing = new Dictionary<int, List<ClashResult>>();
+            var missing = new Dictionary<int, List<ClashResult>>();
+            foreach (var move in moves)
+            {
+                var saved = move.Item2.Saved;
                 var target = index.Find(saved);
-                if (target >= 0 && target != current)
-                    AddTo(existing, target, match.Key);
-                else if (target < 0 && !string.IsNullOrWhiteSpace(saved.Name))
-                    AddTo(missing, saved, match.Key);
+                if (target >= 0 && target != move.Item2.Current)
+                    AddTo(existing, target, move.Item1);
+                else if (target < 0 && !string.IsNullOrWhiteSpace(savedGroups[saved].Name))
+                    AddTo(missing, saved, move.Item1);
             }
 
             // Moving results does not reorder the groups, so the index stays valid; the wrapper is read afresh.
             foreach (var entry in existing)
                 ClashGroupMutationService.MoveIntoGroup(testsData, test, TopGroups(test)[entry.Key], entry.Value);
-            // One new group per saved identity, so two lost groups with the same name stay two.
+            // One new group per saved group, so two lost groups with the same name stay two.
             foreach (var entry in missing)
             {
-                var group = ClashGroupMutationService.CreateGroup(testsData, test, entry.Key.Name);
+                var group = ClashGroupMutationService.CreateGroup(testsData, test, savedGroups[entry.Key].Name);
                 ClashGroupMutationService.MoveIntoGroup(testsData, test, group, entry.Value);
             }
         }
@@ -305,7 +313,7 @@ namespace NavisHelper.Agent.Services
             public ClashResultStatus Status;
             public string AssignedTo;
             public CommentCollection Comments;
-            public ClashRerunGroupIdentity TopGroup;
+            public int TopGroup;
         }
     }
 }

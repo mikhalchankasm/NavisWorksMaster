@@ -32,56 +32,63 @@ public sealed class ClashRunPreservationRulesTests
         Assert.False(ClashRerunPreservationRules.ShouldRestoreStatus(saved, "Resolved"));
 
     [Fact]
-    public void GroupNamesWithASeparatorStayWhole()
-    {
-        var saved = new[] { Group("HVAC / Pipes"), Group("HVAC / Ducts") };
-        var index = new ClashRerunGroupIndex(new[] { Group("HVAC / Steel"), Group("HVAC / Pipes"), Group("HVAC") }, saved);
-
-        Assert.Equal(1, index.Find(saved[0]));
-        Assert.Equal(-1, index.Find(saved[1]));
-    }
+    public void GroupNamesWithASeparatorStayWhole() => Assert.Equal(new[] { 1, -1 }, Pair(
+        new[] { Group("HVAC / Pipes"), Group("HVAC / Ducts") },
+        new[] { Group("HVAC / Steel"), Group("HVAC / Pipes"), Group("HVAC") }));
 
     [Fact]
     public void SameNamedGroupsAreToldApartByGuid()
     {
         var first = Group("Zone");
         var second = Group("Zone");
-        var index = new ClashRerunGroupIndex(new[] { second, first }, new[] { first, second });
-
-        Assert.Equal(1, index.Find(first));
-        Assert.Equal(0, index.Find(second));
+        Assert.Equal(new[] { 1, 0 }, Pair(new[] { first, second }, new[] { second, first }));
     }
 
     [Fact]
-    public void SameNamedGroupsRecreatedWithNewGuidsStaySeparate()
-    {
-        var saved = new[] { Group("Zone"), Group("Zone"), Group("Zone") };
-        var index = new ClashRerunGroupIndex(new[] { Group("Zone"), Group("Other"), Group("Zone") }, saved);
+    public void SameNamedGroupsRecreatedWithNewGuidsStaySeparate() => Assert.Equal(new[] { 0, 2, -1 }, Pair(
+        new[] { Group("Zone"), Group("Zone"), Group("Zone") }, new[] { Group("Zone"), Group("Other"), Group("Zone") }));
 
-        Assert.Equal(new[] { 0, 2, -1 }, saved.Select(index.Find));
+    [Fact]
+    public void GroupsWithoutAGuidStaySeparateToo()
+    {
+        var unidentified = new ClashRerunGroupIdentity(Guid.Empty, "Zone");
+        Assert.Equal(new[] { 0, -1 }, Pair(new[] { unidentified, unidentified }, new[] { unidentified }));
     }
 
     [Fact]
     public void ASurvivingGroupNeverAbsorbsALostGroupWithTheSameName()
     {
         var survivor = Group("Zone");
-        var lost = Group("Zone");
-        var index = new ClashRerunGroupIndex(new[] { survivor }, new[] { lost, survivor });
+        Assert.Equal(new[] { -1, 0 }, Pair(new[] { Group("Zone"), survivor }, new[] { survivor }));
+    }
 
-        Assert.Equal(0, index.Find(survivor));
-        Assert.Equal(-1, index.Find(lost));
+    [Fact]
+    public void ANewGroupBelongsToTheSavedGroupWhoseResultsItHolds()
+    {
+        var saved = new[] { Group("Zone"), Group("Zone"), Group("Zone") };
+        var current = new[] { Group("Zone"), Group("Zone") };
+        // The first group was empty; two results of the third are in the first new group, one of the second as well.
+        var index = new ClashRerunGroupIndex(saved, current, new[]
+        {
+            new ClashRerunPlacement(1, 0), new ClashRerunPlacement(2, 0), new ClashRerunPlacement(2, 0), new ClashRerunPlacement(1, -1),
+        });
+
+        Assert.Equal(new[] { -1, 1, 0 }, new[] { index.Find(0), index.Find(1), index.Find(2) });
     }
 
     [Fact]
     public void ARenamedGroupIsFoundByGuidAndAnUnnamedOneIsNotGuessed()
     {
         var renamed = Group("Before");
-        var unnamed = Group("");
-        var index = new ClashRerunGroupIndex(
-            new[] { new ClashRerunGroupIdentity(renamed.Guid, "After"), Group("") }, new[] { renamed, unnamed });
+        Assert.Equal(new[] { 0, -1 }, Pair(
+            new[] { renamed, Group("") }, new[] { new ClashRerunGroupIdentity(renamed.Guid, "After"), Group("") }));
+    }
 
-        Assert.Equal(0, index.Find(renamed));
-        Assert.Equal(-1, index.Find(unnamed));
+    // One result per saved group, left outside every group by the rerun.
+    private static int[] Pair(ClashRerunGroupIdentity[] saved, ClashRerunGroupIdentity[] current)
+    {
+        var index = new ClashRerunGroupIndex(saved, current, saved.Select((_, i) => new ClashRerunPlacement(i, -1)));
+        return saved.Select((_, i) => index.Find(i)).ToArray();
     }
 
     [Fact]
@@ -94,9 +101,6 @@ public sealed class ClashRunPreservationRulesTests
 
         Assert.Contains("ClashRerunPreservationRules.ShouldRestoreStatus(", source, StringComparison.Ordinal);
         Assert.Contains("new ClashRerunGroupIndex(", source, StringComparison.Ordinal);
-        // Empty groups carry no result snapshot, so the groups are read on their own before the run.
-        Assert.InRange(source.IndexOf("savedGroups = TopGroups(test)", StringComparison.Ordinal), 0,
-            source.IndexOf("testsData.TestsRunTest(test)", StringComparison.Ordinal));
         Assert.DoesNotContain("\" / \"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("RebuildGroup(", source, StringComparison.Ordinal);
     }
