@@ -90,17 +90,16 @@ namespace NavisHelper.Agent.Contracts
                 a.Validate(); b.Validate(); c.Validate();
                 var normal = (b - a).Cross(c - a);
                 var length = normal.Length;
-                if (length == 0)
-                {
-                    // Only a truly flat face has no surface; a normal lost to rounding may hide a contact (#1216).
-                    if (IsFlat(a, b, c)) continue;
-                    throw Unresolved();
-                }
                 var longest = Math.Max((b - a).Length, Math.Max((c - a).Length, (c - b).Length));
                 // Cross-product error grows with edge length squared. Reject faces whose normal can
                 // amplify double roundoff beyond the contact tolerance over the span of the triangle.
                 var margin = 32 * 2.2204460492503131e-16 * longest * longest / Tolerance;
-                if (length / longest <= Tolerance + margin) throw Unresolved();
+                if (length == 0 || length / longest <= Tolerance + margin)
+                {
+                    // Only a truly flat face has no surface; a normal lost to rounding may hide a contact (#1216).
+                    if (IsFlat(a, b, c)) continue;
+                    throw new NotSupportedException("Triangle altitude is below numerical resolution.");
+                }
                 triangles[kept++] = new Triangle { A = a, B = b, C = c, Normal = normal / length };
             }
             if (kept == 0) throw new ArgumentException("The mesh has only zero-area triangles.", nameof(worldVertices));
@@ -108,9 +107,6 @@ namespace NavisHelper.Agent.Contracts
             Array.Resize(ref triangles, kept);
             root = Build(0, kept, budget);
         }
-
-        private static NotSupportedException Unresolved() =>
-            new NotSupportedException("Triangle altitude is below numerical resolution.");
 
         /// <summary>Exact test for repeated or collinear vertices.</summary>
         private static bool IsFlat(V a, V b, V c)

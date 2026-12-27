@@ -132,7 +132,10 @@ public sealed class AnimatorMeshTests
 
         foreach (var flat in new double[][] {
             [0, 0, 0, x, x + d, 0, 2 * x, 2 * (x + d), 0], [0.1, 0.2, 0.3, 0.1, 0.2, 0.3, 7, 8, 9],
-            [-1e9, -1e9, 1e9, 0.1, 0.1, 1e9, 1e9, 1e9, 1e9], [3, 1, 2, 3, 1, 2, 3, 1, 2] })
+            [-1e9, -1e9, 1e9, 0.1, 0.1, 1e9, 1e9, 1e9, 1e9], [3, 1, 2, 3, 1, 2, 3, 1, 2],
+            // On the line y = 2x exactly; the rounded edges leave a normal that is not zero.
+            [0.1, 0.2, 0, 4249.797938042226, 8499.595876084452, 0, 327599.258314637, 655198.516629274, 0],
+            [1 / 3d, 0, 2 / 3d, 1e6 / 7, 0, 2e6 / 7, 1e5 / 3, 0, 2e5 / 3] })
             Assert.Equal(1, Mesh([.. flat, .. elsewhere]).SkippedTriangleCount);
     }
 
