@@ -71,11 +71,24 @@ public sealed class FindItemsPropertyNumberParserTests
     [InlineData("57x3,5", 57)]
     [InlineData("-0,25 m", -0.25)]
     [InlineData("50 100x200", 50)]
+    [InlineData("50 100x2", 50)]
+    [InlineData("50 100 х 2", 50)]
+    [InlineData("Length: 1 234,5 mm", 1234.5)]
+    [InlineData("Value: 1.5e3", 1500)]
+    [InlineData("Value: \u22122,5", -2.5)]
+    [InlineData("5E3A", 5)]
     public void ADisplayedValueMayCarryAUnit(string text, double expected)
     {
         Assert.True(PropertyNumberParser.TryParseDisplayed(text, CultureInfo.GetCultureInfo("ru-RU"), out var value));
         Assert.Equal(expected, value, 9);
     }
+
+    [Theory]
+    [InlineData("1e999")]
+    [InlineData("Value: 1e999")]
+    [InlineData("no digits")]
+    public void AnUnreadableDisplayedNumberIsNotReplacedByAPartOfIt(string text) =>
+        Assert.False(PropertyNumberParser.TryParseDisplayed(text, CultureInfo.InvariantCulture, out _));
 
     [Fact]
     public void TheHostHasNoOtherDecimalParser()

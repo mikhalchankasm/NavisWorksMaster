@@ -13,35 +13,35 @@ namespace NavisHelper.Agent.Contracts
     /// </summary>
     public static class PropertyNumberParser
     {
-        // A group separator inside a number: space, no-break, thin or narrow no-break space, apostrophe.
-        private const string Digits = @"(?:\d{1,3}(?:[ \u00A0\u2009\u202F'’]\d{3})+|\d+(?:[.,]\d{3})*)(?:[.,]\d*)?|[.,]\d+";
-        private const string Number = @"[-+\u2212]?(?:" + Digits + @")(?:[eE][-+]?\d+)?";
+        // Groups split by a space, no-break, thin or narrow no-break space, or an apostrophe. The digits after
+        // a space belong to a dimension, not to the number, when an "x" follows: "50 100x2" starts with 50.
+        private const string Spaced = @"\d{1,3}(?:[ \u00A0\u2009\u202F'’]\d{3})+(?:[.,]\d+)?(?!\d|\s*[xX\u0445\u0425\u00D7*]\s*\d)";
+        private const string Plain = @"\d+(?:[.,]\d{3})*(?:[.,]\d*)?|[.,]\d+";
+        private const string Number = @"[-+\u2212]?(?:" + Spaced + "|" + Plain + @")(?:[eE][-+]?\d+(?!\w))?";
         private static readonly TimeSpan MatchTimeout = TimeSpan.FromMilliseconds(100);
         private static readonly Regex Whole = new Regex(@"^\s*(" + Number + @")\s*$", RegexOptions.CultureInvariant, MatchTimeout);
-        private static readonly Regex WithUnit = new Regex(@"^\s*(" + Number + @")\s*[^\d\s.,][^\d]*\d?\s*$", RegexOptions.CultureInvariant, MatchTimeout);
-        private static readonly Regex FirstToken = new Regex(@"-?\d+(?:[.,]\d+)?", RegexOptions.CultureInvariant, MatchTimeout);
+        private static readonly Regex First = new Regex("(" + Number + ")", RegexOptions.CultureInvariant, MatchTimeout);
 
         /// <summary>Reads text that is a number and nothing else.</summary>
-        public static bool TryParse(string text, CultureInfo culture, out double value) => TryRead(Whole, text, culture, out value);
+        public static bool TryParse(string text, CultureInfo culture, out double value) =>
+            TryRead(Whole, text, culture, out value) == true;
 
-        /// <summary>Reads a displayed value: a number, a number with a unit, or else the first number in the text.</summary>
+        /// <summary>Reads a displayed value: the number, or the first number in a text with a unit or a label.</summary>
         public static bool TryParseDisplayed(string text, CultureInfo culture, out double value) =>
-            TryRead(Whole, text, culture, out value) ||
-            TryRead(WithUnit, text, culture, out value) ||
-            TryRead(FirstToken, text, culture, out value);
+            (TryRead(Whole, text, culture, out value) ?? TryRead(First, text, culture, out value)) == true;
 
-        private static bool TryRead(Regex pattern, string text, CultureInfo culture, out double value)
+        /// <summary>Null when the pattern does not match; false when it matches a number that cannot be read.</summary>
+        private static bool? TryRead(Regex pattern, string text, CultureInfo culture, out double value)
         {
             value = 0;
             if (string.IsNullOrWhiteSpace(text))
-                return false;
+                return null;
             Match match;
             try { match = pattern.Match(text); }
             catch (RegexMatchTimeoutException) { return false; }
             if (!match.Success)
-                return false;
-            var token = match.Groups.Count > 1 ? match.Groups[1].Value : match.Value;
-            var invariant = ToInvariant(token.Replace('\u2212', '-'), culture ?? CultureInfo.InvariantCulture);
+                return null;
+            var invariant = ToInvariant(match.Groups[1].Value.Replace('\u2212', '-'), culture ?? CultureInfo.InvariantCulture);
             return invariant != null &&
                 double.TryParse(invariant, NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
                 !double.IsInfinity(value);

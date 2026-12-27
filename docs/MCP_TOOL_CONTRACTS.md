@@ -1199,8 +1199,8 @@ Cyrillic/Latin input or Latin letters that commonly resemble Cyrillic ones.
 For numeric equality, pass `dataType="double"` (or another explicit numeric
 type). Decimal values accept a dot or a comma in searches and in persisted Search
 Sets: `2,5` and `2.5` are the same number, also in displayed values with a unit.
-Spaces may group thousands. The one ambiguous form, a single comma before exactly
-three digits (`1,234`), follows the regional settings of the Navisworks machine:
+Spaces may group thousands. The one ambiguous form, a single comma after one to
+three digits (not `0`) and before exactly three (`1,234`), follows the regional settings of the Navisworks machine:
 1234 where the decimal separator is a dot, 1.234 where it is a comma. Send `1234`
 or `1.234` to avoid it. Without `dataType`, a numeric-looking
 value may be interpreted as display text and fail to match the native numeric
