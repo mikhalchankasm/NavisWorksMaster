@@ -37,6 +37,8 @@ public sealed class McpReadOnlyModeTests
     [InlineData("--read-only:true", true)]
     [InlineData("--read-only true", true)]
     [InlineData("--read-only false", false)]
+    [InlineData("--read-only\t=true", true)]
+    [InlineData("--read-only\n", true)]
     [InlineData("--read-only=no", false)]
     [InlineData("--tools=core", false)]
     public void TheSwitchAcceptsAValue(string argument, bool expected) =>
@@ -49,6 +51,7 @@ public sealed class McpReadOnlyModeTests
     [Theory]
     [InlineData("--read-only=ture", null, "--read-only")]
     [InlineData("--read-only=", null, "--read-only")]
+    [InlineData("--read-only==false", null, "--read-only")]
     [InlineData("--readonly", null, "--read-only")]
     [InlineData("--read_only=true", null, "--read-only")]
     [InlineData("--tools=core", "garbage", "NAVISHELPER_MCP_READ_ONLY")]
