@@ -88,7 +88,8 @@ internal static partial class Program
 
             if (options.Remove)
             {
-                foreach (var adapter in selected)
+                var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                foreach (var adapter in WithOldCodexConfig(selected, userProfile))
                     hadErrors |= !Remove(adapter, options.DryRun, options.OwnedByRoot);
             }
 
@@ -308,6 +309,20 @@ internal static partial class Program
         return string.IsNullOrEmpty(value) || !Path.IsPathFullyQualified(value) || value.Contains('\0')
             ? Path.Combine(userProfile, ".codex")
             : Path.GetFullPath(value);
+    }
+
+    /// <summary>
+    /// Versions up to 2.49 ignored CODEX_HOME and wrote to ~/.codex, so removal also looks there (#1208).
+    /// </summary>
+    internal static IReadOnlyList<IMcpClientAdapter> WithOldCodexConfig(IReadOnlyList<IMcpClientAdapter> adapters, string userProfile)
+    {
+        var folder = ResolveCodexHome(userProfile, null);
+        var config = Path.Combine(folder, "config.toml");
+        var codex = adapters.OfType<CodexTomlAdapter>().FirstOrDefault();
+        return codex == null || !File.Exists(config) ||
+            string.Equals(Path.GetFullPath(codex.ReadOnlyConfigPath), Path.GetFullPath(config), StringComparison.OrdinalIgnoreCase)
+            ? adapters
+            : [.. adapters, new CodexTomlAdapter(config, folder)];
     }
 
     internal static string ResolveOpenCodeConfigPath(string userProfile, string appData, string? overridePath)

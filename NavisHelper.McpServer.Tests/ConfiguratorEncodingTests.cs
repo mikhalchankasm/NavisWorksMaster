@@ -64,4 +64,45 @@ public sealed class ConfiguratorEncodingTests : IDisposable
         foreach (var value in new[] { null, "", "  ", "own", "C:own" })
             Assert.Equal(standard, Configurator.ResolveCodexHome(_root, value));
     }
+
+    // #1208: an older version wrote to ~/.codex although CODEX_HOME pointed elsewhere.
+    [Fact]
+    public void RemovalAlsoCleansTheCodexConfigOfOlderVersions()
+    {
+        var install = Path.Combine(_root, "NavisHelper");
+        var own = Directory.CreateDirectory(Path.Combine(_root, "own")).FullName;
+        var old = Directory.CreateDirectory(Path.Combine(_root, ".codex")).FullName;
+        const string rest = "model = \"keep\"\n";
+        foreach (var folder in new[] { own, old })
+            File.WriteAllText(Path.Combine(folder, "config.toml"),
+                CodexTomlConfig.Configure(rest, Path.Combine(install, "McpServer", "NavisHelper.McpServer.exe")));
+        Configurator.IMcpClientAdapter[] selected = [new Configurator.CodexTomlAdapter(Path.Combine(own, "config.toml"), own)];
+
+        var adapters = Configurator.WithOldCodexConfig(selected, _root);
+
+        Assert.Equal(2, adapters.Count);
+        Assert.All(adapters, adapter => Assert.Equal("skipped", adapter.Remove(false, Path.Combine(_root, "Another")).Status));
+        Assert.All(adapters, adapter => Assert.Equal("removed", adapter.Remove(false, install).Status));
+        foreach (var folder in new[] { own, old })
+        {
+            var text = File.ReadAllText(Path.Combine(folder, "config.toml"));
+            Assert.Contains(rest.Trim(), text, StringComparison.Ordinal);
+            Assert.DoesNotContain("navishelper", text, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void RemovalAddsNoSecondCodexConfigWhenThereIsNone()
+    {
+        var folder = Path.Combine(_root, ".codex");
+        var own = Path.Combine(_root, "own");
+        Configurator.IMcpClientAdapter[] codexElsewhere = [new Configurator.CodexTomlAdapter(Path.Combine(own, "config.toml"), own)];
+        Assert.Single(Configurator.WithOldCodexConfig(codexElsewhere, _root));
+
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "config.toml"), "");
+        Configurator.IMcpClientAdapter[] standard = [new Configurator.CodexTomlAdapter(Path.Combine(folder, "config.toml"), folder)];
+        Assert.Single(Configurator.WithOldCodexConfig(standard, _root));
+        Assert.Empty(Configurator.WithOldCodexConfig([], _root));
+    }
 }
