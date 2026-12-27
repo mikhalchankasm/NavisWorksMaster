@@ -11,7 +11,7 @@ using NavisHelper.McpServer.Tools;
 var readOnlyMode = new McpReadOnlyMode(
     McpReadOnlyMode.Parse(args, Environment.GetEnvironmentVariable(McpReadOnlyMode.EnvironmentVariableName)),
     McpReadOnlyMode.RegisteredToolMethods());
-var builder = Host.CreateApplicationBuilder(args.Where(arg => arg != "--read-only").ToArray());
+var builder = Host.CreateApplicationBuilder(args.Where(arg => !McpReadOnlyMode.IsSwitch(arg)).ToArray());
 
 McpServerLogging.Configure(builder.Logging);
 

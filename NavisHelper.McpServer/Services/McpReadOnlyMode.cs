@@ -10,6 +10,10 @@ namespace NavisHelper.McpServer.Services;
 internal sealed class McpReadOnlyMode
 {
     internal const string EnvironmentVariableName = "NAVISHELPER_MCP_READ_ONLY";
+    internal const string CommandLineSwitch = "--read-only";
+
+    // "--read-only=value" is the documented form; a colon or white space there must not hide the switch.
+    private static readonly Regex Argument = new(@"^(?<name>[^\s=:]*)(?<separator>\s*[=:]\s*|\s+|$)(?<value>.*)$", RegexOptions.Singleline);
 
     private readonly IReadOnlyDictionary<string, ToolEffects> _effects;
 
@@ -30,10 +34,42 @@ internal sealed class McpReadOnlyMode
 
     internal bool Enabled { get; }
 
-    internal static bool Parse(string[] args, string environmentValue) =>
-        (args ?? Array.Empty<string>()).Contains("--read-only", StringComparer.Ordinal) ||
-        string.Equals(environmentValue, "1", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(environmentValue, "true", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Either the switch or the variable turns the mode on. A value that is neither yes nor no stops the
+    /// server: a typo must not leave a session writable that its owner believes is read-only (#1190).
+    /// </summary>
+    internal static bool Parse(string[] args, string environmentValue)
+    {
+        var enabled = ParseValue(environmentValue, EnvironmentVariableName, whenEmpty: false);
+        foreach (var argument in (args ?? Array.Empty<string>()).Where(IsSwitch))
+        {
+            var match = Argument.Match(argument.Trim());
+            var name = match.Groups["name"].Value;
+            if (!string.Equals(name, CommandLineSwitch, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Unknown argument '" + name + "'. Did you mean " + CommandLineSwitch + "?");
+            enabled |= match.Groups["separator"].Length == 0 || ParseValue(match.Groups["value"].Value, CommandLineSwitch, whenEmpty: null);
+        }
+        return enabled;
+    }
+
+    /// <summary>True for the switch, with or without a value, and for its misspellings such as --readonly.</summary>
+    internal static bool IsSwitch(string argument)
+    {
+        var name = Argument.Match((argument ?? string.Empty).Trim()).Groups["name"].Value;
+        if (name.Length == 0 || name[0] is not ('-' or '/'))
+            return false;
+        name = name.TrimStart('/').Replace("-", string.Empty).Replace("_", string.Empty);
+        return string.Equals(name, "readonly", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool ParseValue(string value, string source, bool? whenEmpty) => (value ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        "1" or "true" or "yes" or "on" => true,
+        "0" or "false" or "no" or "off" => false,
+        "" when whenEmpty.HasValue => whenEmpty.Value,
+        _ => throw new InvalidOperationException(
+            "Invalid value '" + value + "' of " + source + ". Use 1, true, yes or on, or 0, false, no or off."),
+    };
 
     internal static string ToolName(MethodInfo method)
     {

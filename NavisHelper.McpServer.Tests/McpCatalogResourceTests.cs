@@ -17,9 +17,9 @@ public sealed class McpCatalogResourceTests
 {
     [Theory]
     [InlineData("all", false, 169)]
-    [InlineData("viewpoints", false, 20)]
-    [InlineData("viewpoints", true, 9)]
-    [InlineData("core", false, 62)]
+    [InlineData("viewpoints", false, 21)]
+    [InlineData("viewpoints", true, 10)]
+    [InlineData("core", false, 63)]
     [InlineData("all", true, 53)]
     [InlineData("reports", false, -1)]
     [InlineData("reports", true, -1)]

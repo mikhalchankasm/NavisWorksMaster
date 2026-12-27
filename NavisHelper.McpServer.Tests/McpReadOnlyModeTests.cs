@@ -14,7 +14,11 @@ public sealed class McpReadOnlyModeTests
     [InlineData(false, null, false)]
     [InlineData(false, "0", false)]
     [InlineData(false, "false", false)]
-    [InlineData(false, "garbage", false)]
+    [InlineData(false, "", false)]
+    [InlineData(false, "  ", false)]
+    [InlineData(false, "Off", false)]
+    [InlineData(false, "yes", true)]
+    [InlineData(false, " on ", true)]
     [InlineData(false, "1", true)]
     [InlineData(false, "TRUE", true)]
     [InlineData(true, null, true)]
@@ -23,6 +27,37 @@ public sealed class McpReadOnlyModeTests
     {
         Assert.Equal(expected, McpReadOnlyMode.Parse(hasSwitch ? new[] { "--read-only" } : Array.Empty<string>(), value));
     }
+
+    [Theory]
+    [InlineData("--read-only=true", true)]
+    [InlineData("--read-only=1", true)]
+    [InlineData("--READ-ONLY", true)]
+    [InlineData("--read-only ", true)]
+    [InlineData(" --read-only = true", true)]
+    [InlineData("--read-only:true", true)]
+    [InlineData("--read-only true", true)]
+    [InlineData("--read-only false", false)]
+    [InlineData("--read-only\t=true", true)]
+    [InlineData("--read-only\n", true)]
+    [InlineData("--read-only=no", false)]
+    [InlineData("--tools=core", false)]
+    public void TheSwitchAcceptsAValue(string argument, bool expected) =>
+        Assert.Equal(expected, McpReadOnlyMode.Parse(new[] { argument }, null));
+
+    [Fact]
+    public void ASwitchTurnedOffDoesNotOverrideTheVariable() =>
+        Assert.True(McpReadOnlyMode.Parse(new[] { "--read-only=false" }, "1"));
+
+    [Theory]
+    [InlineData("--read-only=ture", null, "--read-only")]
+    [InlineData("--read-only=", null, "--read-only")]
+    [InlineData("--read-only==false", null, "--read-only")]
+    [InlineData("--readonly", null, "--read-only")]
+    [InlineData("--read_only=true", null, "--read-only")]
+    [InlineData("--tools=core", "garbage", "NAVISHELPER_MCP_READ_ONLY")]
+    public void AnUnclearValueStopsTheServerAndNamesTheSetting(string argument, string value, string setting) =>
+        Assert.Contains(setting, Assert.Throws<InvalidOperationException>(
+            () => McpReadOnlyMode.Parse(new[] { argument }, value)).Message, StringComparison.Ordinal);
 
     [Fact]
     public void ReadOnlyKeepsExactlyEffectFreeRegisteredTools()

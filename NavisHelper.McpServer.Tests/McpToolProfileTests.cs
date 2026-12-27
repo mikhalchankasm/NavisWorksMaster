@@ -54,6 +54,27 @@ public sealed class McpToolProfileTests
             "These MCP tools belong to no set, so no profile can advertise them: " + string.Join(", ", uncovered));
     }
 
+    // #1189: a background call is useless in a profile that hides the tool its reply says to poll.
+    [Fact]
+    public void EveryProfileWithABackgroundToolCanPollIt()
+    {
+        var registered = RegisteredToolNames();
+        var background = typeof(McpToolProfile).Assembly.GetTypes()
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+            .Where(method => method.IsDefined(typeof(McpServerToolAttribute), inherit: false) &&
+                method.GetParameters().Any(parameter => parameter.Name == "background"))
+            .Select(method => PascalToSnake(method.Name))
+            .ToList();
+        Assert.Contains("export_subtree_bounding_boxes", background);
+
+        foreach (var set in McpToolProfile.Sets.Keys)
+        {
+            var advertised = McpToolProfile.Resolve(set, registered).ToolNames;
+            if (advertised.Intersect(background).Any())
+                Assert.Contains("background_job_status", advertised);
+        }
+    }
+
     [Fact]
     public void Sets_DoNotNameUnknownTools()
     {
