@@ -80,7 +80,13 @@ internal sealed class ServerVersionStore
                     CopyTree(source, staging);
                     if (!string.Equals(VersionName(staging), Path.GetFileName(destination), StringComparison.Ordinal))
                         throw new IOException("The MCP server source changed during copying; retry installation.");
-                    if (repair) ReplaceDamaged(staging, destination);
+                    if (repair)
+                    {
+                        // Clients see the repaired folder at once, so its replacement is checked before the swap.
+                        if (!_healthCheck(Path.Combine(staging, Server + ".exe")))
+                            return new(false, destination, CurrentTarget() ?? state.Current);
+                        ReplaceDamaged(staging, destination);
+                    }
                     else
                     {
                         if (Directory.Exists(destination)) DeleteVersion(destination);
@@ -95,7 +101,7 @@ internal sealed class ServerVersionStore
             else
                 EnsurePlainDirectory(destination);
             var previous = CurrentTarget() ?? state.Current;
-            if (!_healthCheck(Path.Combine(destination, Server + ".exe")))
+            if (!repair && !_healthCheck(Path.Combine(destination, Server + ".exe")))
             {
                 if (created) DeleteVersion(destination);
                 RemoveEmptyVersions(hadVersions);
@@ -160,15 +166,16 @@ internal sealed class ServerVersionStore
     }
 
     // The junction keeps its target, so only the content changes. Windows refuses to rename a folder whose
-    // files a running server holds open; then nothing has changed yet. The next installation removes a
-    // damaged copy that is left behind (CleanupStagingDirectories).
+    // files a running server holds open; then nothing has changed yet. An interruption between the two moves
+    // leaves the version missing, and the next installation copies it again and removes the damaged copy.
     private void ReplaceDamaged(string staging, string destination)
     {
         var damaged = destination + ".staging-damaged-" + Guid.NewGuid().ToString("N");
         try { Directory.Move(destination, damaged); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new IOException("The installed MCP server files are damaged and in use. Close MCP clients and run the installation again.", ex);
+            throw new IOException("The installed MCP server files are damaged and could not be replaced. " +
+                "Close MCP clients and run the installation again. " + ex.Message, ex);
         }
         try { Directory.Move(staging, destination); }
         catch

@@ -194,19 +194,46 @@ public sealed class ServerVersionStoreTests : IDisposable
     }
 
     [Fact]
-    public void ADamagedPreviousVersionIsRepairedAndSurvivesAFailedHealthCheck()
+    public void AReplacementForADamagedVersionIsCheckedBeforeItTakesItsPlace()
+    {
+        var source = Source("a", "2.10.0.0", "A");
+        var first = Store().Install(source);
+        File.WriteAllText(Path.Combine(first.VersionDirectory, "runtimes", "native.dll"), "tampered");
+
+        Assert.False(Store(healthy: false).Install(source).Activated);
+
+        Assert.Equal(first.VersionDirectory, Target);
+        Assert.Equal("tampered", File.ReadAllText(Path.Combine(Link, "runtimes", "native.dll")));
+        Assert.Single(Directory.GetDirectories(Path.Combine(_root, "versions")));
+    }
+
+    [Fact]
+    public void ADamagedPreviousVersionIsRepairedToo()
     {
         var source = Source("a", "2.10.0.0", "A");
         var first = Store().Install(source);
         var second = Store().Install(Source("b", "2.11.0.0", "B"));
         File.Delete(Path.Combine(first.VersionDirectory, Dll));
 
-        Assert.False(Store(healthy: false).Install(source).Activated);
-        Assert.Equal(second.VersionDirectory, Target);
-        Assert.Equal("dll A", File.ReadAllText(Path.Combine(first.VersionDirectory, Dll)));
+        var result = Store().Install(source);
 
-        Assert.True(Store().Rollback());
+        Assert.True(result.Activated);
         Assert.Equal(first.VersionDirectory, Target);
+        Assert.Equal(second.VersionDirectory, result.PreviousDirectory);
+        Assert.Equal("dll A", File.ReadAllText(Path.Combine(Link, Dll)));
+    }
+
+    [Fact]
+    public void ARepairInterruptedBetweenItsTwoMovesIsFinishedByTheNextInstallation()
+    {
+        var source = Source("a", "2.10.0.0", "A");
+        var first = Store().Install(source);
+        Directory.Move(first.VersionDirectory, first.VersionDirectory + ".staging-damaged-1");
+
+        Assert.True(Store().Install(source).Activated);
+
+        Assert.Equal("exe A", File.ReadAllText(Path.Combine(Link, Exe)));
+        Assert.Single(Directory.GetDirectories(Path.Combine(_root, "versions")));
     }
 
     [Theory]
