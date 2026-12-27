@@ -285,7 +285,7 @@ foreach ($name in $profileVariables.Keys) {
 $retiredKeep = @("$bundleRoot.setup.retired\keep.txt", "$bundleRoot.setup.retired-1\keep.txt")
 $retiredNames = @('.retired', '.retired-1', '.retired-2', '.retired-3')
 $lockedRetired = $null
-# A link with a retired name; its target must keep its own "previous".
+# Links with a retired name (4) and in place of "previous" (5); their target must keep its files.
 $retiredLink = "$bundleRoot.setup.retired-4"
 $linkedKeep = Join-Path $testRoot "outside\previous\keep.txt"
 
@@ -323,6 +323,8 @@ try {
     New-Item -ItemType Directory -Force -Path (Split-Path $linkedKeep -Parent) | Out-Null
     [System.IO.File]::WriteAllText($linkedKeep, "unrelated")
     New-Item -ItemType Junction -Path $retiredLink -Target (Join-Path $testRoot "outside") | Out-Null
+    New-Item -ItemType Directory -Force -Path "$bundleRoot.setup.retired-5" | Out-Null
+    New-Item -ItemType Junction -Path "$bundleRoot.setup.retired-5\previous" -Target (Split-Path $linkedKeep -Parent) | Out-Null
     $lockedFile = "$bundleRoot.setup.retired-3\previous\Contents\old.dll"
     $lockedRetired = [System.IO.File]::Open($lockedFile, 'Open', 'Read', 'Read')
 
