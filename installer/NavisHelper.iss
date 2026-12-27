@@ -131,7 +131,8 @@ begin
   if not FindFirst(StageDir + '.retired*', Rec) then exit;
   try
     repeat
-      if (Rec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and
+      { A link with such a name leads to a folder that is not ours. }
+      if (Rec.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Rec.Attributes and FILE_ATTRIBUTE_REPARSE_POINT = 0) and
         IsRetiredName(Copy(Rec.Name, Length(StageName) + 1, Length(Rec.Name))) then
       begin
         { A retired stage holds the old bundle in "previous"; anything else is not ours, so the folder }

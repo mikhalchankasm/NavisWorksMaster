@@ -285,6 +285,9 @@ foreach ($name in $profileVariables.Keys) {
 $retiredKeep = @("$bundleRoot.setup.retired\keep.txt", "$bundleRoot.setup.retired-1\keep.txt")
 $retiredNames = @('.retired', '.retired-1', '.retired-2', '.retired-3')
 $lockedRetired = $null
+# A link with a retired name; its target must keep its own "previous".
+$retiredLink = "$bundleRoot.setup.retired-4"
+$linkedKeep = Join-Path $testRoot "outside\previous\keep.txt"
 
 function Assert-RetiredFoldersCleaned([string]$Step) {
     foreach ($path in $retiredKeep) {
@@ -292,6 +295,7 @@ function Assert-RetiredFoldersCleaned([string]$Step) {
         if ([System.IO.File]::ReadAllText($path) -ne "unrelated") { throw "$Step changed $path" }
         Assert-PathMissing (Join-Path (Split-Path $path -Parent) "previous") "Old plugin files after $Step"
     }
+    Assert-File $linkedKeep "File behind a link with a retired name after $Step"
     Assert-PathMissing "$bundleRoot.setup.retired-2" "Retired folder without unrelated files after $Step"
 }
 
@@ -316,6 +320,9 @@ try {
         [System.IO.File]::WriteAllText("$bundleRoot.setup$name\previous\Contents\old.dll", "old plugin file")
     }
     foreach ($path in $retiredKeep) { [System.IO.File]::WriteAllText($path, "unrelated") }
+    New-Item -ItemType Directory -Force -Path (Split-Path $linkedKeep -Parent) | Out-Null
+    [System.IO.File]::WriteAllText($linkedKeep, "unrelated")
+    New-Item -ItemType Junction -Path $retiredLink -Target (Join-Path $testRoot "outside") | Out-Null
     $lockedFile = "$bundleRoot.setup.retired-3\previous\Contents\old.dll"
     $lockedRetired = [System.IO.File]::Open($lockedFile, 'Open', 'Read', 'Read')
 
@@ -355,6 +362,7 @@ try {
     Invoke-Uninstaller $freshRoot "fresh-uninstall"
     Assert-RetiredFoldersCleaned "fresh uninstall"
     Assert-PathMissing "$bundleRoot.setup.retired-3" "Retired folder that was in use, after uninstall"
+    [System.IO.Directory]::Delete($retiredLink)
     Write-Host "Fresh install and uninstall passed."
 
     # 2. Upgrade over a legacy real McpServer directory (the 2.10 layout).

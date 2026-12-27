@@ -266,6 +266,7 @@ public sealed class InstallerSemanticsTests
         // #1218: only the old plugin in "previous" is ours; RemoveDir keeps a folder that still holds something.
         Assert.Contains("if DirExists(Dir + '\\previous') and not DelTree(Dir + '\\previous', True, True, True) then", code, StringComparison.Ordinal);
         Assert.Contains("RemoveDir(Dir);", code, StringComparison.Ordinal);
+        Assert.Contains("(Rec.Attributes and FILE_ATTRIBUTE_REPARSE_POINT = 0) and", code, StringComparison.Ordinal);
         Assert.DoesNotContain("DelTree(Dir,", code, StringComparison.Ordinal);
         Assert.DoesNotContain(".retired", GetSection(installer, "UninstallDelete"), StringComparison.Ordinal);
     }
