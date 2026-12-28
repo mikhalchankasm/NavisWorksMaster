@@ -68,4 +68,35 @@ public sealed class ClashResultItemContextTests
         var populateIdx = listing.IndexOf("PopulateClashResultItemContext(", StringComparison.Ordinal);
         Assert.True(skipIdx >= 0 && populateIdx > skipIdx, "Item context must be populated only on the paged slice.");
     }
+
+    // Reading names costs native calls per item: a six-row page of a 280,800-result test took 30 seconds (#1232).
+    [Fact]
+    public void ItemNamesAreReadForThePageUnlessDedupeNeedsThemAll()
+    {
+        var listing = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "DocumentCommandService.Clash.Listing.cs"));
+        Assert.Contains("var namesForEveryRow = includeItemNames && request.Dedupe == true;", listing, StringComparison.Ordinal);
+        Assert.Contains("EnumerateClashResultSummaries(test, namesForEveryRow, includeAssignedTo,", listing, StringComparison.Ordinal);
+
+        var page = listing.IndexOf("sortedRows.Skip(page.Offset).Take(page.ReturnedCount)", StringComparison.Ordinal);
+        var guard = listing.IndexOf("if (includeItemNames && !namesForEveryRow)", StringComparison.Ordinal);
+        var names = listing.IndexOf("PopulateClashResultItemNames(row, sourceResult);", StringComparison.Ordinal);
+        Assert.True(page >= 0 && guard > page && names > guard, "Names must be read only for the returned rows.");
+
+        // The enumeration itself reads names only when it is asked to.
+        var support = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "ClashReportService.DataSupport.cs"));
+        var enumeration = support.Substring(0, support.IndexOf("void PopulateClashResultItemNames(", StringComparison.Ordinal));
+        Assert.Matches(@"if \(includeItemNames\)\s+PopulateClashResultItemNames\(summary, result\);", enumeration);
+        Assert.DoesNotContain("GetClashItemNames(", enumeration, StringComparison.Ordinal);
+        Assert.DoesNotContain("GetClashItemCount(", enumeration, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NamesNeverDecideTheOrderOfRows()
+    {
+        var support = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "ClashReportService.DataSupport.cs"));
+        var start = support.IndexOf("SortClashResultSummaries(", StringComparison.Ordinal);
+        var body = support.Substring(start, support.IndexOf("SortClashReportRows(", start, StringComparison.Ordinal) - start);
+        Assert.DoesNotContain("Item1", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Item2", body, StringComparison.Ordinal);
+    }
 }
