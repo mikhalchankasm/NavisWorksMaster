@@ -43,6 +43,32 @@ public sealed class ClashRunPreservationRulesTests
     public void AnIgnoreRuleApprovesOpenResultsAndOnesThatCameBack(string status, bool alreadyIgnored, bool expected) =>
         Assert.Equal(expected, ClashRerunPreservationRules.ShouldApplyIgnoreRule(status, alreadyIgnored));
 
+    [Theory]
+    [InlineData("mine|resolved", "mine", "resolved")]
+    [InlineData("resolved|reopened", "mine", "resolved|reopened")]
+    [InlineData("mine|resolved", "mine|resolved", "")]
+    [InlineData("neighbour|resolved", "mine|neighbour", "resolved")]
+    [InlineData("", "mine", "")]
+    public void OnlyCommentsNoResultHadBeforeTheRunAreNew(string current, string savedInTest, string expected) =>
+        Assert.Equal(Comments(expected), ClashRerunPreservationRules.CommentsAddedByRun(
+            Comments(current), new HashSet<ClashRerunCommentKey>(Comments(savedInTest).Select(Key)), Key));
+
+    [Fact]
+    public void TheSameNoteOfALaterRunIsAnotherComment()
+    {
+        var first = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        var note = new ClashRerunCommentKey("resolved", "user", first);
+
+        Assert.Equal(note, new ClashRerunCommentKey("resolved", "user", first.AddMilliseconds(400)));
+        Assert.NotEqual(note, new ClashRerunCommentKey("resolved", "user", first.AddSeconds(1)));
+        Assert.NotEqual(note, new ClashRerunCommentKey("resolved", "other", first));
+        Assert.NotEqual(note, new ClashRerunCommentKey("mine", "user", first));
+    }
+
+    private static string[] Comments(string names) => names.Split('|', StringSplitOptions.RemoveEmptyEntries);
+
+    private static ClashRerunCommentKey Key(string name) => new(name, "user", default);
+
     [Fact]
     public void GroupNamesWithASeparatorStayWhole() => Assert.Equal(new[] { 1, -1 }, Pair(
         new[] { Group("HVAC / Pipes"), Group("HVAC / Ducts") },
@@ -113,6 +139,7 @@ public sealed class ClashRunPreservationRulesTests
 
         Assert.Contains("ClashRerunPreservationRules.ShouldRestoreStatus(", source, StringComparison.Ordinal);
         Assert.Contains("new ClashRerunGroupIndex(", source, StringComparison.Ordinal);
+        Assert.Contains("ClashRerunPreservationRules.CommentsAddedByRun(", source, StringComparison.Ordinal);
         Assert.DoesNotContain("\" / \"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("RebuildGroup(", source, StringComparison.Ordinal);
         // Ignore rules run right after the rerun and must not approve what Navisworks has just resolved.
