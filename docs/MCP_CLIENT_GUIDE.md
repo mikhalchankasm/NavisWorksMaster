@@ -451,7 +451,7 @@ prompt only returns guidance and does not execute the workflow.
 
 ## Task Timing
 
-Every MCP tool result includes automatic `navishelper_timing` in the primary JSON result with `elapsed_ms`, `elapsed_human`, `should_report_to_user`, `user_message`, and `agent_instruction`. If `should_report_to_user=true`, include `user_message` in the user-facing answer.
+Every MCP tool result includes automatic `navishelper_timing` in the primary JSON result. After a fast successful call it holds only `elapsed_ms` and `response_bytes`, and there is nothing to report. After a slow, failed or refused call it also holds `elapsed_human`, `should_report_to_user`, `user_message`, and `agent_instruction`. If `should_report_to_user=true`, include `user_message` in the user-facing answer. `_meta.navishelper_timing` always has every field.
 
 For larger user-visible workflows that span several MCP tool calls, when the task timer tools are advertised, call `mcp_task_timer_start` before the workflow and `mcp_task_timer_finish` before the final answer to get one elapsed time for the whole workflow. If the finish result has `shouldReportToUser=true`, include `userMessage` in the final answer. In read-only mode these tools are unavailable; use the automatic per-call timing instead.
 
