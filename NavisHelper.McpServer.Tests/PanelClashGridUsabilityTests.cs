@@ -11,6 +11,7 @@ public sealed class PanelClashGridUsabilityTests
     public void Reset_AsksBeforeItClearsTheResults()
     {
         var body = Method("NavisHelperPanel.Clash.Operations.cs", "private void ApplySelectedClashTestOperation(");
+        Assert.Matches(@"if \(string\.Equals\(operation, ""reset"", StringComparison\.OrdinalIgnoreCase\) &&\s*MessageBox\.Show\(", body);
         var ask = body.IndexOf("\"Panel_Clash_ResetSelected_Message_Format\"", StringComparison.Ordinal);
         var decline = body.IndexOf("MessageBoxResult.No) != MessageBoxResult.Yes)\n                return;", StringComparison.Ordinal);
         var clear = body.IndexOf("TestsClearResults(test)", StringComparison.Ordinal);
