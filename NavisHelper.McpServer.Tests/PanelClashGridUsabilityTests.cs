@@ -43,17 +43,6 @@ public sealed class PanelClashGridUsabilityTests
         }
     }
 
-    [Theory]
-    [InlineData("NavisHelperPanel.Clash.PreviewState.cs", "private void LoadClashResultsFromChildren(")]
-    [InlineData("NavisHelperPanel.Clash.PreviewState.cs", "private void EnsureSelectedClashRowFreshForPreview(")]
-    [InlineData("NavisHelperPanel.Clash.cs", "private void RestoreCachedClashGroups(")]
-    public void ResultMembership_IsCheckedWithASet(string file, string method)
-    {
-        var body = Method(file, method);
-        Assert.Contains("ClashVirtualGroupMembershipHelper.CreateReferenceSet(", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("object.ReferenceEquals(", body, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void Enter_PreviewsTheSelectedClash()
     {

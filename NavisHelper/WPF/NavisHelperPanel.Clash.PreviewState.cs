@@ -419,13 +419,11 @@ namespace NavisHelper.WPF
             if (children == null)
                 return;
 
-            var loaded = ClashVirtualGroupMembershipHelper.CreateReferenceSet(_loadedResults);
             foreach (var child in children)
             {
                 var result = child as ClashResult;
                 if (result != null)
                 {
-                    loaded.Add(result);
                     _loadedResults.Add(result);
                     continue;
                 }
@@ -440,7 +438,7 @@ namespace NavisHelper.WPF
                     .ToList();
                 foreach (var groupResult in groupResults)
                 {
-                    if (loaded.Add(groupResult))
+                    if (!_loadedResults.Any(item => object.ReferenceEquals(item, groupResult)))
                         _loadedResults.Add(groupResult);
                 }
 
@@ -587,8 +585,11 @@ namespace NavisHelper.WPF
 
             try
             {
-                var currentResults = ClashVirtualGroupMembershipHelper.CreateReferenceSet(EnumerateClashResults(test.Children));
-                if (currentResults.Count == 0 || selectedResults.Any(result => !currentResults.Contains(result)))
+                var currentResults = EnumerateClashResults(test.Children)
+                    .Where(result => result != null)
+                    .ToList();
+                if (currentResults.Count == 0 ||
+                    selectedResults.Any(result => !currentResults.Any(current => object.ReferenceEquals(current, result))))
                 {
                     RefreshClashDataFromDocumentPreservingState("preview reload");
                 }
