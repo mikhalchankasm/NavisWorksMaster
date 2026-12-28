@@ -668,7 +668,7 @@ Windows шифрует ключ для вашей учётной записи. �
     <value>Сброс</value>
   </data>
   <data name="Panel_Colors_ResetOverrides_ToolTip" xml:space="preserve">
-    <value>Убрать подсветку, прозрачность, Section Box и сдвиг вида, оставшиеся после просмотра коллизий и выделения. Цвета, заданные другими командами, останутся.</value>
+    <value>Убрать подсветку, прозрачность и сдвиг вида, оставшиеся после просмотра коллизий и выделения, выключить Section Box и снять выделение. Цвета, заданные другими командами, останутся.</value>
   </data>
   <data name="Panel_ResetGrouping" xml:space="preserve">
     <value>Сброс группировки</value>
@@ -1864,7 +1864,7 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
     <value>Сбросить предпросмотр</value>
   </data>
   <data name="Panel_CommandPalette_ResetOverrides_Description" xml:space="preserve">
-    <value>Убрать подсветку, прозрачность, Section Box и сдвиг вида, оставшиеся после просмотра коллизий и выделения. Цвета, заданные другими командами, останутся.</value>
+    <value>Убрать подсветку, прозрачность и сдвиг вида, оставшиеся после просмотра коллизий и выделения, выключить Section Box и снять выделение. Цвета, заданные другими командами, останутся.</value>
   </data>
   <data name="Panel_CommandPalette_ExportColors_Title" xml:space="preserve">
     <value>Export colors</value>

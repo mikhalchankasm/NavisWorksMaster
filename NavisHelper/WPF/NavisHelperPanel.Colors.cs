@@ -568,7 +568,9 @@ namespace NavisHelper.WPF
                 _selMgr.ResetView();
                 var restored = _selMgr.LastSuccess;
                 _clashMgr.ResetView();
-                // ResetView reports nothing; with everything restored a second call has no work and answers true.
+                // ResetView reports nothing. What it could not restore is kept, so these calls retry it and
+                // answer true when nothing is left: first the branches hidden by pair isolation, then the overrides.
+                restored = _clashMgr.ClearPairIsolation() && restored;
                 restored = _clashMgr.ResetOverrides() && restored;
                 try
                 {

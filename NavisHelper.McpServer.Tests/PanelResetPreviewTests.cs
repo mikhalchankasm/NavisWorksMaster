@@ -20,6 +20,7 @@ public sealed class PanelResetPreviewTests
         {
             Assert.EndsWith(stays, values[key], StringComparison.Ordinal);
             Assert.Contains(preview, values[key], StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Section Box", values[key], StringComparison.Ordinal);
             Assert.DoesNotContain(" " + all + " ", values[key], StringComparison.OrdinalIgnoreCase);
         }
 
@@ -34,6 +35,7 @@ public sealed class PanelResetPreviewTests
         var start = source.IndexOf("private void ResetAllOverrides(", StringComparison.Ordinal);
         var body = source.Substring(start, source.IndexOf("\n        }\n", start, StringComparison.Ordinal) - start);
         Assert.Matches(@"_selMgr\.ResetView\(\);\s*var restored = _selMgr\.LastSuccess;\s*_clashMgr\.ResetView\(\);", body);
+        Assert.Contains("restored = _clashMgr.ClearPairIsolation() && restored;", body, StringComparison.Ordinal);
         Assert.Contains("restored = _clashMgr.ResetOverrides() && restored;", body, StringComparison.Ordinal);
         var guard = body.IndexOf("if (restored)", StringComparison.Ordinal);
         var success = body.IndexOf("\"Panel_Colors_OverridesReset\"", StringComparison.Ordinal);
