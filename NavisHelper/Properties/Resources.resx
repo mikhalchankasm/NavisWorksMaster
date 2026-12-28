@@ -668,7 +668,7 @@ You can paste a path with Ctrl+V</value>
     <value>Reset</value>
   </data>
   <data name="Panel_Colors_ResetOverrides_ToolTip" xml:space="preserve">
-    <value>Remove the highlighting, transparency, Section Box and view change left by clash and selection previews. Colors set by other commands stay.</value>
+    <value>Remove the highlighting, transparency and view change left by clash and selection previews, turn the Section Box off and clear the selection. Colors set by other commands stay.</value>
   </data>
   <data name="Panel_ResetGrouping" xml:space="preserve">
     <value>Reset grouping</value>
@@ -1864,7 +1864,7 @@ Waiting for a response…
     <value>Reset preview</value>
   </data>
   <data name="Panel_CommandPalette_ResetOverrides_Description" xml:space="preserve">
-    <value>Remove the highlighting, transparency, Section Box and view change left by clash and selection previews. Colors set by other commands stay.</value>
+    <value>Remove the highlighting, transparency and view change left by clash and selection previews, turn the Section Box off and clear the selection. Colors set by other commands stay.</value>
   </data>
   <data name="Panel_CommandPalette_ExportColors_Title" xml:space="preserve">
     <value>Export colors</value>
