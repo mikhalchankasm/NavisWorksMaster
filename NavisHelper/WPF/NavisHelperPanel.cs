@@ -1001,7 +1001,10 @@ namespace NavisHelper.WPF
             _globalStatusArguments = new object[0];
             _commandBar?.CloseStatus();
             if (_globalStatusBar != null)
+            {
                 _globalStatusBar.Text = string.Empty;
+                _globalStatusBar.ToolTip = null;
+            }
         }
 
         internal void ShowClipboardFailure()
@@ -1020,8 +1023,19 @@ namespace NavisHelper.WPF
             _globalStatusArguments = arguments ?? new object[0];
             ApplyGlobalStatusResource();
             if (_globalStatusBar != null)
-                _globalStatusBar.Foreground = color == null || color == Brushes.Gray ? Brushes.DarkSlateGray : color;
+                _globalStatusBar.Foreground = StatusForeground(color);
             _commandBar?.ShowStatus(_globalStatusBar?.Text);
+        }
+
+        private static Brush StatusForeground(Brush color)
+        {
+            if (color == null || color == Brushes.Gray)
+                return Brushes.DarkSlateGray;
+
+            var solid = color as SolidColorBrush;
+            return solid != null && (solid.Color == Colors.Orange || solid.Color == Colors.DarkOrange)
+                ? UiTheme.StatusWarningText
+                : color;
         }
 
         private void SetGlobalStatusResource(
@@ -1068,6 +1082,10 @@ namespace NavisHelper.WPF
                     resolvedArguments);
             _globalStatusBar.Text =
                 (text ?? string.Empty).Replace("\r\n", " | ").Replace("\n", " | ");
+            // The line is one row high and cuts a long message; the tooltip shows all of it.
+            _globalStatusBar.ToolTip = string.IsNullOrWhiteSpace(text)
+                ? null
+                : new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
         }
 
         private static object LocalizedStatusArgument(string resourceKey)
