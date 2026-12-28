@@ -55,6 +55,8 @@ namespace NavisHelper.WPF
         public static readonly Brush Success = Freeze(new SolidColorBrush(Colors.DarkGreen));
         public static readonly Brush Warning = Freeze(new SolidColorBrush(Colors.DarkOrange));
         public static readonly Brush Error = Freeze(new SolidColorBrush(Colors.DarkRed));
+        /// <summary>Warning text on the panel background: plain orange has a contrast of 1.7:1 there, this one 5.5:1.</summary>
+        public static readonly Brush StatusWarningText = Rgb(0x9A, 0x4A, 0x00);
         public static readonly Brush ChipOkBg = Rgb(0xE6, 0xF4, 0xEA);
         public static readonly Brush ChipOkText = Rgb(0x1E, 0x7E, 0x34);
         public static readonly Brush ChipErrBg = Rgb(0xFD, 0xE7, 0xE9);
