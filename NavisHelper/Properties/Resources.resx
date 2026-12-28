@@ -668,13 +668,13 @@ You can paste a path with Ctrl+V</value>
     <value>Reset</value>
   </data>
   <data name="Panel_Colors_ResetOverrides_ToolTip" xml:space="preserve">
-    <value>Reset all model color/transparency overrides</value>
+    <value>Remove the highlighting, transparency, Section Box and view change left by clash and selection previews. Colors set by other commands stay.</value>
   </data>
   <data name="Panel_ResetGrouping" xml:space="preserve">
     <value>Reset grouping</value>
   </data>
   <data name="Panel_ResetOverrides" xml:space="preserve">
-    <value>Reset overrides</value>
+    <value>Reset preview</value>
   </data>
   <data name="Panel_Section_Reset_ToolTip" xml:space="preserve">
     <value>Reset Section Box and context transparency</value>
@@ -1774,7 +1774,7 @@ Waiting for a response…
     <value>Color by Property: {0} groups, {1} items</value>
   </data>
   <data name="Panel_Colors_OverridesReset" xml:space="preserve">
-    <value>NavisHelper overrides reset</value>
+    <value>Preview changes removed</value>
   </data>
   <data name="Panel_Colors_SearchSet_Title" xml:space="preserve">
     <value>Search set</value>
@@ -1861,10 +1861,10 @@ Waiting for a response…
     <value>Automatically color the selection by property values</value>
   </data>
   <data name="Panel_CommandPalette_ResetOverrides_Title" xml:space="preserve">
-    <value>Reset all overrides</value>
+    <value>Reset preview</value>
   </data>
   <data name="Panel_CommandPalette_ResetOverrides_Description" xml:space="preserve">
-    <value>Reset all color and transparency overrides</value>
+    <value>Remove the highlighting, transparency, Section Box and view change left by clash and selection previews. Colors set by other commands stay.</value>
   </data>
   <data name="Panel_CommandPalette_ExportColors_Title" xml:space="preserve">
     <value>Export colors</value>
@@ -2453,7 +2453,8 @@ Cancel — stop without importing.</value></data>
   <data name="Panel_Clash_ItemFallback_Format" xml:space="preserve"><value>(item #{0})</value></data>
   <data name="Panel_Colors_Match_Title" xml:space="preserve"><value>Match Color</value></data>
   <data name="Panel_Colors_Property_Title" xml:space="preserve"><value>Color by Property</value></data>
-  <data name="Panel_Colors_Overrides_Title" xml:space="preserve"><value>Reset overrides</value></data>
+  <data name="Panel_Colors_Overrides_Title" xml:space="preserve"><value>Reset preview</value></data>
+  <data name="Panel_Colors_OverridesReset_Failed" xml:space="preserve"><value>Not everything changed by the preview was restored; see the log</value></data>
   <data name="Panel_Selection_Memory_Title" xml:space="preserve"><value>Selection Slot</value></data>
   <data name="Panel_Selection_SectionBox_Title" xml:space="preserve"><value>Section Box</value></data>
   <data name="Panel_Clash_Column_New" xml:space="preserve"><value>New</value></data>
