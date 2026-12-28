@@ -92,21 +92,31 @@ internal static class McpToolTimingFilter
         result.Meta ??= new JsonObject();
         result.Meta["navishelper_timing"] = JsonSerializer.SerializeToNode(timing, JsonOptions);
 
+        // The full block costs about 400 bytes in every answer, more than many payloads (#1233).
+        object inlineTiming = IsRoutine(isError, toolOk, toolErrorCode, elapsedMs)
+            ? new { elapsed_ms = elapsedMs, response_bytes = responseBytes }
+            : timing;
         if (primaryPayload != null && primaryTextBlock != null)
         {
-            primaryPayload["navishelper_timing"] = JsonSerializer.SerializeToNode(timing, JsonOptions);
+            primaryPayload["navishelper_timing"] = JsonSerializer.SerializeToNode(inlineTiming, JsonOptions);
             primaryTextBlock.Text = primaryPayload.ToJsonString(JsonOptions);
         }
         else
         {
             result.Content.Add(new TextContentBlock
             {
-                Text = "NavisHelper timing: " + JsonSerializer.Serialize(timing, JsonOptions),
+                Text = "NavisHelper timing: " + JsonSerializer.Serialize(inlineTiming, JsonOptions),
             });
         }
 
         return result;
     }
+
+    // A routine call succeeded, was not refused and is too short to be reported to the user:
+    // the fields left out would only repeat that.
+    internal static bool IsRoutine(bool isError, bool? toolOk, string toolErrorCode, long elapsedMs) =>
+        !isError && toolOk != false && string.IsNullOrWhiteSpace(toolErrorCode) &&
+        elapsedMs < ElapsedTimeFormatter.ReportThresholdMs;
 
     // What the client receives before the timing block is added: every text block, the JSON
     // payload as this filter writes it back.

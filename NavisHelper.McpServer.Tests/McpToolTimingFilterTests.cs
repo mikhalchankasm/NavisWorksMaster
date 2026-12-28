@@ -75,7 +75,46 @@ public sealed class McpToolTimingFilterTests
         Assert.Contains("completed", timing.GetProperty("user_message").GetString());
 
         var payload = JsonDocument.Parse(((TextContentBlock)result.Content[0]).Text).RootElement;
-        Assert.Equal(JsonValueKind.Null, payload.GetProperty("navishelper_timing").GetProperty("tool_ok").ValueKind);
+        Assert.Equal(new[] { "elapsed_ms", "response_bytes" }, FieldNames(payload.GetProperty("navishelper_timing")));
+    }
+
+    // #1233: the block was 11% of all response bytes in a working session.
+    [Fact]
+    public async Task RoutineCall_CarriesAShortBlockInTheTextAndEveryFieldInMeta()
+    {
+        var result = await InvokeAsync(new CallToolResult
+        {
+            Content = new List<ContentBlock>
+            {
+                new TextContentBlock { Text = """{"ok":true,"count":3}""" },
+            },
+        });
+
+        var text = ((TextContentBlock)result.Content[0]).Text;
+        var inline = JsonDocument.Parse(text).RootElement.GetProperty("navishelper_timing");
+        Assert.Equal(new[] { "elapsed_ms", "response_bytes" }, FieldNames(inline));
+        Assert.True(text.Length < 100, text);
+
+        Assert.Equal(
+            new[]
+            {
+                "agent_instruction", "completed_at_utc", "elapsed_human", "elapsed_ms", "error_type", "response_bytes",
+                "should_report_to_user", "started_at_utc", "status", "tool_error_code", "tool_name", "tool_ok", "user_message",
+            },
+            FieldNames(MetaTiming(result)));
+    }
+
+    [Fact]
+    public void SlowFailedAndRefusedCalls_AreNotRoutine()
+    {
+        const long threshold = ElapsedTimeFormatter.ReportThresholdMs;
+        Assert.True(McpToolTimingFilter.IsRoutine(false, null, null, threshold - 1));
+        Assert.True(McpToolTimingFilter.IsRoutine(false, true, null, 0));
+
+        Assert.False(McpToolTimingFilter.IsRoutine(false, true, null, threshold));
+        Assert.False(McpToolTimingFilter.IsRoutine(true, null, null, 0));
+        Assert.False(McpToolTimingFilter.IsRoutine(false, false, null, 0));
+        Assert.False(McpToolTimingFilter.IsRoutine(false, true, "scenario_id_invalid", 0));
     }
 
     [Fact]
@@ -91,7 +130,8 @@ public sealed class McpToolTimingFilterTests
 
         Assert.Equal("host log excerpt, not json", ((TextContentBlock)result.Content[0]).Text);
         var appended = Assert.IsType<TextContentBlock>(result.Content[1]);
-        Assert.StartsWith("NavisHelper timing: ", appended.Text);
+        Assert.StartsWith("NavisHelper timing: {\"elapsed_ms\":", appended.Text);
+        Assert.DoesNotContain("user_message", appended.Text, StringComparison.Ordinal);
 
         var timing = MetaTiming(result);
         Assert.Equal(JsonValueKind.Null, timing.GetProperty("tool_ok").ValueKind);
@@ -114,6 +154,7 @@ public sealed class McpToolTimingFilterTests
         Assert.Equal(JsonValueKind.Null, timing.GetProperty("tool_ok").ValueKind);
         Assert.Equal(JsonValueKind.Null, timing.GetProperty("tool_error_code").ValueKind);
         Assert.Equal("InvalidOperationException", timing.GetProperty("error_type").GetString());
+        Assert.Contains("user_message", ((TextContentBlock)result.Content[1]).Text, StringComparison.Ordinal);
         Assert.Contains("failed", timing.GetProperty("user_message").GetString());
     }
 
@@ -313,6 +354,15 @@ public sealed class McpToolTimingFilterTests
             typeof(RequestContext<CallToolRequestParams>));
         context.Params = new CallToolRequestParams { Name = toolName };
         return context;
+    }
+
+    private static string[] FieldNames(JsonElement element)
+    {
+        var names = new List<string>();
+        foreach (var property in element.EnumerateObject())
+            names.Add(property.Name);
+        names.Sort(StringComparer.Ordinal);
+        return names.ToArray();
     }
 
     private static JsonElement MetaTiming(CallToolResult result)
