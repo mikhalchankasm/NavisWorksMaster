@@ -24,9 +24,9 @@ public sealed class PanelStatusLineTests
         var panel = Read("NavisHelperPanel.cs");
         Assert.Contains("_globalStatusBar.Foreground = StatusForeground(color);", panel, StringComparison.Ordinal);
         var mapping = Method(panel, "private static Brush StatusForeground(");
-        Assert.Contains("Colors.Orange", mapping, StringComparison.Ordinal);
-        Assert.Contains("Colors.DarkOrange", mapping, StringComparison.Ordinal);
-        Assert.Contains("UiTheme.StatusWarningText", mapping, StringComparison.Ordinal);
+        Assert.Matches(
+            @"\(solid\.Color == Colors\.Orange \|\| solid\.Color == Colors\.DarkOrange\)\s*\? UiTheme\.StatusWarningText\s*: color;",
+            mapping);
 
         var theme = Read("UiTheme.cs");
         var contrast = (Luminance(theme, "PanelBg") + 0.05) / (Luminance(theme, "StatusWarningText") + 0.05);
