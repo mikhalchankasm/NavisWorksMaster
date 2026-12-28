@@ -321,7 +321,7 @@ namespace NavisHelper.WPF
                 IsReadOnly = false,
                 ElementStyle = BuildClashCellTextStyle("GroupName")
             };
-            var distanceColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Distance"), Width = new DataGridLength(72), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("Distance") };
+            var distanceColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Distance"), SortMemberPath = "DistanceValue", Width = new DataGridLength(72), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("Distance") };
             _panelLocalizationBindings.BindColumnHeader(statusColumn, "Panel_St");
             _panelLocalizationBindings.BindColumnHeader(resultNameColumn, "Panel_Clash_Column_Name");
             _panelLocalizationBindings.BindColumnHeader(groupNameColumn, "Panel_GroupName");
@@ -343,6 +343,9 @@ namespace NavisHelper.WPF
             _clashGrid.CellEditEnding += OnClashGridCellEditEnding;
             _clashGrid.MouseDoubleClick += (s, e) =>
             {
+                // A header, the scroll bar and the empty area are not a clash.
+                if (FindVisualParent<DataGridRow>(e.OriginalSource as DependencyObject) == null)
+                    return;
                 if (RejectClashInteractiveBusy("Preview Clash result from grid double-click"))
                     return;
 

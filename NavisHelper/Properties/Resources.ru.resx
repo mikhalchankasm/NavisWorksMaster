@@ -2253,6 +2253,9 @@ Center: {11:0.######}; {12:0.######}; {13:0.######}</value>
   <data name="Panel_Clash_SelectTest" xml:space="preserve"><value>Выберите Clash Test</value></data>
   <data name="Panel_Clash_DeleteSelected_Message_Format" xml:space="preserve"><value>Удалить выбранные Clash Test: {0}?</value></data>
   <data name="Panel_Clash_DeleteSelected_Title" xml:space="preserve"><value>Удалить Clash Test</value></data>
+  <data name="Panel_Clash_ResetSelected_Message_Format" xml:space="preserve"><value>Сбросить результаты выбранных Clash Test: {0}? Найденные коллизии удалятся вместе со статусами, группами и комментариями.</value></data>
+  <data name="Panel_Clash_ResetSelected_Title" xml:space="preserve"><value>Сбросить Clash Test</value></data>
+  <data name="Panel_Clash_AllHiddenByFilters_Format" xml:space="preserve"><value>Все коллизии скрыты фильтрами: {0}</value></data>
   <data name="Panel_Clash_UnknownOperation_Format" xml:space="preserve"><value>Неизвестная операция: {0}</value></data>
   <data name="Panel_Clash_TestsRootUnavailable" xml:space="preserve"><value>Clash Detective tests root недоступен.</value></data>
   <data name="Panel_Clash_SelectedTestsNotFound" xml:space="preserve"><value>Не удалось найти выбранные Clash Test в дереве.</value></data>

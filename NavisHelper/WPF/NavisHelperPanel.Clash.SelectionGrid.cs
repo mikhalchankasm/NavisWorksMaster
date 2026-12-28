@@ -258,6 +258,8 @@ namespace NavisHelper.WPF
             public string Name { get; set; }
             public string GroupName { get; set; }
             public string Distance { get; set; }
+            /// <summary>Sorting key of the Distance column; null for a group row, whose text is a count.</summary>
+            public double? DistanceValue { get; set; }
             public string ItemA { get; set; }
             public string ItemB { get; set; }
             public ClashResult Result { get; set; }
@@ -388,8 +390,40 @@ namespace NavisHelper.WPF
                 virtualGroup.Label ?? row.GroupName ?? row.Name);
         }
 
+        /// <summary>Rebuilds the table once typing pauses: every rebuild reads each result of the test.</summary>
+        private void ScheduleClashFilterRefresh()
+        {
+            if (_clashFilterDebounceTimer == null)
+            {
+                _clashFilterDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                _clashFilterDebounceTimer.Tick += (s, e) =>
+                {
+                    _clashFilterDebounceTimer.Stop();
+                    try
+                    {
+                        if (NavisHelper.Agent.AgentRuntime.IsInteractiveBusy)
+                        {
+                            // A Clash operation is pumping the dispatcher; retry once it has finished.
+                            _clashFilterDebounceTimer.Start();
+                            return;
+                        }
+
+                        RefreshClashGridRows();
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.Warn("Failed to filter the Clash table: " + ex, "ClashUI");
+                    }
+                };
+            }
+
+            _clashFilterDebounceTimer.Stop();
+            _clashFilterDebounceTimer.Start();
+        }
+
         private void RefreshClashGridRows()
         {
+            _clashFilterDebounceTimer?.Stop();
             if (_clashGrid == null)
                 return;
 
@@ -407,7 +441,12 @@ namespace NavisHelper.WPF
             }
 
             var groupedCount = rows.Count(row => row.IsGroup);
-            if (groupedCount > 0)
+            if (rows.Count == 0 && _loadedResults.Count > 0)
+                SetGlobalStatusResource(
+                    "Panel_Clash_AllHiddenByFilters_Format",
+                    Brushes.Orange,
+                    _loadedResults.Count);
+            else if (groupedCount > 0)
                 SetGlobalStatusResource(
                     "Panel_Clash_GridSummaryGrouped_Format",
                     Brushes.DarkGreen,
@@ -601,9 +640,12 @@ namespace NavisHelper.WPF
 
             if (!TextMatchesFilter(result.DisplayName, _clashFilterBox))
                 return false;
-            if (!TextMatchesFilter(GetClashItemName(result.Selection1), _clashItemAFilterBox))
+            // Item names cost native calls, so an empty filter must not read them.
+            if (HasFilterText(_clashItemAFilterBox) &&
+                !TextMatchesFilter(GetClashItemName(result.Selection1), _clashItemAFilterBox))
                 return false;
-            if (!TextMatchesFilter(GetClashItemName(result.Selection2), _clashItemBFilterBox))
+            if (HasFilterText(_clashItemBFilterBox) &&
+                !TextMatchesFilter(GetClashItemName(result.Selection2), _clashItemBFilterBox))
                 return false;
 
             return true;
@@ -637,6 +679,8 @@ namespace NavisHelper.WPF
 
             return fallback;
         }
+
+        private static bool HasFilterText(TextBox filterBox) => !string.IsNullOrWhiteSpace(filterBox?.Text);
 
         private static bool TextMatchesFilter(string value, TextBox filterBox)
         {
@@ -693,12 +737,14 @@ namespace NavisHelper.WPF
 
         private ClashResultGridRow CreateRawClashGridRow(ClashResult result, PanelCatchLog failures)
         {
+            var distance = ReadClashDistance(result, failures);
             return new ClashResultGridRow
             {
                 Status = StatusLabel(result.Status),
                 StatusBrush = GetClashStatusBrush(result.Status),
                 Name = result.DisplayName,
-                Distance = FormatClashDistance(result, failures),
+                Distance = FormatClashDistance(distance, failures),
+                DistanceValue = distance,
                 ItemA = GetClashItemName(result.Selection1),
                 ItemB = GetClashItemName(result.Selection2),
                 Result = result,

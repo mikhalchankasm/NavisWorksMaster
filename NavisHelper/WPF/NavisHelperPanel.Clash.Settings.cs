@@ -243,17 +243,30 @@ namespace NavisHelper.WPF
             return UiLocalizationService.Current.Format("Panel_Clash_ItemFallback_Format", items.Count);
         }
 
-        private static string FormatClashDistance(ClashResult result, PanelCatchLog failures)
+        private static double? ReadClashDistance(ClashResult result, PanelCatchLog failures)
         {
             if (result == null)
-                return string.Empty;
+                return null;
 
             try
             {
                 var value = result.Distance;
-                if (double.IsNaN(value) || double.IsInfinity(value))
-                    return string.Empty;
+                return double.IsNaN(value) || double.IsInfinity(value) ? (double?)null : value;
+            }
+            catch (Exception ex)
+            {
+                failures.Add(ex);
+                return null;
+            }
+        }
 
+        private static string FormatClashDistance(double? value, PanelCatchLog failures)
+        {
+            if (!value.HasValue)
+                return string.Empty;
+
+            try
+            {
                 var units = string.Empty;
                 try
                 {
@@ -266,7 +279,7 @@ namespace NavisHelper.WPF
                     failures.Add(ex);
                 }
 
-                return value.ToString("0.###", CultureInfo.InvariantCulture) + units;
+                return value.Value.ToString("0.###", CultureInfo.InvariantCulture) + units;
             }
             catch (Exception ex)
             {
