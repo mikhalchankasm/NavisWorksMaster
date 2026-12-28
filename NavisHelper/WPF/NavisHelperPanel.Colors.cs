@@ -566,7 +566,10 @@ namespace NavisHelper.WPF
 
                 _selMgr.ResetOverrides();
                 _selMgr.ResetView();
+                var restored = _selMgr.LastSuccess;
                 _clashMgr.ResetView();
+                // ResetView reports nothing; with everything restored a second call has no work and answers true.
+                restored = _clashMgr.ResetOverrides() && restored;
                 try
                 {
                     doc.CurrentSelection.Clear();
@@ -584,7 +587,10 @@ namespace NavisHelper.WPF
                     Logger.Warn("Failed to redraw after resetting overrides: " + ex, "NavisHelperPanel");
                 }
 
-                SetGlobalStatusResource("Panel_Colors_OverridesReset", Brushes.DarkGreen);
+                if (restored)
+                    SetGlobalStatusResource("Panel_Colors_OverridesReset", Brushes.DarkGreen);
+                else
+                    SetGlobalStatusResource("Panel_Colors_OverridesReset_Failed", Brushes.Firebrick);
             }
             catch (Exception ex)
             {
