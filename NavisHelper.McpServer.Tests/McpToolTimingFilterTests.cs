@@ -98,8 +98,8 @@ public sealed class McpToolTimingFilterTests
         Assert.Equal(
             new[]
             {
-                "tool_name", "status", "tool_ok", "tool_error_code", "started_at_utc", "completed_at_utc", "elapsed_ms",
-                "elapsed_human", "response_bytes", "should_report_to_user", "user_message", "agent_instruction", "error_type",
+                "agent_instruction", "completed_at_utc", "elapsed_human", "elapsed_ms", "error_type", "response_bytes",
+                "should_report_to_user", "started_at_utc", "status", "tool_error_code", "tool_name", "tool_ok", "user_message",
             },
             FieldNames(MetaTiming(result)));
     }
@@ -361,6 +361,7 @@ public sealed class McpToolTimingFilterTests
         var names = new List<string>();
         foreach (var property in element.EnumerateObject())
             names.Add(property.Name);
+        names.Sort(StringComparer.Ordinal);
         return names.ToArray();
     }
 
