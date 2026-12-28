@@ -220,6 +220,7 @@ namespace NavisHelper.WPF
             if (!_clashVirtualGroupState.TryGetCachedGroups(key, out cached) || cached == null || cached.Count == 0)
                 return;
 
+            var loaded = ClashVirtualGroupMembershipHelper.CreateReferenceSet(_loadedResults);
             foreach (var cachedGroup in cached)
             {
                 if (cachedGroup == null)
@@ -230,7 +231,7 @@ namespace NavisHelper.WPF
                     continue;
 
                 var results = EnumerateClashResults(persistentGroup.Children)
-                    .Where(result => result != null && _loadedResults.Any(item => object.ReferenceEquals(item, result)))
+                    .Where(result => result != null && loaded.Contains(result))
                     .Distinct()
                     .ToList();
                 if (results.Count == 0)
