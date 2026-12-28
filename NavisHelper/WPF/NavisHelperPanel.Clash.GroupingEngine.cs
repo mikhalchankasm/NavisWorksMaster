@@ -311,7 +311,7 @@ namespace NavisHelper.WPF
             localBox.TextChanged += (s, e) =>
             {
                 clearBtn.Visibility = string.IsNullOrEmpty(localBox.Text) ? Visibility.Collapsed : Visibility.Visible;
-                RefreshClashGridRows();
+                ScheduleClashFilterRefresh();
             };
 
             var container = new Grid { Width = width };
@@ -792,6 +792,15 @@ namespace NavisHelper.WPF
                     return;
                 CopySelectedClashRowsToClipboard();
                 e.Handled = true;
+                return;
+            }
+
+            // Enter while a group name is being edited belongs to the editor.
+            if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && !(Keyboard.FocusedElement is TextBox))
+            {
+                e.Handled = true;
+                if (!RejectClashInteractiveBusy("Preview Clash result from the Enter key"))
+                    PreviewSelectedClashRows();
             }
         }
 

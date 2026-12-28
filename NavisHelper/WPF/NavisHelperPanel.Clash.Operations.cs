@@ -376,6 +376,15 @@ namespace NavisHelper.WPF
                 return;
             }
 
+            if (string.Equals(operation, "reset", StringComparison.OrdinalIgnoreCase) &&
+                MessageBox.Show(
+                    UiLocalizationService.Current.Format("Panel_Clash_ResetSelected_Message_Format", selectedTests.Count),
+                    PanelUi("Panel_Clash_ResetSelected_Title"),
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No) != MessageBoxResult.Yes)
+                return;
+
             var doc = NwApplication.ActiveDocument;
             if (doc == null || doc.IsClear)
             {

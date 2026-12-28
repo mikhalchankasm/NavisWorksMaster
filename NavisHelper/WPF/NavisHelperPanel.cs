@@ -220,6 +220,7 @@ namespace NavisHelper.WPF
         private CheckBox _clashUseSectionBox;
 
         private DispatcherTimer _clashPreviewDebounceTimer;
+        private DispatcherTimer _clashFilterDebounceTimer;
 
         private string _clashCameraDiagDir;
 
@@ -755,6 +756,7 @@ namespace NavisHelper.WPF
         {
             _selectionSectionDebounceTimer?.Stop();
             _clashPreviewDebounceTimer?.Stop();
+            _clashFilterDebounceTimer?.Stop();
             _clashDataChangedDebounceTimer?.Stop();
         }
 

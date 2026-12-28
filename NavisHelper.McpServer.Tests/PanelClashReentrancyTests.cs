@@ -29,7 +29,8 @@ public sealed class PanelClashReentrancyTests
         Assert.DoesNotContain("MouseDoubleClick += (s, e) => PreviewSelectedClash();", source, StringComparison.Ordinal);
         Assert.Matches(
             new Regex(
-                @"_clashGrid\.MouseDoubleClick \+= \(s, e\) =>\s*\{\s*if \(RejectClashInteractiveBusy\([^;]*\)\)\s*return;\s*PreviewSelectedClash\(\);",
+                @"_clashGrid\.MouseDoubleClick \+= \(s, e\) =>\s*\{(\s*//[^\n]*)?\s*if \(FindVisualParent<DataGridRow>\([^;]*\) == null\)\s*return;" +
+                @"\s*if \(RejectClashInteractiveBusy\([^;]*\)\)\s*return;\s*PreviewSelectedClash\(\);",
                 RegexOptions.Singleline),
             source);
     }
