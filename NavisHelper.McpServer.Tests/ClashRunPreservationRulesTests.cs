@@ -44,14 +44,14 @@ public sealed class ClashRunPreservationRulesTests
         Assert.Equal(expected, ClashRerunPreservationRules.ShouldApplyIgnoreRule(status, alreadyIgnored));
 
     [Theory]
-    [InlineData("mine", "mine|resolved", "mine", "mine|resolved")]
-    [InlineData("mine", "resolved", "mine", "mine|resolved")]
-    [InlineData("mine|resolved", "mine|resolved", "mine|resolved", "mine|resolved")]
-    [InlineData("mine", "neighbour|resolved", "mine|neighbour", "mine|resolved")]
-    [InlineData("mine", "", "mine", "mine")]
-    public void ACommentTheRunAddedFollowsTheSavedOnes(string saved, string current, string savedInTest, string expected) =>
-        Assert.Equal(Comments(expected), ClashRerunPreservationRules.CommentsAfterRun(
-            Comments(saved), Comments(current), new HashSet<ClashRerunCommentKey>(Comments(savedInTest).Select(Key)), Key));
+    [InlineData("mine|resolved", "mine", "resolved")]
+    [InlineData("resolved|reopened", "mine", "resolved|reopened")]
+    [InlineData("mine|resolved", "mine|resolved", "")]
+    [InlineData("neighbour|resolved", "mine|neighbour", "resolved")]
+    [InlineData("", "mine", "")]
+    public void OnlyCommentsNoResultHadBeforeTheRunAreNew(string current, string savedInTest, string expected) =>
+        Assert.Equal(Comments(expected), ClashRerunPreservationRules.CommentsAddedByRun(
+            Comments(current), new HashSet<ClashRerunCommentKey>(Comments(savedInTest).Select(Key)), Key));
 
     [Fact]
     public void TheSameNoteOfALaterRunIsAnotherComment()
@@ -139,7 +139,7 @@ public sealed class ClashRunPreservationRulesTests
 
         Assert.Contains("ClashRerunPreservationRules.ShouldRestoreStatus(", source, StringComparison.Ordinal);
         Assert.Contains("new ClashRerunGroupIndex(", source, StringComparison.Ordinal);
-        Assert.Contains("ClashRerunPreservationRules.CommentsAfterRun(", source, StringComparison.Ordinal);
+        Assert.Contains("ClashRerunPreservationRules.CommentsAddedByRun(", source, StringComparison.Ordinal);
         Assert.DoesNotContain("\" / \"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("RebuildGroup(", source, StringComparison.Ordinal);
         // Ignore rules run right after the rerun and must not approve what Navisworks has just resolved.

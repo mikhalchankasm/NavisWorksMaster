@@ -29,13 +29,13 @@ namespace NavisHelper.Agent.Contracts
             !Is(nativeStatus, "Resolved") && (!alreadyIgnored || Is(nativeStatus, "New"));
 
         /// <summary>
-        /// A result gets its saved comments back, followed by the ones the run itself added, such as the note
-        /// Navisworks leaves on a clash it resolved (#1227). A comment that any result of the test had before
-        /// the run is not new: Navisworks may have carried it over to another result.
+        /// The comments the run itself added to a result, such as the note Navisworks leaves on a clash it
+        /// resolved (#1227); they follow the saved ones. A comment that any result of the test had before the
+        /// run is not new: Navisworks may have carried it over to another result.
         /// </summary>
-        public static List<T> CommentsAfterRun<T>(
-            IEnumerable<T> saved, IEnumerable<T> current, ICollection<ClashRerunCommentKey> savedInTest, Func<T, ClashRerunCommentKey> keyOf) =>
-            saved.Concat(current.Where(comment => !savedInTest.Contains(keyOf(comment)))).ToList();
+        public static List<T> CommentsAddedByRun<T>(
+            IEnumerable<T> current, ICollection<ClashRerunCommentKey> savedInTest, Func<T, ClashRerunCommentKey> keyOf) =>
+            current.Where(comment => !savedInTest.Contains(keyOf(comment))).ToList();
 
         private static bool Is(string value, string expected) =>
             string.Equals(value, expected, StringComparison.OrdinalIgnoreCase);

@@ -131,8 +131,8 @@ namespace NavisHelper.Agent.Services
                     matchedSnapshots.Add(results[i]);
                 }
             }
-            var savedComments = new HashSet<ClashRerunCommentKey>(
-                snapshots.Where(snapshot => snapshot.Comments != null).SelectMany(snapshot => snapshot.Comments).Select(CommentKey));
+            var savedComments = new Lazy<HashSet<ClashRerunCommentKey>>(() => new HashSet<ClashRerunCommentKey>(
+                snapshots.Where(snapshot => snapshot.Comments != null).SelectMany(snapshot => snapshot.Comments).Select(CommentKey)));
             foreach (var match in matchedSnapshots)
             {
                 var result = match.Result;
@@ -142,19 +142,35 @@ namespace NavisHelper.Agent.Services
                 if (!string.IsNullOrWhiteSpace(snapshot.AssignedTo))
                     ClashWorkflowService.EditAssignedTo(testsData, result, snapshot.AssignedTo);
                 if (snapshot.Comments != null && snapshot.Comments.Count > 0)
-                {
-                    var comments = new CommentCollection();
-                    comments.AddRange(ClashRerunPreservationRules.CommentsAfterRun(
-                        snapshot.Comments, result.Comments ?? Enumerable.Empty<Comment>(), savedComments, CommentKey));
-                    testsData.TestsEditResultComments(result, comments);
-                }
+                    testsData.TestsEditResultComments(result, WithCommentsOfTheRun(snapshot.Comments, result.Comments, savedComments));
             }
 
             RestoreGroups(testsData, test, savedGroups, matchedSnapshots);
         }
 
+        // The saved comments matter more than the note of the run: when it cannot be read, they return alone.
+        private static CommentCollection WithCommentsOfTheRun(
+            CommentCollection saved, CommentCollection current, Lazy<HashSet<ClashRerunCommentKey>> savedInTest)
+        {
+            var comments = new CommentCollection(saved);
+            if (current == null)
+                return comments;
+            try
+            {
+                foreach (var added in ClashRerunPreservationRules.CommentsAddedByRun(current, savedInTest.Value, CommentKey))
+                    comments.Add(new Comment(added));
+                return comments;
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn("Comments added by the clash run were not kept: " + ex.Message, "ClashMcp");
+                return new CommentCollection(saved);
+            }
+        }
+
+        // Author is a string up to 2026 and an Assignee in 2027.
         private static ClashRerunCommentKey CommentKey(Comment comment) =>
-            new ClashRerunCommentKey(comment.Body, comment.Author, comment.CreationDate);
+            new ClashRerunCommentKey(comment.Body, ReadAssignee(comment.Author), comment.CreationDate);
 
         // Navisworks normally keeps a rerun result in its group; only results that left it are put back.
         private static void RestoreGroups(
