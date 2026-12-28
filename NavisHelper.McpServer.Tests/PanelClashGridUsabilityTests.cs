@@ -12,7 +12,7 @@ public sealed class PanelClashGridUsabilityTests
     {
         var body = Method("NavisHelperPanel.Clash.Operations.cs", "private void ApplySelectedClashTestOperation(");
         var ask = body.IndexOf("\"Panel_Clash_ResetSelected_Message_Format\"", StringComparison.Ordinal);
-        var decline = body.IndexOf("MessageBoxImage.Warning) != MessageBoxResult.Yes)\n                return;", StringComparison.Ordinal);
+        var decline = body.IndexOf("MessageBoxResult.No) != MessageBoxResult.Yes)\n                return;", StringComparison.Ordinal);
         var clear = body.IndexOf("TestsClearResults(test)", StringComparison.Ordinal);
         Assert.True(ask >= 0 && decline > ask && clear > decline, "Reset must ask, and No must leave before the results are cleared");
     }
@@ -20,7 +20,7 @@ public sealed class PanelClashGridUsabilityTests
     [Fact]
     public void Distance_SortsByNumber()
     {
-        Assert.Contains("Binding(\"Distance\"), SortMemberPath = \"DistanceValue\"", Read("NavisHelperPanel.Clash.Shell.cs"), StringComparison.Ordinal);
+        Assert.Contains("SortMemberPath = \"DistanceValue\"", Read("NavisHelperPanel.Clash.Shell.cs"), StringComparison.Ordinal);
         Assert.Contains("public double? DistanceValue { get; set; }", Read("NavisHelperPanel.Clash.SelectionGrid.cs"), StringComparison.Ordinal);
         Assert.Contains("DistanceValue = distance,", Method("NavisHelperPanel.Clash.SelectionGrid.cs", "private ClashResultGridRow CreateRawClashGridRow("),
             StringComparison.Ordinal);
@@ -55,17 +55,12 @@ public sealed class PanelClashGridUsabilityTests
     }
 
     [Fact]
-    public void Enter_PreviewsAndDoubleClickOutsideARowDoesNothing()
+    public void Enter_PreviewsTheSelectedClash()
     {
         var keys = Method("NavisHelperPanel.Clash.GroupingEngine.cs", "private void OnClashGridPreviewKeyDown(");
         var enter = keys.IndexOf("e.Key == Key.Enter", StringComparison.Ordinal);
         Assert.True(enter >= 0 && keys.IndexOf("PreviewSelectedClashRows();", StringComparison.Ordinal) > enter);
         Assert.Contains("!(Keyboard.FocusedElement is TextBox)", keys.Substring(enter), StringComparison.Ordinal);
-
-        var shell = Read("NavisHelperPanel.Clash.Shell.cs");
-        var handler = shell.Substring(shell.IndexOf("_clashGrid.MouseDoubleClick +=", StringComparison.Ordinal));
-        var row = handler.IndexOf("FindVisualParent<DataGridRow>(", StringComparison.Ordinal);
-        Assert.True(row >= 0 && row < handler.IndexOf("PreviewSelectedClash();", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -381,7 +381,8 @@ namespace NavisHelper.WPF
                     UiLocalizationService.Current.Format("Panel_Clash_ResetSelected_Message_Format", selectedTests.Count),
                     PanelUi("Panel_Clash_ResetSelected_Title"),
                     MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
 
             var doc = NwApplication.ActiveDocument;

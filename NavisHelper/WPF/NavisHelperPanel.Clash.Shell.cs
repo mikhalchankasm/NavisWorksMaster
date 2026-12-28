@@ -321,7 +321,14 @@ namespace NavisHelper.WPF
                 IsReadOnly = false,
                 ElementStyle = BuildClashCellTextStyle("GroupName")
             };
-            var distanceColumn = new DataGridTextColumn { Binding = new System.Windows.Data.Binding("Distance"), SortMemberPath = "DistanceValue", Width = new DataGridLength(72), IsReadOnly = true, ElementStyle = BuildClashCellTextStyle("Distance") };
+            var distanceColumn = new DataGridTextColumn
+            {
+                Binding = new System.Windows.Data.Binding("Distance"),
+                SortMemberPath = "DistanceValue",
+                Width = new DataGridLength(72),
+                IsReadOnly = true,
+                ElementStyle = BuildClashCellTextStyle("Distance")
+            };
             _panelLocalizationBindings.BindColumnHeader(statusColumn, "Panel_St");
             _panelLocalizationBindings.BindColumnHeader(resultNameColumn, "Panel_Clash_Column_Name");
             _panelLocalizationBindings.BindColumnHeader(groupNameColumn, "Panel_GroupName");
