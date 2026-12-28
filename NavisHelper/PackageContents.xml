@@ -1,4 +1,4 @@
-<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="Navisworks" Name="NavisHelper" AppVersion="2.50.0.1">
+<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="Navisworks" Name="NavisHelper" AppVersion="2.50.1.0">
   <Components>
     <ComponentEntry AppName="NavisHelper" ModuleName="./NavisHelper.dll" AppType="Application" />
     <ComponentEntry AppName="NavisHelperRibbon" ModuleName="./CustomRibbon.xaml" AppType="Ribbon" />
