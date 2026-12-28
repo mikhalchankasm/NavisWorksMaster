@@ -13,8 +13,9 @@ public sealed class PanelStatusLineTests
     public void LongMessage_IsShownInFullInTheTooltipAndClearedWithTheStatus()
     {
         var panel = Read("NavisHelperPanel.cs");
-        Assert.Contains("new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap", Method(panel, "private void ApplyGlobalStatusResource("),
-            StringComparison.Ordinal);
+        Assert.Matches(
+            @"_globalStatusBar\.ToolTip = string\.IsNullOrWhiteSpace\(text\)\s*\? null\s*: new TextBlock \{ Text = text, TextWrapping = TextWrapping\.Wrap",
+            Method(panel, "private void ApplyGlobalStatusResource("));
         Assert.Contains("_globalStatusBar.ToolTip = null;", Method(panel, "private void ClearGlobalStatus("), StringComparison.Ordinal);
     }
 
