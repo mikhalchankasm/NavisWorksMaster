@@ -81,6 +81,13 @@ public sealed class ClashResultItemContextTests
         var guard = listing.IndexOf("if (includeItemNames && !namesForEveryRow)", StringComparison.Ordinal);
         var names = listing.IndexOf("PopulateClashResultItemNames(row, sourceResult);", StringComparison.Ordinal);
         Assert.True(page >= 0 && guard > page && names > guard, "Names must be read only for the returned rows.");
+
+        // The enumeration itself reads names only when it is asked to.
+        var support = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "ClashReportService.DataSupport.cs"));
+        var enumeration = support.Substring(0, support.IndexOf("void PopulateClashResultItemNames(", StringComparison.Ordinal));
+        Assert.Matches(@"if \(includeItemNames\)\s+PopulateClashResultItemNames\(summary, result\);", enumeration);
+        Assert.DoesNotContain("GetClashItemNames(", enumeration, StringComparison.Ordinal);
+        Assert.DoesNotContain("GetClashItemCount(", enumeration, StringComparison.Ordinal);
     }
 
     [Fact]
