@@ -118,6 +118,8 @@ namespace NavisHelper.Agent.Services
 
             var matchingRows = new List<ClashResultSummary>();
             var needItemContext = includeItemNames || includeItemPaths;
+            // Only the dedupe key needs names of every row. Otherwise they are read for the returned page.
+            var namesForEveryRow = includeItemNames && request.Dedupe == true;
             var resultBySummary = needItemContext || byPair || filter.HasExclusions || searchComments
                 ? new Dictionary<ClashResultSummary, ClashResult>() : null;
             foreach (var test in matchedTests)
@@ -126,7 +128,7 @@ namespace NavisHelper.Agent.Services
                 var testHandle = BuildClashTestHandle(testIndex);
                 var groupHandles = BuildClashGroupHandleMap(test, testIndex);
                 var resultIndex = 0;
-                foreach (var row in EnumerateClashResultSummaries(test, includeItemNames, includeAssignedTo,
+                foreach (var row in EnumerateClashResultSummaries(test, namesForEveryRow, includeAssignedTo,
                     request.IncludeComments == true && !searchComments, resultBySummary))
                 {
                     resultIndex++;
@@ -209,7 +211,11 @@ namespace NavisHelper.Agent.Services
                 row.Index = index;
                 ClashResult sourceResult;
                 if (needItemContext && resultBySummary.TryGetValue(row, out sourceResult))
+                {
+                    if (includeItemNames && !namesForEveryRow)
+                        PopulateClashResultItemNames(row, sourceResult);
                     PopulateClashResultItemContext(row, sourceResult, includeItemPaths, sourceFileCache);
+                }
                 response.Results.Add(row);
             }
 

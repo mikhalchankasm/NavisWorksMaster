@@ -94,8 +94,6 @@ namespace NavisHelper.Agent.Services
                 var result = child as ClashResult;
                 if (result != null)
                 {
-                    var item1Names = includeItemNames ? GetClashItemNames(result.Selection1, result.Item1, 10) : new List<string>();
-                    var item2Names = includeItemNames ? GetClashItemNames(result.Selection2, result.Item2, 10) : new List<string>();
                     var summary = new ClashResultSummary
                     {
                         ResultGuid = ClashResultGuidHelper.Read(() => result.Guid),
@@ -104,16 +102,14 @@ namespace NavisHelper.Agent.Services
                         Name = result.DisplayName ?? string.Empty,
                         Status = result.Status.ToString(),
                         AssignedTo = includeAssignedTo ? GetClashAssignee(result.AssignedTo) : string.Empty,
-                        Item1Name = item1Names.Count > 0 ? item1Names[0] : string.Empty,
-                        Item2Name = item2Names.Count > 0 ? item2Names[0] : string.Empty,
-                        Item1Names = item1Names,
-                        Item2Names = item2Names,
-                        Item1ItemCount = includeItemNames ? GetClashItemCount(result.Selection1, result.Item1) : 0,
-                        Item2ItemCount = includeItemNames ? GetClashItemCount(result.Selection2, result.Item2) : 0,
+                        Item1Name = string.Empty,
+                        Item2Name = string.Empty,
                         ClashPoint = result.Center == null ? null : ToPoint3Info(result.Center),
                         DistanceMm = DocUnitsToMm(SafeDouble(() => result.Distance)),
                         Ignored = ClashWorkflowService.IsIgnoredResult(result),
                     };
+                    if (includeItemNames)
+                        PopulateClashResultItemNames(summary, result);
                     if (includeComments)
                     {
                         var selection = ReadClashComments(result);
@@ -137,6 +133,20 @@ namespace NavisHelper.Agent.Services
                 foreach (var row in EnumerateClashResultSummaries(group.Children, testName, nextPath, includeItemNames, includeAssignedTo, includeComments, resultBySummary))
                     yield return row;
             }
+        }
+
+        /// <summary>Reads the names and counts of both sides. Costs native calls per item, so call it only for rows that need them.</summary>
+        internal static void PopulateClashResultItemNames(ClashResultSummary row, ClashResult clashResult)
+        {
+            if (row == null || clashResult == null)
+                return;
+
+            row.Item1Names = GetClashItemNames(clashResult.Selection1, clashResult.Item1, 10);
+            row.Item2Names = GetClashItemNames(clashResult.Selection2, clashResult.Item2, 10);
+            row.Item1Name = row.Item1Names.Count > 0 ? row.Item1Names[0] : string.Empty;
+            row.Item2Name = row.Item2Names.Count > 0 ? row.Item2Names[0] : string.Empty;
+            row.Item1ItemCount = GetClashItemCount(clashResult.Selection1, clashResult.Item1);
+            row.Item2ItemCount = GetClashItemCount(clashResult.Selection2, clashResult.Item2);
         }
 
         internal static void PopulateClashResultItemContext(
