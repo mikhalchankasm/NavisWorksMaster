@@ -58,6 +58,12 @@ internal sealed partial class HostBridgeClient
         return CallHostAsync<ViewpointAnimationResponse>(HostCommandNames.ViewpointAnimation, request, cancellationToken, target);
     }
 
+    public Task<CreateViewpointsBatchResponse> CreateViewpointsBatchAsync(
+        CreateViewpointsBatchRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
+    {
+        return CallHostAsync<CreateViewpointsBatchResponse>(HostCommandNames.CreateViewpointsBatch, request, cancellationToken, target);
+    }
+
     public Task<ItemViewpointsResponse> ViewpointsPerItemAsync(ItemViewpointsRequest request, CancellationToken cancellationToken, HostTargetOptions target = null)
     {
         return CallHostAsync<ItemViewpointsResponse>(HostCommandNames.ViewpointsPerItem, request, cancellationToken, target);

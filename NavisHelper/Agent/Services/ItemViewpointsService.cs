@@ -10,7 +10,7 @@ namespace NavisHelper.Agent.Services
 {
     internal sealed class ItemViewpointsService
     {
-        private const string EmptyRedlines = "{\"Type\":\"RedlineCollection\",\"Version\":1,\"Values\":[]}";
+        internal const string EmptyRedlines = "{\"Type\":\"RedlineCollection\",\"Version\":1,\"Values\":[]}";
 
         public ItemViewpointsResponse Execute(Document document, ItemViewpointsRequest request, MatchSessionStore sessionStore)
         {

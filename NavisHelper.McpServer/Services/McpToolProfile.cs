@@ -132,6 +132,7 @@ internal static class McpToolProfile
 
             ["viewpoints"] = new[]
             {
+                "create_viewpoints_batch",
                 "animator_check_path",
                 "animator_create_scene",
                 "animator_list_scenes",

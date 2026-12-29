@@ -69,6 +69,7 @@ builder.Services
     .WithTools<NavisworksSectionPlanesTools>()
     .WithTools<NavisworksSectionBoxWriteTools>()
     .WithTools<NavisworksItemViewpointTools>()
+    .WithTools<NavisworksViewpointBatchTools>()
     .WithTools<NavisworksViewpointAnimationTools>()
     .WithTools<NavisworksViewpointAnimationExportTools>()
     .WithTools<NavisworksStartupTools>()
