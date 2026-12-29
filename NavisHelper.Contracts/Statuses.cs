@@ -157,6 +157,7 @@ namespace NavisHelper.Agent.Contracts
         public const string MarkupSelection = "markup_selection";
         public const string LiveMarkers = "live_markers";
         public const string ViewpointsPerItem = "viewpoints_per_item";
+        public const string CreateViewpointsBatch = "create_viewpoints_batch";
         public const string ViewpointAnimation = "viewpoint_animation";
         public const string ViewpointAnimationExport = "viewpoint_animation_export";
         public const string SectionBoxViewpoint = "section_box_viewpoint";

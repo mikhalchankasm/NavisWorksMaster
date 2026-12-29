@@ -151,6 +151,7 @@ namespace NavisHelper.Agent.Contracts
                 { HostCommandNames.LiveMarkers, false },
                 { HostCommandNames.SectionBoxViewpoint, true },
                 { HostCommandNames.ViewpointsPerItem, true },
+                { HostCommandNames.CreateViewpointsBatch, true },
                 { HostCommandNames.ViewpointAnimation, true },
                 { HostCommandNames.ViewpointAnimationExport, true },
                 { HostCommandNames.ZoomToSelection, false },

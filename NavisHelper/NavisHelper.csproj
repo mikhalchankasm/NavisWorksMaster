@@ -621,6 +621,7 @@
     <Compile Include="Agent\Services\SectionPlanesService.cs" />
     <Compile Include="Agent\Services\SectionBoxService.cs" />
     <Compile Include="Agent\Services\ItemViewpointsService.cs" />
+    <Compile Include="Agent\Services\ViewpointBatchService.cs" />
     <Compile Include="Agent\Services\ViewpointAnimationService.cs" />
     <Compile Include="Agent\Services\ViewpointAnimationExportService.cs" />
     <Compile Include="Agent\Services\SectionBoxClippingParser.cs" />

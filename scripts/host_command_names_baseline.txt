@@ -139,6 +139,7 @@ selection_sets_build_viewpoints
 markup_selection
 live_markers
 viewpoints_per_item
+create_viewpoints_batch
 viewpoint_animation
 viewpoint_animation_export
 section_box_viewpoint
