@@ -114,7 +114,9 @@ public sealed class HostBridgeClientTests : IDisposable
             _ => Interlocked.Increment(ref probeCalls) == 1 ? "alive" : probeAfterLoss, TimeSpan.FromSeconds(10));
 
         // Reads the whole request, then closes the pipe instead of answering, as a closing Navisworks does.
-        var cancellationToken = TestContext.Current.CancellationToken;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(30));
+        var cancellationToken = deadline.Token;
         var server = Task.Run(async () =>
         {
             await using var pipe = new NamedPipeServerStream(record.PipeName, PipeDirection.InOut, 1,
