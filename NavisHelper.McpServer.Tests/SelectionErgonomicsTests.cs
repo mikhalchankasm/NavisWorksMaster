@@ -44,6 +44,8 @@ public sealed class SelectionErgonomicsTests
         Assert.NotNull(error);
         Assert.Contains("h1, h2, h3, h4, h5 and 2 more", error, StringComparison.Ordinal);
         Assert.Contains("selection was not changed", error, StringComparison.Ordinal);
+        Assert.Contains("h1: It expired. The selection", SelectItemsRules.DescribeAllStale(
+            new List<SelectItemsHandleResult> { Result("h1", SelectHandleStatuses.Stale) }, "It expired."), StringComparison.Ordinal);
 
         Assert.Null(SelectItemsRules.DescribeAllStale(new List<SelectItemsHandleResult>()));
         Assert.Null(SelectItemsRules.DescribeAllStale(new List<SelectItemsHandleResult>
@@ -57,7 +59,7 @@ public sealed class SelectionErgonomicsTests
     {
         var source = File.ReadAllText(Path.Combine(
             RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "DocumentCommandService.SelectionQueries.cs"));
-        var check = source.IndexOf("SelectItemsRules.DescribeAllStale(response.Results)", StringComparison.Ordinal);
+        var check = source.IndexOf("SelectItemsRules.DescribeAllStale(response.Results, firstStaleReason)", StringComparison.Ordinal);
         Assert.True(check >= 0);
         // Both statuses are recorded in the same method, ahead of the check.
         var method = source[source.LastIndexOf("public SelectItemsResponse ", check, StringComparison.Ordinal)..check];

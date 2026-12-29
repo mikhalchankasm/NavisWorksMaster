@@ -46,6 +46,33 @@ public sealed class HostTargetResolverTests
         Assert.Equal("nw-b", selected.InstanceId);
     }
 
+    // #1256: a caller that always names its target gets the way out too, not only one that names nothing.
+    [Theory]
+    [InlineData("nw-old", "", "")]
+    [InlineData("", "2027", "")]
+    [InlineData("", "", "Plant")]
+    [InlineData("", "", "")]
+    public void Resolve_WithoutAnyHost_NamesStartNavisworks(string instanceId, string version, string title)
+    {
+        var error = Assert.Throws<HostCallException>(() => HostTargetResolver.Resolve(
+            Array.Empty<InstanceDiscoveryRecord>(),
+            new HostTargetOptions { InstanceId = instanceId, NavisworksVersion = version, DocumentTitle = title },
+            string.Empty,
+            JsonOptions));
+
+        Assert.Equal(ErrorCodes.InstanceNotFound, error.ErrorCode);
+        Assert.Contains("Call start_navisworks", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LostConnection_IsNotOfferedAsSafeToRetry()
+    {
+        var item = Assert.Single(HostBridgeClient.GetErrorContract().Errors, item => item.ErrorCode == ErrorCodes.TransportConnectFailed);
+
+        Assert.False(item.Retryable);
+        Assert.Contains("Check the document", item.RecommendedAction, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Resolve_InstanceNotFoundIncludesAliveHostHints()
     {

@@ -150,6 +150,7 @@ namespace NavisHelper.Agent.Services
 
             var response = new SelectItemsResponse { Mode = mode };
             var itemsToSelect = new List<ModelItem>();
+            string firstStaleReason = null;
             // Keyed by ModelItem, whose Equals compares the underlying native object.
             // This was a HashSet<string> of BuildItemPath, in a variable called
             // `identity`, and a display-name path is not one: a parent can hold two
@@ -177,8 +178,10 @@ namespace NavisHelper.Agent.Services
             foreach (var handle in request.MatchHandles.Where(h => !string.IsNullOrWhiteSpace(h)))
             {
                 IList<ModelItem> items;
-                if (!sessionStore.TryGet(handle, out items))
+                string reason;
+                if (!sessionStore.TryGet(handle, out items, out reason))
                 {
+                    firstStaleReason = firstStaleReason ?? reason;
                     response.Partial = true;
                     response.Results.Add(new SelectItemsHandleResult
                     {
@@ -218,7 +221,7 @@ namespace NavisHelper.Agent.Services
                 });
             }
 
-            var allStaleError = SelectItemsRules.DescribeAllStale(response.Results);
+            var allStaleError = SelectItemsRules.DescribeAllStale(response.Results, firstStaleReason);
             if (allStaleError != null)
                 throw new AgentCommandException(ErrorCodes.StaleMatchReference, allStaleError);
 

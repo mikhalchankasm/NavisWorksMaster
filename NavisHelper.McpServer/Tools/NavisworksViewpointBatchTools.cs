@@ -10,7 +10,7 @@ internal sealed class NavisworksViewpointBatchTools : NavisworksToolBase
 
     [McpServerTool]
     [Description("Saves up to 200 viewpoints from position + target (or direction) + up in one call; Navisworks computes the orientation, no quaternions. " +
-        "isolateHandles saves a view with everything else hidden. The whole batch is checked before the first save. " +
+        "isolateHandles saves a view with everything else hidden, together with the current colors. The whole batch is checked before the first save. " +
         "Restores camera, selection and visibility afterwards. Dry-run by default.")]
     [ToolCapabilities(ToolEffects.View | ToolEffects.Document, RequiresHost = true, RequiresDocument = true)]
     public Task<CreateViewpointsBatchResponse> CreateViewpointsBatch(

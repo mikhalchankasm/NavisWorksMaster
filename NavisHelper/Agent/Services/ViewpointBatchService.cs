@@ -132,7 +132,7 @@ namespace NavisHelper.Agent.Services
                     if (!isolation.TryRestore(out restoreError))
                         response.Warnings.Add("Could not restore visibility: " + restoreError + " Some objects may still be hidden or shown.");
                     Restore(() => document.CurrentViewpoint.CopyFrom(savedViewpoint), "camera", response);
-                    Restore(() => view.SetRedlines(savedRedlines), "redlines", response);
+                    Restore(() => RestoreRedlines(view, savedRedlines), "redlines", response);
                     Restore(() => document.CurrentSelection.CopyFrom(savedSelection), "selection", response);
                     Restore(() => view.RequestDelayedRedraw(ViewRedrawRequests.All), "the redraw", response);
                 }
@@ -194,7 +194,8 @@ namespace NavisHelper.Agent.Services
             for (var index = 0; index < plan.Count; index++)
             {
                 var handles = plan[index].IsolateHandles;
-                var key = string.Concat(handles.Select(handle => handle.Length + ":" + handle));
+                var key = string.Concat(handles.Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(handle => handle, StringComparer.OrdinalIgnoreCase).Select(handle => handle.Length + ":" + handle));
                 List<ModelItem> items = null;
                 if (handles.Count > 0 && !known.TryGetValue(key, out items))
                     known[key] = items = ResolveItems(handles, store, "views[" + index + "].isolateHandles");
@@ -210,9 +211,10 @@ namespace NavisHelper.Agent.Services
             {
                 ThrowIfStopped();
                 IList<ModelItem> matches;
-                if (!store.TryGet(handle, out matches) || matches == null)
+                string reason;
+                if (!store.TryGet(handle, out matches, out reason) || matches == null)
                     throw new AgentCommandException(ErrorCodes.StaleMatchReference,
-                        source + ": " + handle + " is stale or was not found. Nothing was saved. Re-run find_items and retry.");
+                        source + ": " + handle + " is stale or was not found. " + reason + " Nothing was saved. Re-run find_items and retry.");
                 items.UnionWith(matches.Where(item => item != null));
             }
             // Isolating nothing would save a view with the whole model hidden.
@@ -232,6 +234,16 @@ namespace NavisHelper.Agent.Services
         {
             if (HostRequestDeadline.Current?.ShouldStop == true)
                 throw new OperationCanceledException("The request was stopped during the checks. Nothing was saved.");
+        }
+
+        private static void RestoreRedlines(View view, string saved)
+        {
+            view.SetRedlines(saved);
+            // Navisworks can drop markup it does not accept here without an error.
+            int before, after;
+            if (ClashDocumentStateService.TryCountRedlinePrimitives(saved, out before) && before > 0 &&
+                (!ClashDocumentStateService.TryCountRedlinePrimitives(view.GetRedlines(), out after) || after < before))
+                throw new InvalidOperationException("Navisworks did not accept all of the " + before + " marks.");
         }
 
         private static void Restore(Action action, string state, CreateViewpointsBatchResponse response)
@@ -260,11 +272,20 @@ namespace NavisHelper.Agent.Services
                 var kept = new HashSet<ModelItem>(items);
                 var path = new HashSet<ModelItem>();
                 foreach (var item in kept)
+                {
+                    ThrowIfStopped();
                     for (var parent = item.Parent; parent != null && path.Add(parent); parent = parent.Parent) { }
+                }
 
                 var revealed = new ModelItemCollection();
+                var wasHidden = new HashSet<ModelItem>();
                 foreach (var item in kept.Concat(path).Distinct())
-                    if (item.IsHidden) revealed.Add(item);
+                {
+                    ThrowIfStopped();
+                    if (!item.IsHidden) continue;
+                    revealed.Add(item);
+                    wasHidden.Add(item);
+                }
                 // Remembered before each change, so a failed native call can still be undone.
                 _revealed = revealed;
                 if (revealed.Count > 0)
@@ -275,7 +296,8 @@ namespace NavisHelper.Agent.Services
                 {
                     using (var roots = _document.Models.CreateCollectionFromRootItems())
                         foreach (ModelItem root in roots)
-                            CollectOutside(root, kept, path, hidden, HostRequestDeadline.Current);
+                            ViewpointIsolationRules.CollectOutside(root, item => item.Children, item => item.IsHidden,
+                                kept, path, wasHidden, hidden.Add, ThrowIfStopped);
                 }
                 catch
                 {
@@ -312,21 +334,10 @@ namespace NavisHelper.Agent.Services
                 }
             }
 
-            private static void CollectOutside(ModelItem item, ISet<ModelItem> kept, ISet<ModelItem> path,
-                ModelItemCollection hidden, HostRequestDeadline deadline)
+            private static void ThrowIfStopped()
             {
-                if (deadline != null && deadline.ShouldStop)
+                if (HostRequestDeadline.Current?.ShouldStop == true)
                     throw new OperationCanceledException("The request was stopped while the objects to hide were being collected.");
-                if (kept.Contains(item))
-                    return;
-                if (!path.Contains(item))
-                {
-                    // Already hidden branches are left alone, so the restore does not reveal them.
-                    if (!item.IsHidden) hidden.Add(item);
-                    return;
-                }
-                foreach (ModelItem child in item.Children)
-                    CollectOutside(child, kept, path, hidden, deadline);
             }
         }
     }
