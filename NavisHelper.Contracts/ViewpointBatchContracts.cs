@@ -97,6 +97,14 @@ namespace NavisHelper.Agent.Contracts
                 }
             }
 
+            // One name for a view and for a folder of another view would fail halfway through the save.
+            var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var folder in plan.Select(item => item.FolderPath).Where(folder => folder.Length > 0))
+                for (var end = folder.Length; end > 0; end = folder.LastIndexOf('/', end - 1))
+                    folders.Add(folder.Substring(0, end));
+            foreach (var item in plan.Where(item => folders.Contains((item.FolderPath.Length == 0 ? string.Empty : item.FolderPath + "/") + item.Name)))
+                errors.Add("'" + item.Name + "' is also a folder of another view in this batch.");
+
             if (errors.Count > 0)
                 throw new ArgumentException(string.Join(" ", errors.Take(MaxShownErrors)) +
                     (errors.Count > MaxShownErrors ? " And " + (errors.Count - MaxShownErrors) + " more." : string.Empty));

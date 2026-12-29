@@ -87,6 +87,7 @@ namespace NavisHelper.Agent.Services
                 savedSelection.AddRange(document.CurrentSelection.SelectedItems);
                 var savedRedlines = view.GetRedlines();
                 var isolation = new TemporaryIsolation(document);
+                var isolationReady = false;
                 try
                 {
                     for (var index = 0; index < plan.Count; index++)
@@ -100,8 +101,9 @@ namespace NavisHelper.Agent.Services
                         }
                         try
                         {
-                            if (isolated[index] != null)
+                            if (isolated[index] != null && !isolationReady)
                                 isolation.Apply(isolated[index]);
+                            isolationReady = true;
                             SaveView(document, plan[index], isolated[index] != null, savedViewpoint, response);
                             response.Views[index].Created = true;
                             response.CreatedCount++;
@@ -111,6 +113,10 @@ namespace NavisHelper.Agent.Services
                             response.Views[index].Error = exception.Message;
                         }
 
+                        // Several cameras on the same objects keep the isolation instead of rebuilding it.
+                        if (isolationReady && index + 1 < plan.Count && ReferenceEquals(isolated[index + 1], isolated[index]))
+                            continue;
+                        isolationReady = false;
                         string restoreError;
                         if (!isolation.TryRestore(out restoreError))
                         {
@@ -234,7 +240,10 @@ namespace NavisHelper.Agent.Services
             catch (Exception exception) { response.Warnings.Add("Could not restore " + state + ": " + exception.Message); }
         }
 
-        /// <summary>Hides everything but the given items and remembers exactly what it changed.</summary>
+        /// <summary>
+        /// Hides everything but the given items and remembers exactly what it changed.
+        /// Objects that were already hidden inside a given item stay hidden.
+        /// </summary>
         private sealed class TemporaryIsolation
         {
             private readonly Document _document;
@@ -264,8 +273,9 @@ namespace NavisHelper.Agent.Services
                 var hidden = new ModelItemCollection();
                 try
                 {
-                    foreach (ModelItem root in _document.Models.CreateCollectionFromRootItems())
-                        CollectOutside(root, kept, path, hidden, HostRequestDeadline.Current);
+                    using (var roots = _document.Models.CreateCollectionFromRootItems())
+                        foreach (ModelItem root in roots)
+                            CollectOutside(root, kept, path, hidden, HostRequestDeadline.Current);
                 }
                 catch
                 {

@@ -65,6 +65,14 @@ public sealed class ViewpointBatchTests
     }
 
     [Fact]
+    public void AViewNamedLikeAFolderOfTheSameBatch_IsRefusedBeforeTheSave()
+    {
+        Assert.Contains("'Pumps' is also a folder", Error(View("A", "Site/Pumps/North"), View("pumps", "Site")).Replace("pumps", "Pumps"), StringComparison.Ordinal);
+        Assert.Contains("'Site' is also a folder", Error(View("Site", ""), View("A", "Site/Pumps")), StringComparison.Ordinal);
+        Assert.Equal(2, Plan(View("North", "Site"), View("A", "Site/Pumps")).Count);
+    }
+
+    [Fact]
     public void ChangingTheProjection_ConvertsTheFieldOfView_InsteadOfReadingALengthAsAnAngle()
     {
         var planned = Plan(View("A"))[0].Camera;
