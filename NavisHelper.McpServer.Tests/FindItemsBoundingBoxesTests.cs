@@ -49,6 +49,16 @@ public sealed class FindItemsBoundingBoxesTests
     }
 
     [Fact]
+    public void ALargeHandleInterruptedByTheTimeLimit_IsNotReportedAsHavingNoGeometry()
+    {
+        var response = Response();
+        var stopped = false;
+        FindItemsBoundingBoxes.Fill(response, _ => { stopped = true; return null; }, () => stopped);
+
+        Assert.Contains("3 match handle(s) have no boundingBox", Assert.Single(response.Warnings), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CountOnly_IsRefusedBecauseItReturnsNoHandles()
     {
         Assert.Contains("countOnly", FindItemsBoundingBoxes.Describe(

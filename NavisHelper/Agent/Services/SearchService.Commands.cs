@@ -56,7 +56,12 @@ namespace NavisHelper.Agent.Services
                 return null;
             using (var collection = new ModelItemCollection())
             {
-                collection.AddRange(items);
+                foreach (var item in items)
+                {
+                    if (HostRequestDeadline.Current?.ShouldStop == true)
+                        return null;
+                    collection.Add(item);
+                }
                 using (var box = collection.BoundingBox())
                     return box == null || box.IsEmpty ? null : DocumentCommandService.ToBoundingBoxInfo(box);
             }

@@ -150,7 +150,12 @@ namespace NavisHelper.Agent.Contracts
                 if (string.IsNullOrWhiteSpace(handle))
                     return null;
                 if (skipped == 0 && !shouldStop())
-                    return readBox(handle);
+                {
+                    var box = readBox(handle);
+                    // Without a box after the deadline, "no geometry" cannot be told from "not computed".
+                    if (box != null || !shouldStop())
+                        return box;
+                }
                 skipped++;
                 return null;
             }
