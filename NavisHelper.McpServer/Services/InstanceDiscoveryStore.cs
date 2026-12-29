@@ -42,6 +42,9 @@ internal static class InstanceDiscoveryStore
         return records;
     }
 
+    internal static bool IsProcessGone(InstanceDiscoveryRecord record, Func<InstanceDiscoveryRecord, string> probe = null) =>
+        record != null && (probe ?? DefaultProbe)(record) == "stale";
+
     internal static bool TryDeleteIfStale(
         InstanceDiscoveryRecord record,
         string instancesDirectory,
