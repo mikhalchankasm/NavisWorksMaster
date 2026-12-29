@@ -390,9 +390,9 @@ Inputs: `views` (required), `folderPath=""` (root), `projection="perspective"`, 
 | `up` | `{0, 0, 1}` | Must not be parallel to the view direction: set it for a view straight up or down. |
 | `folderPath`, `projection` | common value | Override the common value for this view; an explicit empty `folderPath` means root. |
 | `heightField` | current view | Perspective: vertical angle in radians. Orthographic: vertical extent in document units. When the view changes the projection, the current field of view is converted at the current focal distance; if that is impossible, the value is required. |
-| `isolateHandles` | none | Match handles that stay visible; every other branch is hidden in the saved view. Objects already hidden inside an isolated item stay hidden. Without it the view stores no visibility. |
+| `isolateHandles` | none | Match handles that stay visible; every other branch is hidden in the saved view. Objects already hidden inside an isolated item stay hidden. Such a view also stores the current colors and transparency, so opening it later brings them back. Without handles the view stores neither. |
 
-The whole batch is checked before the first save. A bad view, a name repeated in one folder, or a name that is also a folder of the batch returns `SchemaViolation` that names the views (first five, then a count). An expired handle returns `StaleMatchReference`. A name that already exists is `nameConflict` in the dry-run and `ViewpointNameConflict` with `apply=true`; nothing is saved then.
+The whole batch is checked before the first save. A bad view, a name repeated in one folder, or a name that is also a folder of the batch returns `SchemaViolation` that names the views (first five, then a count). An expired handle returns `StaleMatchReference` with the reason. A name that already exists is `nameConflict` in the dry-run and `ViewpointNameConflict` with `apply=true`; nothing is saved then.
 
 After the checks the views are saved one by one. An error in one view is recorded in its `error` and the batch goes on. The call stops at the host deadline, on cancel, or when visibility could not be put back; views not reached report `Not created: ...`. Camera, selection, redlines and visibility are restored afterwards; a failed restoration is a warning. Section planes of the current view stay as they are and are saved with each view.
 

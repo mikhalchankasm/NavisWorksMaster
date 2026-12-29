@@ -152,7 +152,7 @@ namespace NavisHelper.Agent.Services
             return warning;
         }
 
-        private static bool TryCountRedlinePrimitives(string json, out int count)
+        internal static bool TryCountRedlinePrimitives(string json, out int count)
         {
             count = 0;
             if (string.IsNullOrWhiteSpace(json))
