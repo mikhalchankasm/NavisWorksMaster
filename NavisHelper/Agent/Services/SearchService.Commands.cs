@@ -62,6 +62,8 @@ namespace NavisHelper.Agent.Services
                         return null;
                     collection.Add(item);
                 }
+                if (HostRequestDeadline.Current?.ShouldStop == true)
+                    return null;
                 using (var box = collection.BoundingBox())
                     return box == null || box.IsEmpty ? null : DocumentCommandService.ToBoundingBoxInfo(box);
             }
