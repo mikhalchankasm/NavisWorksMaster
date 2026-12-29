@@ -27,6 +27,9 @@ internal sealed class HostResolutionResult
 
 internal static class HostTargetResolver
 {
+    internal const string NoHostMessage =
+        "No Navisworks MCP host is running. Call start_navisworks, or open Navisworks with the NavisHelper plugin.";
+
     private static readonly Lazy<HashSet<string>> EffectFreeToolNames = new(() =>
         McpReadOnlyMode.RegisteredToolMethods()
             .Where(method => method.GetCustomAttribute<ToolCapabilitiesAttribute>(inherit: false)?.Effects == ToolEffects.None)
@@ -87,7 +90,7 @@ internal static class HostTargetResolver
         }
 
         if (availableRecords.Count == 0)
-            throw new HostCallException(ErrorCodes.InstanceNotFound, "No Navisworks MCP host is running.");
+            throw new HostCallException(ErrorCodes.InstanceNotFound, NoHostMessage);
 
         if (availableRecords.Count == 1)
             return new HostResolutionResult { Record = availableRecords[0] };

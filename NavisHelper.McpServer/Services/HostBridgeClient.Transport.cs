@@ -159,13 +159,11 @@ internal sealed partial class HostBridgeClient
                         _ = TrySendBestEffortCancelAsync(record, requestId, "client_cancelled");
                     throw;
                 }
-                catch (EndOfStreamException ex)
-                {
-                    throw new HostCallException(ErrorCodes.TransportConnectFailed, ex.Message, ex);
-                }
                 catch (IOException ex)
                 {
-                    throw new HostCallException(ErrorCodes.TransportConnectFailed, ex.Message, ex);
+                    // EndOfStreamException is an IOException too: both mean Navisworks closed the pipe mid-call.
+                    throw new HostCallException(ErrorCodes.TransportConnectFailed,
+                        DescribeLostConnection(record, InstanceDiscoveryStore.IsProcessGone(record, _probeHostProcess)), ex);
                 }
 
                 using var responseDocument = JsonDocument.Parse(responseJson);
@@ -241,6 +239,19 @@ internal sealed partial class HostBridgeClient
                 throw;
             }
         }
+    }
+
+    // The request had already been sent, so the text must not promise that nothing was done.
+    internal static string DescribeLostConnection(InstanceDiscoveryRecord record, bool processGone)
+    {
+        var host = "Navisworks" + (string.IsNullOrWhiteSpace(record?.NavisworksVersion) ? string.Empty : " " + record.NavisworksVersion) +
+                   " (pid " + (record?.Pid ?? 0).ToString(CultureInfo.InvariantCulture) + ")";
+        return processGone
+            ? host + " closed before it answered. The result of this call is unknown. " +
+              "Call start_navisworks and check the document before repeating a call that changes it."
+            : host + " dropped the connection before it answered, but its process is still running: it may be closing. " +
+              "The result of this call is unknown. Call list_navisworks_hosts and host_status, " +
+              "and check the document before repeating a call that changes it.";
     }
 
     internal static HostCallException ReadHostFailure(JsonElement root, string requestId, Action<bool> trackSubmission)
