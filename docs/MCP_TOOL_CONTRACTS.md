@@ -388,8 +388,8 @@ Inputs: `views` (required), `folderPath=""` (root), `projection="perspective"`, 
 | `position` | required | Camera point `{x, y, z}`. |
 | `target` or `direction` | exactly one | Point to look at, or view direction. |
 | `up` | `{0, 0, 1}` | Must not be parallel to the view direction: set it for a view straight up or down. |
-| `folderPath`, `projection` | common value | Override the common value for this view. |
-| `heightField` | current view | Perspective: vertical angle in radians. Orthographic: vertical extent in document units. |
+| `folderPath`, `projection` | common value | Override the common value for this view; an explicit empty `folderPath` means root. |
+| `heightField` | current view | Perspective: vertical angle in radians. Orthographic: vertical extent in document units. When the view changes the projection, the current field of view is converted at the current focal distance; if that is impossible, the value is required. |
 | `isolateHandles` | none | Match handles that stay visible; every other branch is hidden in the saved view. Without it the view stores no visibility. |
 
 The whole batch is checked before the first save. A bad view, or a name repeated in one folder, returns `SchemaViolation` that names the view as `views[i]` (first five, then a count). An expired handle returns `StaleMatchReference`. A name that already exists is `nameConflict` in the dry-run and `ViewpointNameConflict` with `apply=true`; nothing is saved then.

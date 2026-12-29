@@ -41,7 +41,9 @@ namespace NavisHelper.Agent.Services
             }
 
             // Every handle is read before the first save: saving changes the document, which can clear the handles.
-            var isolated = plan.Select(item => ResolveItems(item.IsolateHandles, sessionStore)).ToList();
+            var isolated = ResolveIsolation(plan, sessionStore);
+            using (var current = document.CurrentViewpoint.CreateCopy())
+                ResolveHeightFields(plan, ViewpointCameraCommandService.ReadCamera(current));
             var response = new CreateViewpointsBatchResponse { Apply = request.Apply == true, ViewCount = plan.Count };
             for (var index = 0; index < plan.Count; index++)
             {
@@ -99,6 +101,9 @@ namespace NavisHelper.Agent.Services
                         {
                             if (isolated[index] != null)
                                 isolation.Apply(isolated[index]);
+                            // Hiding a large model takes time; a view must not appear after the request was stopped.
+                            if (deadline != null && deadline.ShouldStop)
+                                throw new OperationCanceledException("Not created: the request was stopped before the view was saved.");
                             SaveView(document, plan[index], isolated[index] != null, savedViewpoint, response);
                             response.Views[index].Created = true;
                             response.CreatedCount++;
@@ -162,22 +167,49 @@ namespace NavisHelper.Agent.Services
             return folderExists && DocumentCommandService.SavedItemExists(folder, item.Name);
         }
 
-        private static List<ModelItem> ResolveItems(IList<string> handles, MatchSessionStore store)
+        private static void ResolveHeightFields(IList<ViewpointBatchPlanItem> plan, ViewpointCameraPlan current)
         {
-            if (handles.Count == 0)
-                return null;
+            for (var index = 0; index < plan.Count; index++)
+            {
+                try { plan[index].Camera.HeightField = ViewpointBatchRules.ResolveHeightField(plan[index].Camera, current); }
+                catch (ArgumentException exception)
+                {
+                    throw new AgentCommandException(ErrorCodes.SchemaViolation, "views[" + index + "]: " + exception.Message + " Nothing was saved.");
+                }
+            }
+        }
+
+        /// <summary>Views that isolate the same handles share one list, so many cameras on one large object stay cheap.</summary>
+        private static List<List<ModelItem>> ResolveIsolation(IList<ViewpointBatchPlanItem> plan, MatchSessionStore store)
+        {
+            var known = new Dictionary<string, List<ModelItem>>(StringComparer.OrdinalIgnoreCase);
+            var isolated = new List<List<ModelItem>>();
+            for (var index = 0; index < plan.Count; index++)
+            {
+                var handles = plan[index].IsolateHandles;
+                var key = string.Join("\n", handles);
+                List<ModelItem> items = null;
+                if (handles.Count > 0 && !known.TryGetValue(key, out items))
+                    known[key] = items = ResolveItems(handles, store, "views[" + index + "].isolateHandles");
+                isolated.Add(items);
+            }
+            return isolated;
+        }
+
+        private static List<ModelItem> ResolveItems(IList<string> handles, MatchSessionStore store, string source)
+        {
             var items = new HashSet<ModelItem>();
             foreach (var handle in handles)
             {
                 IList<ModelItem> matches;
                 if (!store.TryGet(handle, out matches) || matches == null)
                     throw new AgentCommandException(ErrorCodes.StaleMatchReference,
-                        "isolateHandles: " + handle + " is stale or was not found. Nothing was saved. Re-run find_items and retry.");
+                        source + ": " + handle + " is stale or was not found. Nothing was saved. Re-run find_items and retry.");
                 items.UnionWith(matches.Where(item => item != null));
             }
             // Isolating nothing would save a view with the whole model hidden.
             if (items.Count == 0)
-                throw new AgentCommandException(ErrorCodes.SchemaViolation, "isolateHandles hold no items. Nothing was saved.");
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, source + " hold no items. Nothing was saved.");
             return items.ToList();
         }
 
@@ -236,9 +268,11 @@ namespace NavisHelper.Agent.Services
                 {
                     if (_hidden != null && _hidden.Count > 0)
                         _document.Models.SetHidden(_hidden, false);
+                    _hidden?.Dispose();
                     _hidden = null;
                     if (_revealed != null && _revealed.Count > 0)
                         _document.Models.SetHidden(_revealed, true);
+                    _revealed?.Dispose();
                     _revealed = null;
                     return true;
                 }

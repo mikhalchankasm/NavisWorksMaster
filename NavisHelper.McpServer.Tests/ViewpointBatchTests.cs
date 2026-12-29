@@ -60,6 +60,24 @@ public sealed class ViewpointBatchTests
     {
         Assert.Contains("views[1]: the same name and folder as views[0]", Error(View("A", "x"), View("a", "/X")), StringComparison.Ordinal);
         Assert.Equal(2, Plan(View("A", "x"), View("A", "y")).Count);
+        Assert.Equal(new[] { "Общая", "" }, Plan(View("A"), View("A", "")).Select(item => item.FolderPath));
+    }
+
+    [Fact]
+    public void ChangingTheProjection_ConvertsTheFieldOfView_InsteadOfReadingALengthAsAnAngle()
+    {
+        var planned = Plan(View("A"))[0].Camera;
+        var current = new ViewpointCameraPlan { Projection = "orthographic", HeightField = 40, FocalDistance = 20 };
+
+        Assert.Equal(Math.PI / 2, ViewpointBatchRules.ResolveHeightField(planned, current).Value, 9);
+        current.FocalDistance = 0;
+        Assert.Contains("heightField is required", Assert.Throws<ArgumentException>(
+            () => ViewpointBatchRules.ResolveHeightField(planned, current)).Message, StringComparison.Ordinal);
+        planned.HeightField = 1;
+        Assert.Equal(1, ViewpointBatchRules.ResolveHeightField(planned, current));
+        current.Projection = "perspective";
+        planned.HeightField = null;
+        Assert.Null(ViewpointBatchRules.ResolveHeightField(planned, current));
     }
 
     [Fact]
@@ -76,7 +94,7 @@ public sealed class ViewpointBatchTests
         var source = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "ViewpointBatchService.cs"));
         var save = source.IndexOf("            Save(document, plan, isolated, response);", StringComparison.Ordinal);
         Assert.True(save > 0);
-        Assert.InRange(source.IndexOf("ResolveItems(item.IsolateHandles", StringComparison.Ordinal), 0, save);
+        Assert.InRange(source.IndexOf("ResolveIsolation(plan, sessionStore)", StringComparison.Ordinal), 0, save);
         Assert.InRange(source.IndexOf("ErrorCodes.ViewpointNameConflict", StringComparison.Ordinal), 0, save);
 
         var restore = source[source.IndexOf("                finally", StringComparison.Ordinal)..];

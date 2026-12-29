@@ -103,6 +103,26 @@ namespace NavisHelper.Agent.Contracts
             return plan;
         }
 
+        /// <summary>
+        /// The field of view is an angle in perspective and a length in orthographic. A view that changes the
+        /// projection without its own heightField gets the converted value, never the raw number.
+        /// </summary>
+        public static double? ResolveHeightField(ViewpointCameraPlan planned, ViewpointCameraPlan current)
+        {
+            if (planned.HeightField.HasValue || planned.Projection == current.Projection)
+                return planned.HeightField;
+            try
+            {
+                return ViewpointCameraPresetPlanHelper.ConvertHeight(
+                    current.Projection, planned.Projection, current.HeightField ?? 0, current.FocalDistance);
+            }
+            catch (ArgumentException)
+            {
+                throw new ArgumentException("heightField is required: the field of view of the current " + current.Projection +
+                    " view cannot be converted to " + planned.Projection + ".");
+            }
+        }
+
         private static ViewpointBatchPlanItem PlanView(
             CreateViewpointsBatchRequest request, ViewpointBatchView view, Func<string, string> normalizeFolderPath)
         {
@@ -128,7 +148,7 @@ namespace NavisHelper.Agent.Contracts
             return new ViewpointBatchPlanItem
             {
                 Name = name,
-                FolderPath = normalizeFolderPath(string.IsNullOrWhiteSpace(view.FolderPath) ? request.FolderPath : view.FolderPath) ?? string.Empty,
+                FolderPath = normalizeFolderPath(view.FolderPath ?? request.FolderPath) ?? string.Empty,
                 Camera = camera,
                 IsolateHandles = handles,
             };
