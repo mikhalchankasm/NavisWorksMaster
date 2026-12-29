@@ -47,6 +47,7 @@ namespace NavisHelper.Agent.Services
             var response = new CreateViewpointsBatchResponse { Apply = request.Apply == true, ViewCount = plan.Count };
             for (var index = 0; index < plan.Count; index++)
             {
+                ThrowIfStopped();
                 response.Views.Add(new ViewpointBatchResult
                 {
                     Index = index,
@@ -86,6 +87,7 @@ namespace NavisHelper.Agent.Services
                 savedSelection.AddRange(document.CurrentSelection.SelectedItems);
                 var savedRedlines = view.GetRedlines();
                 var isolation = new TemporaryIsolation(document);
+                var isolationReady = false;
                 try
                 {
                     for (var index = 0; index < plan.Count; index++)
@@ -99,8 +101,9 @@ namespace NavisHelper.Agent.Services
                         }
                         try
                         {
-                            if (isolated[index] != null)
+                            if (isolated[index] != null && !isolationReady)
                                 isolation.Apply(isolated[index]);
+                            isolationReady = true;
                             SaveView(document, plan[index], isolated[index] != null, savedViewpoint, response);
                             response.Views[index].Created = true;
                             response.CreatedCount++;
@@ -110,6 +113,10 @@ namespace NavisHelper.Agent.Services
                             response.Views[index].Error = exception.Message;
                         }
 
+                        // Several cameras on the same objects keep the isolation instead of rebuilding it.
+                        if (isolationReady && index + 1 < plan.Count && ReferenceEquals(isolated[index + 1], isolated[index]))
+                            continue;
+                        isolationReady = false;
                         string restoreError;
                         if (!isolation.TryRestore(out restoreError))
                         {
@@ -123,7 +130,7 @@ namespace NavisHelper.Agent.Services
                 {
                     string restoreError;
                     if (!isolation.TryRestore(out restoreError))
-                        response.Warnings.Add("Could not restore visibility: " + restoreError + " Some objects may still be hidden.");
+                        response.Warnings.Add("Could not restore visibility: " + restoreError + " Some objects may still be hidden or shown.");
                     Restore(() => document.CurrentViewpoint.CopyFrom(savedViewpoint), "camera", response);
                     Restore(() => view.SetRedlines(savedRedlines), "redlines", response);
                     Restore(() => document.CurrentSelection.CopyFrom(savedSelection), "selection", response);
@@ -201,6 +208,7 @@ namespace NavisHelper.Agent.Services
             var items = new HashSet<ModelItem>();
             foreach (var handle in handles)
             {
+                ThrowIfStopped();
                 IList<ModelItem> matches;
                 if (!store.TryGet(handle, out matches) || matches == null)
                     throw new AgentCommandException(ErrorCodes.StaleMatchReference,
@@ -220,13 +228,22 @@ namespace NavisHelper.Agent.Services
             response.Warnings.Add("Stopped after " + response.CreatedCount + " of " + response.ViewCount + " viewpoints: " + reason + ".");
         }
 
+        private static void ThrowIfStopped()
+        {
+            if (HostRequestDeadline.Current?.ShouldStop == true)
+                throw new OperationCanceledException("The request was stopped during the checks. Nothing was saved.");
+        }
+
         private static void Restore(Action action, string state, CreateViewpointsBatchResponse response)
         {
             try { action(); }
             catch (Exception exception) { response.Warnings.Add("Could not restore " + state + ": " + exception.Message); }
         }
 
-        /// <summary>Hides everything but the given items and remembers exactly what it changed.</summary>
+        /// <summary>
+        /// Hides everything but the given items and remembers exactly what it changed.
+        /// Objects that were already hidden inside a given item stay hidden.
+        /// </summary>
         private sealed class TemporaryIsolation
         {
             private readonly Document _document;
@@ -253,33 +270,45 @@ namespace NavisHelper.Agent.Services
                 if (revealed.Count > 0)
                     _document.Models.SetHidden(revealed, false);
 
-                // Assigned before it is filled: showing an item that was never hidden changes nothing.
-                var hidden = _hidden = new ModelItemCollection();
-                foreach (ModelItem root in _document.Models.CreateCollectionFromRootItems())
-                    CollectOutside(root, kept, path, hidden, HostRequestDeadline.Current);
+                var hidden = new ModelItemCollection();
+                try
+                {
+                    using (var roots = _document.Models.CreateCollectionFromRootItems())
+                        foreach (ModelItem root in roots)
+                            CollectOutside(root, kept, path, hidden, HostRequestDeadline.Current);
+                }
+                catch
+                {
+                    hidden.Dispose();
+                    throw;
+                }
+                _hidden = hidden;
                 if (hidden.Count > 0)
                     _document.Models.SetHidden(hidden, true);
             }
 
             public bool TryRestore(out string error)
             {
-                error = null;
+                // Each half is tried on its own: a failure to show objects must not keep the others revealed.
+                var showError = SetBack(ref _hidden, false);
+                var hideError = SetBack(ref _revealed, true);
+                error = showError ?? hideError;
+                return error == null;
+            }
+
+            private string SetBack(ref ModelItemCollection items, bool hidden)
+            {
                 try
                 {
-                    if (_hidden != null && _hidden.Count > 0)
-                        _document.Models.SetHidden(_hidden, false);
-                    _hidden?.Dispose();
-                    _hidden = null;
-                    if (_revealed != null && _revealed.Count > 0)
-                        _document.Models.SetHidden(_revealed, true);
-                    _revealed?.Dispose();
-                    _revealed = null;
-                    return true;
+                    if (items != null && items.Count > 0)
+                        _document.Models.SetHidden(items, hidden);
+                    items?.Dispose();
+                    items = null;
+                    return null;
                 }
                 catch (Exception exception)
                 {
-                    error = exception.Message;
-                    return false;
+                    return exception.Message;
                 }
             }
 
