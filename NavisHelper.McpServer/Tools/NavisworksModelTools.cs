@@ -38,6 +38,8 @@ internal sealed class NavisworksModelTools : NavisworksToolBase
         [Description("Return one match handle per condition for one OR search of 2 to 1000 conditions (whole_model or scoped), without countOnly.")] bool handlePerCondition = false,
         [Description("Optional cooperative deadline in seconds (1-180). Forces cancellable traversal so find_items stops cleanly instead of stalling Navisworks.")] int? maxSeconds = null,
         [Description("Allow broad contains/wildcard queries on generic E3D/RVM keywords (e.g. 'of SBFRAMEWORK', 'FRMWORK', 'GENSEC', 'PANEL'). Default false refuses them with too_heavy unless countOnly=true.")] bool allowBroadQuery = false,
+        [Description("Add boundingBox (min, max, center, size in document units) of everything each match handle holds, " +
+            "for example to place a camera. null means no geometry. Not with countOnly.")] bool includeBoundingBox = false,
         [Description("Optional explicit Navisworks host instance_id from list_navisworks_hosts.")] string instanceId = "",
         [Description("Optional Navisworks version, for example 2027. Use only when exactly one host of that version is running.")] string navisworksVersion = "",
         CancellationToken cancellationToken = default)
@@ -76,6 +78,7 @@ internal sealed class NavisworksModelTools : NavisworksToolBase
             IgnoreCharWidth = ignoreCharWidth,
             MaxSeconds = maxSeconds,
             AllowBroadQuery = allowBroadQuery,
+            IncludeBoundingBox = includeBoundingBox,
         }, cancellationToken, CreateTarget(instanceId, navisworksVersion));
     }
 

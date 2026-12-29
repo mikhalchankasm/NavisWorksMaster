@@ -35,10 +35,30 @@ namespace NavisHelper.Agent.Services
             var maxSecondsError = FindItemsBroadQueryPolicy.ValidateMaxSeconds(request.MaxSeconds);
             if (maxSecondsError != null)
                 throw new AgentCommandException(ErrorCodes.SchemaViolation, maxSecondsError);
+            var boundingBoxError = FindItemsBoundingBoxes.Describe(request);
+            if (boundingBoxError != null)
+                throw new AgentCommandException(ErrorCodes.SchemaViolation, boundingBoxError);
 
             using (request.MaxSeconds.HasValue ? HostRequestDeadline.BeginWithCap(request.MaxSeconds.Value * 1000L) : null)
             {
-                return FindItemsCore(document, request, sessionStore, requestTimeoutMs);
+                var response = FindItemsCore(document, request, sessionStore, requestTimeoutMs);
+                if (request.IncludeBoundingBox == true)
+                    FindItemsBoundingBoxes.Fill(response, handle => ReadCombinedBox(sessionStore, handle),
+                        () => HostRequestDeadline.Current?.ShouldStop == true);
+                return response;
+            }
+        }
+
+        private static BoundingBoxInfo ReadCombinedBox(MatchSessionStore sessionStore, string handle)
+        {
+            IList<ModelItem> items;
+            if (!sessionStore.TryGet(handle, out items) || items == null || items.Count == 0)
+                return null;
+            using (var collection = new ModelItemCollection())
+            {
+                collection.AddRange(items);
+                using (var box = collection.BoundingBox())
+                    return box == null || box.IsEmpty ? null : DocumentCommandService.ToBoundingBoxInfo(box);
             }
         }
 

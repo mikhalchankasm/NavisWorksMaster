@@ -1014,6 +1014,7 @@ Scope inputs:
 | `matchDepth` | `all` | `first` returns the shallowest match on each branch and prunes that item's descendants; `all` preserves legacy behavior, which is pruned on `whole_model` and unpruned when scoped — see *Pruning* below. |
 | `countOnly` | `false` | Returns counts, depth histogram, and sample model values without creating a handle or preview. |
 | `preflight` | `false` | Returns the interpreted request and clarification questions without running a search. |
+| `includeBoundingBox` | `false` | Adds `boundingBox` (`min`, `max`, `center`, `size` in document units) of everything the handle holds to each returned match and condition match. `null` means no geometry, or not computed when a warning says the time limit was reached. Refused with `countOnly=true`. |
 
 Simple comparisons are `equals`, `not_equals`, `contains`, `starts_with`,
 `ends_with`, `wildcard`, `defined`, and `not_defined`. `ignoreCase`,

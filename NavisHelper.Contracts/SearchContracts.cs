@@ -25,6 +25,7 @@ namespace NavisHelper.Agent.Contracts
         public bool? IgnoreCharWidth { get; set; }
         public int? MaxSeconds { get; set; }
         public bool? AllowBroadQuery { get; set; }
+        public bool? IncludeBoundingBox { get; set; }
     }
 
     public sealed class FindItemsSearch
@@ -118,6 +119,7 @@ namespace NavisHelper.Agent.Contracts
         public string Value { get; set; }
         public int ItemCount { get; set; }
         public string MatchHandle { get; set; }
+        public BoundingBoxInfo BoundingBox { get; set; }
     }
 
     public sealed class FindItemsMatch
@@ -126,6 +128,44 @@ namespace NavisHelper.Agent.Contracts
         public int ItemCount { get; set; }
         public List<MatchPreviewItem> Preview { get; set; } = new List<MatchPreviewItem>();
         public bool PreviewTruncated { get; set; }
+        /// <summary>Combined box of every item the handle holds; null when not requested or without geometry.</summary>
+        public BoundingBoxInfo BoundingBox { get; set; }
+    }
+
+    /// <summary>Adds the combined box of every returned match handle to a finished search (#1248).</summary>
+    public static class FindItemsBoundingBoxes
+    {
+        public static string Describe(FindItemsRequest request)
+        {
+            return request != null && request.IncludeBoundingBox == true && request.CountOnly == true
+                ? "includeBoundingBox needs match handles; countOnly returns none."
+                : null;
+        }
+
+        public static void Fill(FindItemsResponse response, Func<string, BoundingBoxInfo> readBox, Func<bool> shouldStop)
+        {
+            var skipped = 0;
+            BoundingBoxInfo Read(string handle)
+            {
+                if (string.IsNullOrWhiteSpace(handle))
+                    return null;
+                if (skipped == 0 && !shouldStop())
+                    return readBox(handle);
+                skipped++;
+                return null;
+            }
+
+            foreach (var result in response.Results)
+            {
+                foreach (var match in result.Matches)
+                    match.BoundingBox = Read(match.MatchHandle);
+                foreach (var condition in result.ConditionMatches)
+                    condition.BoundingBox = Read(condition.MatchHandle);
+            }
+            if (skipped > 0)
+                response.Warnings.Add("The time limit was reached: " + skipped +
+                    " match handle(s) have no boundingBox although they may hold geometry. The handles are valid.");
+        }
     }
 
     public sealed class MatchPreviewItem
