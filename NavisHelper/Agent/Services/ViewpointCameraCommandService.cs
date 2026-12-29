@@ -170,7 +170,7 @@ namespace NavisHelper.Agent.Services
             }
         }
 
-        private static void ApplyPlan(Viewpoint viewpoint, ViewpointCameraPlan plan, string operation)
+        internal static void ApplyPlan(Viewpoint viewpoint, ViewpointCameraPlan plan, string operation)
         {
             var position = ToPoint(plan.Position);
             var up = ToVector(plan.Up);

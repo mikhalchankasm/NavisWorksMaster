@@ -780,6 +780,12 @@ namespace NavisHelper.Agent.Host
             DeserializePayload<ItemViewpointsRequest>,
             (document, request) => _itemViewpointsService.Execute(document, request, _matchSessionStore));
 
+        router.Register<CreateViewpointsBatchRequest>(
+            HostCommandNames.CreateViewpointsBatch,
+            true,
+            DeserializePayload<CreateViewpointsBatchRequest>,
+            (document, request) => _viewpointBatchService.Execute(document, request, _matchSessionStore));
+
         router.Register<ViewpointAnimationRequest>(
             HostCommandNames.ViewpointAnimation,
             true,

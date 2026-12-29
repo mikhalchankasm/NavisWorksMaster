@@ -51,6 +51,7 @@ namespace NavisHelper.Agent.Host
         private readonly SetAppearanceService _setAppearanceService = new SetAppearanceService();
         private readonly DuplicateGeometryService _duplicateGeometryService = new DuplicateGeometryService();
         private readonly ItemViewpointsService _itemViewpointsService = new ItemViewpointsService();
+        private readonly ViewpointBatchService _viewpointBatchService;
         private readonly SelectionBoundingBoxExportService _selectionBoundingBoxExportService = new SelectionBoundingBoxExportService();
         private readonly ViewpointAnimationService _viewpointAnimationService = new ViewpointAnimationService();
         private readonly ViewpointAnimationExportService _viewpointAnimationExportService = new ViewpointAnimationExportService();
@@ -97,6 +98,7 @@ namespace NavisHelper.Agent.Host
         internal AgentHostService()
         {
             _viewpointCameraService = new ViewpointCameraCommandService(_commandService);
+            _viewpointBatchService = new ViewpointBatchService(_commandService);
             _matchHandleItemsService = new MatchHandleItemsService(_matchSessionStore);
             _pathSelectionSetService = new PathSelectionSetService(_searchService);
             _subtreeBoundingBoxExportService = new SubtreeBoundingBoxExportService(_searchService);
