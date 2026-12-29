@@ -59,6 +59,8 @@ public sealed class SelectionErgonomicsTests
             RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "DocumentCommandService.SelectionQueries.cs"));
         var check = source.IndexOf("SelectItemsRules.DescribeAllStale(response.Results)", StringComparison.Ordinal);
         Assert.True(check >= 0);
+        Assert.True(source.LastIndexOf("Status = SelectHandleStatuses.Selected", StringComparison.Ordinal) < check);
+        Assert.True(source.LastIndexOf("Status = SelectHandleStatuses.Stale", StringComparison.Ordinal) < check);
         Assert.Contains("ErrorCodes.StaleMatchReference, allStaleError", source, StringComparison.Ordinal);
         Assert.True(check < source.IndexOf("document.CurrentSelection.CopyFrom(merged)", StringComparison.Ordinal));
     }
