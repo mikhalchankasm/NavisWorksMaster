@@ -80,7 +80,10 @@ internal sealed class NavisworksSelectionReportTools : NavisworksToolBase
     }
 
     [McpServerTool]
-    [Description("Writes one CSV row per selected item with its bounding box (min/max XYZ in document units) and returns a summary, never the rows. Dry-run by default. Past maxItems, call again with offset=nextOffset.")]
+    [Description("Writes one CSV row per selected item with its bounding box (min/max XYZ in document units) and returns a summary, never the rows. " +
+        "Dry-run by default. Past maxItems, call again with offset=nextOffset. " +
+        "For a few boxes no file is needed: selection_status returns the combined box of the selection, " +
+        "selected_items_preview(includeBoundingBoxes=true) one per item, find_items(includeBoundingBox=true) one per match handle.")]
     [ToolCapabilities(ToolEffects.Files, RequiresHost = true, RequiresDocument = true)]
     public Task<SelectionExportBoundingBoxesResponse> SelectionExportBoundingBoxes(
         [Description("Absolute output .csv path. Required.")] string outputPath,
