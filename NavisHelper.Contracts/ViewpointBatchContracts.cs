@@ -84,8 +84,8 @@ namespace NavisHelper.Agent.Contracts
                 try
                 {
                     var item = PlanView(request, request.Views[index], normalizeFolderPath);
-                    // Neither a folder nor a name can hold a line break after trimming inside this key.
-                    var target = item.FolderPath + "\n" + item.Name;
+                    // The length keeps the border between folder and name.
+                    var target = item.FolderPath.Length + ":" + item.FolderPath + item.Name;
                     if (firstIndexByTarget.TryGetValue(target, out var firstIndex))
                         throw new ArgumentException("the same name and folder as views[" + firstIndex + "].");
                     firstIndexByTarget.Add(target, index);

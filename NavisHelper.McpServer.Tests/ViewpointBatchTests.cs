@@ -60,6 +60,7 @@ public sealed class ViewpointBatchTests
     {
         Assert.Contains("views[1]: the same name and folder as views[0]", Error(View("A", "x"), View("a", "/X")), StringComparison.Ordinal);
         Assert.Equal(2, Plan(View("A", "x"), View("A", "y")).Count);
+        Assert.Equal(2, Plan(View("B\nC", "A"), View("C", "A\nB")).Count);
         Assert.Equal(new[] { "Общая", "" }, Plan(View("A"), View("A", "")).Select(item => item.FolderPath));
     }
 
