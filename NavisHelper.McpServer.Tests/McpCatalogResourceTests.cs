@@ -16,8 +16,8 @@ public sealed class McpStdioCollection { }
 public sealed class McpCatalogResourceTests
 {
     [Theory]
-    [InlineData("all", false, 169)]
-    [InlineData("viewpoints", false, 21)]
+    [InlineData("all", false, 170)]
+    [InlineData("viewpoints", false, 22)]
     [InlineData("viewpoints", true, 10)]
     [InlineData("core", false, 63)]
     [InlineData("all", true, 53)]

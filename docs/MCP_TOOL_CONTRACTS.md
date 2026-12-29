@@ -376,6 +376,30 @@ Output: `action`, `apply`, `applied`, `name`, `path`, `frameCount` (viewpoint fr
 
 Example: `viewpoint_animation(action="create", name="Flight", sourceFolder="Route", holdSeconds=3, apply=false)` previews the route; repeat with `apply=true` to save it.
 
+## create_viewpoints_batch
+
+Saves 1-200 viewpoints in one call from camera points. Navisworks computes the orientation, so no quaternion is needed. Belongs to `viewpoints`, requires a host and an active document. Dry-run is the default and changes nothing.
+
+Inputs: `views` (required), `folderPath=""` (root), `projection="perspective"`, `apply=false`, plus standard `instanceId` and `navisworksVersion`. Points are in document units. Each view holds:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `name` | required | Leaf name; outer whitespace is trimmed. |
+| `position` | required | Camera point `{x, y, z}`. |
+| `target` or `direction` | exactly one | Point to look at, or view direction. |
+| `up` | `{0, 0, 1}` | Must not be parallel to the view direction: set it for a view straight up or down. |
+| `folderPath`, `projection` | common value | Override the common value for this view; an explicit empty `folderPath` means root. |
+| `heightField` | current view | Perspective: vertical angle in radians. Orthographic: vertical extent in document units. When the view changes the projection, the current field of view is converted at the current focal distance; if that is impossible, the value is required. |
+| `isolateHandles` | none | Match handles that stay visible; every other branch is hidden in the saved view. Objects already hidden inside an isolated item stay hidden. Without it the view stores no visibility. |
+
+The whole batch is checked before the first save. A bad view, a name repeated in one folder, or a name that is also a folder of the batch returns `SchemaViolation` that names the views (first five, then a count). An expired handle returns `StaleMatchReference`. A name that already exists is `nameConflict` in the dry-run and `ViewpointNameConflict` with `apply=true`; nothing is saved then.
+
+After the checks the views are saved one by one. An error in one view is recorded in its `error` and the batch goes on. The call stops at the host deadline, on cancel, or when visibility could not be put back; views not reached report `Not created: ...`. Camera, selection, redlines and visibility are restored afterwards; a failed restoration is a warning. Section planes of the current view stay as they are and are saved with each view.
+
+Output: `apply`, `applied` (true when `createdCount > 0`), `viewCount`, `createdCount`, `conflictCount`, `partial` (true when apply saved fewer views than requested), `views` (`index`, `name`, `folderPath`, `nameConflict`, `isolatedItemCount`, `created`, `error`), `message`, `warnings`.
+
+Example: `create_viewpoints_batch(folderPath="Review", views=[{"name":"Pump A", "position":{"x":10,"y":-20,"z":5}, "target":{"x":10,"y":0,"z":2}, "isolateHandles":["mh_000001"]}])`. `find_items(includeBoundingBox=true)` returns boxes to compute the points from.
+
 ## viewpoints_per_item
 
 Saves one viewpoint per deduplicated item from `matchHandles`, or the current selection only when handles are omitted, null or an empty list, without expanding descendants. A null or whitespace-only entry in a nonempty `matchHandles` list returns `SchemaViolation` with `matchHandles must not contain blank handles.` before other request validation; blank entries are never filtered out. Requires a host and active document, belongs to `sections`, and declares `View | Document` effects. Dry-run is the default and changes nothing.
@@ -481,6 +505,7 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 | `create_selection_set` | Document | Yes | Yes | Yes |
 | `create_selection_set_from_paths` | Document | Yes | Yes | Yes |
 | `create_viewpoint` | Document | Yes | Yes | Yes |
+| `create_viewpoints_batch` | View, Document | Yes | Yes | Yes |
 | `current_viewpoint_info` | None | Yes | Yes | No |
 | `custom_properties_set` | Document | Yes | Yes | Yes |
 | `datasmith_export_status` | None | No | No | No |
