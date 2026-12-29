@@ -35,6 +35,39 @@ public sealed class SelectionErgonomicsTests
     }
 
     [Fact]
+    public void OnlyStaleHandles_AreAnError_ThatNamesThemAndSaysNothingChanged()
+    {
+        static SelectItemsHandleResult Result(string handle, string status) => new() { MatchHandle = handle, Status = status };
+
+        var error = SelectItemsRules.DescribeAllStale(Enumerable.Range(1, 7)
+            .Select(index => Result("h" + index, SelectHandleStatuses.Stale)).ToList());
+        Assert.NotNull(error);
+        Assert.Contains("h1, h2, h3, h4, h5 and 2 more", error, StringComparison.Ordinal);
+        Assert.Contains("selection was not changed", error, StringComparison.Ordinal);
+
+        Assert.Null(SelectItemsRules.DescribeAllStale(new List<SelectItemsHandleResult>()));
+        Assert.Null(SelectItemsRules.DescribeAllStale(new List<SelectItemsHandleResult>
+        {
+            Result("old", SelectHandleStatuses.Stale), Result("live", SelectHandleStatuses.Selected),
+        }));
+    }
+
+    [Fact]
+    public void SelectItems_ChecksForStaleHandles_BeforeItTouchesTheSelection()
+    {
+        var source = File.ReadAllText(Path.Combine(
+            RepositoryPaths.Root, "NavisHelper", "Agent", "Services", "DocumentCommandService.SelectionQueries.cs"));
+        var check = source.IndexOf("SelectItemsRules.DescribeAllStale(response.Results)", StringComparison.Ordinal);
+        Assert.True(check >= 0);
+        // Both statuses are recorded in the same method, ahead of the check.
+        var method = source[source.LastIndexOf("public SelectItemsResponse ", check, StringComparison.Ordinal)..check];
+        Assert.Contains("Status = SelectHandleStatuses.Selected", method, StringComparison.Ordinal);
+        Assert.Contains("Status = SelectHandleStatuses.Stale", method, StringComparison.Ordinal);
+        Assert.Contains("ErrorCodes.StaleMatchReference, allStaleError", source, StringComparison.Ordinal);
+        Assert.True(check < source.IndexOf("document.CurrentSelection.CopyFrom(merged)", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ContractsCarryTheNewFields()
     {
         Assert.True(new SelectItemsResponse { Cleared = true }.Cleared);
