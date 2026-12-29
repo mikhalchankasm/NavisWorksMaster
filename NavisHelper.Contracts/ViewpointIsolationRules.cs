@@ -17,6 +17,9 @@ namespace NavisHelper.Agent.Contracts
             {
                 throwIfStopped();
                 var isKept = kept.Contains(current);
+                // Nothing was revealed, so nothing under a kept item can need hiding.
+                if (isKept && wasHidden.Count == 0)
+                    return;
                 if (!path.Contains(current))
                 {
                     // Already hidden branches are left alone, so the restore does not reveal them.
