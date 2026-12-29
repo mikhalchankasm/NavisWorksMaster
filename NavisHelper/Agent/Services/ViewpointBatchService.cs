@@ -101,9 +101,6 @@ namespace NavisHelper.Agent.Services
                         {
                             if (isolated[index] != null)
                                 isolation.Apply(isolated[index]);
-                            // Hiding a large model takes time; a view must not appear after the request was stopped.
-                            if (deadline != null && deadline.ShouldStop)
-                                throw new OperationCanceledException("Not created: the request was stopped before the view was saved.");
                             SaveView(document, plan[index], isolated[index] != null, savedViewpoint, response);
                             response.Views[index].Created = true;
                             response.CreatedCount++;
@@ -151,6 +148,9 @@ namespace NavisHelper.Agent.Services
                     throw new InvalidOperationException("Navisworks did not accept the requested projection or orientation; the view was not saved.");
             }
             RedlineJsonSanitizer.SetSupportedRedlines(document.ActiveView, ItemViewpointsService.EmptyRedlines, response.Warnings);
+            // Hiding a large model takes time; a view must not appear after the request was stopped.
+            if (HostRequestDeadline.Current?.ShouldStop == true)
+                throw new OperationCanceledException("Not created: the request was stopped before the view was saved.");
             _viewpointCommands.CreateViewpoint(document, new CreateViewpointRequest
             {
                 Name = item.Name, FolderPath = item.FolderPath, SaveAppearanceOverrides = isolated, Apply = true,
@@ -187,7 +187,7 @@ namespace NavisHelper.Agent.Services
             for (var index = 0; index < plan.Count; index++)
             {
                 var handles = plan[index].IsolateHandles;
-                var key = string.Join("\n", handles);
+                var key = string.Concat(handles.Select(handle => handle.Length + ":" + handle));
                 List<ModelItem> items = null;
                 if (handles.Count > 0 && !known.TryGetValue(key, out items))
                     known[key] = items = ResolveItems(handles, store, "views[" + index + "].isolateHandles");
@@ -253,10 +253,10 @@ namespace NavisHelper.Agent.Services
                 if (revealed.Count > 0)
                     _document.Models.SetHidden(revealed, false);
 
-                var hidden = new ModelItemCollection();
+                // Assigned before it is filled: showing an item that was never hidden changes nothing.
+                var hidden = _hidden = new ModelItemCollection();
                 foreach (ModelItem root in _document.Models.CreateCollectionFromRootItems())
                     CollectOutside(root, kept, path, hidden, HostRequestDeadline.Current);
-                _hidden = hidden;
                 if (hidden.Count > 0)
                     _document.Models.SetHidden(hidden, true);
             }
