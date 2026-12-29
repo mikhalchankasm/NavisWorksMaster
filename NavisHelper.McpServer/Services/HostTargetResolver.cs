@@ -27,8 +27,9 @@ internal sealed class HostResolutionResult
 
 internal static class HostTargetResolver
 {
-    internal const string NoHostMessage =
-        "No Navisworks MCP host is running. Call start_navisworks, or open Navisworks with the NavisHelper plugin.";
+    private const string StartHint = "Call start_navisworks, or open Navisworks with the NavisHelper plugin.";
+
+    internal const string NoHostMessage = "No Navisworks MCP host is running. " + StartHint;
 
     private static readonly Lazy<HashSet<string>> EffectFreeToolNames = new(() =>
         McpReadOnlyMode.RegisteredToolMethods()
@@ -240,8 +241,7 @@ internal static class HostTargetResolver
 
         var message = "No Navisworks MCP host is running with documentTitle containing '" + needle + "'" +
                       (string.IsNullOrWhiteSpace(navisworksVersion) ? "." : " (version " + navisworksVersion + ").");
-        if (records.Count > 0)
-            message += " Running host(s): " + SerializeAliveHostHints(records, jsonOptions);
+        message += records.Count > 0 ? " Running host(s): " + SerializeAliveHostHints(records, jsonOptions) : " " + StartHint;
         throw new HostCallException(ErrorCodes.InstanceNotFound, message);
     }
 
@@ -257,8 +257,7 @@ internal static class HostTargetResolver
             throw new HostCallException(ErrorCodes.MultipleHostsDetected, SerializeHostDetails(matchingRecords, jsonOptions));
 
         var message = "No Navisworks MCP host is running for version " + navisworksVersion + ".";
-        if (records.Count > 0)
-            message += " Running host(s): " + SerializeAliveHostHints(records, jsonOptions);
+        message += records.Count > 0 ? " Running host(s): " + SerializeAliveHostHints(records, jsonOptions) : " " + StartHint;
         throw new HostCallException(ErrorCodes.InstanceNotFound, message);
     }
 
@@ -266,7 +265,7 @@ internal static class HostTargetResolver
     {
         var message = "Navisworks host instance was not found: " + instanceId;
         if (records == null || records.Count == 0)
-            return message + ". No running Navisworks MCP hosts were detected.";
+            return message + ". No running Navisworks MCP hosts were detected. " + StartHint;
 
         return message + ". Running host(s): " + SerializeAliveHostHints(records, jsonOptions);
     }

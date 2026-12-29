@@ -97,6 +97,33 @@ public sealed class ViewpointBatchTests
         Assert.Contains("limit is 200", Error(Enumerable.Range(0, 201).Select(index => View("v" + index)).ToArray()), StringComparison.Ordinal);
     }
 
+    // Root holds the assembly A and the pipe D; A holds the subassembly B and the part X; B holds the part C and its neighbour N.
+    [Theory]
+    [InlineData("A", "", "D")]
+    [InlineData("C", "", "D,N,X")]
+    [InlineData("A,C", "", "D")]
+    [InlineData("A,C", "B", "D,N")]
+    [InlineData("A,B,C", "B", "D")]
+    [InlineData("C", "D", "N,X")]
+    public void Isolation_HidesTheRest_AndTheNeighboursInAHiddenSubassembly(string kept, string hiddenBefore, string expected)
+    {
+        var parents = new Dictionary<string, string> { ["A"] = "Root", ["D"] = "Root", ["B"] = "A", ["X"] = "A", ["C"] = "B", ["N"] = "B" };
+        var keep = kept.Split(',').ToHashSet();
+        var path = new HashSet<string>();
+        foreach (var item in keep)
+            for (var parent = parents[item]; parent != null && path.Add(parent); parent = parents.GetValueOrDefault(parent)) { }
+        var before = hiddenBefore.Split(',').ToHashSet();
+        var wasHidden = before.Where(item => keep.Contains(item) || path.Contains(item)).ToHashSet();
+        var hidden = new List<string>();
+
+        ViewpointIsolationRules.CollectOutside("Root", item => parents.Where(pair => pair.Value == item).Select(pair => pair.Key),
+            item => before.Contains(item) && !wasHidden.Contains(item), keep, path, wasHidden, hidden.Add, () => { });
+
+        Assert.Equal(expected, string.Join(",", hidden.Order()));
+        Assert.Throws<OperationCanceledException>(() => ViewpointIsolationRules.CollectOutside("Root", _ => Array.Empty<string>(),
+            _ => false, keep, path, wasHidden, hidden.Add, () => throw new OperationCanceledException()));
+    }
+
     [Fact]
     public void TheHost_ReadsHandlesAndConflictsBeforeSaving_AndRestoresAfterwards()
     {
