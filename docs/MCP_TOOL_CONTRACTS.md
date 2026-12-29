@@ -601,6 +601,10 @@ Host and document indicate required runtime context. Dry-run means a `bool apply
 
 ### Document selection modes
 
+With `mode="replace"`, `"add"` or `"remove"`, `select_items` fails with `stale_match_reference` when every handle
+is stale, and leaves the selection as it was. When only some handles are stale it applies the live ones and
+returns `partial=true` with a status for each handle.
+
 `select_items(mode="all")` uses native Select All. `mode="invert"` selects the native complement.
 Both act immediately and reject nonempty `matchHandles` or `clear=true`. Counts in `selectedItemCount`
 and `totalSelectedItemCount` describe the resulting native selection, including zero, without expanding

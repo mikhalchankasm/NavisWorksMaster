@@ -218,6 +218,10 @@ namespace NavisHelper.Agent.Services
                 });
             }
 
+            var allStaleError = SelectItemsRules.DescribeAllStale(response.Results);
+            if (allStaleError != null)
+                throw new AgentCommandException(ErrorCodes.StaleMatchReference, allStaleError);
+
             if (itemsToSelect.Count > 0)
             {
                 if (string.Equals(mode, SelectItemsModes.Add, StringComparison.Ordinal))

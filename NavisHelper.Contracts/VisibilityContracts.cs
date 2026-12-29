@@ -140,6 +140,29 @@ namespace NavisHelper.Agent.Contracts
                 return "At least one match handle is required. Pass clear=true to clear the selection.";
             return null;
         }
+
+        /// <summary>
+        /// The error for a call whose every handle is stale, or null when at least one handle is alive.
+        /// A success answer here would leave the previous selection in place unnoticed (#1246).
+        /// </summary>
+        public static string DescribeAllStale(IList<SelectItemsHandleResult> results)
+        {
+            if (results == null || results.Count == 0)
+                return null;
+            foreach (var result in results)
+            {
+                if (!string.Equals(result.Status, SelectHandleStatuses.Stale, StringComparison.OrdinalIgnoreCase))
+                    return null;
+            }
+
+            const int shownLimit = 5;
+            var shown = new List<string>();
+            for (var index = 0; index < results.Count && index < shownLimit; index++)
+                shown.Add(results[index].MatchHandle);
+            var more = results.Count > shownLimit ? " and " + (results.Count - shownLimit) + " more" : string.Empty;
+            return "Every match handle is stale or was not found: " + string.Join(", ", shown) + more +
+                ". The selection was not changed. Re-run find_items and retry.";
+        }
     }
 
     public sealed class SelectItemsHandleResult
